@@ -1,0 +1,80 @@
+# The Lights tab (the app): the tabs are always Set, Show, Timeline, Lights, Mixer and Help; there is no More button. The
+# Lights tab's one row: the sections Patch, Layout, Calibrate and MIDI (each says what it is for in its tooltip)
+# and the strip (Out, SCAN, the tempo and Tap, the light show's file), on every section. The section stays when the
+# tab is left, when the theme changes, and at the next start (lightstab.2.txt). Getting started > Your lights and a
+# Help button land where they should; Layout's panel scrolls to Arrange.
+demo
+click "Close setup"
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+expect button "More" = no
+key "F4"
+expect tab = F4 LIGHTS
+# a fresh start: Patch
+expect on "Patch" = yes
+expect visible "Test each light" = yes
+expect tooltip "Patch" contains which ones, their types and DMX addresses
+expect tooltip "Layout" contains Where each light sits in the stage view
+expect tooltip "Calibrate" contains Line the real lights up
+expect tooltip "MIDI" contains MIDI out to the DoReMiDi box
+expect button "SCAN" = yes
+expect button "Tap" = yes
+expect button "Save..." = yes
+
+# the sections
+click "Layout"
+expect on "Layout" = yes
+expect on "Patch" = no
+expect visible "Test each light" = no
+expect visible "Beam length" = yes
+# the panel on the right scrolls: Arrange is there to click (not under the bar along the bottom)
+expect visible "Put on floor" = yes
+expect visible "Two rows" = yes
+expect button "SCAN" = yes
+click "Calibrate"
+expect on "Calibrate" = yes
+expect on "Layout" = no
+expect visible "Light timing" = yes
+expect visible "Beam length" = no
+expect button "SCAN" = yes
+click "MIDI"
+expect on "MIDI" = yes
+expect visible "Copy mapping sheet" = yes
+expect visible "Light timing" = no
+expect button "Tap" = yes
+snapshot lights-midi
+
+# left and opened again: the same section
+key "F2"
+expect tab contains SHOW
+key "F4"
+expect tab contains LIGHTS
+expect on "MIDI" = yes
+expect visible "Copy mapping sheet" = yes
+
+# Getting started (Show tab) > Your lights: the Lights tab on Patch
+key "F2"
+expect tab contains SHOW
+mouse click "Getting started" 60,46
+expect tab contains LIGHTS
+expect on "Patch" = yes
+expect visible "Test each light" = yes
+
+# a section's Help button opens the manual; back on Lights it is the same section
+click "Help"
+expect tab contains HELP
+key "F4"
+expect on "Patch" = yes
+
+# another theme rebuilds the window: the Lights tab stays on its section
+# (the new window opens the setup steps again on the Set tab, as the run never finished them: clicks from here on)
+click "Layout"
+click "Glass"
+expect tab contains LIGHTS
+expect on "Layout" = yes
+click "Terminal"
+expect tab contains LIGHTS
+expect on "Layout" = yes
+
+# left on Calibrate for the next start
+click "Calibrate"
+expect on "Calibrate" = yes

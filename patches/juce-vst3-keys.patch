@@ -1,0 +1,96 @@
+diff --git a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+index b47a95adc..a5bf024f3 100644
+--- a/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
++++ b/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp
+@@ -1988,6 +1988,91 @@ private:
+             return kResultFalse;
+         }
+ 
++        //==============================================================================
++        // Hedron patch: hosts like REAPER keep Space, Delete, the arrows and Cmd/Ctrl shortcuts for themselves
++        // unless the view says it takes them here. While one of the plugin's text boxes has the keyboard, those keys
++        // go to the text box (so Space types a space instead of starting playback). A component that has the
++        // property "hostKeys" (or sits in one) gets them too, and keeps the ones its keyPressed() uses.
++        tresult PLUGIN_API onKeyDown (char16 key, int16 keyCode, int16 modifiers) override
++        {
++            if (component == nullptr)
++                return kResultFalse;
++
++            auto* focused = Component::getCurrentlyFocusedComponent();
++
++            if (focused == nullptr || ! component->isParentOf (focused))
++                return kResultFalse;
++
++            const bool textBox = dynamic_cast<TextEditor*> (focused) != nullptr;
++            bool wanted = textBox;
++
++            for (auto* c = focused; c != nullptr && c != component.get() && ! wanted; c = c->getParentComponent())
++                wanted = (bool) c->getProperties().getWithDefault ("hostKeys", false);
++
++            if (! wanted)
++                return kResultFalse;
++
++            // VST3 VirtualKeyCodes and KeyModifier (pluginterfaces/base/keycodes.h)
++            enum { vBack = 1, vTab, vClear, vReturn, vPause, vEscape, vSpace, vNext, vEnd, vHome, vLeft, vUp, vRight, vDown,
++                   vPageUp, vPageDown, vSelect, vPrint, vEnter, vSnapshot, vInsert, vDelete };
++            int mods = 0;
++            if ((modifiers & (1 << 0)) != 0) mods |= ModifierKeys::shiftModifier;
++            if ((modifiers & (1 << 1)) != 0) mods |= ModifierKeys::altModifier;
++            if ((modifiers & (1 << 2)) != 0) mods |= ModifierKeys::commandModifier;
++           #if JUCE_MAC
++            if ((modifiers & (1 << 3)) != 0) mods |= ModifierKeys::ctrlModifier;
++           #endif
++            const bool command = (mods & ModifierKeys::commandModifier) != 0;
++
++            int code = 0;
++            juce_wchar text = 0;
++            switch (keyCode)
++            {
++                case vSpace:  code = ' '; text = ' '; break;
++                case vDelete: code = KeyPress::deleteKey; break;
++                case vBack:   if (! textBox) code = KeyPress::backspaceKey; break;
++                case vEscape: if (! textBox) code = KeyPress::escapeKey; break;
++                case vLeft:   code = KeyPress::leftKey; break;
++                case vRight:  code = KeyPress::rightKey; break;
++                case vUp:     code = KeyPress::upKey; break;
++                case vDown:   code = KeyPress::downKey; break;
++                case vHome:   code = KeyPress::homeKey; break;
++                case vEnd:    code = KeyPress::endKey; break;
++                default:
++                    if (key == ' ') { code = ' '; text = ' '; }
++                    else if (command && key != 0)
++                    {
++                        // select all, copy, cut, paste, undo, redo
++                        const auto c = CharacterFunctions::toLowerCase ((juce_wchar) key);
++                        if (c == 'a' || c == 'c' || c == 'x' || c == 'v' || c == 'z' || c == 'y' || (c == 'd' && ! textBox)) code = (int) c;
++                    }
++                    break;
++            }
++
++            if (code == 0)
++                return kResultFalse;
++
++            const KeyPress press (code, ModifierKeys (mods), text);
++
++            if (textBox)
++            {
++                focused->keyPressed (press);
++                return kResultTrue;
++            }
++
++            // up the parents, like JUCE's own key handling; what nobody uses stays with the host
++            for (auto* c = focused; c != nullptr; c = c->getParentComponent())
++            {
++                if (c->keyPressed (press))
++                    return kResultTrue;
++
++                if (c == component.get())
++                    break;
++            }
++
++            return kResultFalse;
++        }
++
+         tresult PLUGIN_API attached (void* parent, FIDString type) override
+         {
+             if (parent == nullptr || isPlatformTypeSupported (type) == kResultFalse)

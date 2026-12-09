@@ -1,0 +1,60 @@
+# needs: rpp
+# Set > Save as a REAPER project: the place whose outputs, what doesn't go over, where (the file dialog); the report,
+# the file; then the written project opened again in Hedron with "Open your REAPER set...".
+expect sheet contains SETUP
+click "Later"
+expect songs contains Redshift
+click "Set:"
+menu "Save as a REAPER project..."
+expect sheet contains SAVE AS A REAPER PROJECT
+expect visible "Save as a REAPER project..." = yes
+expect text "Not in REAPER" contains Stage mode
+select "Outputs as in" = Rehearsal X32
+expect text "Outputs as in" = Rehearsal X32
+expect text "Not in REAPER" contains the original song ("Track"): no output in Rehearsal X32
+# cancelled: nothing written, the sheet stays
+files
+click "Save as a REAPER project..."
+expect dialog = Save as a REAPER project
+expect sheet contains SAVE AS A REAPER PROJECT
+expect file $TMP/export/Post Void from Hedron.RPP = no
+# the file's ending is added
+files $TMP/export/Post Void from Hedron
+click "Save as a REAPER project..."
+expect sheet contains WHAT CAME OVER TO REAPER
+expect file $TMP/export/Post Void from Hedron.RPP = yes
+expect text "What came over to REAPER" contains Written: "Post Void from Hedron.RPP"
+expect text "What came over to REAPER" contains Outputs as in the place "Rehearsal X32"
+expect text "What came over to REAPER" contains 6 songs (the regions)
+expect text "What came over to REAPER" contains Wait for PLAY: a stop marker
+expect text "What came over to REAPER" contains the light show: the Hedron plugin on the Hedron track
+expect text "What came over to REAPER" contains Hedron's metronome: REAPER's click
+expect text "What came over to REAPER" contains "Track" (Original song) has no output in Rehearsal X32
+expect text "What came over to REAPER" contains pick your audio interface
+expect visible "Show in Finder" = yes
+click "Close"
+expect sheet = none
+# the set itself isn't changed by it
+expect undo =
+
+# the written project, opened in Hedron again: the same songs and tracks (and Hedron's metronome track)
+files $TMP/export/Post Void from Hedron.RPP
+click "Set:"
+menu "Open your REAPER set..."
+expect alert contains Save the changes?
+click "Don't save"
+expect sheet contains WHAT CAME OVER
+expect songs contains Whispers
+expect songs contains Jekyll and Hyde
+expect songs contains Redshift
+expect songs total contains 6 songs
+expect tracks contains Midi In Helix Jan
+expect tracks contains Metronome (Hedron)
+expect track "Track" role = Original song
+expect track "Samples" role = Samples
+expect track "Guide" role = Cues
+expect track "Click" role = Click
+expect track "Midi In Helix Jan" kind = MIDI
+expect hits > 4000
+click "Close"
+expect sheet = none

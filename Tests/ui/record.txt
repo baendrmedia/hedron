@@ -1,0 +1,174 @@
+# Recording (REC): the record setup (inputs ticked and named, Check levels, the folder); REC is switched in Stage mode
+# (REC and R) or with the foot switch, not in the bar along the bottom: that has a lamp that can't be clicked, there while
+# REC is ready or a take is going, on every tab. REC ready -> PLAY records -> STOP ends the take (a folder with a WAV per
+# input, the REAPER project, take.txt), REC while playing (punch in) and REC off while playing (the set plays on), the
+# whole rehearsal (through stops, and the lamp outside Stage mode while it records), the drum stems from the last take,
+# and the Outputs panel's Volume (all outputs). The inputs are made up (no mixer).
+demo
+click "Later"
+inputs 4
+expect inputs = 4
+expect rec = off
+# no REC button along the bottom, no lamp while nothing is recorded
+expect button "REC" = no
+expect visible "Recording lamp" = no
+
+# the record setup (Set menu)
+appmenu Set > Record... (what to record here)
+expect sheet contains Record
+expect rec = off
+expect visible "Record input 4" = yes
+expect text "Name of input 1" = Input 1
+click "Record input 1"
+type "Name of input 1" = "Kick"
+click "Record input 2"
+type "Name of input 2" = "Snare"
+click "Record input 4"
+expect visible "3 inputs ticked" = yes
+# a 10 second listen: the made-up input 2 is at full scale, input 4 is silent
+click "Check levels"
+wait 10600
+expect visible "Silent: Input 4" = yes
+expect visible "Clips: Snare" = yes
+expect text "Silent: Input 4" contains Fine: Kick
+# where the takes go
+files $TMP/Takes
+click "Folder..."
+expect recordings folder contains /Takes
+click "Close"
+expect sheet = none
+
+# REC in Stage mode while stopped: ready; back on the Set tab the lamp says so; PLAY records; STOP (the window's
+# pause) ends the take, REC stays ready
+key "F12"
+expect stage up = yes
+key "r"
+expect rec = ready
+expect stage rec = REC ready
+key "escape"
+expect stage up = no
+expect text "Recording lamp" = REC ready
+expect tooltip "Recording lamp" contains Off in Stage mode
+click "PLAY"
+expect sheet contains GIG CHECK
+click "Play anyway"
+expect playing = yes
+expect rec = recording
+wait 1500
+expect rec text contains REC 0:0
+expect text "Recording lamp" contains REC 0:0
+expect tooltip "Recording lamp" contains It ends in Stage mode
+# the lamp is only a lamp: a click changes nothing
+click "Recording lamp"
+expect rec = recording
+expect text "STOP" = STOP
+click "STOP"
+expect playing = no
+expect rec = ready
+expect last take != none
+expect last take contains (
+expect last take files contains 01 Kick.wav
+expect last take files contains 02 Snare.wav
+expect last take files contains 04 Input 4.wav
+expect last take files contains take.txt
+expect last take files contains .RPP
+expect last take files lacks , 03
+expect last take seconds > 1.2
+expect last take seconds < 6
+expect last take info contains Inputs:     01 Kick (input 1), 02 Snare (input 2), 04 Input 4 (input 4)
+expect last take info contains Songs:      1
+expect last take info contains Dropped:    nothing
+# REC off (ready: nothing to end), from the Set menu while Stage mode is up
+key "F12"
+appmenu Set > REC off (end the take, in Stage mode)
+expect rec = off
+expect stage rec = off
+key "escape"
+expect visible "Recording lamp" = no
+
+# punch in (Stage mode while the set plays): R records at once; R again ends the take, the set plays on
+key "F12"
+key "spacebar"
+expect playing = yes
+expect rec = off
+key "r"
+expect rec = recording
+expect stage rec contains REC 0:
+wait 1200
+key "r"
+expect rec = off
+expect playing = yes
+expect last take seconds > 0.8
+key "spacebar"
+expect playing = no
+key "escape"
+expect stage up = no
+
+# the whole rehearsal: one take from PLAY until REC is off, through the stops; while it records, the lamp is there
+# outside Stage mode too
+appmenu Set > Record the whole rehearsal
+expect rec whole = yes
+key "F12"
+key "r"
+expect rec = ready
+key "spacebar"
+expect rec = recording
+wait 800
+key "spacebar"
+expect playing = no
+wait 1000
+expect rec = recording
+key "escape"
+expect stage up = no
+expect rec = recording
+expect text "Recording lamp" contains REC 0:0
+snapshot recording-lamp
+key "spacebar"
+wait 600
+key "spacebar"
+expect rec = recording
+key "F12"
+key "r"
+expect rec = off
+key "escape"
+expect visible "Recording lamp" = no
+expect last take seconds > 2.2
+expect last take info contains the whole rehearsal
+expect last take info contains Between songs 1
+appmenu Set > Record the whole rehearsal
+expect rec whole = no
+
+# the last take's drum files as stems for the lights (Recordings > the take > Use these as drum tracks): muted tracks,
+# where they were played
+appmenu Set > Recordings...
+expect sheet = Recordings
+click "Use these as drum tracks for the light show..."
+expect sheet contains Drum tracks from
+expect text "Drum of 01 Kick" = Kick
+expect text "Drum of 02 Snare" = Snare
+expect text "Drum of 04 Input 4" = Not a drum
+click "Add to the set"
+expect tracks contains Kick (drum stem)
+expect tracks contains Snare (drum stem)
+expect track "Kick (drum stem)" muted = yes
+expect track "Kick (drum stem)" role = Other
+expect track "Kick (drum stem)" clips = 1
+expect undo = Drum stems from a recording
+click "Close"
+
+# the recordings, listed
+appmenu Set > Recordings...
+expect sheet = Recordings
+click "Close"
+
+# Volume (all outputs): one volume for the set's whole sound, kept in the set
+expect volume = 0.0 dB
+expect visible "Volume (all outputs), dB" = yes
+mouse drag "Volume (all outputs), dB" 40,10 to 10,10
+expect volume < -1
+expect dirty = yes
+expect undo = Volume (all outputs)
+# all the way up: +6 dB at most
+mouse drag "Volume (all outputs), dB" 40,10 to 1000,10
+expect volume = 6.0 dB
+inputs 0

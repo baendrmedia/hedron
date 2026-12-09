@@ -1,0 +1,159 @@
+# needs: rpp
+# A real REAPER set (HEDRON_UI_RPP, imported from a copy by run.sh): what came over, Save right after the import,
+# a song moved and the move undone, a few seconds of playing, a jump while it plays.
+expect sheet contains SETUP
+click "Later"
+expect songs != 
+expect dirty = yes
+expect enabled "Undo" = no
+# the band's unnamed "Track" is the original song: to program to, not played at rehearsals and gigs
+expect track "Track" role = Original song
+expect track "Samples" role = Samples
+click "Set:"
+menu "What came over from REAPER"
+expect sheet contains WHAT CAME OVER
+
+# Save straight after the import, from the report: next to the REAPER project (the run's copy). Saved, and it stays saved
+expect visible "Save next to the REAPER project" = yes
+expect text "Save next to the REAPER project" = Save as "Set.hedronset" next to the REAPER project
+expect visible "Save somewhere else..." = yes
+expect file $TMP/project/Set.hedronset = no
+click "Save next to the REAPER project"
+expect file $TMP/project/Set.hedronset = yes
+expect dirty = no
+expect visible "Save next to the REAPER project" = no
+click "Close"
+expect sheet = none
+wait 4000
+expect dirty = no
+expect title = Hedron - Set
+
+# the second song to the end and back with Undo: all as it was, nothing to save
+mouse rclick "Songs list" 120,69
+menu "Move to the end of the set"
+expect dirty = yes
+expect undo = Move song
+# (Post Void's guides start 2 s before the song they announce: each goes with its song, so no note asks about them)
+wait 400
+expect alert = none
+key "cmd + z"
+expect undo =
+expect dirty = no
+
+# the original songs lined up with the click (Set menu): they're a few ms off; one undo step takes it back
+click "Set:"
+menu "Line up the original songs and drums with the click"
+# (listening to six songs and their drums takes a few seconds, more on a busy computer: wait for the answer, up to a minute)
+timeout 60000
+expect alert contains Lined up with the click
+timeout 2000
+click "OK"
+expect alert = none
+expect undo = Line up with the click
+expect dirty = yes
+key "cmd + z"
+expect undo =
+expect dirty = no
+
+# a few seconds of the set, quietly; a jump while it plays; Space stops
+key "home"
+key "spacebar"
+wait 500
+click "Play anyway"
+expect playing = yes
+wait 2500
+expect position > 1.5
+key "page down"
+expect song = 2
+expect playing = yes
+wait 1200
+expect playing = yes
+key "spacebar"
+expect playing = no
+wait 2500
+expect dirty = no
+
+# (from here to the Timeline tab the places are Post Void's: Jekyll and Hyde starts at 987.89 s)
+# after a song the set waits for PLAY at the next song's start, exactly there
+seek 986.4
+key "spacebar"
+expect playing = yes
+wait 2500
+expect playing = no
+expect position ~ 987.89
+expect song start ~ 987.89
+# a jump onto a song's start while it plays, where the song before's closing cue lies: no part's start is learned
+# anew from it (it moved "Last note" from 981.89 to 987.89 and the set had changes to save)
+key "page up"
+key "spacebar"
+expect playing = yes
+wait 600
+key "page down"
+expect song start ~ 987.89
+wait 1500
+expect playing = yes
+# ... and from inside the song before's last part ("Last note" at 981.89) on into the next song by a jump
+seek 981.0
+wait 1500
+expect playing = yes
+seek 990.0
+wait 800
+expect playing = yes
+key "spacebar"
+expect playing = no
+expect position > 990.5
+# (Space pauses there; << Song goes back to where Jekyll and Hyde is announced)
+click "<< Song"
+expect position ~ 987.89
+wait 2500
+expect show change =
+expect dirty = no
+
+# Playing doesn't leave the set "changed": In Plain Sight's Intro note lies at 296.46, its part's saved start was 296.37
+# (stale since REAPER); the light engine learns the new time as the note goes by, and that isn't something to save
+seek 295.5
+key "spacebar"
+expect playing = yes
+wait 2500
+key "spacebar"
+expect playing = no
+wait 2500
+expect show change =
+expect dirty = no
+
+# a song a spoken cue opens (Silent Thoughts: its guide starts at 510.89, its region at 512.89): the set waits where the
+# cue starts and is at that song there; Next song goes to the one after it (it used to stay where it was), the song
+# before is one step back
+seek 509.5
+key "spacebar"
+expect playing = yes
+wait 2500
+expect playing = no
+expect position ~ 510.89
+expect song = 3
+key "page down"
+expect song = 4
+expect position ~ 722.39
+key "page up"
+expect song = 3
+expect position ~ 510.89
+key "home"
+wait 2500
+expect show change =
+expect dirty = no
+
+# the Timeline tab: a hit drawn, every hit of the song deleted, both taken back: the set is as saved
+click "F3 TIMELINE"
+wait 1500
+expect dirty = no
+mouse click "Timeline" 500,318
+expect dirty = yes
+key "cmd + a"
+key "delete"
+key "z"
+expect dirty = yes
+key "z"
+expect undo =
+expect dirty = no
+click "F1 SET"
+expect enabled "Undo" = no

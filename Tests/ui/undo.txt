@@ -1,0 +1,70 @@
+# Undo and Redo: the Set tab (button, Cmd+Z, Cmd+Shift+Z, the menu bar), the Timeline tab (Z, Y, its buttons),
+# one history across both, and the star in the title going away when everything is undone.
+demo
+click "Later"
+wait 3500
+appmenu File > Save
+expect dirty = no
+expect enabled "Undo" = no
+
+click "Mute Backing track"
+expect track "Backing track" muted = yes
+expect dirty = yes
+expect tooltip "Undo" contains Mute track
+click "Undo"
+expect track "Backing track" muted = no
+expect dirty = no
+expect title = Hedron - Demo set
+key "cmd + shift + z"
+expect track "Backing track" muted = yes
+expect dirty = yes
+key "cmd + z"
+expect track "Backing track" muted = no
+appmenu Edit > Redo
+expect track "Backing track" muted = yes
+appmenu Edit > Undo
+expect track "Backing track" muted = no
+expect dirty = no
+
+# the Timeline tab: a part marker dropped in Mark mode, taken back and done again
+click "F3 TIMELINE"
+expect tab contains TIMELINE
+expect markers = 5
+# (a click in the timeline draws a hit with the Draw tool: the first step here)
+mouse click "Timeline" 500,300
+expect undo contains draw
+click "Mark"
+key "3"
+expect markers = 6
+key "z"
+expect markers = 5
+key "y"
+expect markers = 6
+click "Undo (Z)"
+expect markers = 5
+click "Redo (Y"
+expect markers = 6
+key "cmd + z"
+expect markers = 5
+key "cmd + shift + z"
+expect markers = 6
+
+# one history: a Set tab change after it, then both back in order from the Set tab
+click "F1 SET"
+click "Mute Click"
+expect track "Click" muted = yes
+click "Undo"
+expect track "Click" muted = no
+expect markers = 6
+click "Undo"
+expect markers = 5
+expect undo contains draw
+click "Undo"
+expect undo =
+expect enabled "Undo" = no
+expect dirty = no
+key "cmd + shift + z"
+key "cmd + shift + z"
+key "cmd + shift + z"
+expect markers = 6
+expect track "Click" muted = yes

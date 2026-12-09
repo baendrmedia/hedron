@@ -1,0 +1,24 @@
+# The app's tidier top: no tempo in the header (the bar along the bottom says it, and the Lights tab with Tap), the
+# lights' slider named for what it does; the Timeline tab without a title, the tool in use in words, the list on Used pads.
+demo
+click "Close setup"
+expect visible "switch back on the MIDI tab" = no
+expect visible "Lights brightness" = yes
+expect tooltip "Lights brightness" contains It doesn't change the sound
+click "F4 LIGHTS"
+expect visible "switch back on the MIDI tab" = no
+expect tooltip "Lights tempo" contains back to the set's in the MIDI section
+key "F1"
+key "F3"
+expect timeline mode = lights
+expect text "Tool in use" contains Draw: click a row to add a hit
+expect text "Which pads have rows" = Used pads
+click "Select (S)"
+expect text "Tool in use" contains Select:
+click "Erase (E)"
+expect text "Tool in use" contains Erase:
+click "Draw (D)"
+click "Show mode"
+expect text "Tool in use" = Draw: click a row to add a change
+click "Lights mode"
+expect text "Tool in use" contains add a hit

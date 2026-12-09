@@ -1,0 +1,99 @@
+# The chart reader (the Lights tab, Patch): a fixture type from a photo of the light's DMX chart. The computer reads the photo
+# (offline: Apple's Vision on the Mac), the sheet shows what Hedron made of it beside the photo, a row per channel;
+# the mode picker, a kind changed by hand, the name, Add the type (in the type list, patched like a hand-made one).
+# Cancel adds nothing; a file that isn't a picture and a picture without a chart say so plainly; a photo dropped
+# on the page opens the reader too. (The charts in Tests/data/charts are drawn by HedronTests --chart-images.)
+demo
+click "Close setup"
+wait 1500
+appmenu File > Save
+expect dirty = no
+click "F4 LIGHTS"
+click "Patch"
+expect tab contains LIGHTS
+expect on "Patch" = yes
+expect show fixtures = 0
+expect show types lacks Spot 60W
+
+# a moving head's chart with its two modes side by side (the first reading can take a while: Vision loads)
+timeout 30000
+files $SCRIPTS/../data/charts/chart-spot.png
+click "From a photo of its DMX chart..."
+expect dialog = Pick a photo of the DMX chart
+expect text "Channel 1" contains Pan
+timeout 2000
+expect text "Mode" = 12 channels (12CH)
+expect text "Type name" = Moving Head Spot 60W (12ch)
+expect text "Looks like" = Moving head
+expect text "Channel 2" contains Pan fine
+expect text "Channel 5" contains Speed
+expect text "Channel 8" contains Colour wheel
+expect text "Channel 11" contains Program
+expect text "Channel 12" contains Generic
+expect visible "Hedron wasn't sure" = no
+expect enabled "Add the type" = yes
+snapshot chart-sheet
+# the other mode: no fine channels
+select "Mode" = 10 channels (10CH)
+expect text "Type name" = Moving Head Spot 60W (10ch)
+expect text "Channel 2" contains Tilt
+expect text "Channel 10" contains Generic
+expect visible "Channel 11" = no
+select "Mode" = 12 channels (12CH)
+expect text "Channel 2" contains Pan fine
+# one channel set by hand, a name of our own
+select "Channel 12" = Program
+expect text "Channel 12" contains Program
+type "Type name" = Spot from the photo
+click "Add the type"
+expect show types contains Spot from the photo
+expect show type "Spot from the photo" = Pan, Pan fine, Tilt, Tilt fine, Speed, Dimmer, Strobe, Colour wheel, Gobo, Prism, Program, Program
+expect show type "Spot from the photo" shape = Moving head
+expect show type "Spot from the photo" wheel contains red 14
+expect text "Added" contains Spot from the photo
+# like a hand-made type: the show changed (to save), no step in the set's undo history
+expect dirty = yes
+expect undo =
+
+# Cancel: nothing added
+files $SCRIPTS/../data/charts/chart-par-8ch-photo.jpg
+click "From a photo of its DMX chart..."
+timeout 15000
+expect text "Channel 8" contains Speed
+timeout 2000
+expect text "Type name" = PAR 64 RGBW (8ch)
+expect text "Channel 6" contains Strobe
+click "Cancel"
+expect show types lacks PAR 64 RGBW
+expect visible "Add the type" = no
+
+# not a picture: a plain message, nothing to add; then another photo from the sheet: no text in it
+tone "$TMP/not-a-picture.wav" 1
+files $TMP/not-a-picture.wav
+click "From a photo of its DMX chart..."
+timeout 15000
+expect visible "This isn't a picture" = yes
+timeout 2000
+expect enabled "Add the type" = no
+files $SCRIPTS/../../Resources/icon.png
+click "Another photo..."
+expect dialog = Pick a photo of the DMX chart
+timeout 15000
+expect visible "closer" = yes
+timeout 2000
+expect enabled "Add the type" = no
+key "escape"
+expect visible "Add the type" = no
+expect show types lacks PAR 64 RGBW
+
+# a photo dropped on the Patch page, added and patched
+drop $SCRIPTS/../data/charts/chart-par-8ch-photo.jpg on "From a photo of its DMX chart..."
+timeout 15000
+expect text "Channel 1" contains Dimmer
+timeout 2000
+click "Add the type"
+expect show type "PAR 64 RGBW (8ch)" = Dimmer, Red, Green, Blue, White, Strobe, Program, Speed
+expect show type "PAR 64 RGBW (8ch)" shape = Par
+click "Add fixtures"
+expect show fixtures = 1
+snapshot chart-patch

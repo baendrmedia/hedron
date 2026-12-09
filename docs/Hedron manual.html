@@ -1,0 +1,1916 @@
+<!DOCTYPE html><html><head><meta charset='utf-8'><title>Hedron manual</title><style>
+body{font:16px/1.55 -apple-system,'Segoe UI',system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 24px;color:#1d2330;background:#fff}
+h1{font-size:2.1em;margin-bottom:.2em}h2{margin-top:2.2em;padding-top:.6em;border-top:1px solid #e3e6ee}h3{margin-top:1.6em}
+code{background:#f1f3f8;padding:1px 5px;border-radius:4px;font-size:.92em}
+table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid #e3e6ee;padding:7px 10px;text-align:left;vertical-align:top}
+th{background:#f6f7fb}a{color:#2f6fdf}hr{border:0;border-top:1px solid #e3e6ee;margin:2em 0}
+@media (prefers-color-scheme:dark){body{background:#151a24;color:#e9edf4}code,th{background:#232a38}th,td,h2,hr{border-color:#2f3747}a{color:#6ea8ff}}
+</style></head><body>
+<h1 id="hedron-manual">Hedron manual</h1>
+<p>Hedron is the band's light show plugin. It runs on its own track in REAPER, follows the songs and the click, and sends
+the lights' DMX values as MIDI to the DoReMiDi box, which drives the lights.</p>
+<p>The show is built like a setlist: <strong>songs</strong> are made of <strong>parts</strong> (Intro, Verse, Chorus...). Each part points at a
+<strong>look</strong> from the <strong>library</strong> (128 looks, banks A to H). <strong>Flash pads</strong> put short hits on top, like a kick flash or a
+strobe. During a show, a MIDI item on the Hedron track picks the song, the parts and the flashes, all in time with the
+click.</p>
+<hr />
+<h2 id="1-setting-up-at-the-rehearsal-space">1. Setting up at the rehearsal space</h2>
+<p><strong>Once per laptop</strong></p>
+<ol>
+<li>Copy <code>Hedron.vst3</code> to <code>C:\Program Files\Common Files\VST3</code> (on a Mac: <code>~/Library/Audio/Plug-Ins/VST3</code>).</li>
+<li>In REAPER, go to <em>Options &gt; Preferences &gt; Plug-ins &gt; VST</em> and press <em>Re-scan</em>.</li>
+<li>In REAPER, go to <em>Options</em> and turn <strong>off</strong> <em>Chase MIDI note-on/CC/PC/pitch in project playback</em>. If it's on, REAPER
+   re-sends old MIDI every time you press play: the Helix jumps to another snapshot and lights pick old parts.</li>
+<li>Copy <code>Hedron.txt</code> (the note names) to REAPER's <code>MIDINoteNames</code> folder
+   (<code>%APPDATA%\REAPER\MIDINoteNames</code> on Windows). See <a href="#note-names-in-the-midi-editor">Note names in the MIDI editor</a>.</li>
+</ol>
+<p><strong>The DoReMiDi box</strong></p>
+<ol>
+<li>Open the DoReMiDi software and load <code>Hedron box setup.txt</code>.</li>
+<li>Press <strong>Set</strong>. The box only takes the setup after Set. Without it, nothing changes on the lights.</li>
+<li>Universe 1 (the first DMX output) listens on MIDI channel 16, universe 2 (the second output) on channel 14.</li>
+</ol>
+<p><strong>In the set project</strong></p>
+<ol>
+<li>The <strong>Hedron</strong> track has Hedron on it. Its MIDI output goes to the DoReMiDi box.</li>
+<li>Open Hedron (click the FX button on the track), then press <strong>Load</strong> and pick <code>band-show.hedron</code>.</li>
+<li>Set <strong>OUT</strong> to <em>MIDI out of plugin</em>. The dot next to it turns green (ONLINE) when lights are getting data.
+   Loading a show keeps your OUT setting, unless the show file has its own output.</li>
+</ol>
+<hr />
+<h2 id="2-the-window">2. The window</h2>
+<p><strong>The header</strong> is always there:</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OUT</strong></td>
+<td>Where the lights' data goes: <em>MIDI out of plugin</em> (to the DoReMiDi box through REAPER), a MIDI device, an Enttec Open DMX cable, an <em>Enttec DMX USB Pro</em>, <em>Art-Net</em> or <em>sACN</em> over the network (a venue's lights, see <a href="#rigs-other-lights-at-another-place">A venue's own lights</a>), or Off. The dot is green when it's working; hover over the status for details.</td>
+</tr>
+<tr>
+<td><strong>BPM / TAP</strong></td>
+<td>The tempo. <em>HOST</em> means it follows REAPER. Tap <strong>TAP</strong> twice or more on the beat to use your own tempo.</td>
+</tr>
+<tr>
+<td><strong>Master</strong></td>
+<td>Overall brightness.</td>
+</tr>
+<tr>
+<td><strong>BLACKOUT</strong></td>
+<td>Everything dark, right now.</td>
+</tr>
+<tr>
+<td><strong>Save / Load</strong></td>
+<td>Saves or opens a show file (<code>.hedron</code>). REAPER also saves the show in the project by itself.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The tabs:</strong> F1 Show, F2 Timeline, F3 Patch, F4 Look, F5 Calibrate, F6 MIDI, F7 Help. The F keys on the keyboard switch
+between them.</p>
+<p><strong>Full screen:</strong> the <strong>Full</strong> button at the right end of the tabs (or <strong>F11</strong>) puts Hedron over the whole screen it's
+on. <strong>Esc</strong>, F11 or the button (now <em>Back</em>) brings it back into REAPER's plugin window, which says where Hedron went
+meanwhile. While it's full screen REAPER doesn't get the keys, so Hedron passes on the ones that matter: <strong>Space</strong> plays
+and stops, <strong>Cmd/Ctrl+Z</strong> undoes (Shift: redo), <strong>Cmd/Ctrl+S</strong> saves the project.</p>
+<p><strong>Help:</strong> this manual is built into Hedron, on the <strong>Help</strong> tab (F7), with the contents on the left. The <em>Help</em> buttons
+on the Calibrate and Patch tabs open it at the right section.</p>
+<p><strong>Updates:</strong> when there's internet, Hedron looks for a new version when it opens. If there is one, an <strong>Update</strong> button
+shows in the header. On the Help tab (under the contents) press <strong>Install update</strong>; on Windows, allow it when Windows
+asks. Then restart REAPER: it keeps using the old version until then. <em>Check for updates</em> looks again by hand. Without
+internet (at rehearsal), use the zip as before.</p>
+<p><strong>Two themes:</strong> <em>Terminal</em> (the amber CRT look) and <em>Glass</em> (dark liquid glass: clear rounded panels and buttons, the
+system font, easier to read). Switch on the <strong>Look</strong> tab, top right. The choice is saved on the
+computer, not in the show.</p>
+<hr />
+<h2 id="3-show-tab-songs-parts-looks-and-flashes">3. Show tab: songs, parts, looks and flashes</h2>
+<h3 id="setlist-and-parts">Setlist and parts</h3>
+<ul>
+<li><strong>Getting started</strong>: while a song has no parts, the parts area shows the steps from nothing to a show (your lights,
+  a song, its parts, flashes, real lights), ticked off as you do them. Click a step to go to its tab; <em>Hide these
+  steps</em> puts them away for good.</li>
+<li><strong>Setlist</strong> (top left): the songs. In REAPER a song <strong>is a region</strong>: the setlist follows the project's regions. Each
+  song is matched to its region once: the same name, else a name that starts the other ("Whispers" and "Whispers in
+  the Void"), else the region in the same place in the set; matching renames nothing. A region with no song shows up as
+  a new song (at the end of the list); renaming a region afterwards renames its song, and renaming a song here renames
+  its region. <em>Up/Down</em> moves a song in the list.</li>
+<li><strong>+ Song</strong> in REAPER: select the song's audio in REAPER first (or put REAPER's cursor in it). Hedron asks for the
+  name (the file's, to start with) and the <strong>count-in</strong>: the region starts that many bars before the bar the audio
+  starts in (none, 1, 2 or 4 bars; <strong>2</strong> unless you pick another, and your pick is remembered). Then the region is
+  there and the song is in the setlist. If the audio starts too early in the project for the whole count-in, Hedron
+  says so: move the audio later and drag the region's start back. Without audio it says how, and can add an
+  empty song anyway. <em>Delete</em> also removes the song's region (the audio and MIDI stay).</li>
+<li><strong>Parts</strong> (below): the parts of the selected song. Click a part to go there. Drag parts to reorder them.</li>
+<li><strong>NEXT &gt;&gt;</strong> and <strong>&lt;&lt; PREV</strong> step through the parts by hand (also MIDI CC 20 and 21, for a foot switch).</li>
+</ul>
+<h3 id="library-looks">Library (looks)</h3>
+<p>Press <strong>Library</strong> to open the looks next to the setlist. There are two sets, switched at the top of the library:</p>
+<ul>
+<li><strong>Factory</strong>: the 128 looks that come with Hedron (and with the generated shows). They're <strong>locked</strong>, because
+  regenerating the shows replaces them: you can use them, but not change them.</li>
+<li><strong>My looks</strong>: 128 slots of your own. Nothing overwrites them: not loading the band show, not regenerating the shows.</li>
+</ul>
+<p>Banks A to H hold 16 looks each.</p>
+<ul>
+<li>Click a look to see it; in My looks (or with <em>Edit factory</em> on) change it in the <strong>Channels</strong> panel on the right.</li>
+<li><strong>To change a factory look</strong>, press <strong>Copy to My looks</strong> (or right-click it). The copy opens in My looks, ready to
+  change, and the factory look stays as it was.</li>
+<li>An empty My looks slot: click it, select lights and set channels, and it becomes a look. Give it a name.</li>
+<li><strong>Drag a look into a song's parts</strong> (or onto a flash pad) to use it there; My looks work everywhere a look does.</li>
+<li>Right-click a look for <em>Copy</em>, <em>Paste</em>, <em>Duplicate to next pad</em> and <em>Clear</em>.</li>
+<li><strong>Fade in</strong>: how long the change into this look takes, in milliseconds or as a note value that follows the tempo.</li>
+<li><strong>Edit factory</strong> unlocks the factory looks, if you really want to change one there. A factory look you change this
+  way stays exactly as you made it and no longer follows your rig (see below).</li>
+</ul>
+<p><strong>Factory looks follow your rig.</strong> The factory looks and flash pads aren't stored as fixed channel values but as what
+they're meant to do: "front lights red, left side", "heads sway on the drummer", "chase across the stage". Hedron
+builds them for the lights you've patched, and builds them again whenever you change the patch. So they work with
+different lights too:</p>
+<ul>
+<li>Lights without a dimmer get the brightness through their colours.</li>
+<li>Moving heads with a colour wheel get the closest slot (set in the fixture type's wheel, otherwise white).</li>
+<li>Chases run across the stage from left to right, whatever order the lights were patched in.</li>
+<li>A role nobody has falls back to the nearest one: no bars → the front lights; no light behind the drummer → the
+  centre or front lights. Only the moving-head moves need moving heads.</li>
+<li><strong>Looks made for what you have.</strong> A factory look that would light nothing on your rig (one that's only for moving
+  heads, on a rig without heads), or that comes out exactly like another look, gets its slot filled with something
+  your lights can do: first the same look on the lights that stand in for the heads (bars, else the front pars:
+  "Heads flicker 1/16" becomes "Bars flicker 1/16"), else a new look made for your lights (colours, movement and which
+  lights, different from every look in the library, like "Teal/blue front+bars strobe"). A slot a song or pad uses
+  keeps its look unless it would be dark. Looks whose names are about lights you don't have ("Sweep red", "Ignition
+  orange") get a name for what they do here ("Red glow", "Orange drums"). Pads for moving heads move to the stand-in
+  lights too ("Heads hit" becomes "Front hit"). A full rig keeps the library exactly as it is, and when lights you
+  didn't have are patched, the looks and pads for them come back.</li>
+</ul>
+<p>Each light's <strong>Role</strong> (Patch tab) says what the looks use it as. <em>Auto</em> works it out from the type and the place on
+stage, which is right most of the time.</p>
+<p><strong>My looks follow the rig too.</strong> When you make or change one of My looks, Hedron reads what it does, light by light:
+the colour (exactly the one you set), how bright, the other channels (strobe, program, gobo, prism, where the heads
+point) and the effects (a chase that runs across the stage is kept as a chase across the stage). Then it builds the
+look again from what it read and compares the two:</p>
+<ul>
+<li><strong>Follows the rig</strong> (the line under the look's name): it comes out the same, so Hedron can build it for other
+  lights too: another place's rig, a light you moved or added. On the lights you made it on nothing changes.</li>
+<li><strong>Made for this rig:</strong> and why, for example <em>the two left front lights differ</em> (two lights of the same kind on the
+  same side set differently) or <em>Bar L has channels only that light knows</em> (a pixel bar's second segment): Hedron
+  can't say that for other lights, so the look stays exactly as you made it, for this rig. On another rig Hedron
+  plays the closest version it could read.</li>
+<li><strong>Keep exactly as made</strong> (under the line): tick it for a look that must stay exactly as it is on this rig. Hedron
+  never builds it again here, not even when you move a light. On another rig Hedron plays its own version of it (the
+  line says <em>Made for Our rig: Hedron's own version here</em>), or it stays dark there when Hedron found nothing in it
+  for those lights.</li>
+<li>Change a look again and it's read again (the tick stays). A set from before this is read once when it's opened.</li>
+</ul>
+<p>What carries over to other lights, and what doesn't:</p>
+<ul>
+<li>An exact colour is sent as the same numbers, but another light may show it a little differently (other LEDs,
+  another white). A light with a colour wheel takes the closest colour it has.</li>
+<li>Gobos, prisms and channels Hedron doesn't know only go to the same kind of moving head; other heads stay open
+  (no gobo, no prism).</li>
+<li>Where the heads point comes over as it is: heads in another room need their own calibrating (Calibrate tab).</li>
+<li>Lights the other rig doesn't have: the nearest ones it has (no bars: the front lights; a look only for moving
+  heads goes to the lights that stand in for them, as with the factory looks), but never over lights the look
+  already lights itself (front red, bars blue, no bars: the front stays red; front off, bars blue: the front goes
+  blue).</li>
+</ul>
+<p><strong>Editing a look:</strong> click lights in the stage view (shift-click adds more), then set their channels in the Channels
+panel. The colour swatches set a colour in one click; <em>Full</em> and <em>Off</em> set the selected channels; <em>FX</em> makes a channel
+move with the tempo (pulse, chase, strobe...; <em>Fade, then off</em> fades out over the first half of each cycle and stays
+dark for the second: a moving head lit going one way and dark coming back, like the <strong>Heads dive</strong> pad in the band
+shows: the heads swing from up to over the audience every 2 beats, fading out on the way down, dark on the way up). <em>Spread phase</em> staggers an effect across the selected lights, which turns
+it into a chase.</p>
+<h3 id="flash-pads">Flash pads</h3>
+<p>There are <strong>48 flash pads</strong>, under the stage view, <strong>8 per page</strong>. The page buttons (1-8 ... 41-48) switch pages. A
+page button gets an orange dot when a pad on that page is on, so a flash from MIDI on another page is never invisible.</p>
+<ul>
+<li><strong>Hold</strong> a pad to flash it.</li>
+<li><strong>Drag a look</strong> from the library onto a pad to set it up. It takes the selected lights, or all of them.</li>
+<li><strong>Right-click</strong> a pad for:</li>
+<li><strong>Use the selected lights / all lights</strong>: which lights the flash takes over.</li>
+<li><strong>Latch (L)</strong>: press on, press again off, instead of only while held.</li>
+<li><strong>Bump (B)</strong>: only the brightness goes up; the lights keep the colours of the look that's on. Good for drum hits.
+    A light with a dimmer only gets brighter in whatever colour it has (a dark light stays dark). Lights without a
+    dimmer channel (cheap RGB pars) get their colour pushed up to full instead, and so that the hit shows on them too:
+    one that's dark flashes in the pad's own look (white for the drum pads), one that's already at full flashes
+    halfway toward the pad's colour (a whiter hit).</li>
+<li><strong>Fade out after release (F)</strong>: the flash fades out over some beats instead of cutting off.</li>
+<li><strong>Takes from its lights</strong>: everything (default), or only part of them, so pads can be layered on the moving heads:
+    <strong>only where they point (P)</strong> (pan/tilt), <strong>colour, brightness and gobo but not where they point (C)</strong>, or
+    <strong>only gobo and prism (G)</strong>. Hold <em>Heads cross</em> + <em>Heads red</em> + <em>Gobo star</em> together and you get red stars crossing
+    above the drummer. A pad further right wins where two pads take the same channel.</li>
+<li><strong>Rename</strong>, <strong>Clear</strong>.</li>
+<li>Each pad shows its number and its MIDI note (pad 1 = C7 = note 96, unless the MIDI tab moves the first pad note: the
+  Banshee show starts at G#5 = note 80 so all 48 pads have a note). Hover over a pad to see what it's set to.</li>
+</ul>
+<hr />
+<h2 id="4-playing-a-show-from-reaper">4. Playing a show from REAPER</h2>
+<p><strong>Starting from scratch?</strong> The download has a <strong>Hedron starter</strong> folder: an empty REAPER project with Hedron on a
+track, the rig, the looks and the flash pads, but no songs. Open <code>Hedron starter.RPP</code>, drop a song on its audio track
+and follow its <code>README.txt</code> (parts from markers, then flashes). It's also the folder to give someone who wants to try
+Hedron. Or start in any REAPER project: put Hedron on a track and follow <strong>Getting started</strong> on the Show tab.</p>
+<p>Hedron listens to the MIDI on its own track:</p>
+<table>
+<thead>
+<tr>
+<th>MIDI</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CC 23, value <em>n</em></td>
+<td>Picks song <em>n</em>+1 (value 0 = first song). VST3 plugins don't get program changes in REAPER, so this is the one to use.</td>
+</tr>
+<tr>
+<td>Program change <em>n</em></td>
+<td>Also picks song <em>n</em>+1, where the host passes it on.</td>
+</tr>
+<tr>
+<td>Note 0 (C-1) and up</td>
+<td>Part 1, part 2, ... of the current song.</td>
+</tr>
+<tr>
+<td>Note 96 (C7) and up</td>
+<td>Flash pads 1 to 32 (all 48 if the first pad note is 80 or lower), held as long as the note.</td>
+</tr>
+<tr>
+<td>CC 20 / CC 21 (64+)</td>
+<td>Next / previous part.</td>
+</tr>
+<tr>
+<td>CC 22 (64+)</td>
+<td>Tap tempo.</td>
+</tr>
+<tr>
+<td>CC 7</td>
+<td>Master. CC 8 (64+): blackout.</td>
+</tr>
+</tbody>
+</table>
+<p>All of these can be changed on the <strong>MIDI</strong> tab.</p>
+<p>The generated shows put one MIDI item per song on the Hedron track. It sends the song (CC 23) again before every part,
+so starting playback anywhere in the set picks the right song.</p>
+<h3 id="writing-the-cues-from-markers-no-midi-editing">Writing the cues from markers (no MIDI editing)</h3>
+<p>Instead of drawing the notes by hand, let REAPER write them from markers:</p>
+<ol>
+<li><strong>Once:</strong> in REAPER, <em>Actions &gt; Show action list &gt; New action &gt; Load ReaScript</em>, pick
+   <code>Hedron - write cues from markers.lua</code> (it comes with Hedron). Give it a shortcut if you like.</li>
+<li>In Hedron, give the song its <strong>parts</strong> (Part 1 = Intro look, Part 2 = Verse look, ...).</li>
+<li>In REAPER the song needs a <strong>region</strong> named like the song in Hedron's setlist. Put a <strong>marker</strong> where each part starts:</li>
+<li><strong>unnamed</strong> markers are taken in order: the first is Part 1, the next Part 2, ...</li>
+<li>a marker named <strong>exactly like a part</strong> ("Chorus 2") uses that part</li>
+<li>a marker named with a <strong>number</strong> ("3", "#3", "3 back to the riff") uses that part number, to go back to an earlier
+     part; the markers after it carry on from there</li>
+<li>markers starting with <strong>!</strong> are ignored (stop markers)</li>
+<li>Put the edit cursor inside the song and run the action. It shows which marker gets which part; press OK.</li>
+</ol>
+<p>It writes one MIDI item, <em>Hedron parts - song name</em>, on the Hedron track: the song select and the part's note at every
+marker. Run it again after moving markers: it rewrites the part notes in the song's item (its own or the generated
+one), and the <strong>flash notes in it stay</strong>. Flash pads aren't written; add them in the item by hand.</p>
+<h3 id="note-names-in-the-midi-editor">Note names in the MIDI editor</h3>
+<p>So the MIDI editor shows <em>Part 3</em>, <em>Flash 5 Big hit</em> or <em>Next part</em> instead of note numbers:</p>
+<ol>
+<li>On the <strong>MIDI</strong> tab press <strong>Export note names</strong> (or use the <code>Hedron.txt</code> that comes with the plugin).</li>
+<li>In REAPER's MIDI editor: <em>File &gt; Note/CC names &gt; Load note/CC names from file</em> and pick it.</li>
+<li>Set the editor to show names (<em>View &gt; Mode: named notes</em>).</li>
+</ol>
+<h3 id="timeline-tab-the-song-as-lights">Timeline tab: the song as lights</h3>
+<p>The <strong>Timeline</strong> tab (F2) shows the song the way the lights see it, read straight from the MIDI items on the Hedron track:</p>
+<ul>
+<li><strong>Ruler:</strong> REAPER's bars, the song regions (top) and the part markers.</li>
+<li><strong>Parts:</strong> each part as a block from its note to the next one, named like on the Show tab and coloured by its look.
+  The part that's playing has an orange frame.</li>
+<li><strong>One row per flash pad</strong>, with every flash note as a bar, grouped by the lights they hit: a header per group
+  (named after your lights without the side, so <em>Drum L</em> and <em>Drum R</em> make <em>Drum</em>), pads on three or more groups under
+  <em>All lights</em>. Pads that only change the brightness ("bright") take the colour of the part they're in. Muted notes
+  are drawn as outlines. Hover over anything for its name and bar.</li>
+</ul>
+<p><strong>The toolbar</strong> (one row): the tools as icons (select, draw, paint, erase; hover for their keys), the paint pattern
+(only while Paint is picked), <strong>Link</strong>, the record button with its menu, <strong>Mark</strong>, the <strong>Song</strong> menu (<em>Parts from
+markers</em>), undo and redo, and the <strong>Stage</strong> menu. Left of the ruler: the bar the playhead is in, <strong>Follow</strong> and the
+<strong>Grid</strong>; above the pad names: which <strong>Pads</strong> have rows. Messages show for a few seconds at the bottom of the timeline.</p>
+<p>It follows REAPER's playhead (<strong>Follow</strong>; scrolling or dragging while it plays turns that off). Getting around:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Middle mouse button</strong></td>
+<td>grab the timeline and move it, sideways and up/down (the hand)</td>
+</tr>
+<tr>
+<td><strong>Scroll</strong></td>
+<td>the pad rows up and down (sideways when they all fit)</td>
+</tr>
+<tr>
+<td><strong>Shift + scroll</strong> / trackpad sideways</td>
+<td>along the song</td>
+</tr>
+<tr>
+<td><strong>Cmd/Ctrl + scroll</strong>, pinch</td>
+<td>zoom in and out along the song</td>
+</tr>
+<tr>
+<td><strong>Alt + scroll</strong></td>
+<td>taller or shorter pad rows</td>
+</tr>
+<tr>
+<td><strong>Grid</strong></td>
+<td>the grid size (1 bar to 1/32, triplets, or <em>Adaptive</em>, which gets finer as you zoom in)</td>
+</tr>
+<tr>
+<td><strong>F</strong></td>
+<td>fit the song under the playhead</td>
+</tr>
+<tr>
+<td><strong>I</strong> / <strong>O</strong></td>
+<td>in and out: REAPER's time selection starts / ends at the playhead (the edit cursor when stopped), on the grid</td>
+</tr>
+<tr>
+<td><strong>H</strong></td>
+<td>Flashes from the drums again with the last settings, on the time selection if there is one</td>
+</tr>
+<tr>
+<td><strong>Esc</strong></td>
+<td>let go of the picked hits or parts; with nothing picked, clear the time selection</td>
+</tr>
+<tr>
+<td><strong>Right-click the ruler</strong></td>
+<td>whole song, zoom, row height, follow</td>
+</tr>
+<tr>
+<td><strong>Pads</strong></td>
+<td>every pad, only the ones the set uses, or one group of lights</td>
+</tr>
+</tbody>
+</table>
+<p>A <strong>click</strong> moves REAPER's cursor there, snapped to the grid (hold Alt for no snapping). While REAPER is stopped the
+lights also switch to the part you clicked, so you can see it.</p>
+<p>The <strong>Stage</strong> menu shows the stage view next to the timeline (drag the bar between them to share the room), in a
+window of its own (for example on a second screen; close that window to dock it back), or not at all. Hedron
+remembers it.</p>
+<p><strong>Writing the lights.</strong> The hits are the flash notes in the song's MIDI item on the Hedron track; the timeline changes
+them for you. Pick a tool (the key in brackets also works):</p>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Select</strong> (S)</td>
+<td>click a hit, or drag a box around hits; drag them to move (to another pad too). Cmd/Ctrl while dragging copies.</td>
+</tr>
+<tr>
+<td><strong>Draw</strong> (D)</td>
+<td>click adds a hit one grid step long; drag right to make it longer. Drag a hit to move it, its end to change its length.</td>
+</tr>
+<tr>
+<td><strong>Paint</strong> (B)</td>
+<td>drag along a row: a hit on every grid step (half a step long, so they flash instead of melting into one).</td>
+</tr>
+<tr>
+<td><strong>Erase</strong> (E)</td>
+<td>click or drag over hits to take them out.</td>
+</tr>
+</tbody>
+</table>
+<p>In every tool <strong>right-click erases</strong> and <strong>Alt</strong> turns snapping off. A hit on a pad whose look moves (a pulse,
+chase, strobe, a head dive) opens a menu on right-click instead: <strong>Speed</strong> plays that hit's effects slower or faster
+(1/4x, 1/2x, 2/3x, normal, 1.5x, 2x, 4x, each shown with the note value the effect becomes, e.g. "2x faster (1/32)")
+and <strong>Delete</strong>; with several hits picked, it changes all of them. Dragging with the right button still erases. A hit with
+its own speed shows it ("2x") on the hit. A part's menu (double-click or right-click it) has <strong>Speed (this time only)</strong>
+the same way, for that one part change. The speed is kept in the note's velocity (1-6 are the speeds, everything else
+plays normally), so it stays with the note when it's moved or copied, also in REAPER. Holding a pad's name keeps the pad on for as long as you hold it (a preview, also while REAPER plays), and a new hit
+fires its pad, so you see it on the stage (while REAPER is stopped). A hit's length is how long a pad stays on; a
+latching pad switches on and off with each hit.</p>
+<p>With hits selected, a small bar shows above them: <strong>Cut</strong>, <strong>Copy</strong>, <strong>Repeat</strong> (the selection again right after
+itself, in whole bars) and <strong>To repeats</strong>. <strong>V</strong> pastes what you copied at REAPER's cursor (click the ruler to put it). Hits have to be inside a song's MIDI item; ones outside are
+left out (the timeline says how many).</p>
+<p><strong>Undo:</strong> one Undo for both. <strong>Cmd/Ctrl+Z</strong> anywhere in REAPER (or <em>Edit &gt; Undo</em>) takes back the newest change in the
+project, whether it was made in the timeline or in REAPER, and <strong>Cmd/Ctrl+Shift+Z</strong> redoes. Hedron's undo and redo
+arrows, Z and Y do the same. (REAPER keeps no undo steps of its own for what a plugin changes, so Hedron keeps them and
+catches REAPER's Undo when its change is the newest.) REAPER's undo history window doesn't list the timeline's
+changes. The project is marked as changed after every edit, so REAPER asks to save.</p>
+<p><strong>Parts from markers (the quick start).</strong> Put a REAPER marker where each part of the song starts and name it with a
+few words, then put REAPER's cursor in the song and choose <strong>Song &gt; Parts from markers</strong>. Hedron fills the song's part list,
+gives every part a look and writes the part notes (your flash notes stay). One click of Undo takes it all back.</p>
+<table>
+<thead>
+<tr>
+<th>In the marker</th>
+<th>What it does</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a number 1-5</td>
+<td>the energy (also e1-e5)</td>
+<td><code>Intro 1</code>, <code>Chorus 4</code></td>
+</tr>
+<tr>
+<td>colours</td>
+<td>red, orange, blue, purple, teal, white, warm (also rot, blau, lila, weiss)</td>
+<td><code>Verse 2 red</code>, <code>Chorus 4 blue white</code></td>
+</tr>
+<tr>
+<td>movement</td>
+<td>breathe, pulse, chase, strobe, swap, build-up, still</td>
+<td><code>Bridge 3 chase</code></td>
+</tr>
+<tr>
+<td>chase direction</td>
+<td>left to right, right to left, outside in, inside out</td>
+<td><code>Drop 5 chase outside in</code></td>
+</tr>
+<tr>
+<td>speed</td>
+<td>slow, fast</td>
+<td><code>Outro 1 slow</code></td>
+</tr>
+<tr>
+<td>lights</td>
+<td>drums, front (tops), bars, ignition, heads, no heads</td>
+<td><code>Break 2 drums red</code></td>
+</tr>
+<tr>
+<td>moving heads</td>
+<td>sweep, circle, nod, up, cross, audience, gobo, prism</td>
+<td><code>Solo 5 heads circle gobo</code></td>
+</tr>
+<tr>
+<td>dark</td>
+<td>a dimmer version</td>
+<td><code>Intro 1 dark</code></td>
+</tr>
+<tr>
+<td>a look's name</td>
+<td>that look</td>
+<td><code>Outro 2 galaxy</code></td>
+</tr>
+</tbody>
+</table>
+<p>Everything else is the part's name. Markers with the same words are the same part, so every <code>Chorus 4</code> plays one
+part (and <strong>Link</strong> works on them).</p>
+<p>How it chooses: from the library first, else it makes a look to order (stored in My looks, marked as made
+automatically; when My looks is full it reuses automatic looks nothing uses any more, never your own). It prefers
+<strong>looks that move</strong>: calm parts breathe a little with the phase spread across the stage, louder ones pulse and chase,
+the loudest chase fast or strobe. A static look only when the marker says <code>still</code>. Without colours the song gets two
+of the band's colours, picked from its name; calm parts lead with the second. Two different parts in a row never get
+the same look. Not what you wanted? Double-click the part:</p>
+<ul>
+<li><strong>Another look</strong> puts in the next best look for the part's words (again for the one after that).</li>
+<li><strong>Keep this look when building from markers</strong> (a tick; the part says <em>(kept)</em>): building again leaves its look alone,
+  so you can change the other markers' words and press the button as often as you like.</li>
+</ul>
+<p><strong>Mark mode.</strong> Instead of typing markers: press <strong>Mark</strong>, play the song and press <strong>1</strong> (calm) to <strong>5</strong> (loudest), on
+the keyboard or the buttons in the row that appears under the tools, where a new part starts. A marker goes on the
+nearest bar: <em>Part A 3</em>, <em>Part B 1</em> and so on (pressing again on the same bar changes its energy). <strong>A part that comes
+again</strong> (the second chorus): press its <strong>letter</strong> (A, B, ...) or its button under <em>Again</em>: the marker gets the same
+words, so it becomes the same part. <strong>Song &gt; Name the marks</strong> lists the song's parts (A, B, ... and how often each
+comes) with their words: type the real ones ("Chorus 4 blue") and every marker of that part changes; <em>Rename and make
+the parts</em> builds the parts right away. Rename them where you care
+("Chorus 4 blue"): double-click a marker on the timeline's ruler. Give repeats the same words, then <strong>Song &gt; Parts from markers</strong>. While Mark is on, the number keys mark
+instead of picking tools; adding markers goes into the timeline's Undo too.</p>
+<p><strong>Flashes from the drums.</strong> <strong>Song &gt; Flashes from the drums...</strong> finds the drum hits in a track and writes them as
+flash hits. It works with an <strong>audio</strong> drum stem (the whole song works roughly) and with <strong>programmed MIDI drums</strong>
+(read note by note, so nothing is missed).</p>
+<ul>
+<li><strong>Track</strong>: the tracks with audio or MIDI (it picks one called <em>drums</em>). A track with both: choose its audio or its MIDI.</li>
+<li><strong>Drums and pads</strong>: which pad the kicks, snares, crashes, toms and hi-hat/ride go on (<em>leave out</em> for none). It picks
+  pads named Kick, Snare and Big hit; toms and hi-hat are left out until you pick a pad. Audio finds kicks, snares and
+  crashes; MIDI all five. <strong>MIDI notes</strong>: which notes are which drum, General MIDI to start with (kick 35 36, snare
+  38 40, crash 49 52 55 57, toms 41-50, hi-hat and ride 42 44 46 51 53 59). Change them for a drum plugin with
+  another map.</li>
+<li><strong>Pads</strong> (one line per drum): click it and tick the flash pads that drum goes on. With <strong>two or more</strong> a second box appears: <strong>Together</strong> flashes all of them on every hit, <strong>Alternate</strong> takes them in turn (A B A B, or A B C A B C), <strong>Random</strong> stays on one pad for a few hits, then switches to another one at random (never the same pad twice in a row). Alternate and Random start over at the start of each <strong>part</strong>, so a chorus never begins in the middle of a pattern. The result is ordinary flashes on those pads.</li>
+<li><strong>Random runs</strong>: how long Random stays on one pad: <em>Short</em> 1 to 3 hits, <em>Medium</em> 2 to 6 (the start), <em>Long</em> 4 to 12. Each run gets its own length in that range. The pattern is the same every time for the same song and settings, and each part has its own; <strong>Shuffle again</strong> (next to <em>Find the hits</em>) writes another one.</li>
+<li><strong>From</strong> (audio, next to each drum): <em>the track above</em>, or the drum's <strong>own track</strong>, a stem: the kick mic, the snare
+  mic, the overheads (in the app: the drum stems from a recording, see section 11). Every hit on its own track is that
+  drum, so toms and hi-hat work from audio too, and a kick never counts as a snare. Tracks named like a drum (<em>Kick</em>,
+  <em>Snare</em>, <em>Tom</em>, <em>OH</em>, <em>Overheads</em>, <em>Hat</em>) are picked by themselves.</li>
+<li><strong>Which hits</strong>: all of them, the louder half or the loudest quarter (of each drum).</li>
+<li><strong>Softer hits too</strong>: to the right, quieter hits count too (MIDI: lower velocities; in the middle velocity 55 and up).</li>
+<li><strong>At most one per</strong>: every hit, or one per 16th, 8th, beat or bar on a pad (a blast beat as every hit is a lot of
+  flashing).</li>
+<li><strong>Hit length</strong>: a blink (1/32), 1/16, 1/8, a beat, or until the pad's next hit.</li>
+<li><strong>Snap to</strong>: <strong>Automatic</strong> (the start), off (as played), 16ths, 8ths or beats. Automatic works the way a human drummer plays: each drum is judged against its own neighbours, so a double kick under quarter-note snares works. A hit in a fast run (the hit before or after it is closer than about an 8th: double kicks, fills, blast beats) goes to the nearest 16th. A hit that stands alone (the hits on both sides a beat or more away) goes to the beat if it is within a 16th of one, otherwise to the nearest 8th. Any other hit goes to the nearest 8th. Two hits of one drum landing on the same point become one flash. It follows tempo changes.</li>
+<li><strong>Nudge</strong>: moves every hit earlier or later; lights that react a little late look right at -20 to -40 ms.</li>
+<li><strong>Where</strong>: the whole song REAPER's cursor is in, the part at the cursor, or REAPER's time selection. With a time
+  selection there, it starts on that. Quickest for one stretch: <strong>I</strong> and <strong>O</strong> in the timeline (or drag along the
+  ruler) to mark it, then <strong>H</strong>: the same settings again on that stretch, no window (the first time, H opens it).
+  <strong>Esc</strong> clears the time selection afterwards.</li>
+<li><strong>Replace those pads' old hits there</strong>: their earlier hits in that stretch go first, so you can try again with other
+  settings. One undo step either way. The settings are kept on the computer for the next time (and for H).</li>
+</ul>
+<p><strong>Messages</strong> at the bottom of the timeline wrap and stay longer the longer they are. Warnings and ones that tell you
+what to do next stay until you click them away ([x]).</p>
+<p><strong>Speed tools.</strong></p>
+<ul>
+<li><strong>Patterns:</strong> the menu next to the tools picks what <strong>Paint</strong> lays down: a hit on every grid step, or a rhythm
+  (the downbeat, 1 and 3, backbeat, quarters, 8ths, offbeat 8ths, 16ths, gallop, push, dotted 8ths). Painting with a
+  rhythm lays it bar by bar over where you drag.</li>
+<li><strong>Link:</strong> while it's on, hits you add, move or take out in a part change the same way every other time that part
+  comes in the song, at the same place from the part's start. It works where the song uses the same part more than
+  once (make a later chorus play the first chorus's part with <em>Play another part here</em>). Undo takes all of it back.</li>
+<li><strong>To repeats</strong> (on the selection bar): copies the selected hits into every other time their part comes in the song.</li>
+<li><strong>Every other down</strong> (on the selection bar, or <strong>A</strong>): every other selected hit (the 2nd, 4th, ... in time) moves one
+  row down, so a run of hits alternates between two pads (left / right, drums / tops).</li>
+<li><strong>Record</strong> (the red dot): record the pads while REAPER plays. Press it: from a stop REAPER counts in one bar and plays. Play
+  the pads by holding their names in the timeline, or with a MIDI pad controller on Hedron's track (arm the track and
+  turn on input monitoring). The take shows in red; press it again (or stop REAPER) and it's written as one step
+  you can undo. In its menu (the small triangle): <strong>Quantize</strong> snaps the hits to the grid (<em>Adaptive</em> records on
+  16ths), <strong>Loop the part</strong> has REAPER loop
+  the part the cursor is in while you record. Notes the item already has (it plays along) aren't recorded twice.</li>
+</ul>
+<p><strong>Time selection.</strong> Drag along the ruler to select a stretch of time (REAPER's own time selection: it shows there too),
+or press <strong>I</strong> and <strong>O</strong> in the timeline to set where it starts and ends, at the playhead (the edit cursor when
+stopped), on the grid. It shows as a band over the timeline; <strong>Esc</strong> (with no hits picked) or right-click the ruler clears it. Flashes from the drums
+works on it, and so does copying: with no hits picked, <strong>C</strong> (or <strong>X</strong>) copies every hit that starts inside it, on all
+pad rows, and picks them. <strong>V</strong> then pastes them at REAPER's cursor in the same place against it as against the In
+point, so set the cursor on the bar where the In point's bar should go.</p>
+<p><strong>Markers on the ruler.</strong> The ruler shows REAPER's markers (and the songs' regions above them). <strong>Double-click a
+marker</strong> to change its words or remove it; right-click it for the same. Renaming a marker doesn't change the parts
+by itself: press <strong>Song &gt; Parts from markers</strong> again to build them from the new words.</p>
+<p><strong>Parts.</strong> The parts lane is the song's parts in order:</p>
+<ul>
+<li>
+<p><strong>No parts yet?</strong> Double-click (or right-click) the empty parts lane where the song is and choose <strong>Add a part
+  here</strong>. Type its words like a marker ("Intro 2", "Verse 3 red"): Hedron puts a marker there and builds the song's
+  parts from its markers, so the song gets its part list, a look and its MIDI item on the Hedron track in one step.
+  The first part starts with the song (its region, or the stretch up to the next song when there's no region).</p>
+</li>
+<li>
+<p><strong>Click a part</strong> to pick it (REAPER's cursor goes there too), <strong>Shift-click</strong> to pick more or let one go, or <strong>drag
+  across the parts lane</strong> to pick every part the drag touches. <strong>X</strong> (or Backspace) removes the picked part changes
+  in one go: their notes, the song and program changes written with them and the REAPER markers they were built from
+  (so building from markers again doesn't bring them back). The part before each one carries on. Esc lets go, Z
+  brings them back.</p>
+</li>
+<li><strong>Drag the start of a part</strong> to move where it begins. The part's note moves, and so do the song and program change
+  written with it and a REAPER marker within a tenth of a second; stage mode's PART buttons follow too.</li>
+<li><strong>Double-click</strong> (or right-click) a part for its menu:</li>
+<li><strong>Look</strong>: the look for this part, for every time it comes in the song (choose from the looks the song uses, My
+    looks or the factory looks). While REAPER is stopped the lights show it right away.</li>
+<li><strong>Play another part here</strong>: this change plays another of the song's parts (its marker gets that part's words).</li>
+<li><strong>Rename this part</strong>: for every time it comes in the song (its markers get the new name too).</li>
+<li><strong>Marker words</strong>: the words of the marker the part came from (rename it here).</li>
+<li><strong>Part change at bar ...</strong>: a new part change where you clicked. <strong>New part...</strong> asks for its words, like a
+    marker ("Bridge 3 purple sweep"), and picks a look for them; or choose one of the song's parts to bring it back
+    there (a chorus again). Either way a marker with the part's words goes there too, so building from markers again
+    keeps it.</li>
+<li><strong>Remove this part change</strong>: the part before carries on (with several picked: <strong>Remove the picked part
+    changes</strong>).</li>
+</ul>
+<p>All of these go into the timeline's Undo.</p>
+<p><strong>Keys:</strong> click in the timeline first. Then the usual keys work there (REAPER gets them back as soon as you click in
+REAPER): <strong>Delete</strong> or <strong>Backspace</strong> deletes the selected hits (or the picked part changes), the <strong>arrows</strong> move the
+selected hits a grid step or a pad row, <strong>Cmd/Ctrl + C / X / V / A / D</strong> copy, cut, paste, select the song's hits,
+duplicate, and <strong>Cmd/Ctrl+Z</strong> undoes. The plain letters work too:</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S D B E</strong></td>
+<td>the tools: Select, Draw, Paint, Erase</td>
+</tr>
+<tr>
+<td><strong>C</strong> / <strong>V</strong></td>
+<td>copy the selected hits (none picked: all hits in the time selection) / paste them at REAPER's cursor</td>
+</tr>
+<tr>
+<td><strong>X</strong></td>
+<td>cut (copy and delete); with parts picked, remove those part changes</td>
+</tr>
+<tr>
+<td><strong>R</strong></td>
+<td>repeat the selection right after itself</td>
+</tr>
+<tr>
+<td><strong>F</strong></td>
+<td>fit the song under the playhead</td>
+</tr>
+<tr>
+<td><strong>Z</strong> / <strong>Y</strong> (or Shift+Z)</td>
+<td>undo / redo</td>
+</tr>
+</tbody>
+</table>
+<p>The buttons' tooltips show the same letters. The space bar stays REAPER's (play and stop).</p>
+<p>It needs Hedron as a <strong>VST3 in REAPER</strong>; in other hosts and the standalone app the tab says so.</p>
+<h3 id="stage-mode-big-buttons-for-the-gig">Stage mode: big buttons for the gig</h3>
+<p>Press <strong>Stage</strong> in the header (or F12). The window turns into a few big controls: the song and part you're on, <strong>PLAY /
+STOP</strong>, <strong>&lt;&lt; SONG</strong> and <strong>SONG &gt;&gt;</strong>, <strong>&lt; PART</strong> and <strong>PART &gt;</strong>, <strong>STOP + BLACKOUT</strong>, and the setlist (tap a song to go
+there). REAPER keeps playing the tracks as always; Hedron tells it what to do.</p>
+<ul>
+<li><strong>Lock</strong> makes the buttons ignore stray clicks (hold it for a second to unlock). The foot switch still works.</li>
+<li><strong>Foot switch / MIDI controller</strong> (value 64 or more): CC 24 play/stop, CC 25 next song, CC 26 previous song, CC 27
+  stop + blackout, CC 20/21 next/previous part. Change them on the MIDI tab.</li>
+<li><strong>Keys:</strong> space = play/stop, left/right = song, up/down = part, Esc = leave stage mode.</li>
+<li><strong>STOP + BLACKOUT</strong> stops REAPER and darkens the lights; press it again (LIGHTS BACK ON) to bring them back.</li>
+<li>Going to another song stops REAPER first, then moves to the song, ready to play.</li>
+</ul>
+<p><strong>Set up REAPER once (per laptop):</strong></p>
+<ol>
+<li>REAPER: <em>Options &gt; Preferences &gt; Control/OSC/web</em>, press <strong>Add</strong>.</li>
+<li>Control surface mode: <strong>OSC (Open Sound Control)</strong>. Device name: <em>Hedron</em>. Mode: <strong>Local port [receive only]</strong>.
+   Local listen port: <strong>8000</strong> (the port on Hedron's MIDI tab). Pattern config: <strong>Default</strong>. OK, then OK in Preferences.</li>
+<li>The songs' <strong>regions are numbered in setlist order</strong>: region 1 is song 1, region 2 song 2, ... (REAPER shows the
+   numbers in <em>View &gt; Region/Marker Manager</em>).</li>
+</ol>
+<p>If PLAY does nothing, the stage screen says <em>REAPER didn't start</em>: check those settings.</p>
+<h3 id="recording-the-gig-multitrack-from-the-mixer">Recording the gig (multitrack from the mixer)</h3>
+<p>With a mixer that works as an audio interface (USB), REAPER can record every channel while it plays the set.</p>
+<p><strong>Set up once in the set project:</strong></p>
+<ol>
+<li>Connect the mixer by USB and pick it as REAPER's audio device (<em>Preferences &gt; Audio &gt; Device</em>), with all its
+   channels as inputs.</li>
+<li>Add one track per mixer channel you want to keep (e.g. put them in a folder called <em>Recording</em>). Set each track's
+   input to its mixer channel, and <strong>arm</strong> it (the red record button on the track).</li>
+<li><em>Preferences &gt; Recording</em>: turn off the question after stopping (<em>prompt to save/delete/rename new files</em>), so no
+   window pops up on stage. Record as WAV, 24 bit.</li>
+<li>Check there's enough disk space: one hour of 16 channels at 48 kHz/24 bit is about 8 GB.</li>
+</ol>
+<p><strong>On stage:</strong> in stage mode press <strong>Record</strong> (it turns red: <em>Record: ON</em>), then <strong>PLAY + REC</strong>. REAPER plays the
+song and records the armed tracks; <strong>STOP</strong> ends the take. Every song becomes its own take, under the song. The
+status shows <strong>RECORDING</strong> in red while it records. Record can only be switched while REAPER is stopped.</p>
+<p>Only armed tracks are recorded: if nothing is armed, REAPER shows its record button but nothing is kept.</p>
+<p>The Hedron app records by itself, without REAPER: see <em>Recording: REC</em> in section 11 (it also makes the drum stems
+for the lights from a take).</p>
+<hr />
+<h2 id="5-patch-tab-the-lights-and-their-types">5. Patch tab: the lights and their types</h2>
+<p>In the Hedron app the Patch section starts with <strong>Light rig</strong>: a set can hold the lights of several rooms, and each
+place plays with its own (see <a href="#rigs-other-lights-at-another-place">Rigs: other lights at another place</a>).</p>
+<h3 id="fixtures">Fixtures</h3>
+<p>The list shows every light, its type and its DMX addresses. <code>2/9</code> means universe 2 (the box's second output), address 9.</p>
+<ul>
+<li>Select a light to change its name, type, address, universe and how it's drawn (beam angle, size, rotation, <em>Faces
+  the audience</em>, <em>On a stand</em>).</li>
+<li><strong>Faces the audience</strong> / <strong>Faces the band</strong>: how the stage view draws a light that doesn't shine down onto the stage.
+  <em>Faces the audience</em> (behind the band, pointing out): a glowing face. <em>Faces the band</em> (in front of the stage, a
+  front wash on the floor or on stands, pointing back): seen from behind, with its light washing over the band, the
+  drum kit and the floor where it aims (<em>Aim</em> turns it left or right). Place it low in the stage view, in front.</li>
+<li><strong>House light</strong>: the light's colour stays a warm white whatever the looks and flashes do; only how bright it is
+  follows the show (its dimmer channel, or for a light without one its overall level). No strobe, no colour changes.
+  Made for front lights that light the band like house lights.</li>
+<li><strong>Role</strong>: what the factory looks use the light as: <em>Front</em>, <em>Back (behind the drummer)</em>, <em>Bar</em>, <em>Moving head</em> or
+  <em>Centre</em>. <em>Auto</em> picks it from the type and where the light stands, and shows what it picked. The list shows each
+  light's role and side (L, R); left and right come from the light's place in the stage view, so drag the lights to
+  where they really are.</li>
+<li><strong>Add fixtures</strong>: pick a type, how many, the start address and a name. Several lights get numbered and placed in a row.</li>
+<li><strong>Duplicate</strong> copies the selected lights to the next free addresses. <strong>Delete</strong> removes them.</li>
+<li><strong>Test each light</strong> (above the list): one light after the other goes white for a moment, gets picked in the list and
+  is named with its DMX address ("RGBW Par 3 (DMX 9-12)"). Walk the rig and check that the right light comes on.
+  Press it again to stop (it also stops when you leave the tab).</li>
+<li>Problems (overlapping addresses, lights past 512) show in red under the list.</li>
+</ul>
+<h3 id="finding-your-light-in-the-fixture-library">Finding your light in the fixture library</h3>
+<p>Before typing channels by hand, look the light up: under <strong>Fixture types</strong> press <strong>From library...</strong>. It searches the
+Open Fixture Library (open-fixture-library.org), a free collection of over 600 lights made by lighting people.</p>
+<ol>
+<li>Search for the maker or the model ("stairville par", "moving head").</li>
+<li>Pick the light, then the <strong>mode</strong> that matches the light's own menu (e.g. <em>14-channel</em>).</li>
+<li>Check the channel list and the notes (e.g. a channel that is dimmer and strobe in one), press <strong>Use this</strong>.</li>
+<li>The channels land in the editor: compare them with the manual, then <strong>Save as new type</strong>.</li>
+</ol>
+<p>The whole library is built into Hedron, so it works without internet (at rehearsal too). With internet, Hedron also
+looks for lights added since (every two weeks at most). Cheap lights are often sold under many names, so yours may not
+be there: then make the type by hand or from a photo of its DMX chart, below.</p>
+<h3 id="making-your-own-fixture-type">Making your own fixture type</h3>
+<p>Every light has a DMX chart in its manual (sometimes called <em>DMX channel table</em>). Set the light to a channel mode
+(e.g. "8CH"), then:</p>
+<ol>
+<li>Under <strong>Fixture types</strong>, press <strong>New</strong>.</li>
+<li>Give it a <strong>name</strong>, e.g. <em>Cheap spot (8ch)</em>, and pick what it <strong>looks like</strong> in the stage view (par, bar, moving
+   head...).</li>
+<li>Set one row per channel, <strong>in the order of the manual's chart</strong>: channel 1 first. Pick what each channel does from
+   the drop-down. <em>+ Add channel</em> adds a row; <em>Up</em> / <em>Down</em> move it; <em>X</em> removes it.</li>
+<li>Anything Hedron doesn't know (macros, gobo rotation, auto programs) is <strong>Generic</strong>: it stays at 0 unless a look
+   sets it.</li>
+<li><strong>Program / mode</strong> channels must usually be 0 for DMX control. Hedron keeps them at 0.</li>
+<li>Press <strong>Save as new type</strong>. It now shows up under <em>Add fixtures</em>.</li>
+</ol>
+<p>To change an existing type, pick it, change it and press <strong>Save type</strong>; every light of that type follows. <em>As text...</em>
+lets you type or paste the list instead (<code>Dimmer, Red, Green, Blue, Strobe</code>).</p>
+<p><strong>From a photo of the DMX chart.</strong> Instead of setting the rows by hand, press <strong>From a photo of its DMX chart...</strong> (or
+drop the photo on the Patch tab) and pick a photo of the chart: straight from the phone (HEIC works on the Mac), a
+screenshot of the manual, or on the Mac the manual's PDF (Hedron looks for the page with the chart). The computer reads
+the text itself: on the Mac with its own text recognition, on Windows with Windows' own, on Linux with the free program
+<em>tesseract</em>. Nothing is sent anywhere, it works without internet. Hedron then shows the photo beside what it made of it:</p>
+<ul>
+<li>the type's <strong>name</strong> (from the chart's heading) and what it <strong>looks like</strong>;</li>
+<li>the <strong>mode</strong>, if the chart has several (side by side, "3CH | 4CH | 8CH", or one under the other): Hedron picks the one
+  with the most channels, pick the one your light is set to;</li>
+<li>one row per channel: the words it read, the values' ranges, and what the channel is in Hedron. Orange rows say
+  <em>Hedron wasn't sure</em>: a channel number it couldn't read, a word it doesn't know, or two things in one channel (dimmer
+  and strobe). On the photo, a frame shows where it read each channel's number; click the photo to zoom in.</li>
+</ul>
+<p>Check every row against the chart, change what's wrong, then press <strong>Add the type</strong>. It's then in the type list like
+one you made by hand. A colour wheel's slots (white 0-9, red 10-19...) come along, so a look's colour finds its slot;
+other ranges (strobe off at 0-10) are shown to check, Hedron doesn't keep them. If Hedron finds no chart, take the photo
+again: straight on, close enough that the chart fills the picture, in good light, no shadow across the table.</p>
+<hr />
+<h2 id="6-look-tab-the-stage-view">6. Look tab: the stage view</h2>
+<ul>
+<li>Colours of the background, floor and truss; glow, beam length and width, fixture size, haze.</li>
+<li>Show or hide names, DMX addresses, beams, the truss and the drum kit; the CRT screen effect (Terminal theme only).</li>
+<li><strong>The drum kit</strong> stands where a right-handed drummer's kit would, seen from the audience: hi-hat and snare on the
+  right, floor tom and ride on the left. <em>Left-handed drummer</em> turns it round. <strong>Kick logo...</strong> puts your band's logo
+  on the kick drum's front head (a PNG or JPG; a transparent PNG looks best). It's saved in the show, so it travels with
+  the project; press the button again for another logo or to take it off.</li>
+<li><strong>Layout</strong>: select lights and press <em>Line up</em>, <em>Arc</em>, <em>Two rows</em> or <em>Put on floor</em>; or turn on <em>Edit layout</em> and drag
+  them. The selected light's panel on the left sets its angle, size and stand.</li>
+<li><strong>Theme</strong>: <em>Terminal</em> or <em>Glass</em>, top right. In Glass, <em>Lights glow through the window</em> lets the light of the stage
+  view spill softly onto the panels around it, in the colours of the lights that are on (white lights, white shine).
+  Flashes become a soft pulse, so it never flickers or gets in the way of reading. Turn it off here for a calm window.</li>
+</ul>
+<hr />
+<h2 id="7-calibrate-tab-making-the-real-lights-match">7. Calibrate tab: making the real lights match</h2>
+<p>Do this once at the rehearsal space with the lights on, after the lights were moved or swapped. It's saved in the show.</p>
+<h3 id="light-timing">Light timing</h3>
+<p>If the real lights come a little late against the sound (the box, the cable, slow fixtures), or early, move <strong>Lights</strong>
+under <em>Light timing</em>: left makes them earlier, right later, up to 250 ms either way (double-click: back to 0). The stage
+view stays with the sound; only what goes to the lights moves. The setting is saved with the show's output.</p>
+<ul>
+<li><strong>Later</strong> is simple: Hedron holds what it sends back by that much.</li>
+<li><strong>Earlier</strong> works through REAPER's plug-in delay compensation: Hedron tells REAPER it has that much delay, so REAPER
+  plays it the song that much ahead and holds the other tracks back to match. Everything played from the project
+  stays in time; what you monitor live through REAPER comes that much later too, so keep it small.</li>
+</ul>
+<p>To set it: play a part with hard flashes on the kick and watch the drum pars against the kick on the PA; move the
+slider until they land together.</p>
+<p><strong>Stage view</strong> (the slider under it) moves only the stage view, the pad buttons and Stage mode's song and part, up to
+250 ms either way; the lights don't change. REAPER works ahead of what you hear (up to about 200 ms, its "anticipative
+FX processing"), so while REAPER plays, Hedron shows what it worked out for the moment you're hearing. If it still looks
+early or late on a computer (a screen or audio interface with its own delay), move it. Stopping or pausing takes the
+pads, their fade-outs and the part back to where REAPER stopped, so a flash just after that point doesn't show.</p>
+<p><strong>Strobes and flashes keep an even beat.</strong> The lights get about 40 frames a second, but a light that jumps (a strobe
+or flash switching on or off) goes out at once, so a fast strobe look flashes evenly. The stage view shows 60 pictures a
+second while the song plays (30 when stopped).</p>
+<h3 id="aligning-the-moving-heads">Aligning the moving heads</h3>
+<p>The looks are written for heads that point straight up at "centre". Real heads are mounted differently, and one may
+be mirrored in its own menu. The alignment makes each real head point where the stage view shows it.</p>
+<ol>
+<li>On the <strong>Calibrate</strong> tab, under <em>Align moving heads</em>, press the head's button (e.g. <em>Head L</em>).</li>
+<li><strong>Step 1, straight up:</strong> use the <strong>Tilt</strong> buttons (-10, -1, +1, +10) until the real beam points straight up
+   (straight down if the head hangs). Press <strong>Next</strong>.</li>
+<li><strong>Step 2, towards the audience:</strong> the head leans forward. Use the <strong>Pan</strong> buttons until the beam leans straight
+   at the audience, the middle of the room. If it leans backwards, press <strong>Turn round 180</strong>. Press <strong>Next</strong>.</li>
+<li><strong>Step 3, left or right:</strong> the head leans to one side. Look at the stage view: does the real beam lean to the same
+   side (seen from the audience)? Press <strong>Yes, same side</strong> or <strong>No, the other side</strong>. <em>No</em> flips the head's pan
+   direction; this is what fixes a head that's mirrored in its own menu. Check again.</li>
+<li><strong>Done:</strong> the head sweeps side to side; the real beam and the stage view should move together. Press <strong>Finish</strong>,
+   then do the other head.</li>
+</ol>
+<p>The offsets show under the buttons (<em>Pan offset +12, tilt offset -5, pan flipped</em>).</p>
+<h3 id="colour-and-limits-fine-tuning">Colour and limits (Fine tuning)</h3>
+<p>Select lights in the stage view, turn on <strong>Test the selected lights</strong> and pick <em>White</em>, <em>Red</em>, <em>Green</em>, <em>Blue</em> or
+<em>Position</em>.</p>
+<ul>
+<li><strong>Colour out</strong>: if <em>White</em> looks blue or pink on a light, lower the channel that's too strong until it looks white.
+  <em>Max dimmer</em> caps a light that's too bright.</li>
+<li><strong>Pan / tilt limits</strong> keep a head from pointing somewhere it shouldn't (into the audience's eyes, at the ceiling).</li>
+<li><strong>Pan / tilt range</strong> (from the head's manual, e.g. 540 and 270 degrees) only changes how the stage view draws the
+  beam.</li>
+<li><strong>Copy to all "type"</strong> copies the selected light's calibration to every light of its type.</li>
+</ul>
+<hr />
+<h2 id="8-midi-tab">8. MIDI tab</h2>
+<p><strong>MIDI in:</strong> which channel Hedron listens on, whether notes pick parts or library looks, and the note and CC numbers
+from the table in <a href="#4-playing-a-show-from-reaper">section 4</a>. <em>Tempo</em>: follow REAPER, or use the tapped/typed tempo.</p>
+<p><strong>MIDI out (to the DMX box):</strong> how DMX is sent as MIDI. With the band's box: <em>Note + velocity</em>, first MIDI channel
+16, universe 2 on channel 14.</p>
+<ul>
+<li><strong>Send DMX as:</strong> <em>Note + velocity</em> (each DMX channel a note, the level its velocity) or <em>Control change</em> (each a CC,
+  the level its value), numbered from the boxes below; or <strong>Own table (per channel)</strong>, for a MIDI-to-DMX box with its
+  own layout.</li>
+<li><strong>Own table</strong> shows, instead of the mapping sheet, a row per patched channel: the light, what the channel does, and
+  the message it goes out as, picked in three boxes: <em>Note</em>, <em>CC</em>, <em>Aftertouch</em> or <em>Off</em> (not sent; the row turns
+  red), the MIDI channel, the number. The first time it starts as the numbering that was on, so you only change the
+  rows your box does differently. <strong>Fill with notes</strong> / <strong>Fill with CCs</strong> number every row again from the boxes on the
+  left (Hedron asks first). <strong>Save table...</strong> writes it as a text file, one line per channel (<code>2/9, 14, cc, 20</code> is
+  universe 2's channel 9 as CC 20 on MIDI channel 14; text after <code>#</code> is a note), and <strong>Load table...</strong> reads one back,
+  also one written by hand from the box's manual (lines it can't read are listed). Picking Note + velocity again
+  keeps the table for later.</li>
+<li><strong>Load box setup</strong> reads a setup the DoReMiDi software exported into the table, and sends DMX exactly the way the box is set up.</li>
+<li><strong>Save box setup</strong> writes a setup for every patched channel, to load into the box (then press <em>Set</em> in the DoReMiDi
+  software).</li>
+<li><strong>Mapping sheet</strong>: every DMX channel and the MIDI message it's sent as. <em>Copy mapping sheet</em> puts it on the
+  clipboard.</li>
+<li><strong>Export note names</strong>: see <a href="#note-names-in-the-midi-editor">Note names in the MIDI editor</a>.</li>
+</ul>
+<hr />
+<h2 id="9-generated-shows-how-the-bands-shows-are-made">9. Generated shows (how the band's shows are made)</h2>
+<p>Claude makes the <strong>parts</strong> of every song (where each section starts and which look it gets); the <strong>flashes are yours</strong>:</p>
+<ol>
+<li>In the set project, put a <strong>marker at the start of every part</strong> and name it after the part, with how it should feel:
+   <em>chorus, big and flowing</em>, <em>breakdown, dark</em>. Claude can also guess the markers first, then you correct them.</li>
+<li>The markers for every song live in <code>Documents/StageLights/Hedron markers.RPP</code> (a Mac copy of the set). Correct them
+   there and <strong>save</strong>.</li>
+<li>Claude turns each marker into a part with a look and writes one MIDI item per song onto the Hedron track of the set
+   project: the song and the part notes.</li>
+<li>Add the flashes in that item: draw them in REAPER's MIDI editor (note 96 = flash pad 1, see the note names), or
+   record them by playing the pads on a MIDI keyboard while the song runs. In parts where you flash, Claude can make the
+   look rest the flashing lights nearly dark, so the flashes hit from dark.</li>
+<li>When the parts are made again (new markers, other looks), the <strong>flash notes already in the item stay</strong>.</li>
+</ol>
+<p>For Banshee, the songs that had hand-made light tracks before Hedron were rebuilt from them, flashes included
+(<code>tools/autoshow/transcribe.py</code>); the songs that never had a show only got parts.</p>
+<hr />
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Lights don't react at all</td>
+<td>Is <strong>OUT</strong> set and the dot green? Is the Hedron track's MIDI output going to the DoReMiDi box? Was the box setup loaded and <strong>Set</strong> pressed?</td>
+</tr>
+<tr>
+<td>The status says OFF after loading a show</td>
+<td>Set <strong>OUT</strong> again (<em>MIDI out of plugin</em>).</td>
+</tr>
+<tr>
+<td>Helix switches presets when pressing play</td>
+<td>Turn off REAPER's <em>Chase MIDI note-on/CC/PC</em> option.</td>
+</tr>
+<tr>
+<td>Wrong song's looks</td>
+<td>The song is picked by CC 23. Start playback before the song's first part so the item sends it.</td>
+</tr>
+<tr>
+<td>A moving head points the wrong way</td>
+<td>Calibrate tab, <strong>Align moving heads</strong>, especially step 3 for a mirrored head.</td>
+</tr>
+<tr>
+<td>Moving head shows the wrong colour</td>
+<td>The head's colour wheel slots differ: tell Claude which DMX value shows which colour.</td>
+</tr>
+<tr>
+<td>White looks blue on the drum pars</td>
+<td>Calibrate tab, select them, Test <em>White</em>, lower Blue under <em>Colour out</em>.</td>
+</tr>
+<tr>
+<td>A flash pad seems not to work</td>
+<td>It may be on another page: look for the orange dot on the page buttons. Right-click the pad: does it have lights?</td>
+</tr>
+<tr>
+<td>The window is hard to read</td>
+<td>Look tab, theme <strong>Glass</strong>.</td>
+</tr>
+<tr>
+<td>Stage mode PLAY does nothing</td>
+<td>REAPER's OSC isn't set up: see <a href="#stage-mode-big-buttons-for-the-gig">Stage mode</a>.</td>
+</tr>
+<tr>
+<td>Can't change a look</td>
+<td>It's a factory look (locked): press <strong>Copy to My looks</strong> in the Library and change the copy.</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="11-the-hedron-app-a-show-without-reaper">11. The Hedron app: a show without REAPER</h2>
+<p>The Hedron app plays the whole set by itself: open the set, press <strong>PLAY</strong>, and the backing tracks, samples, click,
+spoken cues, the MIDI for the Helix units and the lights all run from one clock. It's the same Hedron (every tab in
+this manual works the same; the plugin's Patch, Look, Calibrate and MIDI tabs are the sections of the app's <strong>Lights</strong>
+tab, and Look is called <strong>Layout</strong> there), with one more tab in front, <strong>F1 Set</strong>, a <strong>Mixer</strong> tab for the in-ear
+mixes on the X32 or XR18, and a transport bar along the bottom. REAPER isn't needed, and your REAPER projects aren't changed.</p>
+<p>The words this section uses, always for the same thing:</p>
+<table>
+<thead>
+<tr>
+<th>Word</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>set</strong></td>
+<td>Everything you play: the songs in order, with their tracks, MIDI changes and light show. One <code>.hedronset</code> file; <strong>Save as</strong> puts it in a folder with a copy of every audio file it plays.</td>
+</tr>
+<tr>
+<td><strong>songs</strong></td>
+<td>The list of songs of the set, on every screen.</td>
+</tr>
+<tr>
+<td><strong>track</strong></td>
+<td>One row of the set: an audio track (its sounds in every song), a track for a device (MIDI), or Hedron's own track for the lights.</td>
+</tr>
+<tr>
+<td><strong>role</strong></td>
+<td>What an audio track is: <em>Backing track</em>, <em>Original song</em>, <em>Samples</em>, <em>Click</em>, <em>Cues</em> or <em>Other</em>. The role decides where it plays.</td>
+</tr>
+<tr>
+<td><strong>place</strong></td>
+<td>Where you play: which output each role goes to there, and the audio interface you play on there. <em>Rehearsal X32</em>, <em>Concert (2 outputs)</em>, <em>Laptop</em>.</td>
+</tr>
+<tr>
+<td><strong>output</strong></td>
+<td>One of the audio interface's outputs.</td>
+</tr>
+<tr>
+<td><strong>device</strong></td>
+<td>A MIDI thing: a Helix, the lights' box, a foot switch, a pad controller.</td>
+</tr>
+<tr>
+<td><strong>changes</strong></td>
+<td>What a track for a device sends in a song: program changes, control changes, notes.</td>
+</tr>
+<tr>
+<td><strong>sample pads</strong></td>
+<td>The eight sounds you fire by hand. (The lights' pads on the Show tab are the <em>flash pads</em>.)</td>
+</tr>
+<tr>
+<td><strong>spoken cues</strong></td>
+<td>Hedron's voice in the in-ears: the song's name and the count-in.</td>
+</tr>
+<tr>
+<td><strong>metronome</strong></td>
+<td>Hedron's own click.</td>
+</tr>
+<tr>
+<td><strong>take</strong></td>
+<td>One recording (REC): from PLAY to STOP, or the whole rehearsal; a folder with a file per input.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="what-you-see">What you see</h3>
+<p>The app has six tabs, always the same: <strong>F1 Set</strong>, <strong>F2 Show</strong>, <strong>F3 Timeline</strong>, <strong>F4 Lights</strong>, <strong>F5 Mixer</strong> (the
+in-ear mixes and the main mix on the desk, see <a href="#mixer-in-ear-and-main-mixes">Mixer</a>) and <strong>F6 Help</strong>. The
+header is the same on every tab and has what matters while playing: the lights' state (<strong>LIGHTS:</strong> <em>ONLINE</em> with the
+device's name, <em>OFF</em>, or <em>NO DEVICE</em>; a click on it picks the device), <strong>Lights brightness</strong> (how bright the lights
+are, all together; not the sound), <strong>BLACKOUT</strong> and <strong>Stage</strong>. The tempo is in the bar along the bottom, next to the
+bar number.</p>
+<p><strong>The Lights tab</strong> is the light show's setup, for whoever builds it. One row runs along its top:</p>
+<ul>
+<li>On the left, its four sections: <strong>Patch</strong> (your lights: which ones, their types and DMX addresses), <strong>Layout</strong>
+  (where each light sits in the stage view and how it's drawn: beams, haze, the drum kit, the theme), <strong>Calibrate</strong> (lining
+  the real lights up: the moving heads' aim, timing, colour balance, a test) and <strong>MIDI</strong> (MIDI in that plays the
+  lights, MIDI out to the DoReMiDi box, the mapping sheet). They are the plugin's Patch, Look, Calibrate and MIDI
+  tabs (<a href="#5-patch-tab-the-lights-and-their-types">sections 5 to 8</a>): what this manual says about those tabs goes for
+  the sections. Hover over a section's button and it says what it's for. The Lights tab opens on the section you left
+  it on, also the next time Hedron starts.</li>
+<li>On the right, a strip that's there on every section: <strong>Out</strong> (how Hedron reaches the lights: <em>Lights off</em>,
+  <em>DoReMiDi box (MIDI)</em>, <em>Open DMX</em>, <em>Art-Net</em>, <em>sACN</em> or <em>Enttec DMX USB Pro</em>, then the device or, for the
+  network, where to send it,
+  and <strong>SCAN</strong> to look for devices again), the lights' tempo
+  (<em>(set)</em>: they follow the set's tempo; <em>(tapped)</em>: your own, back to the set's in the MIDI section) with <strong>Tap</strong>,
+  and <strong>Light show file: Save... / Load...</strong>, the light show alone as a <code>.hedron</code> file.</li>
+</ul>
+<p>A button anywhere in Hedron that leads to one of these pages (Getting started's <em>Your lights</em>) opens the Lights tab
+on that section; Getting started's <em>Real lights</em> opens the Lights tab, where <strong>Out</strong> is.</p>
+<p><strong>File &gt; Light show alone (.hedron)</strong> has the same as Save... and Load..., as <strong>Export...</strong> and <strong>Import...</strong>, from any
+tab: the looks, pads, parts and rig as one file, to take into another set or into the plugin in REAPER. The songs'
+sound isn't in it. A set with several rigs exports <strong>the rig that plays right now</strong> (the place's), so pick the place
+first; the plugin in REAPER plays one rig.</p>
+<p>A few things are named or placed differently in the app than in the plugin: the header's <em>Master</em> is called
+<strong>Lights brightness</strong>; the Timeline tab has no title and no bar number in its corner (the bar along the bottom says the
+song and the bar), a dim line next to the tools says the tool in use in words, and the list starts on <strong>Used pads</strong>
+(only the pads with something on them; with nothing on any pad yet it shows them all; <strong>All pads</strong> is in the same
+box, and your choice is remembered); the Show tab's song list has no <em>+ Song</em>, <em>Delete</em>,
+<em>Up</em> and <em>Down</em> (the songs and their order are the set's: <strong>The songs and their order: Set tab</strong> takes you there),
+and the Timeline tab's <em>Stage</em> menu (the drawing of the rig beside the timeline) is called <strong>View</strong>, so that
+<em>Stage</em> always means Stage mode.</p>
+<h3 id="setup-five-steps-once-per-computer">Setup: five steps, once per computer</h3>
+<p>The first time, Hedron opens <strong>Setup</strong> by itself. On every step <strong>Next</strong> goes on and keeps what you picked; nothing
+is lost by going on, and a step you leave as it is can be done any time later. <strong>Back</strong> goes back, the five buttons
+along the bottom jump to a step (green: nothing open there any more), <strong>Close setup</strong> closes it. <strong>Setup</strong> on the Set
+tab opens it again, on the first step that still has something open.</p>
+<ol>
+<li><strong>Your audio interface.</strong> Pick the box the sound comes out of. On Windows pick the driver <strong>ASIO®</strong> when your
+   interface has one (X32, X18/XR18: install Behringer's USB driver first); on a Mac there is no driver to pick.
+   <strong>Test 1</strong>, <strong>Test 2</strong>... play a short quiet tone on one output, so you hear which output is which (the first
+   eight; <strong>More outputs...</strong> shows the rest). An interface Hedron opens for the first time starts with a buffer
+   of 512 samples when it has that size (safe for a show); after that <strong>every interface keeps its own buffer and
+   sample rate</strong>: the X32 comes back with what you set for the X32, also after an evening on the laptop's own
+   output. The sample rate and the buffer are behind <strong>Sound problems? More
+   settings</strong>: they are right as they are for most interfaces, and the Gig check says when they aren't.</li>
+<li><strong>Where are we playing?</strong> Every sound has a <strong>role</strong>: <em>Backing track</em>, <em>Original song</em> (the song as recorded, to
+   program the lights to: it plays at home, never at rehearsals and gigs), <em>Samples</em> (speeches, bells, effects, the
+   sample pads), <em>Click</em>, <em>Cues</em> (spoken cues, the guide track) and <em>Other</em>. A <strong>place</strong> says which output each role
+   goes to there. Hedron comes with three: <em>Rehearsal X32</em> (click on 3, cues on 4, backing track and samples on 5/6),
+   <em>Concert (2 outputs)</em> (click and cues on 1, backing track and samples on 2) and <em>Laptop</em> (everything on 1/2, the
+   original song too). From a REAPER set, the track nobody named ("Track") comes over as the original song. If it
+   sits a little off the click, <strong>Set &gt; Line up the original songs and drums with the click</strong> (or right-click a song) listens
+   to its drums and moves the audio by the few milliseconds it's off. Drum recordings (a track or file with "drum" in
+   its name, such as "end-of-dawn-drums.wav") are measured and moved the same way, each on its own; the drum stems you
+   recorded at rehearsal stay where they were played. The lights stay put, and Undo takes it back. Click
+   the place you're in; each one says what goes where. Until you pick one, everything plays on outputs 1/2: right for
+   headphones or the computer's speakers, and the Gig check reminds you. With an X32 or X18 / XR18 plugged in, Hedron
+   suggests the rehearsal room's place. <strong>Change what goes where...</strong> opens the place editor (below).</li>
+<li><strong>Your set.</strong> <strong>Open your REAPER set...</strong> reads your set from REAPER: the songs (the regions), the tracks and their
+   audio files, the tempo, the MIDI tracks and the light show on the Hedron track. Then look at <strong>What is each
+   track?</strong>: Hedron took each track's role from its name, and says so where it wasn't sure. Under it Hedron lists what
+   came over and what it left out (plugins on tracks aren't carried over: the files play as they are). Under the
+   list, <strong>Save as "&lt;name&gt;.hedronset" next to the REAPER project</strong> keeps the set right away, in the project's folder
+   (<strong>Save somewhere else...</strong> is Save as: a folder with the set and a copy of its audio files, see <em>Save as</em> below). Or make a
+   <strong>New song from audio files...</strong> (see <em>A new song</em> below), <strong>Open a Hedron set...</strong>, or <strong>Start an empty set</strong>.</li>
+<li><strong>Your devices.</strong> One row per track for a device: pick the Helix (or amp, or effect board) it sends to, and press
+   <strong>Send a test</strong>: the track's first change goes out, and you see the device switch. <strong>+ Track for a device</strong> makes
+   such a track if the set has none. <strong>Lights</strong>: <em>DoReMiDi box (a MIDI device)</em>, <em>Open DMX cable</em>, <em>Art-Net</em> or <em>sACN</em>
+   (the venue's network), <em>Enttec DMX USB Pro</em>, and which one;
+   green means the lights are getting data. <strong>Foot switch or controller</strong>: pick the MIDI input it's on and press a
+   pedal: the line beside it says whether anything arrives (what each pedal does: <strong>Set &gt; Foot switch...</strong>, below). <strong>Sample
+   pads</strong>: the pad controller or keyboard that fires them. Every row can stay empty.</li>
+<li><strong>Try it.</strong> <strong>Play the first 10 seconds</strong> plays the start of the first song; the list under it says what you
+   should hear on which output in the place you picked. <strong>Done: gig check</strong> shows everything a show needs in one list.</li>
+</ol>
+<p>Then save the set: <strong>Save set</strong> (Cmd/Ctrl+S). The first time it asks for the set's name and where, and makes a set
+folder with the set and a copy of every audio file it plays (as <strong>Save as</strong>, below). After that <strong>Save set</strong> writes
+the set file where it is and copies nothing.</p>
+<h3 id="save-as-the-whole-set-in-one-folder-for-another-computer">Save as: the whole set in one folder, for another computer</h3>
+<p><strong>Save as...</strong> (the <strong>Set: name</strong> menu, the menu bar's <strong>File</strong> menu, Cmd/Ctrl+Shift+S) asks for the set's name and
+where, and makes a folder of that name there, with everything the set needs:</p>
+<ul>
+<li><code>Post Void/Post Void.hedronset</code>: the set, with the light show in it (the kick drum's logo too).</li>
+<li><code>Post Void/Media/</code>: a copy of every audio file the set plays: every track's (muted ones too) and the sample pads'.
+  Sounds from a REAPER set's <code>Media</code> folder and the beeps Hedron made from REAPER's click come along like the rest.</li>
+<li><code>Post Void/Media/Cues/</code>: the set's own cue folder (<strong>Spoken cues &gt; Folder...</strong>), if it has one. The computer's own
+  voice files aren't copied: the other computer makes its own.</li>
+</ul>
+<p>Copy that folder to the other computer (a USB stick, the SD card, a shared folder) and open it there: <strong>Open set...</strong>
+takes the folder itself or the <code>.hedronset</code> in it, and so does dropping either on the window. Every path in the set
+counts from the folder (<code>Media/Track.wav</code>), so it plays wherever the folder ends up, under any name.</p>
+<ul>
+<li>A file several clips play is copied once. Two different files with the same name get two names (<code>Track.wav</code>,
+  <code>Track (2).wav</code>). Files that are in the folder already aren't copied again: Save as into the set's own folder only
+  copies what is still outside it.</li>
+<li>Copying a big set takes a while (the band's set is about 600 MB). It runs in the background: the transport bar says
+  how far it is (<em>Copying 12 of 24 files, 310 of 597 MB...</em>), and you can go on working, or play. <strong>Stop saving</strong>
+  next to it stops it: what was copied is removed again, and nothing is changed.</li>
+<li>Only when every file is copied is the set saved in the folder. Then the open set is that one (the title shows its
+  name); the set you saved from stays where it was, as it was.</li>
+<li>A set of that name in the folder already: Hedron asks before it replaces it (the audio files there stay; the same
+  files aren't copied twice).</li>
+<li>A file that can't be copied (the disk is full, it can't be read): Hedron says which, removes what it copied, and
+  the open set stays as it was. A file the set names that isn't there at all is listed after saving: the set keeps
+  pointing at it where it was, and the gig check lists it as missing.</li>
+<li><strong>Save the set file only...</strong> writes just the <code>.hedronset</code> wherever you say, pointing at the audio files where they
+  are (nothing is copied): quick, for a second version of a set that stays on this computer.</li>
+<li><strong>Save as a zip to share...</strong> makes the same folder as one <code>.zip</code> file, to send or upload. The open set stays as it
+  is. On the other computer: unzip it, and open the folder.</li>
+</ul>
+<h3 id="back-to-reaper-save-as-a-reaper-project">Back to REAPER: Save as a REAPER project</h3>
+<p><strong>Set &gt; Save as a REAPER project...</strong> (also in the menu bar's <strong>File</strong> menu) writes the open set as a REAPER project
+(<code>.RPP</code>) that REAPER opens and plays like your own projects. The set itself isn't changed.</p>
+<ol>
+<li><strong>Outputs as in</strong>: the place whose outputs the tracks get (the one in use, unless you pick another). Each track
+goes to its role's outputs there, as hardware outputs in REAPER: on <em>Rehearsal X32</em> the click to output 3, the cues
+to 4, the backing track and the samples to 5/6, none of them through REAPER's master. A track with <strong>Own
+outputs</strong> keeps its own. The original song has no output at rehearsals and gigs: in REAPER it goes nowhere either
+(no master send, no hardware output; pick the <em>Laptop</em> place to hear it).</li>
+<li>The list under it says what doesn't go over, or differently (below). If the spoken cues' voice files aren't all
+made yet, Hedron makes them now; the line under the list says how many are still to come.</li>
+<li><strong>Save as a REAPER project...</strong> asks where: next to the set, as <em>&lt;set&gt; (from Hedron).RPP</em> (never over the REAPER
+project the set came from). Then <strong>What came over to REAPER</strong> lists it all, with what to do in REAPER;
+<strong>Show in Finder</strong> shows the file.</li>
+</ol>
+<p>What goes over: the songs as regions (with their colours) and the part markers; the tempo map with every tempo change,
+ramp and time signature (a song that starts its bars anew gets a time signature marker that allows a partial measure
+before it); every audio track with its files (where each starts, the part of the file, length, speed, volume, fades,
+loop, mute; paths relative to the project's folder where the files are inside it), volume, pan and mute; the MIDI
+tracks for the Helix units with every change to the tick, their play offset (-0.067 s) and, for a set from REAPER,
+REAPER's MIDI output and channel; the Hedron track with the <strong>Hedron plugin</strong> holding the light show (exactly as
+REAPER stores the plugin's state) and its notes. <strong>Wait for PLAY</strong> becomes a stop marker (<code>!1016</code>, REAPER's
+<em>Transport: Stop</em>) a beat before the next song begins (or where the song's sound ends, if that is later); a song
+that goes on into the next one gets none, and the set's end gets one. Hedron's <strong>metronome</strong> becomes REAPER's own
+click (click-source items on the track <em>Metronome (Hedron)</em>, on the click's output, every beat or only the count-ins,
+the one higher only with <strong>Accent on the one</strong>). The <strong>spoken cues and count-ins</strong> become sounds on a <em>Cues</em> track
+where Hedron plays them (a counted number its vowel on the beat); their files, and the beep, are copied into a folder
+<em>&lt;project&gt; cues</em> next to the project.</p>
+<p>What doesn't: the <strong>sample pads</strong> (REAPER has none; their files are on a muted track at the end, to have them),
+<strong>Not tonight</strong> (the song is in the project and plays), the metronome's in-between clicks and its own sound (REAPER's
+click is a beep at the same pitches), the place's interface, the foot switch and Stage mode. A MIDI track that never
+was in REAPER has no MIDI output there yet: pick it on the track in REAPER (the report says which).</p>
+<p>Opening that project with <strong>Open your REAPER set...</strong> gives the set back: the songs, the tracks and their roles (from
+their names), the MIDI, the light show, which songs wait and which go on (a project with Hedron's stop markers: a
+song without one before the next song goes on into it).</p>
+<h3 id="places-the-room-the-interface-what-goes-where">Places: the room, the interface, what goes where</h3>
+<p>A place is one thing: this room, this interface, these cables. It remembers <strong>the interface you play on there</strong>: the
+first time you pick a place it takes the interface that's open, and from then on <strong>picking the place opens its
+interface</strong>, with the buffer and the sample rate that interface was last used with.</p>
+<ul>
+<li><strong>At the gig, five minutes to change over:</strong> plug the interface in. A bar across the top of the Set tab says
+  <em>"Scarlett 2i2" was plugged in. Play here as <strong>Concert (2 outputs)</strong></em> : one click, and the interface and the routing
+  are both right. <strong>Another place...</strong> picks a different one, <strong>Not now</strong> leaves everything as it is. An interface
+  no place knows yet asks <em>Which place is this?</em> once; <strong>+ New place...</strong> in that menu makes one for it. The bar never
+  comes up while the set plays. It only comes up for something you could play a show on: an interface with at least two
+  outputs. A <strong>Helix or HX</strong> (they are USB audio interfaces too), and any MIDI device the set, the lights or the
+  foot switch use, is never offered; a place can still be pointed at one on purpose (<strong>Use the open interface
+  here</strong> in the place editor).</li>
+<li><strong>The place's interface isn't there</strong> (not plugged in yet, not switched on): the interface that's open keeps
+  playing, without a gap, with the place's routing where it fits. The line under the Place box, the transport bar
+  and the Gig check say <em>"X-USB" isn't connected: playing on "MacBook Speakers" for now; Hedron switches when it's
+  plugged in</em>. And it does, by itself, as soon as the interface is there and the set stands still (stopped, or
+  waiting for PLAY between two songs); never in the middle of a song.</li>
+<li><strong>Another place while the set plays:</strong> if that place plays on another interface, Hedron asks first, because
+  switching the interface stops the sound for a moment: <strong>Switch now</strong>, <strong>After this song</strong> (it switches when the
+  set next waits for PLAY or is stopped; the line under the Place box says so until then) or <strong>Cancel</strong>. A place on
+  the same interface only changes what goes where, at once and without a question.</li>
+<li><strong>On Windows with ASIO</strong> the list of interfaces shows the installed drivers, whether or not their box is
+  connected. Hedron goes by the box's Windows name instead: when the X32's <em>Speakers (X-USB Audio)</em> shows up, the
+  bar offers the place with the <strong>ASIO</strong> driver (not the Windows one with its two outputs), and a place on an ASIO
+  driver counts as connected while Windows lists its box.</li>
+<li><strong>On the Set tab</strong> the box <strong>Playing at</strong> picks the place. Hover over it to read what goes where there, in words (the Tracks panel's <em>Where it goes</em> says it per track; a note shows under the box only when there is something to say: the place's interface is away, or another place waits for the song to end):
+  <em>click &gt; Click (3)    cues &gt; Cues (4)    song + samples &gt; PA (5/6)</em>.</li>
+<li><strong>Edit...</strong> (the box's last entry) opens the place editor, titled with the place's name. Per role: the output it goes to,
+  and <strong>Test</strong>, which says the role on that output with the computer's voice: "click", "cues", "song" (the backing
+  track), "samples". <strong>Test all in turn</strong> says them one after the other, so the sound engineer hears "click ... cues"
+  on one channel and "song ... samples" on the other and knows which line is which. (Until the voice files are made,
+  a moment after the very first start, Test plays a short tone.) <strong>+ New place</strong> makes a copy to change, <strong>Delete</strong>
+  takes one away. The line at the bottom says which interface the place plays on; <strong>Use the open interface here</strong>
+  makes it the one that's open now.</li>
+<li><strong>Name the outputs...</strong> (in the place editor): give the outputs the names you use, <em>PA</em>, <em>In-ears</em>, <em>Click</em>...
+  Hedron shows these names everywhere instead of numbers. Two outputs are a stereo pair unless you tick <strong>two single
+  outputs</strong> (a click on 3 and cues on 4, for example). The names are kept for that interface.</li>
+</ul>
+<p>If a track should always go to one output, whatever the place, pick <strong>Own outputs...</strong> under <em>What is it?</em>.</p>
+<h3 id="rigs-other-lights-at-another-place">Rigs: other lights at another place</h3>
+<p>A <strong>rig</strong> is the lights of one room or stage: which lights, their types and DMX addresses, where they stand, their
+roles and their calibration. One set can hold several rigs, and <strong>each place plays with its own</strong>: the rehearsal
+room's lights at the rehearsal place, the club's lights at the club. The looks, the pads, the songs and their parts
+are the same for all rigs. A set from before rigs has one, called <strong>Our rig</strong>.</p>
+<p>On the <strong>Lights tab, Patch</strong>, the box <strong>Light rig</strong> is the rig the place you're in plays with:</p>
+<ul>
+<li>Pick another rig there: the place you're in plays with it from now on. The place remembers it on this computer,
+  like its interface. The line next to the box says which place plays the rig.</li>
+<li><strong>New rig...</strong>: a name, then <strong>Empty rig</strong> (add the lights there) or <strong>Copy of</strong> the rig you're on (to change a few
+  lights). The place you're in plays with the new one.</li>
+<li><strong>Rename this rig...</strong>: the places that play with it keep it.</li>
+<li><strong>Delete this rig...</strong> (not the last one): it asks first, and its lights, their types and their calibration go.
+  The places that played with it play with the set's first rig. Like the rest of the Patch section, this has no
+  Undo.</li>
+</ul>
+<p><strong>Picking a place picks its rig</strong>: the factory looks and the looks of mine that follow the rig are built for its
+lights at once (see <em>My looks follow the rig too</em> in <a href="#library-looks">Library (looks)</a>). A place that hasn't picked
+a rig plays with the set's first one. A place that names a rig this set doesn't have (it was picked in another set)
+also plays with the first one, and the line next to the box and the Gig check say so.</p>
+<ul>
+<li><strong>Looks kept as made</strong> (and looks that couldn't be read so they come out the same) belong to the rig they were
+  made on. On another rig Hedron plays its own version of them, or they stay dark there when there's nothing for
+  those lights; the Gig check lists them for the rig that plays.</li>
+<li><strong>Pads you set up yourself</strong> follow the rig too. On a rig where you haven't set their lights, they take the light
+  with the same name, else the lights with the same role on the same side (a pad for the heads: the lights that stand in
+  for them), and a pad with all lights takes all lights. They take them again whenever you patch lights there, so a new
+  rig can start empty. Set a pad's lights by hand on a rig and it keeps those there.</li>
+<li><strong>Calibrate the heads in each room</strong>: their calibration is part of the rig (Calibrate tab, once per rig).</li>
+<li><strong>A venue's own lights:</strong> you plug the box (or the Open DMX cable) into the venue's DMX line instead of yours, or,
+  where the venue's lights are on a network, the computer into that network (a cable to their switch is safer than
+  Wi-Fi) and <strong>OUT</strong> to <em>Art-Net</em> or <em>sACN</em> (E1.31), whichever their desk or nodes take. Ask the venue early which
+  lights they have, their DMX addresses and modes, and which DMX line or universe you get. Make a rig for them before
+  the day (New rig..., add their lights with their types), and pick it for that place.
+<ul>
+<li><strong>An Enttec DMX USB Pro</strong> (or a clone that speaks its language, like a DMXking ultraDMX): <strong>OUT</strong> to <em>Enttec DMX
+    USB Pro</em> and the interface. It makes the DMX itself, so it is steadier than the Open DMX cable on a busy computer.
+    It sends DMX 1-512 only (one output; the Pro Mk2's second one needs Enttec's own software): lights patched on
+    universe 2 stay dark, and the Gig check says so. To the computer it looks like an Open DMX cable: when it doesn't
+    answer like a Pro, the header and the Gig check say so, and it's probably an Open DMX cable (pick that).</li>
+<li><strong>Where it goes:</strong> <em>Every node (broadcast)</em> / <em>Every receiver (multicast)</em>, or type the address of their node or
+    desk in the box next to OUT (four numbers, like <code>2.0.0.10</code>).</li>
+<li><strong>The universe:</strong> Lights tab &gt; MIDI, <em>Art-Net universe of DMX 1</em> (counted from 0) or <em>sACN universe of DMX 1</em>
+    (from 1). DMX 1-512 go out as that universe, 513-1024 as the next one (only when a light is patched there).</li>
+<li>Hedron sends whole frames at the MIDI section's <em>Frames per second</em> (40), and at once when a light jumps. It
+    can't tell whether anything takes them: the Gig check says so. Try a light before the doors open, and keep their
+    desk from sending the same universe at the same time (most nodes take the last packet, and the lights flicker).</li>
+</ul>
+</li>
+<li><strong>The light show alone (.hedron)</strong> has the rig that plays right now. The plugin in REAPER plays one rig: the
+  set's rig in use when it was saved.</li>
+</ul>
+<h3 id="the-set-tab">The Set tab</h3>
+<p>With no songs yet the Set tab shows three ways to start: <strong>Open your REAPER set</strong>, <strong>New song from audio files</strong> and
+<strong>Open a Hedron set</strong> (or drop a <code>.RPP</code>, a <code>.hedronset</code>, a set's folder or audio files on the window). The rest appears with the
+first song.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Set: name</strong></td>
+<td>New set, Open, the five sets you had open last (<em>Open again</em>), Save, Save as (a folder with the set and its files), Save the set file only, Save as a zip to share, Open your REAPER set, Save as a REAPER project, Line up the original songs and drums with the click, Record..., Recordings... A star after the name means there are changes that aren't saved.</td>
+</tr>
+<tr>
+<td><strong>Save set</strong>, <strong>Undo</strong></td>
+<td>Saves the set. Takes back the last change (its tooltip says which).</td>
+</tr>
+<tr>
+<td><strong>Playing at</strong></td>
+<td>Where are we playing? Pick the place when you set up: at the concert <em>Concert</em>, in the rehearsal room <em>Rehearsal X32</em>. Its tooltip says what goes where there. <strong>Edit...</strong>, the box's last entry, opens the place editor. A note appears under the box when the place's interface is away or another place waits for the song to end.</td>
+</tr>
+<tr>
+<td><strong>Setup</strong></td>
+<td>The five steps again.</td>
+</tr>
+<tr>
+<td><strong>GIG CHECK</strong></td>
+<td>Green when everything is ready; red with the number of things that won't work. Click it to read them.</td>
+</tr>
+<tr>
+<td><strong>Songs</strong></td>
+<td>The songs in order, and under them how many and how long together, and <strong>+ Song</strong>: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for <strong>Song settings...</strong>, rename, <strong>Not tonight</strong> (see below), move, take out, or say what happens after it (<strong>Wait for PLAY</strong> or <strong>Go on into the next song</strong>, see below). A long name is shown smaller on two lines; the tooltip has it in full.</td>
+</tr>
+<tr>
+<td><strong>Tracks</strong></td>
+<td>The tracks of the selected song, and every track for a device. <em>What is it?</em> is the track's role, which decides where it goes; <em>Where it goes</em> shows the output. Volume and <strong>Mute</strong> per track, <strong>Changes</strong> on a device's track: always there. Double-click a name to rename; right-click it to delete the track. A track is the same in every song. <strong>Edit tracks</strong> (top right of the panel) turns the roles and the devices into boxes to pick from and shows <strong>All tracks</strong> (every track of the set, not only the selected song's) and <strong>+ Track</strong>, which adds audio files to the selected song, or a MIDI track for a Helix, an amp or an effect board. <strong>Done</strong> puts the plain words back; Hedron remembers which you had. A device track with no device yet, or one that isn't connected, keeps its red box also without Edit tracks: one click picks the device.</td>
+</tr>
+<tr>
+<td><strong>Sample pads</strong></td>
+<td>Eight pads for sounds you fire by hand. Drop an audio file on a pad, or click an empty one. A new pad gets the key with its number (1 to 8). Right-click a pad for its name, volume, <strong>Hold to play</strong>, a key on the computer's keyboard and a MIDI note (press <strong>Learn a note</strong>, then play it). They sound where the samples go. A <strong>Hold to play</strong> pad sounds while you hold the pad, its key or its note, and stops when you let go.</td>
+</tr>
+<tr>
+<td><strong>Metronome</strong></td>
+<td>Hedron's own click, from each song's tempo. The panel shows <strong>On</strong>, the volume, <strong>Only to count the song in</strong> and one line that says what's set (<em>Click, every beat</em>). <strong>Edit</strong> opens the rest in place: the sound, every beat or 8ths, triplets, 16ths, <strong>Accent on the one</strong>, and the line that says what you'll hear; <strong>Done</strong> folds it again (remembered; opening it folds the spoken cues). A warning (<em>The set has a click track too: you'll hear both.</em>) shows also while folded. <strong>Accent on the one</strong> is off unless you turn it on: the same click on every beat can't land wrong when a song changes time signature.</td>
+</tr>
+<tr>
+<td><strong>Spoken cues</strong></td>
+<td>A voice in the in-ears before each song: its name, then "one, two, three, four" over the last bar before the song starts. The panel shows <strong>On</strong>, the volume and one line that says what is said (<em>Song names, count-in</em>); <strong>Edit</strong> opens the rest in place (what is said, <strong>Voice...</strong>, <strong>Folder...</strong>, <strong>Listen</strong>), <strong>Done</strong> folds it again. A note about the voice files (being made, missing, a problem) shows also while folded. Hedron makes the voice files itself with the computer's voice (<strong>Voice...</strong> picks another one; the files are made in the background, the panel says <em>Making the voice files...</em> and you can go on working). <strong>Folder...</strong> uses your own recordings instead (<code>blutmond.wav</code>, <code>one.wav</code>, <code>two.wav</code>...). <strong>Listen</strong> plays the selected song's name. A set from REAPER with a <em>Guide</em> track already has its cues recorded: there the spoken cues start switched off.</td>
+</tr>
+<tr>
+<td><strong>Outputs</strong></td>
+<td>A level meter per output, under the names you gave them; the panel takes the room the folded panels leave, so a mixer's many outputs fit (thinner lines when there are many; <em>+ 3 more</em> when even those don't fit: make the window taller). With no audio interface open it says so and <strong>Open Setup</strong> takes you to step 1. <strong>Limiter</strong> (on unless you switch it off) keeps every output under -1 dB, however much is summed onto it; a meter shows <strong>LIMITING</strong> while it has to work: that output is too loud, turn its tracks down. Switching it off while the set plays asks first. <strong>Volume (all outputs)</strong> above the meters turns the set's whole sound up or down on every output at once (tracks, metronome, spoken cues, sample pads), before the limiter: from -inf (silent) to +6 dB, 0 dB as the set is (double-click: 0 dB). It is saved with the set and is one step for Undo. It isn't <strong>Lights brightness</strong> in the header: that dims the lights.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a-new-song">A new song</h3>
+<p><strong>+ Song</strong> (or <em>New song from audio files</em>, or audio files dropped on the window) asks for the song's files: the
+backing track, a click, a guide, samples. Then one sheet asks everything Hedron can't know:</p>
+<ul>
+<li><strong>What is it?</strong> per file. Hedron proposes a role from the file's name (<em>click</em>, <em>guide</em>, <em>samples</em>...) and says
+  <em>Hedron wasn't sure about this one</em> where the name told it nothing. Nothing is guessed silently: what the boxes
+  say when you press <strong>Add the song</strong> is what you get.</li>
+<li><strong>Name.</strong> The spoken cue says it.</li>
+<li><strong>Tempo.</strong> If one of the files is a click track, Hedron measures it and says so: <em>142 BPM (from "Nachtfalter
+  click.wav")</em>. Otherwise the box starts with the last song's tempo: type the right one, press <strong>Tap</strong> along with
+  the song (four times or more), <strong>Same as the last song</strong>, or <strong>From the click track</strong> after you called a file
+  <em>Click</em>. The metronome, the spoken count-in and the bars (for the MIDI changes and the Timeline's grid) follow
+  the tempo.</li>
+<li><strong>Time signature</strong> and <strong>Count-in</strong>: how many bars of click before the song's sound starts (none, 1, 2, 3, 4 or 8).</li>
+<li><strong>Silence at the start.</strong> When the files start with silence (more than a quarter of a second), the sheet says so:
+  <em>Blutmond.wav starts with 4.8 s of silence: the song starts at its first sound.</em> That silence is left out (the
+  same amount from every file, so they stay together), and the count-in leads straight into the music. Tick <strong>Keep
+  the silence at the start</strong> to keep the files as they are.</li>
+</ul>
+<p>The song goes to the end of the set and waits there for PLAY.</p>
+<p><strong>More files for a song:</strong> <strong>Edit tracks</strong>, then <strong>+ Track</strong> (under the tracks) &gt; <strong>Audio files for “&lt;song&gt;”...</strong>, or right-click the song &gt;
+<strong>Add audio files to this song...</strong>, or drop them on the song in the list: the same question, <em>What is it?</em>, then <strong>Add
+to the song</strong>. Or drop one file on a track's row to put it on that track. They start where the song's sound starts.</p>
+<h3 id="song-settings">Song settings</h3>
+<p>Right-click a song, <strong>Song settings...</strong>:</p>
+<ul>
+<li><strong>Name</strong>, <strong>Tempo at its start</strong> (with <strong>Tap</strong>, and <strong>From the click track</strong> if the song has one), <strong>Time
+  signature</strong>, <strong>Count-in</strong>. <strong>Apply</strong> sets them, as one step for Undo.</li>
+<li><strong>Tempo changes inside the song:</strong> the list shows them (<em>Bar 17: 150 BPM, 3 / 4</em>). To add one, fill in <strong>From
+  bar</strong> and <strong>Tempo</strong> (and a time signature if it changes too) and press <strong>Add the change</strong>; select a line and press
+  <strong>Delete the selected</strong> to take one out. Bars are counted in the song, the count-in included, as everywhere in the
+  app.</li>
+<li><strong>Its tracks:</strong> which tracks have something in this song, and how long it is.</li>
+</ul>
+<p>What moves and what doesn't: the song's sounds, its MIDI changes, markers and lights keep their places against each
+other; the bar lines and the metronome move under them. The count-in keeps its number of bars, so with a new tempo
+(or another count-in) the song's sound starts a little earlier or later, and the songs after it move along by the
+same amount. Every other song keeps its own tempo and bars. A recorded click or count that lies in the count-in, and
+a spoken cue that opens the song from just before it, lead up to the song's first beat: they move with its sound.
+The settings can't be changed while the set plays.</p>
+<p><strong>Changing the order of the songs.</strong> Drag a song up or down in the list, use the two arrows on its row, press
+<strong>Alt + Up / Down</strong>, or right-click it (<em>Move up</em>, <em>Move down</em>, <em>Move to the start / the end of the set</em>). The song
+moves with everything in it: its audio on every track, the MIDI for the Helix units, its parts and flashes on the
+Timeline, its markers, and the pause after it. Every song keeps its own tempo, time signatures and bar lines,
+wherever it lands, and the songs on the Show tab and in Stage mode follow. It is one step for <strong>Undo</strong>. Songs
+can't be moved while the set plays.</p>
+<p><strong>Not tonight: leaving a song out without taking it out.</strong> Right-click the song, <strong>Not tonight</strong>. It stays in the
+set where it is, dim, with <em>not tonight</em> where its length was, and the line under the list counts without it
+(<em>5 songs tonight, 21:38 (1 left out)</em>). Tonight Hedron passes over it:</p>
+<ul>
+<li><strong>PLAY</strong> in the song before it stops (or goes on) as that song says, and the set is then at <strong>the next song that
+  is played</strong>. Standing in the left-out song itself, PLAY starts the next one.</li>
+<li><strong>Next song / Previous song</strong> (buttons, keys, the foot switch), <strong>Home</strong> and <strong>End</strong> skip it.</li>
+<li><strong>Stage mode</strong> shows it greyed in the songs, <em>THEN:</em> and <strong>SONG &gt;&gt;</strong> name the song after it, the time the set
+  still has doesn't count it, and a tap on it does nothing but say so.</li>
+<li>Its own play button on the Set tab still plays it, to hear it without putting it back.</li>
+<li>The <strong>Gig check</strong> doesn't count its missing files, and names the songs that are left out among the things that
+  are fine.</li>
+</ul>
+<p><strong>Play it tonight</strong> (the same menu) brings it back. It's one step for Undo, moves with the song, and is saved in the
+set: next week it's still left out until you say otherwise.</p>
+<p>What belongs to a song is what <em>starts</em> in it (a Helix change REAPER put a hair before the song's start counts as
+the song's). A spoken cue (a sound on a <em>Cues</em> track) that starts in the last four seconds before a song and runs a
+second or more into it announces that song: it goes with the song it opens. Any other sound that starts at the end of
+one song and runs on into the next goes with the song it starts in. When a move parts two such songs, Hedron names
+those sounds afterwards: listen to those places, and move the sound on the Timeline tab if it now plays before the
+wrong song. (A song that is opened by such a cue and becomes the first song of the set loses the part of the cue that
+would lie before the set's start.)</p>
+<p><strong>Which MIDI device fires the pads.</strong> The pads only listen to the MIDI inputs you choose: right-click a pad,
+<strong>Notes from</strong>, and tick the pad controller or keyboard (it goes for all pads, on this computer; Setup's devices
+step has the same box). Until you choose, Hedron takes an input that is named like a pad controller (SPD, MPD,
+nanoPAD...), else none, so a Helix or a keyboard that happens to send the same note can't set a pad off. <strong>Learn a
+note</strong> listens to every input and ticks the one you played on.</p>
+<p><strong>The transport bar</strong> at the bottom is there on every tab (not in Stage mode, which has its own buttons):
+<strong>PLAY / STOP</strong>, the song before and after, the time, the song and the bar. While REC is on, a red lamp <strong>REC 12:34</strong>
+(or <strong>REC ready</strong>) shows on the right (see <em>Recording: REC</em> below). When no sound can come out it says so in red, with the interface's name: <strong>NO SOUND: "X32" isn't
+there</strong> (or that the sound comes out of another output for now).</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Space</strong></td>
+<td>Play / pause: PLAY goes on from where it stopped (in Stage mode Space stops and goes to the song's start, see <em>Play, stop and the song jumps</em> below). At the end of the set Hedron stops by itself.</td>
+</tr>
+<tr>
+<td><strong>Page Up / Page Down</strong></td>
+<td>To the start of this song, then the song before / the next song. While the set plays it keeps playing from there. On the Set tab the arrow keys do the same while the set is stopped; while it plays they only choose which song's tracks are shown, so a key brushed mid-song can't make the set jump.</td>
+</tr>
+<tr>
+<td><strong>Home / End</strong></td>
+<td>The first / the last song (that is played tonight).</td>
+</tr>
+<tr>
+<td><strong>Alt + Up / Down</strong></td>
+<td>On the Set tab: the selected song one place up or down in the set.</td>
+</tr>
+<tr>
+<td><strong>Cmd/Ctrl+S</strong>, <strong>Cmd/Ctrl+Z</strong></td>
+<td>Save the set (Shift: Save as, a set folder). Undo (Shift: redo): one history for what you change on the Set tab and on the Timeline tab.</td>
+</tr>
+<tr>
+<td><strong>F1 to F6</strong>, <strong>F12</strong></td>
+<td>The tabs: Set, Show, Timeline, Lights, Mixer, Help. Stage mode (below).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The sound starts later than the file.</strong> When the song's files start with silence, the song's settings say <em>The sound
+starts 4.8 s into the files: the count-in leads up to silence</em>, with <strong>Start at the first sound</strong> beside it: the
+silence is left out of every file by the same amount, and the music starts right after the count-in.</p>
+<h3 id="play-stop-and-the-song-jumps">Play, stop and the song jumps</h3>
+<ul>
+<li><strong>PLAY</strong> plays from where the set is.</li>
+<li><strong>In the window</strong> (Space, the transport bar's PLAY / STOP, the <em>Set</em> menu, a song's play button) STOP <strong>pauses</strong>:
+  the set stays where it stopped, and PLAY goes on from there. <strong>&lt;&lt; Song</strong> (Page Up) goes back to the song's start.</li>
+<li><strong>In Stage mode and from the foot switch</strong> STOP stops and the set goes to <strong>the start of the song it is in</strong>: PLAY
+  then starts that song from its count-in, the restart at a gig. If the song's own sound was already over (you
+  stopped in the pause after it), the set goes to the next song's start.</li>
+<li><strong>Next song</strong> goes to the next song's start. <strong>Previous song</strong> goes to the start of this song first; pressed again
+  within the song's first second, to the song before.</li>
+<li>A jump <strong>while the set plays keeps playing</strong>, from the new song's start (its count-in comes first). A jump while
+  it's stopped moves the set there and waits for PLAY.</li>
+<li>A key that is held counts once: Space held a moment too long doesn't play and stop again, a song key doesn't run
+  through the set.</li>
+<li>A song that's left out for tonight (<em>Not tonight</em>, above) is passed over by all of these.</li>
+</ul>
+<h3 id="after-a-song-wait-for-play-or-go-on">After a song: wait for PLAY, or go on</h3>
+<p>When a song is over, Hedron <strong>stops at the next song's start and waits for PLAY</strong>. The click doesn't start, nothing
+is sent to the Helix units, the lights stay in the song's last look. Talk to the crowd, tune, change guitars; PLAY
+(the button, Space or the foot switch) starts the next song with its count-in.</p>
+<p>For songs that belong together, right-click the first one on the Set tab and pick <strong>Go on into the next song</strong>: the
+set then plays straight through into the next song, as it did in REAPER. <strong>Wait for PLAY</strong> switches it back. It is
+kept per song, moves with the song when you change the order, and is saved in the set. Stage mode says which it is
+(<em>THEN: 3 Silent Thoughts, waits for PLAY</em> or <em>starts by itself in 0:12</em>).</p>
+<p>A set brought over from REAPER waits after every song until you say otherwise (a project with Hedron's stop
+markers, <code>!1016</code>: the songs without one before the next song go on). The set stops exactly where the next
+song begins: where its region starts, or, when a spoken cue opens it (a sound on a <em>Cues</em> track that starts up to
+four seconds before the region and runs a second or more into it), where that cue starts, so PLAY plays the
+announcement whole. Song jumps and STOP go to the same place, and from there on the set is at that song. If a pause
+was recorded at the end of a song's region, it plays through that pause first. To start the next song right away,
+press Stage mode's <strong>PLAY</strong> in that pause (it then says <em>now:</em> and the next song's name), or stop and play (Space
+twice). Any other sound that starts at the end of one song and runs on into the next is cut off by the stop: move the
+region's start in front of it, or let that song go on.</p>
+<h3 id="stage-mode-in-the-app">Stage mode in the app</h3>
+<p><strong>Stage</strong> in the header, or <strong>F12</strong>. The screen for the gig, made to be read from a step away in the dark. It takes
+<strong>the whole screen</strong> by itself (no menu bar, no Dock or taskbar around it) and gives it back when you leave;
+<strong>Set &gt; Stage mode takes the whole screen</strong> in the menu bar switches that off, for when you want it in the window.</p>
+<ul>
+<li><strong>The song</strong> you're in, its part and the next part, the time in the song and how long it still is, a bar that fills
+  as the song goes (with a mark where each part starts), and a thick green frame while the set plays. At the top
+  the clock and how long the set still is.</li>
+<li><strong>THEN:</strong> the next song, and whether it <em>waits for PLAY</em> or <em>starts by itself in 0:12</em>.</li>
+<li><strong>PLAY</strong> and <strong>STOP</strong> are two buttons, side by side. <strong>STOP needs a hold of one second</strong> with the mouse or a
+  finger: the button fills from the left, and a stray tap does nothing. <strong>Space and the foot switch stop at once</strong>
+  (nobody hits those by accident). <strong>STOP + BLACKOUT</strong> needs the same hold; then the button says <strong>LIGHTS BACK ON</strong>.</li>
+<li><strong>&lt;&lt; SONG</strong> and <strong>SONG &gt;&gt;</strong> say where they go (<em>start of this song</em>, or the song's name). <strong>&lt; PART</strong> and
+  <strong>PART &gt;</strong> move the lights and the set to the part before or after.</li>
+<li><strong>HELIX AGAIN</strong> sends every device what it should have at this place of the song once more (the preset, the
+  snapshot, every control's last value): for the moment a Helix didn't switch. The set doesn't move.</li>
+<li><strong>The sample pads</strong> that have a sound, each with its key or note. A hold pad plays while you hold it.</li>
+<li><strong>Songs</strong> on the right: tap one to go there (while it plays, it keeps playing from that song's start). Songs
+  that are done are dimmed; a song that's left out tonight is greyed and says <em>not tonight</em>.</li>
+<li><strong>REC</strong> records the band (see <em>Recording: REC</em> below): a tap switches it on; while it records, hold it for a second
+  to end the take. A red <strong>REC 12:34</strong> at the top says it records, and how long the disk lasts.</li>
+<li><strong>Lock the mouse</strong> makes every click and touch do nothing, on the whole window, Lights brightness and BLACKOUT in the header
+  included. <strong>Keys and the foot switch keep working.</strong> Hold the button for a second, or press <strong>L</strong>, to unlock.
+  Hedron reminds you: when Stage mode opens on a set that's playing, and ten seconds after PLAY, the button lights
+  up for a while and asks <strong>Lock the mouse? (L)</strong>. It never locks by itself.</li>
+<li><strong>Rehearsal lights</strong> (top right, or <strong>W</strong>): while the set is stopped, every light shows a full warm white and the
+  Ignition a pure white, so you can see each other between songs; the moving heads go dark where they point. PLAY
+  brings the show back at once, and BLACKOUT still wins. Hedron remembers it on this computer: switch it off for a gig.</li>
+<li><strong>MIXES</strong> (top row, or <strong>M</strong>; only where the place has a mixer): the in-ear mixes big, over the stage screen, while
+  the set keeps playing. See <a href="#mixer-in-ear-and-main-mixes">Mixer</a> below.</li>
+<li>The header shows only <strong>Lights brightness</strong> and <strong>BLACKOUT</strong> in Stage mode, and the transport bar is gone: nothing to edit
+  by accident during a show.</li>
+</ul>
+<p><strong>When something is wrong</strong> it is written across the top, big:</p>
+<ul>
+<li><strong>NO SOUND: "X32" ISN'T THERE</strong> (red): the interface is unplugged or off. Plug it back in; Hedron goes on by
+  itself, and says <strong>"X32" IS BACK</strong>. The lights keep running meanwhile.</li>
+<li><strong>"HELIX" ISN'T CONNECTED</strong> (orange): a device a MIDI track sends to is gone. The set plays on.</li>
+<li>PLAY never opens the Gig check in Stage mode (it would be behind the screen): it plays, and the banner says what's
+  wrong for a few seconds (<em>Playing with 2 problems: ...</em>).</li>
+</ul>
+<p>Along the bottom is <strong>a dot for everything the show needs</strong>: the audio interface, each MIDI track's device (the
+Helix units), the lights and the foot switch. Green and round is fine; red and square is not there. The foot
+switch's dot flashes when it sends something: press the pedal before the first song to see that it's connected.</p>
+<table>
+<thead>
+<tr>
+<th>Key in Stage mode</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Space</strong></td>
+<td>Play / stop, at once.</td>
+</tr>
+<tr>
+<td><strong>Right</strong> or <strong>Page Down</strong></td>
+<td>The next song.</td>
+</tr>
+<tr>
+<td><strong>Left</strong> or <strong>Page Up</strong></td>
+<td>The start of this song, then the song before.</td>
+</tr>
+<tr>
+<td><strong>Up / Down</strong></td>
+<td>The part before / the next part.</td>
+</tr>
+<tr>
+<td><strong>H</strong></td>
+<td>Helix again.</td>
+</tr>
+<tr>
+<td><strong>B</strong></td>
+<td>Blackout on / off (the set plays on).</td>
+</tr>
+<tr>
+<td><strong>L</strong></td>
+<td>Lock / unlock the mouse.</td>
+</tr>
+<tr>
+<td><strong>R</strong></td>
+<td>REC on / off (at once: a key isn't brushed by accident).</td>
+</tr>
+<tr>
+<td><strong>M</strong></td>
+<td>MIXES open / closed (where the place has a mixer). While it's open, Up / Down, Left / Right and Tab are its own (below); Esc closes it.</td>
+</tr>
+<tr>
+<td>a pad's own key</td>
+<td>That sample pad (a pad's key comes first: a pad on <strong>B</strong> takes B).</td>
+</tr>
+<tr>
+<td><strong>Esc</strong>, <strong>F12</strong></td>
+<td>Leave Stage mode. Only while the set is stopped. (<strong>Exit stage mode</strong> works any time the mouse isn't locked.)</td>
+</tr>
+</tbody>
+</table>
+<p>A presenter's clicker sends Page Up and Page Down: that is a wireless next-song remote.</p>
+<h3 id="mixer-in-ear-and-main-mixes">Mixer: in-ear and main mixes</h3>
+<p>The <strong>F5 Mixer</strong> tab sets the band's in-ear mixes and the main mix on a Behringer <strong>X32</strong> (any size: the X32, X32
+Compact, X32 Rack, and the Midas M32) or an <strong>X18 / XR18</strong> (and the other X-Air desks), from the laptop, the way
+Mixing Station does. <strong>Every change goes to the desk at once and stays there</strong>: nothing of it is saved in the set,
+and nothing changes by itself with the songs.</p>
+<p><strong>Connecting.</strong> Hedron talks to the desk over the network:</p>
+<ul>
+<li><strong>X32:</strong> a network cable from the laptop to the X32's <strong>Ethernet (Remote)</strong> port, or both on the same router. The
+  desk's address is on its screen (Setup &gt; Network).</li>
+<li><strong>XR18 / X18:</strong> join the desk's own <strong>Wi-Fi</strong> (or the router it's on).</li>
+</ul>
+<p>Then on the Mixer tab: <strong>Find mixers</strong>. Every X32 and X-Air on the network answers with its name: <strong>Use X32
+Compact (X32C, 192.168.1.20)</strong> picks it. Or type its address under <strong>Or type its address</strong> and press <strong>Connect</strong>.
+(The first time, the computer may ask whether Hedron may look for devices on the local network: allow it.)</p>
+<p><strong>Each place remembers its mixer</strong> (see <a href="#places-the-room-the-interface-what-goes-where">Places</a>): the rehearsal room its X32, the other room its XR18.
+When you pick another place, Hedron talks to that place's mixer. The strip along the top: <strong>Mixer</strong> (the box: the
+place's mixer, others that were found, <strong>Find mixers</strong>, <strong>No mixer here</strong>), a dot (green: <em>connected</em>; dim: <em>looking
+for it</em>; a red square: <em>not answering</em>) with the desk's address, the place, and <strong>Mixer settings</strong>.</p>
+<p><strong>The mixes:</strong> <strong>MAIN</strong>, then the in-ear mixes by the names the desk gives its buses (<em>IEM Jan</em>, <em>IEM Rene</em>...).</p>
+<ul>
+<li>In <strong>MAIN</strong> the faders are the channels' own faders (what goes to the PA), and the volume on the right is the
+  main stereo fader.</li>
+<li>In an <strong>in-ear mix</strong> the faders are the channels' <strong>sends</strong> to that bus (what that player hears), and the volume on
+  the right (<strong>Its volume</strong>) is the bus's own master.</li>
+<li><strong>Ch 1-16</strong>, <strong>17-32</strong> and <strong>Aux / FX</strong> are the pages: on the X32 the aux inputs 1-8 and the FX returns 1-8; an
+  XR18 has 16 channels, so <strong>Ch 1-16</strong> and <strong>Aux / FX</strong> (its aux return, USB or line in, and the FX returns 1-4).</li>
+</ul>
+<p>Each strip has the channel's colour and name from the desk, the fader, the dB, <strong>mute</strong> (red <strong>MUTED</strong> when it is),
+and <strong>-</strong> / <strong>+</strong> (1 dB). Drag a fader (hold <strong>Shift</strong> for finer moves), scroll on it (1 dB a notch), or
+double-click it for 0 dB. Under -60 dB, <strong>-</strong> goes to -inf; <strong>+</strong> from -inf comes back at -30 dB. Moves on the
+desk itself (or in Mixing Station, or on a player's phone) show in Hedron at once.</p>
+<p>In an in-ear mix, <strong>mute</strong> switches the channel's send to that bus off (the X32 has an on/off per send). The XR18
+has none: there <strong>mute</strong> turns the send down to -inf, and Hedron remembers where it was to bring it back (while
+Hedron is open; moving the send also brings it back).</p>
+<p><strong>Mixer settings:</strong> which of the desk's buses are in-ear mixes. Every bus has a button until you untick the ones
+that aren't (a wedge, an FX send). <strong>Forget this mixer</strong>: this place has no mixer any more (the desk isn't changed).</p>
+<p><strong>When the mixer doesn't answer</strong> (switched off, the cable out, the laptop on another network): within a few
+seconds the dot is a red square and the page says <em>... isn't answering</em>. Hedron keeps asking; when the mixer is back
+it connects by itself and reads the desk again.</p>
+<p><strong>MIXES in Stage mode.</strong> Where the place has a mixer, Stage mode's top row has <strong>MIXES</strong> (or press <strong>M</strong>): the
+in-ear mixes big, over the stage screen. The set keeps playing, and Space and Stage mode's other keys keep working.</p>
+<ul>
+<li>One mix at a time: the in-ear mixes as buttons along the top, <strong>MAIN</strong> last.</li>
+<li>The mix's volume on top (<em>RENE'S VOLUME</em>), with <strong>-</strong>, <strong>+</strong> and <strong>MUTE</strong>.</li>
+<li>Then a row per channel: the player's own channels first (for a bus called <em>IEM Rene</em>: <em>Gtr Rene</em>, <em>Vox Rene</em>),
+  then the click and the cues (names with click, cue or guide), then the rest in the desk's order, as many as fit
+  (all of them: the Mixer tab). Each row: a level bar (the line is 0 dB), the dB, <strong>-</strong> / <strong>+</strong> (1 dB) and <strong>M</strong>.</li>
+<li>Keys: <strong>Up / Down</strong> pick a row (the top one is the mix's volume), <strong>Left / Right</strong> 1 dB, <strong>Tab</strong> the next mix
+  (Shift + Tab the one before), <strong>Esc</strong> or <strong>M</strong> closes it.</li>
+<li><strong>Lock the mouse</strong> covers it too: clicks do nothing, the keys still work.</li>
+</ul>
+<p>Hedron sends the desk only what you change, and asks it what it has. Nothing goes to a desk until you pick one.</p>
+<h3 id="the-foot-switch-or-any-midi-controller">The foot switch (or any MIDI controller)</h3>
+<p><strong>Set &gt; Foot switch...</strong> in the menu bar. Any MIDI pedal, pad or controller can run the show; it works on every tab
+and in Stage mode, also while the mouse is locked.</p>
+<ol>
+<li>Plug it in. Press <strong>Learn</strong> next to a command, then <strong>press the pedal and let go</strong>. Hedron takes whatever the
+   pedal sends (a control change, a note or a program change), remembers the input it came from as the foot switch,
+   and sees which kind of pedal it is (below).</li>
+<li>Do the same for the other commands. With two pedals, learn <strong>Play / stop</strong> and <strong>Next song</strong> first. Until an
+   input is chosen the numbers are dim and the line next to <strong>Input</strong> says <em>pick the input first</em>: nothing listens
+   for them yet (Learn picks the input for you).</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Play / stop</strong></td>
+<td>Plays, or stops at once.</td>
+</tr>
+<tr>
+<td><strong>Play</strong>, <strong>Stop</strong></td>
+<td>For a pedal each.</td>
+</tr>
+<tr>
+<td><strong>Next song</strong>, <strong>Previous song</strong></td>
+<td>As the buttons: the previous one goes to this song's start first.</td>
+</tr>
+<tr>
+<td><strong>Next part</strong>, <strong>Previous part</strong></td>
+<td>The lights and the set go to that part.</td>
+</tr>
+<tr>
+<td><strong>Helix again</strong></td>
+<td>Sends this part's sounds again.</td>
+</tr>
+<tr>
+<td><strong>Stop + blackout</strong></td>
+<td><strong>Press twice within a second</strong> (a foot lands on the wrong switch more easily than a finger). Once more: lights back on.</td>
+</tr>
+<tr>
+<td><strong>Record</strong></td>
+<td>REC: on (ready, or recording at once while the set plays), or off (the take ends, the set plays on).</td>
+</tr>
+<tr>
+<td><strong>Sample pad 1 to 8</strong></td>
+<td>Fires the pad; a hold pad plays while the pedal is down.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Until you learn anything the numbers are the ones Hedron listens to in REAPER: CC 24 play / stop, 25 / 26 next /
+  previous song, 27 stop + blackout, 20 / 21 next / previous part. <strong>Back to the usual numbers</strong> restores them.
+  Pick the pedal's input under <strong>Input</strong> and they work without learning.</li>
+<li>Only the chosen input's messages are commands. The dot next to <strong>Input</strong> is green when it's connected and flashes
+  when something arrives. <strong>None</strong> takes a pedal away from a command.</li>
+<li><strong>Two kinds of pedal.</strong> One that is <em>on while held</em> sends 127 when you step on it and 0 when you let go: stepping
+  on it is the press (a control change counts when it goes to 64 or more). A <em>latching</em> pedal sends 127 on one
+  press and 0 on the next: for it Hedron takes <strong>every change as a press</strong>. Learn sees which it is (a pedal that goes
+  on and off again within a moment is on while held; one that stays on, or that starts by going off, latches), and
+  the box next to the command shows it: <strong>on while held</strong> or <strong>switches on every press</strong>. If a command only comes
+  on every second press, or twice per press, change that box.</li>
+<li><strong>The same input plays the lights</strong>, as a controller on Hedron's track does in REAPER, with the numbers on the
+  Lights tab's MIDI section: the flash pads' notes (C7 up), <strong>Master</strong> (CC 7), <strong>Blackout</strong> (CC 8), <strong>Tap</strong> (CC 22)
+  and the part notes. A pedal that's learned for a command is only that command, and a note that fires a sample pad
+  only fires the pad. Play / stop, the song and part steps are the commands above (the MIDI section's own numbers
+  for those are the plugin's, and aren't shown in the app); program changes from the controller do nothing unless one
+  is learned.</li>
+<li>The same command again within a tenth of a second is taken as the same press (a switch that bounces),
+  except for the sample pads.</li>
+<li>A Helix can be the foot switch: give one of its footswitches a MIDI command in <em>Command Center</em> (CC 24, value 127)
+  and choose the Helix's input here.</li>
+<li>The setting belongs to this computer, not to the set.</li>
+</ul>
+<h3 id="recording-rec">Recording: REC</h3>
+<p>With a mixer that works as an audio interface (the X32 or X18 over USB: 32 or 18 inputs) Hedron records the band
+while it plays the set, like REAPER did: one file per channel, a folder per take. The files and a REAPER project of
+the take are ready to open afterwards, lined up with the songs.</p>
+<p><strong>Set it up once per place</strong> (the Set menu's <strong>Record...</strong>, or the place editor's <strong>What to record here...</strong>):</p>
+<ol>
+<li>Every input of the place's interface is listed with a <strong>live level meter</strong>. <strong>Tick</strong> the ones to keep and <strong>name</strong>
+   them (<em>Kick</em>, <em>Snare</em>, <em>Tom 1</em>, <em>OH L</em>, <em>Bass DI</em>...): the name is the file's name. Until you tick, nothing is
+   recorded; <strong>Tick all</strong> ticks every input. The place remembers it with its interface: the X32's 32 inputs at the
+   rehearsal room, the 2 inputs of the small interface at a gig.</li>
+<li><strong>Check levels</strong> listens for 10 seconds: play every ticked input meanwhile (each drum, each instrument, each mic).
+   Then it says which ones stayed <strong>silent</strong> (nothing came in: is it on that input, is it up on the mixer?) and which
+   <strong>clip</strong> (too loud: turn its gain down on the mixer). A meter turns red and says <em>CLIPS</em> whenever an input hits
+   full scale.</li>
+<li><strong>The takes go to</strong> <code>~/Music/Hedron recordings</code> (Windows: <em>Music\Hedron recordings</em>), not into the set's folder:
+   a rehearsal is gigabytes, and the set folder is what you copy around (Save as, a zip, the SD card). <strong>Folder...</strong>
+   picks another one (an external disk).</li>
+<li>The line at the bottom says how long the disk holds the ticked inputs (<em>12 inputs ticked, 48000 Hz, 24 bit: 8 h
+   40 min fit on the disk</em>). One hour of 16 inputs at 48 kHz is about 8 GB.</li>
+</ol>
+<p><strong>REC is switched in Stage mode</strong> (the header's <strong>Stage</strong>, F12): its <strong>REC</strong> button (next to HELIX AGAIN) or the
+<strong>R</strong> key, or with <strong>the foot switch's Record</strong> from anywhere (it's on the floor on stage anyway). The bar along the
+bottom has no REC button: while REC is on it shows a red lamp, <strong>REC ready</strong> or <strong>REC 12:34</strong>, on every tab, so nobody
+forgets a take is running; it can't be clicked. To end a take, go back to Stage mode (or use the foot switch).
+Outside Stage mode R does nothing. The Set menu's <strong>REC</strong> item works only while Stage mode is up.</p>
+<p><strong>Recording, step by step:</strong></p>
+<table>
+<thead><tr><th>You do</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td><strong>REC</strong> (Stage mode: tap REC or press R; or the foot switch) while the set stands still</td><td><strong>REC ready</strong> (red): nothing is recorded yet.</td></tr>
+<tr><td><strong>PLAY</strong></td><td>The set plays and the ticked inputs are recorded. Stage mode's pill and the lamp along the bottom say <strong>REC 12:34</strong> (how long the take is); how long the disk still lasts is next to them.</td></tr>
+<tr><td><strong>STOP</strong> (or the set stops by itself at the next song, waiting for PLAY)</td><td>The take ends: its files are written out. REC stays <strong>ready</strong>: the next PLAY is the next take.</td></tr>
+<tr><td><strong>REC</strong> while the set plays</td><td>Records from now on (punch in).</td></tr>
+<tr><td><strong>REC</strong> while it records</td><td>The take ends; <strong>the set plays on</strong>. REC is off.</td></tr>
+</tbody></table>
+<ul>
+<li><strong>At a gig</strong>, after every song the set waits for PLAY, so every song becomes its own take (as in REAPER). To keep
+  the talk between the songs too, use the whole rehearsal (below).</li>
+<li><strong>Record the whole rehearsal</strong> (the record setup, or the Set menu): one take from the first PLAY until
+  REC is switched off, <strong>through the stops</strong>: the talk, the tuning, the "once more from the chorus". The inputs keep
+  being written while the set stands still. Good for a whole rehearsal or a whole gig.</li>
+<li><strong>Stage mode's REC button</strong>: a tap switches it on (<em>REC READY</em>, or it records at once while the set plays); while it
+  records, <strong>hold it for a second</strong> to end the take (a stray tap does nothing). <strong>R</strong> does the same at once. While
+  REC is on, a red pill at the top says <strong>REC 12:34</strong> and how long the disk lasts.</li>
+<li><strong>The foot switch</strong>: learn <strong>Record</strong> like the other commands (Set &gt; Foot switch...): one press is REC, on every tab
+  and in Stage mode.</li>
+<li>Nothing ticked yet: in Stage mode REC says so on the banner; the foot switch opens the record setup.</li>
+</ul>
+<p><strong>What a take is on the disk:</strong> a folder named by date, time, set and place, e.g.
+<code>2026-12-07 20.31 Post Void (Rehearsal X32)</code>, with:</p>
+<ul>
+<li><code>01 Kick.wav</code>, <code>02 Snare.wav</code>, ... <code>12 OH L.wav</code>: one <strong>mono 24-bit WAV per ticked input</strong> at the interface's sample
+  rate, numbered by the input. A sample that comes in at 24 bit is stored exactly as it came.</li>
+<li><code>2026-12-07 20.31 Post Void (Rehearsal X32).RPP</code>: <strong>the take as a REAPER project</strong>: one track per file, the set's
+  tempo and songs (regions), and the files placed where they were played in the set, so it opens in REAPER lined up
+  with the songs and the grid. With the whole rehearsal, what was recorded while the set stood still (<em>Between songs
+  1, 2...</em>) and a place played a second time (<em>Played again 1...</em>, a loop, a song played twice) follow after the end
+  of the set, each with a marker.</li>
+<li><code>take.txt</code>: the date, the set, the place, the interface and its rate, the inputs, how long, where in the set it
+  started, the songs that were played, the latency it was corrected by, whether anything was dropped, and what was
+  played where.</li>
+</ul>
+<p><strong>Safe on stage:</strong></p>
+<ul>
+<li>The recording never holds up the sound or the lights: the inputs go into a buffer of a few seconds, and the files are
+  written from there away from the audio. If the disk can't keep up (a slow USB stick), a moment is <strong>dropped</strong>: the
+  transport bar says how many (<em>3 dropouts</em>), the file gets silence of the same length (so it stays in time with the
+  songs), and take.txt says so.</li>
+<li>The files are readable after a crash: their headers are brought up to date every two seconds.</li>
+<li>More than 4 GB in one file (about 8 hours of one input at 48 kHz) becomes an RF64 WAV by itself.</li>
+<li>The disk is checked before REC: with less than a minute of room REC doesn't start; under half an hour it says how
+  much there is. A take stops when the disk is nearly full, or when the interface changes (unplugged, another sample
+  rate).</li>
+<li><strong>In time with the songs:</strong> the interface's own delays (input and output, and the limiter's 1.5 ms) are taken off,
+  so a snare hit lands where it was played against the click. take.txt says by how much.</li>
+<li>Hedron opens the interface's inputs only while a place records something (or the record setup is open); otherwise
+  it opens the outputs alone, as before. Opening them restarts the interface for a moment, so it isn't done while the
+  set plays. On a Mac, the first time Hedron opens the inputs, macOS asks for the microphone permission (that's how it
+  names any audio input): allow it, or the files stay silent.</li>
+</ul>
+<p><strong>Recordings...</strong> (the Set menu) lists the takes, newest first, with their take.txt; <strong>Show in Finder</strong>
+opens the folder.</p>
+<p><strong>Drum stems for the lights.</strong> With the drums on their own channels, the flashes from the drums get much better: the
+kick from the kick mic, the snare from the snare mic. After a take: Set &gt; <strong>Recordings...</strong>, pick the take,
+<strong>Use these as drum tracks for the light show...</strong>.</p>
+<ol>
+<li>Say which file is which drum: <strong>Kick</strong>, <strong>Snare</strong>, <strong>Toms</strong>, <strong>Overheads, cymbals</strong> (crashes), <strong>Hi-hat, ride</strong>, or
+   <strong>Not a drum</strong>. Hedron guesses from the names (<em>Kick</em>, <em>Snare</em>, <em>Tom 2</em>, <em>OH L</em>, <em>Hi-Hat</em>).</li>
+<li><strong>Add to the set</strong>: a <strong>muted</strong> track per drum (<em>Kick (drum stem)</em>, <em>Snare (drum stem)</em>, <em>Toms (drum stem)</em>,
+   <em>Overheads (drum stem)</em>, <em>Hi-hat (drum stem)</em>), with the files where they were played in the set. Muted, so they
+   never sound, at no place, and they need no output; they are there only for the lights. Two toms go on the same
+   <em>Toms</em> track. A newer take replaces an older one where both were played. It's one step for Undo; Save as copies
+   them along with the set.</li>
+<li>Timeline tab &gt; <strong>Song &gt; Flashes from the drums...</strong>: in <strong>From</strong> each drum picks its own stem (it finds them by
+   their names), every hit on it counts as that drum, and toms and hi-hat work from audio too.</li>
+</ol>
+<h3 id="midi-to-the-helix-units-and-other-devices">MIDI to the Helix units (and other devices)</h3>
+<p>A track for a device sends program changes, control changes and notes to it while the song plays. A set from REAPER
+brings its MIDI tracks along; <strong>Edit tracks</strong>, then <strong>+ Track</strong> &gt; <strong>A track for a device</strong> (under the tracks; also in Setup) makes a new
+one in any set. Such a track shows in every song.</p>
+<ol>
+<li>In the track's row pick the device (<strong>Pick the device...</strong>, red until one is picked). It's remembered by its name
+   and found again on another USB port, also when Windows then calls it "2- HELIX" or "HELIX (2)". With two units of
+   the same kind Hedron doesn't guess: pick the right one. Two units with exactly the same name (two HX Stomps on a
+   Mac) show as "HX Stomp" and "HX Stomp #2", in the order the computer lists them: that order is all that tells
+   them apart, so check with <strong>Send now</strong> which is which, and again when they were plugged in differently (the Gig
+   check reminds you).</li>
+<li><strong>Changes (3)</strong> on the row says how many changes the track has in the selected song and opens their list, each at
+   its bar and beat: <em>Bar 17, beat 1: Snapshot 3 (control 69 = 2)</em>. Fill in the boxes under the list and press
+   <strong>Add</strong>. Click a line to load it into the boxes, then <strong>Change the selected</strong> or <strong>Delete the selected</strong>.
+   <strong>Channel</strong> (there too) sends everything on one MIDI channel, or leaves it as recorded. <strong>Timing</strong> sends the
+   track's changes early (or late), so the device has switched when the bar comes: a Helix takes a moment to change
+   presets, so a track whose name says Helix or HX starts at <strong>67 ms early</strong>, as the band's REAPER tracks had it. If
+   a switch still comes late (a drop in the sound on the beat), pick more; if it comes before the bar, less. The
+   changes still show on the bar they're written on. Hedron also waits for the audio interface's own delay by
+   itself, so this is only for the device.</li>
+<li><strong>Send now</strong> sends what's in the boxes straight away, so you can watch the device react. Double-clicking a line
+   sends that line.</li>
+</ol>
+<p><strong>A Helix or HX in its own words.</strong> When the track's device (or the track's name) says it's a Helix or an HX, the
+<strong>What</strong> box starts with three more choices, and the list shows them with the plain numbers beside them:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>You type</th>
+<th>What goes out</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Preset</strong></td>
+<td>The preset as the device shows it (<em>02B</em>), or its program number</td>
+<td>A program change. Program 0 is preset 01A. A Helix, Helix LT or Rack, HX Effects and HX Stomp XL have four presets to a bank (01A to 32D: program 5 is 02B); an HX Stomp has three (01A to 42C: program 5 is 02C). A device set to show 000, 001... shows the program number itself.</td>
+</tr>
+<tr>
+<td><strong>Snapshot</strong></td>
+<td>1 to 8</td>
+<td>Control 69 with the value 0 to 7: the snapshot of the preset that's on.</td>
+</tr>
+<tr>
+<td><strong>Footswitch</strong></td>
+<td>1 to 5</td>
+<td>Control 49 to 53: a press on that footswitch (what it does is set on the device). A Helix's switches 7 to 11 are <em>Control change</em> 54 to 58.</td>
+</tr>
+</tbody>
+</table>
+<p>Hedron knows which kind it is from the device's name (<em>HX Stomp</em>, <em>HELIX</em>...). If the Helix hangs on a MIDI
+interface, or no device is picked yet, it can't tell how many presets a bank has: the list then shows both names
+(<em>02B on a Helix, 02C on an HX Stomp</em>) and you type the program number. <strong>Program change</strong>, <strong>Control change</strong> and
+<strong>Note</strong> are always there too: the same things as plain numbers, for any device.</p>
+<h3 id="the-timeline-in-show-mode-helix-changes-and-count-ins-on-the-grid">The Timeline in Show mode: Helix changes and count-ins on the grid</h3>
+<p>The Timeline tab has two modes, <strong>Lights</strong> and <strong>Show</strong> (the switch at the left of the toolbar; the app remembers the last
+one). Lights is the light show as before. Show puts the show's other lanes under the parts, on the same bars:</p>
+<ul>
+<li><strong>One lane per MIDI track</strong> (<em>Helix Jan</em>, <em>Helix Rene</em>), with each change as a mark in the device's words:
+  <em>Preset 02B</em>, <em>Snapshot 3</em>, <em>Footswitch 2</em> (or <em>Program 5</em>, <em>Control 69 = 2</em>, a note's name for other devices).
+  Where marks are close the words get shorter (<em>02B</em>, <em>Snap 3</em>, <em>FS 2</em>) and go on a second row; a mark with only a
+  dot under it has no room for its words: point at it, the tooltip says it whole.</li>
+<li><strong>Count-ins</strong>: extra count-ins inside a song, before a break or after a stop. <strong>Beeps</strong> (the beep of the band's
+  REAPER sets, every beat the same, clear over the click) or the <strong>Voice</strong> (<em>one, two, three, four</em>, the voice files of the spoken count, up to eight).
+  They play on the Cues output at the spoken cues' volume, in time with the tempo, also when the metronome is off or
+  on count-in only.</li>
+<li><strong>Say</strong>: a word or two said at a moment of a song (<em>Break</em>, <em>Chorus</em>, <em>Stop</em>), in the computer's voice like the
+  songs' names (the file is made once, in the voice folder), on the Cues output.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>To</th>
+<th>Do this</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Add</td>
+<td>With the Draw tool click the lane, or double-click it with any tool. A small editor opens there: a change starts as the one before it (type the next snapshot), a count-in as a bar's beats on the nearest bar. <strong>Add</strong>.</td>
+</tr>
+<tr>
+<td>Hear it on the device</td>
+<td><strong>Send now</strong> in the change's editor sends it straight away (as in the Changes list).</td>
+</tr>
+<tr>
+<td>Change</td>
+<td>Double-click the mark or the count-in, change the boxes, <strong>Apply</strong> (or <strong>Delete</strong>).</td>
+</tr>
+<tr>
+<td>Move</td>
+<td>Drag it; it snaps to the grid (Alt: free). The arrow keys move the picked ones a grid step. A change or count-in stays in its song.</td>
+</tr>
+<tr>
+<td>Longer or shorter</td>
+<td>Drag a count-in's right end: a beat at a time.</td>
+</tr>
+<tr>
+<td>Take out</td>
+<td>Click it and press Delete, use the Erase tool, or right-click it.</td>
+</tr>
+<tr>
+<td>Pick several</td>
+<td>Shift-click, or drag a box around them with the Select tool.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Audio lanes.</strong> Under them, one lane per audio track (its name and what it is, e.g. <em>Track, Original song</em>), each
+clip a block with its waveform and the file's name. Use them to put a song's sound where it belongs:</p>
+<ul>
+<li><strong>Move:</strong> drag a clip; it snaps to the grid (Alt: freely, to the sample). The arrow keys move the picked clips a grid
+  step, with Alt 10 ms. Shift-click or drag a box around clips to pick several (a song's stems move together).</li>
+<li><strong>Right-click a clip &gt; Pick all of this song's audio:</strong> every clip that starts in the song, on every track.</li>
+<li><strong>Right-click &gt; Start at its first sound:</strong> leaves out the silence before the clip's sound (it stays where it is, the
+  file starts later in it), so the music starts where the clip starts: right after the count-in. With several clips
+  of one song picked, <em>Start these at their first sound, by the same amount</em> cuts each by the same amount (the
+  earliest sound among them), so the stems stay together; <em>Start each at its own first sound</em> cuts each by its own.
+  A little room (10 ms) stays before the sound so its attack isn't cut.</li>
+</ul>
+<p><em>The song's click doesn't match (the count-in ends and nothing plays for a while):</em> the file starts with silence.
+Right-click its clip &gt; <strong>Start at its first sound</strong> (or the song's settings &gt; <strong>Start at the first sound</strong>). Moves and
+cuts are steps for Undo too; the Erase tool and Delete leave audio alone.</p>
+<p>Every one of these is a step for <strong>Undo</strong> (Z, the Undo button, Cmd/Ctrl+Z) and puts the star in the title until the
+set is saved. The Set tab's <strong>Changes (n)</strong> and the Changes list show the same changes: what you add in one shows in
+the other. A track's offset (a Helix track sends 67 ms early) changes when the change goes out, not where it shows:
+the lane shows it on the bar where it's written, as REAPER does.</p>
+<h3 id="gig-check">Gig check</h3>
+<p><strong>GIG CHECK</strong> reads everything a show needs and says in plain words what's wrong and how to fix it. The heading says
+how it stands (<em>2 THINGS WON'T WORK IF YOU PLAY NOW</em>, or <em>ALL GOOD. READY TO PLAY.</em>). Then the list, <strong>what's wrong
+first</strong>: red lines (marked <strong>!</strong>) are things that won't work, orange ones (<strong>i</strong>) are worth knowing, and what's fine
+is folded into one line at the end (<em>7 things are fine: show them</em>). <strong>Every line has its fix on the line:</strong></p>
+<ul>
+<li>audio files that are missing: <strong>Find missing files...</strong> (show Hedron the folder, it finds them by name)</li>
+<li>no audio interface, or not the one you chose: <strong>Open Setup</strong>, or <strong>Pick the place...</strong> when you're playing somewhere
+  else today</li>
+<li>a role that goes to an output this interface doesn't have (the wrong place): <strong>Pick the place...</strong></li>
+<li>a role that goes nowhere in this place: <strong>Change the place...</strong></li>
+<li>no place picked yet: <strong>Pick the place...</strong></li>
+<li>a MIDI device that isn't connected (a Helix), or a track for a device that doesn't know its device yet: <strong>Pick the
+  device...</strong> chooses it right there</li>
+<li>the lights' device not picked or not answering: <strong>Pick the device...</strong> (the DoReMiDi box, the Open DMX cable, the DMX
+  USB Pro, or Art-Net / sACN to everyone on the network)</li>
+<li>sample pads with MIDI notes but no input to listen to: <strong>Pick the input...</strong></li>
+<li><em>Still loading the songs...</em> after opening a set: you can play already; when the line is gone, a jump to any song
+  starts at once</li>
+<li>the buffer (256 or 512 samples is safe for a show; it's in Setup, step 1, More settings) and how busy the computer is</li>
+<li>the place plays a light rig the set doesn't have (the set's first rig plays): pick the rig on the Lights tab, Patch</li>
+<li>looks of mine kept as made on another rig: Hedron's own version of them plays here (or they're dark); look at them
+  before the gig</li>
+</ul>
+<p>If something won't work when you press PLAY, the check comes up first; <strong>Play anyway</strong> starts the set and doesn't ask
+again for the same things.</p>
+<h3 id="files-and-safety">Files and safety</h3>
+<ul>
+<li>Hedron keeps a copy of the set every few minutes (<code>&lt;set&gt;.hedronset.autosave</code>, next to the set). If the computer goes
+  down, opening the set offers that copy. The copy is written in the background, so nothing stutters while it's made.</li>
+<li>A set that was never saved (a new one, or one just opened from REAPER) is kept too: after a crash Hedron offers it
+  at the next start.</li>
+<li><strong>Save as</strong> makes a set folder with a copy of every file the set plays (<em>Save as: the whole set in one folder</em>
+  above). The copying never holds up the window, the sound or the lights; stopped or failed, it leaves nothing behind
+  and the open set is as it was. Each file is copied under a temporary name and named only when all are there, and
+  the set file is written last.</li>
+<li>Closing Hedron with unsaved changes asks first. While the set is playing it asks before it stops anything, and
+  so does opening another set or a new one (Cmd/Ctrl+N, a set dropped on the window).
+  The star behind the set's name means unsaved changes; undo everything back to the saved state and it goes.
+  Playing never sets it (where the lights' parts start is learned as their notes go by; that is saved with the
+  next save, and isn't a change to ask about).</li>
+<li>If the interface is unplugged or not switched on yet, Hedron plays on the computer's own output for the moment (the
+  set keeps running, so the lights and the MIDI stay in time), GIG CHECK turns red and says so, and Hedron goes back
+  to your interface by itself when it's there again.</li>
+<li>With no audio interface at all (none connected, or one that stopped answering), the sound stops and the transport
+  bar (and Stage mode, in a banner across the top) says <strong>NO SOUND</strong>, but the lights keep running: the looks, the
+  pads and the master work as they do while the set is stopped. When the interface is back, the sound and the set's
+  clock take over again.</li>
+<li><strong>Light timing</strong> below zero works as in REAPER: the lights lead the sound by that much.</li>
+<li>The lights line up with what you hear whichever way they're connected: with the Open DMX cable, the DMX USB Pro, a
+  MIDI device, Art-Net or sACN
+  Hedron holds the lights back by the time the sound needs to get out of the interface (in the app only).</li>
+<li>A track with a missing file is red on the Set tab, with <strong>Find missing files...</strong> above the table.</li>
+<li>Recordings (REC) go to their own folder (<code>~/Music/Hedron recordings</code> unless you pick another), never into the set's
+  folder; the drum stems from a take are on muted tracks and travel with the set when it is saved as a folder.</li>
+<li>The interface, the output names and the places are kept on the computer, not in the set: the same set file plays on
+  the rehearsal laptop and on the concert interface, each in its own place. Which rig a place plays is kept with the
+  place; the rigs themselves are in the set.</li>
+</ul>
+<hr />
+<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAdoAAAG7CAMAAABTkqRiAAAABGdBTUEAAQHpSiph5wAAAvBpQ0NQSUNDIFByb2ZpbGUAADjLY2BgnuDo4uTKJMDAUFBUUuQe5BgZERmlwH6egY2BmQEMEpOLCxwDAnxA7Lz8vFQGVMDIwPDtGohkYLisCzKLgTTAmgy0GEgfAGKjlNTiZCD9BYjTy0sKgOKMMUC2SFI2mF0AYmeHBDkD2S0MDEw8JakVIL0MzvkFlUWZ6RklCoaWlpYKjin5SakKwZXFJam5xQqeecn5RQX5RYklqSlAtVA7QIDXJb9EwT0xM0/B0FSVgcoAFI4QFiJ8EGIIkFxaVAYPSgYGAQYtBj+GSoZVDA8YpRmjGOcxPmUyZGpgusSswdzIfJfFhmUeKzNrNutVNie2Tewq7DM5BDg6OVk5m7mYudq4ubkn8kjxLOU15j3EF8z3jL9aQEhgtaCb4COhRmFF4cMi6aK8olvF4sQ5xbdKpEgKSx6VqpDWlX4iM0c2VE5Q7qx8j4KPIq/iBaUpylEqSiqvVbeqNar7achqvNXcpzVRO1XHWldI95XeEf35BjWGUUaWxpLGv03umR42W2Heb1FhmWjlY21ho2orYsdi99X+ucNtxwtOx5z3umx1Xe+20n2pxyLPhV4LvBf6LPZd5rfKf33A1sC9QceCz4fcCn0W9iWCKVIwSinaOMYtNiouL74lYXbi5qSzyc9TmdLk0m0yojKrsmZl78m5l8eUr17gU1hcNLv4cMnbMolyl4rCynlVZ6v/1urVxddPajjW+LvZoCW9dV7b9Q7BTu+u9u7DvQx99v11E/ZN/D/ZcUrr1BPTeWcEz5w169Ecrbkl8/Yt4FoYtmjx4o9LHZZNWP5wpfGq1tU31+qua1p/c6PBpo7ND7ZabZu6/cNO312r9nDsTd93/ID6wc5Dr4/4Hd18XPxE7cknp73PbDkne779wqdLcZdPXbW4tuyG6M3WW1/vpN+9ed/nwYFHpo9XP1V8NvOF4Muu18xv6t7+fF/64dOngs/vvuZ9e/cj/+eH38V/vv2r+v8fAC4MHYuMe2OBAAAC31BMVEUMDAw5OTkNDQ0LCwssLCx3d3dtbW03NzdUVFTw8PB2dnaqqqrl5eUtLS0PDw+JiYn///9MTEzV1dXe3t4kJCQeHh68vLwiIiIRERH7+/v+/v4bGxs/Pz/j4+Pq6uoKCgo4ODjKysoWFhZra2v4+Pi/v79kZGQTExMUFBSioqKUlJQODg6Ojo6urq4qKirOzs5oaGghISFqamq4uLjDw8PQ0NDS0tLT09PFxcWrq6uYmJh8fHxeXl48PDwQEBA0NDRcXFx/f3+cnJywsLDCwsLR0dHPz8+vr6+dnZ1+fn5bW1svLy/9/f2fn59RUVE+Pj46OjopKSkuLi5xcXHb29upqak7OztKSkrIyMj39/fv7++1tbVwcHAlJSWPj4+EhIS2traFhYX19fVJSUnY2NhHR0ft7e3BwcEcHBy5ublISEjHx8dDQ0NiYmKtra0XFxd0dHTd3d1GRkbh4eGxsbG9vb3y8vJCQkKNjY2Dg4NnZ2eHh4dAQECmpqb29vZYWFjo6Oj8/PyMjIz6+vpPT08SEhJZWVnu7u7ExMTi4uLAwMAdHR1BQUEnJyfMzMxWVlaVlZUYGBhzc3M2NjZLS0vs7OwZGRlTU1NERETLy8uzs7MgICCSkpIfHx9vb2+goKAwMDBSUlImJiakpKTa2tqamprr6+vW1tZ4eHgVFRWjo6NhYWGhoaGsrKxsbGzx8fHU1NQ1NTUjIyPJycmbm5sxMTEzMzPp6em6urp9fX20tLSQkJB5eXmWlpZubm5ycnK+vr6Kiop7e3uGhob09PSCgoKoqKjn5+cyMjJpaWk9PT2IiIi7u7tmZmZfX191dXXZ2dmRkZEaGhpQUFCZmZmlpaVFRUX5+fmLi4tjY2Pm5uYrKyvg4ODz8/NaWlrNzc0oKChXV1enp6eysrLf39/c3NzGxsZdXV1gYGDk5OSBgYG3t7dVVVWXl5eTk5Oenp7X19dlZWV6enpNTU1OTk6x8R+uAAAACXBIWXMAAC4jAAAuIwF4pT92AAAAGHRFWHRTb2Z0d2FyZQBQYWludC5ORVQgNS4xLjlsbto+AAAAxGVYSWZJSSoACAAAAAYAGgEFAAEAAABWAAAAGwEFAAEAAABeAAAAKAEDAAEAAAACAAAAMQECABAAAABmAAAAMgECABQAAAB2AAAAaYcEAAEAAACKAAAAAAAAACwBAAABAAAALAEAAAEAAABQYWludC5ORVQgNS4xLjkAMjAxNzowODozMSAxNjoyMToxMQAEAACQBwAEAAAAMDIzMAGgAwABAAAA//8AAAKgBAABAAAA2gEAAAOgBAABAAAAuwEAAAAAAACVZNPlceveVgAAXa1JREFUeF7tvYmfZFdZN34459owQk1O0yzJaSAhMGzTTbOEdSbDAGEyAzN2AAVSwCgRQ4mYAHHCGBUIGAZoQIEQlAAKKKsMgq9gi479BnjBYhFZDNqNI77l26Jiq9V/wO/zLGe9596q6ulJyP3dbzJdVfdsz3m+Z1+eK0SLZuJO6YMWTUFLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttY3BbUSvenRQ1QQ2r79HQbUCuFVOmzFmUo0NM2quo2oHZbi2KDIaXaRmJvE2pbYseCFNvJ621CrWy5HRNye0ckZ59aIaRS2ypzQ0GVdvsUdVtQCyh+In3SIoOpO6dPto7biNq77PjJ9FGLDO56t076aMs4e9QGPcfOc7SeTpwroSoHXvmno+GGJxgv/qOxaJROZeyjRjcSgoLU/MujIh81uLueuQd8jkpzHJw9akGBKKO857201vdOXesAocrPSo9qIZVVNgzkWMv4VwIV8E2VNVh+wlPNjAMBpu0UrXvC3yDViaYz6tzzjL77bE1ik+BsUsuavc99tdH3Sx2r4epW+vh8rB8TgQZwrN8o4pzOVbaeqRHTEogJ2Iz5xYI1yewA0rhAa6PvfyEEqk1yLJxFankC/oAHaq3NrtS1GpXKyLFRA6AkZMXHa2tV/LQqAYijUiYLmxI1VL45yEdZAfUgDbjXg1OHLeEsUgsZVA95qAFm9cNSxxq45jN5PFElANiI1G6sQfCLNZ1RODhmHpPf2nUiEEwqLElYgzn2mhA5gPc5A7rS87tHNBRj4WxSK6R6+ALKqvUjUrdquBFJAsxu1iUPx8Yjpx8199BHX/SYxz7usY+/1xOeuGfvxRfaYYCy/SJxm0elA4Gd9z1p/5Of8tRLFh73tAMXXXrw0NOfUR8qi0djrT2sj6QOW8FZpFYJ8VM7kFet9WLqWgOg5N6XlXCnyy677Jmp33oo8axnP/VuVgYqZIif/plnP2efHSgzoLvc/Zw01csuu2zkXFPte+45z7vcRa4NJtR9/gtemPocARiVoJxHJyjCVTiL1Ar5s4edMi9MHauBuXq8V1SIn0s91+KZL7q759Pzyrjiohf9fNirQbp3Tj0BXoyteeAzxu5feOiV7DNKw2h9+CV796XeazCrDf6ntd6Tuk2Os0WtEqL3iz6XM6l7HaQQPx/qKMDTaltkdHMcvJSatzqY837pZVEMv5z6AFyV7zghISmufvkrUv8hzH0fca71mh9CBHglhqCAD6BHI0LU4WxQS5OMO11jc6e1/pVJRFRCHAu0YwFDjGtrtEPzD4WjNyFe9XgaktTD6Pu48BD18dQD4FcjYmGGxJVYiaufbCtsHlAHH/cq8kvMZsqIw7O9wMbst7PvreJsUItzuusut20L/P211EsNlFS/HqrHAbiarVMNKhApvvdvuCB1MPrVrsFUsIvxi7kArynVN5oNSXHda7lvzAVDgNP1rzsXKa3nSSrxFB9Gm9f/ZupjQmw/tTj4vAGlpCzDv/31jESQSlY2peaC1LeDa42lkm84Yf0n4VOYNwYRSCnelHoAFEntgXUQSO0Zv+SKbkVK9uGbl2wSYTwxlJAcHwd89VtSL5Nh+6lVUsi3vi3MqdH6GSOKbAi1+7IgcILfSn17cBsp1A2/bXVaU50Yr3PBQe1vT50BVyRjKFtK34FrMegln05A/IvfCiFGLDuqa6OAesc7Ux8TYfuplUrc+K44Y+bVO2v7mBSXchYzeHlNEQFypJA3vdl6zuk7wbtdaIj4d3JBfjfpIPGHuuk94NVzmgnonxk9c/PIVS318EBlGPNrn1UbYAS2n1ohn3w4LsZGL6R+6iCflK8EGNN7U98RYJ76vrtXBM7inkFoqd6fC/p7QHtALqxxqd9/MTh575mA4aPDeuFCv2+Qh/yAC2jZnfngRFUixvZTe9N7yjn9UOqpFj8TB47w1NSzB3Vk97w7eeTxcUblIf4gbmr/MHUH/GRSa2EWc58PgwtHnk8jffob9aNjIcST44DA8Ee4k94KtolaUCsJfufcNO+jqf86dM7zBbeEt6W+Y8iP3T8NUQOjP+6DwqQmu1DyXHL1aQgx/erUE6JSasR1EE0du7ki/baPUYr1FT6L7aCWR4y4eP+JK3I5/M3asaEFzw/+qFziPT6cBvLAnvaTaQCLTA0zWp/0nMGXHYGrw/uw5MLyP+VBqRtfHUaUEzb37FMvxEF4FaT64zQEaHLXDbVbEzXYBmqttErKc387n61J9uGf+fpMBARwgFKcBwyOX5AGYURRBkXv077ISSHempP9tcFQBrSsxKuuiAuv+1X+EuE3XDxZnPt68BQWGfz+1H3VxaEW20Ctx2f+xAoV413jbC3bUxH/KxMBAx7/aRrO4nwpxKeDNfoQ2PFSpJHWPxVH8W7v4nHMtiZ2qfCzsABVknCcta/LfD3I4ILUOwv7RwL2JCfHNlBrF8TkL3wORcEcRtl8ScUObAQQX0lxD+zGKrRktPlAGs5D7n5aZUAmN3Y2fxZ3fsuRK+O9CR1LM6kPjpf/pYkE+PPafukTsWcfz+drS0QltoFa7ISUVH9xfSBPmD3zl2mQHLC7VgKa9GrlaH0qDWehlPyrXFDeYVv5w/99yxc+f9ff/WLo5UtxFP8nDGdxHSw0+AKweyWXBv599Uue8mtPfu9Tv5yTgp59pa6Iwz587N9wmTlUv45VgW2glhqrqy/1VZbV6fDX4xU7GAfd84qqgs/P/fJRAinu+amKcPc75wI+uyTV7q884pNX2gRuDOWS4nG58H0aH1Iulfhqzg88+9pv3cD7+y89luXWaP3EOoYenQZy8zfz/jE6tBK2gVrEZ5MpfIT7jC2ZOloZCUd/1zSIx1zqn/DAn/2YK1r0se8DH78CXA5fHYWHcUw58YdE56teWvaAeBpu7wCgin89PznSJ+pOPWXXrwmHv5F6HgNnRq07pvD0L6bSBEg0WAklxOyn4qBlRT4vDYUAMd6XykB185pyFqVQN/3Nm7R+TFzk3pmERnzTuyupZu+beqB69bfJjjtMj6wAIX6rotYqIb6VeLXABM77Nk4A6k4ElFDO97igtgVPku18b5qFCDNjVVkU/QtBMGyPLgoeIO5Gvn0W4VIqFrAvJYqkX2/ChfkIdDBq3yO+/J1YUck4hiK4NPCgxO+Frq7/Ofz1cOqJX6/LFUutvwvj+Czk3+VDEMzlL+N1oarwZWydWtv5KPnIS6plArxn7LJ2td2Ms7jyp/x3riXQo8Wg62L77uY9+RC33onmorEEdOD/Y8kljO+VsmG0/lnrCkp9bujDfT/89+mZVCnU1wKfHp/bWZLe1pFnl1L3MFpfi9tAkyxfbJ1ap66X/UOq0hjmnFSzFVDyUBgM/n3vOcETeroKcaU5lEq8uzy50UZ/gctguDThvifb48+Ps0Hf3+CcldyJA4oSPloaSighv5Kd6JpPlzXB4sD6dTYMP/rcM6LGajS2Tq3FO3ARpQ77d4/HrXzI/ZKQr79HJ3kCo9pwLuLCirumHgHdq20P5YLAFytNJJV6E5amIDR8f1bg4y/SoT96gYFdFBGed5Yw4C2VNP3+0KMDNCxw4CcLem70WrlrqcUZUIsau5DnglVyAb5SqmQV+Ik05HflzXHEpnyimbV6w/dzMjyM73oE6bvrP6lM34I6kzL7xd3ew2w3cHRZXnt7HL/FP0aerf9gPyLBp2qVCE53D3cgR+MMqAWtdcpL2iU8cCcNtkbiBuwtQzxHPTh9pL9QagFwdPFcdvbqgUrzShpmRUGQW6j5IFIg1qtcyACnvQf1t6kjJjFdOvhObcSFuIeQlszHRD4BKIVU/1RHLLu97eo063U4A2qFED/AuUqdTBqnGONJ9P405CVCCNfcWzXx3m+oTfj+pTCgxa0PzqQcPgoHnKdyWXmod38fzoUd2Os/ew8BINpdoTeLK1KfIDzI/4GSV0ZYVt98Qxq6BlukFhu5ff87kqEKo/bh7VW6faU5OxyEKh0GfUm2oORPyv1B6q0G8jtpaMBPclGQQpxTUr3R+vLqDvB7qXeAuTn1xj1Edv26hP+7E0MkBTSPyanl43xS3Jw7LJzBX2CwOlFo5eO6JJx5xW4h5FryVK/Bin6peVeD1B/gjRmfVVDZffgb3c7G1TviekWtyNHqfP1jdrzbT71J2tjJrl+X8VDsX/K9e4LJqaXhhxR4bXYcfDuNIY/d/5JG9w7YRXts8lC/HgtuAOzazr0+9Qfa/3+J1zrIeJDEoEoGxXlPeXJl9OXlSuhwpwyzxqyn3hiPS73mYGAjiprw6iJlMTm1jKlby4LncY+RE210/1eKzke6A9cn3xjERPhgMibD8dCzUl+ICS5si7emgUGUz2H0UG93/rDUcdav96teVkEvT/3ROIr24WvBy1//ZhU2Cluk9iEfTxOuxJVp2BJoAe0j6DsYNHweq+O/B1HR81dCmFSjv5NTY3aFoAr2PGGEFRxdgyL/I3UCHK4zKqIuT2s5YDn1Rrhz2WcJ7OX9yOzojG2FWilWD9jURkt0UTIQLYGGKa8Bv2Fs1/8TBiufBftl8J+W2rukvqiQ/yjxVoM95Qi0/k+ssYCfS50BK2kkAZR4beodkL0iI8W/pv6qcf03aBF8FLZCrXo3dku5MpkBaLe+/cA9+APhejvgrjQl5XswAaBFimaqULsfkfqiqF5/p7pCFeGfXaAA13F7KV6I5wwiGK1/UJuzf4n9E0rHEmhM+rrUXw4kgHn9u8dhdivU7n7R4SipEThJ62hpLAFA+7wNEMTIV+g+758wNtKVRigaX099MV5RM86J8VgoW2mO+Ma3FP/GD0IPpntDbb5KI0DA76W+CKV+pw6v/rs0eA5jUos5II32/ixNqR6/DgW7rnAj+MCcx/MgkMotRXytXBFVllqk4SMPz/TMIcBNCrXv1jQ49KXuxjeNBBIcjGOKIZHaqCjAn6ek/qi3Ks3xanGtPTVSl7MxqLUmd1DT4jlrY9ZWhNH67Ri6WgR0jq5KY/Q8SVA/Gbog/qBcTKTan/qi1t1o/eG7cNGsbDrQ4UmlVsho/S/UXCrx2WyWf75+EIG1NgpotP7t1BcKcNP4OsV8vauDTWFtjRlNrevWcAvsEZezxsYVZQ1yX7eEjLFf4gMQJW+ys9d0IUPryzPntOXLUl8MEPM37g2JcPEshyXy9qYhIeyvkGvFWtG7dta3RlATvZr4W/nSEox2XzauOjkiQycMarkdTS0CuZHqwQfD+EfDaP3npMtqEUDZ8VVpiNtdJXlD5IRIu09IoUg9IVjK7/8qNayVkwYp1PdKWYIb31bsx6SOgO8SLZUorZFClF9IfaFuqo7GV+O/bqZFwWrFjkGtXeNV4pnBtdlcXiOwh3Mo7RoNCKnulcb2/ZtYZDWduGit4yvFtJ8u04NRDIrYvPavaGE923zgKYw/T0MC/pHEls9MHQCwsFSjWSEemOYKArlTGxGy69cV4FjfBpuJdWodTS0NguD/6XdhrBmBa1C1sOahxHNK86iHuYbzPrEDAFSaxCHFL6W+LKv05fB9X3AuVto0JDcoylreiAAHGwAPSB0AZql+wn5hGgCROUctKw3u5MG6evMNtpvJYzS1CIjkyTDnmYxXrfVnS3vhCZQQf57Ga1ZtAPmnkQPilqjH5HcxhAfmGEkTM/Mg2FbPCqJk/j487jQLkb8kdoAHYFV4VnZE4g/kMHAC0c34rAFVBdwGqhZgLGohBzdhi1WqXiNgbt03+lLIk+w82QbiW7Qo9QdjN8AfpjmCH5naDYjEvfuNYSgPJVXVPjx1aHibNsXRNJoEOLIrqcudVw4gs/fIRuNDtYqtp9YHfWfu2uxIGP3YKL4s5BPSjJnfsW5K2mYt8AJ2wcqZoivTNSqCSvTJD5LnKDj8gH34Ej7OnWlkKMyl8O6cFAG+EYZyyK46f6BO7ho8rK7dqKOWBMcG/e/jEwbjAcStv3iIK7Tlk22nAx+ynOk/DqNwgMOe2SbQw2jz/UfxuCvBj1K/ENFHeXIRz61tCu8b0RrBhCmUhr5nzd5l51bjgC4t5QWpoRayhc2RuKGc8dGgnNySxhqCRPpuGlJ/wk2FpVDXlsj6fhoP4oY3jegu2G3+aiQsLuzqjbmQaHldlQ9Lot9/GdHVKjdRDPHaLAu0fj0hMLd/RRHk5Kih1uGFz6tVWTWM1j+VRhYC68Qzz0uD3e3cUNLM0HU2cPZ4enmvPAa4Ga3/+K3xlAUHztk5KN34VvKnc9Xvu5m6HyFzpc/ox+dIEE9L/I0HzA/ug2VFqaEWvIMgL/1cGucEeGEuUQI3I1C4YxUso7JtzWKzIyEuS6MiXJX6i0DEwt8fFrFQKjtYs8YVlLwJfkQiwo+PZkkK8MOUWMAfpb6gV9pXKt1jwmjz+rtUyVFNLdsKlreE12YnxYk01hLukWbLXNHjtphQ2jiAvbQc1Nv/K/VYgZnPpL3TtzP5My8hKdR0JvtGvxSjqC65N5XCQKicxVQJ69dbxqtfWbFuUk0trT/ztdmtAILBPnw14LgbXpWOkvgO6x0EVkLA5ZlEgr/Jq1R17lbymoCqrv6l8NAntBG3pB4B1vI6btLH8RqwFgkvwQviSbBYCgT4QY6GCfbhM/h+BYcVjxnyK3+AocsijgM4O5TGGABHqjeXrE+Y38eDM3Z5M2f67T+z4xc4ITVyb4x3ZM+JI5DloZy/8S0/lDpAPPetXZoXQpxMg6BGYIuxhLH24StgtL7yGdkiVketFOu4Mrs1YhFTaZwJVHzdGVqIn0Mxvdoeyi4BaEMmA3nz/SkSiyrRz7vApoBtg8yOY6w93edFT3mCda8w3Ryy5sXelSsOCvbhqyQdAWyG7ps9DF1HrfgSp7fFZEsr+WUslebL5rnJOu/DUgFMOO/1II72/S35xb81cj/fh5JC7Cu1HVC/8Q0FmR0cjDa374qwo8/fzSX/tWxVz0wCxgCySl8fG9xMcqil9s50Rz0j4pgwN+VazgAvir1rbXD5KuQ2XRw2Wp8ozUsDvPIPPLk5yfG5oVG2bcg+m3oCvILXNpZSB0T+yp3HPi60sQjfyzSd+fXrcWAzerf7lGMdQa141atHFv8aGP2mSgIIb0/sG2it/zsdIv1F4gH4z1tQwMSkOPcn2Phs6aRTAPMUJhaNQe3Nef2/vCTxltQBYCon7Hx/d7E8rTBZgwdSVR0jGAOYwpvfl91drKYWp5bftpY7MlkfA8/PjmQZUqjwqjTA6C/jBaxQztyG2mcz0dLIC77Jm38bz4Lkwc+7cEQC01FSnZN6AsCxUtBYfvxq9/sywA3/l5O3RIr3ZRQip6oamPHwup15QwjV1NKawV66cFEqgePhe2kVDHG+vDDtxcDOf9rWZk62VKxxuexJ8daD6XQ5htH6LXTkAsNk9+GfTq/3Eu9InlNRf0icdgi0yvHJHFv5zZInngmz176m6vBINbXM7ckRS+61+NdMO+EgVemqtL4cbF3y2Ibx7dSP1voFuWg9szAhf+bv5W4BMaCkLmO7QQEGmTyaP0WOhHpdxlFfmZOAgLMiiUt4ke7owk4JSlySiX8MYHX7yDOwdXUn4QNUU0vH3ZTYs6V0CZ/OlSYL+ZDy8fojrM4g2Msymj0expMFTHJLm4UBjH6C9SfE1akr4HJrUeSPcpXqv6LUUqjEUJGFt5keQHUz8Y8DMLZwYfWIsppah/Ih73Hx+vz7i+gSjVClq9LaPKksZu6tSk+oaw0c5CKeqqlQ22O9FabsQGnBVur05i7GV/f6R1hk+8lMquY8sKyR+hYv5Ao4NtAv/Dnvb9K4QoxBrTwSJD2JCPpxmWaCWywl1A33LW/VfOraHZ9K8P3IA4lw/3zEEUCH8gGw5lJOBnA/r+WTGWe88Y0Xf8t3BdFgUjUgXnhlbwyj9ZtTnwAF98hyAlYAPJL3L/9O3VBmLGp3XmUTHjt9hMkbA0B5pJJ4wjiJMTcJSQDZ+nJuRFiGFOIZL06TsDjMNV/ROKYEuvEthDgNv9JIPl6ZPjrclBnFGf2C1C/if1KPY+KNI6xMj0GtkDc4+1ZpDmtg4MVwFQxAU7dvplxU09/8rPTY1F+28ZCqZy8VlmAbR6kik2ZWKniDErbZuUVI86O69CsOrJtHZmvZP3NFnADg+T/38eStCuNQq9SF98eUJ0q+atQAgAx+IomvTDSDHgeOJrbmNAKP/IcK2S21Sr4r4+otr38z5zrifbyZPQ2t4Y5+pqynV4NGAPVkrljPxhViDGphDDb7kYmSRxj9T/m0cWdn94vHjy8pAlobPNoyAtihK6Hg0nMuLfYmxWdSF4C/8R3f72BULiED1Ldyp8v1y/mEQYx9t+b8jsA3n4TNTRpXhDGoxUg+k2k+RwHMv2fIpbkNWMwaO8KSx9QuWA4u6XyT/H3nntuHD4Y8+WuylWqFTdzrcjHeeu/c+Dhzj2wUjP6Vq3nZIaNeh3GoRXkK/4bfcfF4CFeVeK4Hy2cy80h/NY2uDv/DrViMa9hV5lapwyvO2WuyNRvRMnsyBGy0Zl/B8I18Dqthrr+FtJqNzmMcagl3PjGhCHgUvIra7Bscxsd3K6LNAl4LWxb9/rbnS7fayeujXPDM5MfAVa4KqPJUnGKczutiPONbAT733Fy7Xsb41Mr7lPZWR+D98Qu7LWBRTL0t9TwJDBiEGh8Pj5nl7/9MvbEQKm1AsIr799reK1MwzC9GKSTY0MF9CNtgzGAxCnzx8uDzvdcRoHj+5INoFjGj2ATjU6vkdGayVoffyTKLJW5YUtZkWEsjrcNqmRqt9Yus8054024Mow/DPTiEmqcn3g3+Pc3FnkLJe8Qb+4cpDB54iztHXNa/BqNOJciAvPzoBlskR2F8aoWSYL9sAtyEodJoIHuqZJx8Ehh9+PrcsYIKqOw6ol4HyUDT5X14o/XAh39vUPXYtfKoJuY2XZnFANeiNkJ1EMtvH33pwcJofcXfUwebrTMJxqcWquBfp6nVgWpWuX+RSvxd6ncCkB6emcZaDVz2ilUHb1mx54nkeuKKCfCNbwDuvKY+Sve3PV5YMtMJBeMccgzUQUUrX+5yMNrMXCCxO8uptYTxqcXGJB1M1uHfK/YRhZJ56+1jArX8C2mkNci9pM/80Dl/NVdp/BBc/aDsbPLLMVSVPp76BlzxvlILhr/UyXLseRitn/8tHBtAuJxeE0xALW7zTTCeex22GmUZZNWFyUnwoDTWauz8cIk7Y/QnnTu8lLWE4MZ3+YVoEFnF9EvJxeRKKYGXOMJekl5V/JfjEQt99r+RHWc6FVjWa4oJqKU9MHjl3Xj45YrkVd64wGRI3qtVh/U0LOJBIB02K1mbrF/x4R+S3dOvGEfJGzIXWbT+YkX7rcTYo44rN/M1pRLjU0vFTe58QppmFS5I5bD7oxeMXVAR6DsNcgSZcVG6hsrDrp3vSwyt04joVjfGuzqNGvDA0Hzr3TMLHlqvWkVHq0LJwWqLnAULkjl9R0oZlPbbsofT6zA+tQx5wy9m8pkAfFwP+/DR3gQrQGXMB5z3oNdU4QdvuDJhFn4cowghyiIoy/DFHYuhgcotGCCN4Gsskir3DkDkY8JZyhEOE+PzHINLHFNFU5MlvOlj5dqGwyF5j9RrApvskQePOXjymJhaIT72vFI2Q9gi/scgSNC3OGV9Fl4lnwT5ZFLlIpSaOKP1K4A1rC8Xvv7f3UF2jAUSstVJiBuvh8RSic0bnJoeVXJMLa//dyYCrT91T3gXNB2N47iUeGfp4ADiH9MmxULlTn5ZYJr454HX2cZpAnIno5Yivim7qhrBaP0zkPNAEtABKiG9QgPCX+z9lbGSUe0DqdIKKW6EW2ObKBuezIFXdfl2+qX4IpGkRTX6mn1OSXA7IXbUWv9PSMU98icE0ByCveFNZijf+a7UE0b4/Op7X9l7ZB6U7trFNI/F83xpDJWYjFqCunmmpOoA3PwdwjefJiGlEp2SjVKjj9UJrK5KAwBoO1UquF1gjH7b0+HlzNh9cYMMae/2LyGKY9jDgimhXpK6wS/Yh3fpw9ZRWQAyJgOq5lSFeO6VGX8G3iSeqbVUGL5bDsAAB3L8xXviiuSInfcStkKtEA+/WyYPHkjuXaj1SMSR4ilpUKP1Zh214g8zaZm32BfUQ50G3PfJH6Te16YoxVvemKbF+PKFnKAUomxdxmh9j6hQHspHcwUch+YeEOycL2eH0trUTNTkY1LfAaCtMdp8FV7BQL4nqbRbpFY+KdfyBKD1otiuEGkL7RskmjoQRJ1BfDEIYHDiiZHvezUXb6MPX/LRC2x/K1Tvvy+qOmsF74MlSJUZx5jI8rqSajX1gTD6+i/Am+uxy1e7P1B1WuGu/oWhJezM2XMlcOO34900ZqGEJmB2AmpdE4b4db5XU4lrUZaQWzwxK8tXpY3+hPOTg3x24JlD4Go7trx+gItxfup5Hz9nzztued3/4UtdWXwErlJgcCWGqSPEE934VlJV2gn+h19bhInAg//uVyuNL33z7RW0Ak/l9esETyviABNgfGodSNIbH1iufRbw+JfSYFTJ6FXw3htg7dzUawT1jXTyAmF5M1hNsvTJuB427GwTlw3/o6QjuUsp/QBXXrMjfRTgi5+2Wc9AZY7HOUCSH8rMmsbFFqhl/FaFXT/moWzSGXveo6FHDv0OMB2Q+vaQN5bTMfrRMAAXQmaXCbOg82J4ExKjpalEOl5Hjw+IBRD2anUqhkOlw+F3U/+fJ1dm75E53DrqpmcttkYtMlG2VMxADT47DYPBSm+GhlL/say9Uwf5zpziPsJ3a0Z0+iGoLJnn4Y4nzxHlQuoLULLdehcuh9l1qSqA11O2fSjlEMmuLJgQ9r7+OMBWsBVqbQ/60VSeAPTKlhhSiK+GXvjzZ1nTlcieOPw+kqO+kj6vBCVn9A8/A3HSsoYUuzP34bWGmzQOmFeaW2d5xfKSdaFXYFQdd4Gljpk0gK0ZcPeELB5vGVui1vbn6YV1BqogY7ZLiV56VRp2l9/H7WMlzs3qbQkHaTljIJWAeL4IqyNYXyHZnOFW2IcPlEq3WJ4BY4SsHPww52a+5Fc1ypBC5davbRE8vlPICQ4clLEFaqHn4C9PzIhG0v0wlx355NgTFoInjjS9qjIFQpvnYHWY1ATe5WBc1Sancu8sgH34JH3481fWsYzMKI+wB4YDvJAUR4lFRsrYenuIa18D6eaUODa2QC0lqHDZsPyCJVb8o9NAkLsLT6RKMPr6Z444cykEGNKLwiBeg+oaaU0ogNH6izeijlnRtJZV9nVOZCgF561yhC25DM67jlpdbB2yOYR9+Dw+8vvoXlXhx8JWqHVQ8tzsS6u00XOpX+DvlkxvdVcqKKlnDyXU74YBqLZr/RMQqPwivFrc94J0VPMrqReIfG8kAPNyIUhREj/7CHE/+4K4PK2Iv0wDMe56dXWYsXFG1EolLqzYSi4vrinxsfJVaa1HCiAr3m/0MGhPPxFrtqzm8Im5P46gPJQQ2ZWGz2bL2s1+B6qcDjyzT/Hz8W+tGBkHkNE9Mhf6+r/JtN+TY6RmK8Gtxbfy1y7unHoXQr0DMp00yLjvOgpwL72E94AIT0mZzeiKYcw5frsHoSr24W/N3vhW4ma4FABjYQoUpIafQVTm1ifvlOeP5Eel2wk40P7yy1J/W8PWqeXBj7z5p8vqMedl3nz94DelHg2bHB4B9fk0IOAx0EffnbWaaentE/iAf/+FpuGTSlTahwfkjYlIIT72G6XS4394eo3+f5+t7F89FNyH97AxvxGallEjy3GwdWqpBkih/uluoYQk30cykqVWgsBj1m5bCf+TIQ6X8O9Zfu6exErf8fJ9uMmYvDHkUbkIqi99yP/GpXNfaGhzxn/HrzP4qsoxyP3NMF3Gw2jVNaO/SXEG1BKxQog/TWwEGW0+WS51+2bKdcvsHZF5gJLZi2/6aiHe+ud2xcHXmRze9W+zVGGTIad8WCaMgXP+Vax85p8hAP+zX31QbfQrTu2TajemU7tTo3L34a8AhaCVstT75DgDail1GAI+B48yMJC/J6eehXiQdQt8DnZWqTDCXbLLPU8CBXzsDR+C10GnUTOoLr1tCu4sppEi3pyGgACwDZvxzvq+8xP4SI4j1pNtrn/0f4DhGmecrCZ3MmOa/5vW1llNuLGxdWpxtsf97UuD/RzEf6S+hfhfl1x00RsvCvDGiy75+/Gy8OmLLolCEnCFFab1nz31oVegplNyjTaHF74KFo4wnTgxnJZcmkYKYn0myyy2H5jfFx6iQ5KOV0741mN/hWc/wsC15MI7e0P8Cl40olXXmnBjYuvUMrf4Td4luemVPVlZWl2py3eASl9Oh1J965Uv/87XBvExh+4ln//XR6I3G0MYE5nSCh7EyLhwZuHPPz3q9x4Lu5oWh6/5uRcNL3SBQDD6nonGYWcYg9bX3xK9cPmMcQbUhlBw6s/C6O9vq4zjQz7ySTe+5pe//oJnf33/Tz3p6jrmtgHyma/6rev++qMP+PrT/+5ZmQnBaLitDay793suPNtGic+cWhRGwqTVdT76Tyr2J88ycPxhD6vgx1mUAmsmxV95PqYe+8Pm/E8+yN1z6mvLOHNqbR5/NujrNlI/txVYxbSVmzpuLxyf2IxOnpiUX6Wrt6i173C9nzyeSpw5tXQYKz719OztFHFsBF0VffFd3lkDTJS32vC/x43qr6B12e0tkGdOLWSLGmU3ljc/n3q6TcBaCZSTeaXptgNK9paoVTO2nZu5AB+g7aHtk/jMqeUuRwmx093Ay+zD31YItMw9xdnHlpgVF9rbms+fJUpB1G0U98ypxXyRBm+4xOBgCq4lby27ZwxslF3a6britqLqZvi4uA9NxQ9/Kdj4206tnTm1BOol3n4apeVrcLcHQl1vy8S/GkCHj3/ylB6FI5MrNyHsWWB226hFKHHzi6GF+dvUoUUGuA+/ANd0zw62k1poDD/4JnrrR4tRkLB+fWRLax3jYfuo5XHAsz6s9WVn0gX9/wYf1g/86/TZdmL7qKVhshKXXXv9DbfJuPQOjnvra+Dc7LZ2rxG2j1o3337l21pix8Bv/tnShLcqJ8T2UQvA++jqHuG6UIsKfBDfIXUW9bR91NqW5WxK2yyMaZBvq9g+ah3OorTNwjavPqU4C9S2+PFAS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhYttY1FS21j0VLbWLTUNhaTUesMWCmxeWh+BW3n75o/1I99MdCSvrUP1pma29VFA8Ary+thPA7uhUolC9U5s1nRs9QIGZoXBwPm6Ivef57a3wIbesHvXBoJMBVriDJIsvKtEsErn7LRb9nUWza2EiajFnWkhBxuAE3+JZCD5Q6aGwzfikB+wdyqnJ2Cl9wGryjbWCeVREb/Nu2r08DG/dDHQxrYw4b6IdWVSCsuVgezY2VjuXAFxVm5xPeJyeMUi9bmZBD/ShxFGcvEkX3LhxdQSJEKQBjsmpvqudcOef8gMcAcqjB7mMRTQuo/j8moJU1thmqwL4RcXgLnnKBLe7ohrfRlYagoW56jTe/H6GX3mGvzLp+kXnGOgJRZ+2thyvvxFUiJgfO5K4jlmHtaAaRWOrVvBmHzXHApLpJWRSlpPSznFObdK1HVTMSYjFqIsjcHsbsaRokZrWf64O5FpfZQieEa1jTr2dEwT68V8QGG7I5/F5I8++wareFV1S53qvQSTPvLrE1TZQ3iUmIx8LfqdTS61pI/G3lQayuoRRitj4c+Acpq4lD+vT7sXo3xXmcxGbVCiP4CRM6VK3jXmtbdKX6dEwO+SbHs308KxcGzp7vQRWM/SBiyN0LwPhlo0wJHg7XWp+NKTeDDPiA+zgdTvhyXmCMBUAhwZpfR1FKKmIuEWpX6Jdjiv9CLq620DstZirx7BUwuVBmTUAv1sG8bV0o+FmI/vqrK+kabsEfQc+CJviHF3amoZZn2EcFLi+1jJaHHxqbCugG1PmTgEoISPYKDMj8yk749hm5holqLo0L6YUJq8WGWC354LGlBrd/lipY1G1eA8cZfE1AL8RU4yrUIRMCv3X6QpgKajzgv0Rf7Yyp8Dw80yL6Gx82YxLbCRrArasj4YQAuPvh3jnxiowz/+oEnowvKlxRyZF97iFok/mV8XysrSxfBaL0nJsM9rhgkpzGkSHrvCkxGbY81zIocHFtZCXSu9UISZDnS+WBlZYUmTPZptx/1tRbgGkfV87FkhlEZYAL4x1cv1OOcf3+1wYEMUz5GrXWpQQzBEJ5a6Qzc0x2zEYf2cXYYVZWjAPlxdYoJqBVChs3iYKqgYdWUH3IGA1uQet1lzuiVqR49Xjy4A5+g04AfAuK+Vhecbfy7Hjnlqd0Ybg6Hm8Pp4XB5IxBpEOsPXDwRUIBo9n0cyh3DhT4WPDwVp5YdRtmHUoje+vEdPp2pcq1NtBXCum8s55H6z2MCapV0vaHRO3BOiGVWiWVupo0+0QnysGRbb6NxrMqvRJO9S/2IeQ480uKBpZYUa4Kpi6C5qNbcROSpXQaGbK867duXKUXzZwVrKNAeQ9q2ksLUpPSOwj221sfPIWI3YqqlliKc3SBujdbzoe+xqY3SiDFGizwBtVKtgahIC75UCrOK49f+CSsNUsXYcPXjqh7q1q3/TLFvow2IT0sKltoN/qDIyXmBojpKThXU4jst8BH2HTyNwpqJy1Pgyu2O6XCxO0T+Aw4V9CMst3/qtGlTq6EWF2/w/w0b0emokFjvI6hF3VRhdJM8AbWOEK0XYH2CF9iwzGODCdno+ha2cMxusBys990ht360a6mFuGCFizwDJeqeTNI8+chTG6ztgEw9bg+NhnUpWviQCpsEow+cfylJR6kEK6KQ5iEsFabUqUERtKlVU4uzBBrX8xABYsp5H0Gtns4RyEpPH5cxAbXqAFVZYzTOSG07hn/n7TTIt6N2dGwWeqHKiS63bqiH+CigdnOBWoY+VmbMwxTFfYib0Ty1rCh6CbQSNIEFTLnZs7LrFcelLVyYlbjewuiPkL7VRo1YsuCH1AGA7KfhKagmosJ6H0XtMC5yhPKTCkxArZs2sEiKGmPKBFVRE7xL3A9q+0GtIBVKJTHTEIJmnkJaas3UnIY3bUMttHrlNno4glqbaSgRyq9Jw0CU+2COSPdFj3mfIwfPoJJQ7rjWlpgdo9ayT4yUBTbxeN96r6cW5s4ZHiFzOcpLmIBaNzzu9qDbsmsBmBEpYNjSvfQkTBQJh6gRBbKtGPhaZfhQUg1t8TfQhEMJt7V2mYfD85gHDDhAz0asEB8V1DoaOB30DGMY3h6QSnAP+wpbobQeUGGLettDTHs8gcQSMMYwyr85XtF03NDKSdl7PbWVw6gx3w80AbVuSjDHL773qoT1u/nlfqgI5Bph18ejzS8pViy3sMcHUVlqD3HWuk7jHfI6b8NUUOsfkWT0GLpz+q1272evR4JWN7Mj6XqL1KFK7bmHkOaqdQiH+1mJI1j3aAvCgZU5EuNT27EJAldRO1UGzOvAJzBBbVFZFKtmN8iy1O6R3Iyh0iEg94vL1mEktSSgdWDvUkhoj2FCDXuKtn8prd6HfW0Z1ilL7SY2ZW6gvgTFG8YNUEoz3kdRW1FrRyjfYnxqp2wtm6mPm5s2t1xxCAdPmSDYOOJQmNpd1yDbRSzIOVZ17iEX7c7bGNQKoZb4uYElXGxNbXuMDa18BTrCGDktd1umdprHHhRhH9p8HBHaRYDE+yhqodamssEDO7qsx/jUuq720mjvLgfoTIke3FQHsuNZBAJmMuilB9wHfa2gftjA3h0OuYiRrlC7avva4Bmktk5dreFN9GBNCxYQlDpKBUj3Sx3XlqmFh5zb4bLbYTYbSfatwyhqK2rtWD3tJNQeY03oPdk6GEOqeVtrwW+2LFgFGhgIqqBBFmIHcc5zFm46513/XE8tJAb/DvLmDy8U4/iYwk+R8jkcj5EDbJlaAo/MYZSP4B2KsvdR1Oax/bUWRqe48LtOmqsEFVu7ksfdTEYUVC1oH3q+YDVqmSo0zuvQZQ8xMuUiraeWK21hW0Oslji9osVrrXtU8LtEAa1ahNgatVyUCX4fc35Yyr31tDVqsc7W6N9ifGpd1MNaYoWQ54Oz7UmpVc0BdI/gHHpqoTWH0HM0HeWWe3W3GotanPjBJhU1yPqEXVfey+o/zfNcO8ndnxa9rVFbAtbeo9PoI4rfehhNbVRcGMhrpqqk2AK1mzjqqYkbiQefUHT5/FGuMNgIS9SKPq9UUzBsnnG0xcOgWmpBOikW/WYj7UAoIe1qPawbg/gn2cMRGOaF+TkDapkLSwlkYwEany30tRhHhlvSZo3+GVuglorhKKBXwzRkzwDB7B8lX6ZRRlBrxYCKPB6lw80ag8tc7KOWWghxMjwkB6soyBwfENGwtQHocfrddPBwBtQynTEpG8nAxz6vp7YKqe8qTECtXbfDQlhRaPwCmM0a0ZDzHlCLcDs/bkGQTtGwotf9jlqeWoLv5OATtw25b7JbGANLpBsP7E3EOzNqI5A43Pyk3uupzVRYROq7CuNT6467rVc1x2Ef7E7lLeD0pVxng8IyRSXCUrsilV28PwjedlFEPX/eN0ttRhOkVZRKSbfHiA00ZsDuyx5MSuoWqTV6eeixfHDN+tX6yPll76OozeUIkNVlBuNTC0WcKllF3Dgkp15AKloYB//sVi4MfdsMcAvvqPVDrDWIjOLBRS3ObJZah0gjgx4OqmB5jE7FIymcA1rANNAiR9gStRy1AxzD9P3CMMy/fTiCWr0M50ZKQA2X1VnC+NTCth1ig3bmUncE9VrAIx+Coq4u24Bvkg8Du3cAS+0xiH8GHU3hHh+HcsM+stRSQfHtMWLBH3aeYoH8op8/3bg/zs+WqAXwahRC7VZSubl7tPVjvddSy1coMorD6pN5nmB8auHoAermdD5BXE8EVugwsvM+BbLk/KcK9LWWNlthzn9S+a5W4mly8hHCRkOOmCr/6R7CeRiJeyl7wkYeN8qF4HM50L2HFTeVLIR1ylBrorpJLNMtFNh9LnkfQa02ejq3gEBtUE6hCcanlteQDdfDMiA1mhbB4tK6rbUwKsoKchVnEHrDqK/1Yx6zQX08bp0qOapBjiqsXlt2RwD89rHR83x2bM/y8jKP1uBsyLbU2mHChMJtYRQrpNF6r6cWWvESsaBiVHT6uIzxqbWb7QaWhTJcLW9wwURH2JsnXXdnsz2t36o/ioHivlbOcmBJ3vhUeeDDw8aDAajmXnPsyDJJg8MXaDVwYObW/mIYPRWpasvUhg0yw445Qpmt95HUlg7kAaq7wxjjUwv74VQt8D5OKfKB1gungrbCrRnEe5UOTn+wzgiw1O7C0sGVtc8npUgL7CNPbXA2Cj+tKFSwaEkrrtcEeDa/HQ1yssGKifPCWrycab2PpLaK2bEwAbV4x4OS5PGSW4lQQpxCl+5RbK0hV3jKAjATFAP+BicOT7Ceu5aRsNYKOwBZ5g2ni/Fh6MOBH1YqCkA7fDGx/peJrhhtI7WK8wFlKnCx3vlCAoG6f1SFiy5H7djsTkAt1x+otiQEniWFb0qq3sA2iHu4nrgTBri8REXYciuFAsowtiO2roXUKonXRLS+Cm7m2mGtPbQ2GbU4tINFRTvZsgh/n/RV/gyojUbIdN/4OKslRy1I7GniYYpzN9AgB6Ec8k9LmIBaO1UwdHqX2jxMRga7uXjqHyk/aMnrLpLWfGvJm7NIHg3K0r4W8hdUq3lXr+HhZNRicbqUFZxya5/xGXDS2papjYZRNPtcsIlmvJck5jmNdZ/O19rs0KWMSajlI6PwF3Y8/S6B4uYYXOCQG81ucUEAM0anVfmkKpbNvrsWhjRhrbbUYg3lNQ8bLSjB316YkNrSnSEGyIY5gj89VBnpcovUxpMf1IGypbFyGFUKEadR5jbsCGsxPrUKGl03EIGxkS1TSi77+lD49uKIqyMLiygy/oM/67hzyv7Re1Br+dK3OzEKkdC1L7w3PzG1IOYpJ4qHe4JpwPSbNvG3TG1mhIxLYAh3iLeyQebhfFUaFqj17NA5wfjUStwFc6V8voAJFiZQ2BkqnYQCFeHO2qy/sdnFW8IsTrHhh6pzKCZqxFOLgI6V6r3RM5ideKDlYINVUQvKoKU0OH/mdM/CY19Ot3Kw5MHDLVELKUQPweaHN/UQzhNsHHCyJ5DH0UyueA7ZB3KA89/psxzGpxaUe1VQ1vX8SZg6FlO4zMM5WMDLPagiJaW7Xwf2EI5Tze2t0zEWmiMPlkDO+LCq4Rh8wYCVC8g7HBoHTEatwvExNb0bXilYQd2dbAMtsj2AuyVqIY5we2A4ddwPTkx0ptHGMRNcBFxZWTl2bIUuk1v3A8dWVnbFfsDbysrU9tZaUJK9exe1bq4KGn2C7Fm44h9e2oT1oZUVf3kP/pxYJFWjSqNaq6TkUzQALvJbrbW4XmGbXQdUjuQjdi74lmttFk43kXCBc4JD2F+lT0uAtnEkJqNW8PCHRHKMOjgrBRb2jEqIwH+0mhFT65t/MCdCOQmoDbJmg9FQyz9ngK7c8klwndfCFja3gO+WrcEeSNL0uQWxgFpVZcuCgHkI7xHXUUeHL9OnJVRZSogwEbVw3dI3kyVEV2Kp84DzR9z8ui+WWqNPBV0N2LLgMs7dcmGC5S9sCGgYRbf7PGzye9woPIIUssCIDsNWcOrqjthpw1eDlVSH7KOSdzYuFBm2QmNS9dgRWoKotFVhtL4FU6xw9zg0zvxnImqhV+zDRA3BinfMnVjEHtZ65jmvW41hz9begNFdXLvx2uOm0cAIGdslPEUDmMMhDw+jkvVYR605VKaVAUcisUztSV0ELqNRFtiRd63waUl/ijefIjMlI60BdXnb0nvP+wdzQzC3qXJn4FywKq8eE1GL7PZofSVOHPSNB5lCnzSbALtR1o8LBf7RokEgoZsCcmh34tCs8/DGNcjRxM5GC9SUuMA22rXHvHYSwZ6Q0gt8ghnXfelRFCGODLMNckULajXEFrIsfBxl0HQofRoDxgXlbJQxIbXYEEzz4QFPrtEzeGw7SpFHU7K3x57/dQEO65l1d1vDYggewAsNXaU4Zf1bu0u4e4O1NqTQtgnQT2XaKUmbUICZKD3rbu/Auik5N8h0CdNHSDcfrUyOWigtoS4cOMMb5auUke4i0Gir2p0BtsRGYkJqGcMNZ+EAsTLl9gtcotQ2Q67k7Ck6FMwCm+78NI4+4p4xHUbxfl4wwOE+0ECt9bBaqBoh44IKhoMLemVAl4E+sJmznQg+KWsQD3qAW9IglwFF8M171pfSpkTWGerDq8A17px4VVYjTEAtS0gbFGK4vIK3XQcrc1NwIo24igNgacVnqje1jJZdFlY2lnH9jGKLhwP8LDhbwPFSCaHaDJ5iZblfJQkSlJkCBE9JVviXvYFGcsVGQxnlR7Bww7JGZTgX2oNNqtSAtuLzWYkwPrUcGavXCuCflhOzigpc8CvPfBNYo7mhEz2DJzlNZ5Hx5pRVobVImNBL3jteuU8f5cH+okvsrJU0CnwKbjXuk2F8alvcwdBS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNxZ3IblWFsawWd1hIrrUtsw3Encj0/zimk1vcYYBmD+8Ef+BbS21D4Ex9Ql9b8+73Fnc8YBOsaISs3veDFg3DDQqplS9NzSm3uAMDjXTfxJOfltrG4Vu8ZNFS2zi01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttY9FS21i01DYWLbWNRUttYzEhtXgs3X3QF/phgqfOqYSSr+3FNsZdiqr0II8xvVVjjAgM/jcKE1ILmCtW9wYizA+L1c76Aqe4URTW31XrRVFsHu+OFmJbYJPZhuRWO4P00VjKzIWbEEWxNjodrddOdor59GGCyak160IWPvmTfMlvgyrknGBqu32IVgi5CqzbsMHf7YTZ3igLsZY+GofZXLhJUYiZ9FEG3UKIYiN9mmBSao3WhRKiawnaEGJuMHNgXSkqsMflKqlhKHpzg8Fgrme5puBjKGhLqIm3xqkCqN8o2HhxlMNNBlCuGIwRwZxYHN0+TEit0borRE+s2Oyuyj3osCjm8POo6qC/XUJQbT0thC9eEKQoRks1MVCWTjFIFTvj+4cJ0FFx7RsUq9HvKqThJocpxDjaWReXpo/KmJBarfWKnB2Ko9y0rgmB6jRzchrVOidJC3vFOvsfKvuN2rXOWMJvBRm1zAgsaRMCIgrLyGDMWNJwkwJr7TgN8l55enRTMim1Rm+IzWUxxRGvqKUT+GVe9PHzOLS/RuuLxRH2f1D2g9BZArYB+ZjNWtQdjItUv+PGkoabGGbMKNbFgfRRGRNSa7SeElMbwrI1bzM9T4/MUX5QiKvY/0qil+XlE9HvbQAX3z3lmAfUP0yITjIcGkjIwohKkgm3BYwXxboMxqZVmJBarc1QbCyI2R2U0UtFj77Mc920I+RC2LH5wogiX6mxyCH8Ad/t77qRq7GkBA+SL/aXjw5QSFv96ffAZ6EiNQ4HY0mSjmWM442Q5ohALQ+FLAWiB4Zqbck1xWTUQnSzYmWHAgEg8QNC7cB8zKtF9FFPbXaAHD/L+Uj1wL8w9+57+JADmJAURuzNPolTdS07P4YCQl+9P/ctCMp9LebSppMJFxbHNHEuVTaWCqwL6GtHYCJqQaYBzHwKOQ8/DAyXafw7mMMGuJ5aFNZOygdTRWf1ZDpBNxvDXtFf7kY5LkCzGzQEPzLdKzYPQtpG6x17iqKYg0E3eIaxN9TUU51i9SRoaNdqIWRBg2SMeEgDAF3ADO0IRgjxDQ+iDxgqdIrFedfhYRb1SmFjCeSwcrKQNhzXWnDcxEhRqtPrxerUjNYL671iylKnDw5nO5BT+L7aMRpj7tAkstvpLYSUG31wc7azOQfPQB7RGz30n4haiPgqYGpTLHP5G0JDzDLARy216IdmCGbQE2JVit5MXDqHILUQBTf4hGJVd4fiELtDzngYtyhU0RPDnpiBn6s4JxwsCQV5X2MlMLUYUMkpirCwEXJ8J23qqifEVDzS9bHEcvQKoVjOIByUh00hi1Vh01JzQhRCdE5sKNETgud+ZihFb1WIAkoxCHQCY6Zaa9Yhhw5G6/1k+2motbmqKCTKk9SKFJNRi0PgodHLcpOpXBGSahMTPIpaEh67i/UuZCfMAqyAFAe0PtCHouNRdLr91SMwRpoTq2ta7+pR7HPng+95oai0UGXbDxF3h+IUyIPTFi5yA61XZuU8VZITiwVESPGt9GieOCdmV0x3TgheN7Ct9kBApQrlIDlPs5w+3BoEmBOdGYx0HsIXQhzt6sGi2BSnZvRgqKYw0iPnFwtaLyzKZUilKLqLxUaX+wKzS/Si9VlzRPTmu4P5HreRnXHWRiamdh1yc1C4pcb9dm2CHoyg1rh5fSGhuKa8DyUGW3FDcESn2N/fgd8KuQJxbEicKw8l5vSopFaM1vk6sFSmF2D85Ppaozu0ynKEJtmd1b19qi0cn9gPv/rE8CmYrIeqGwiarHs5rJyqD95cOKpyLtJ1qMKsiQNCTUGMCwoHnmYosQc7Bjk1uijW+0CmKSSUqoIyZmF0nzidg2qLxSWd5mUwEbWYtjiozYJE/QG6izJcXhpBLdSY3VC3cGRitF7q2YjIkcb+XQjjVVuoJapGXSFQtQOF1ahHOTwhqG/siDU/cFrqnYB5LY+Qu4oEZtdC9qhL4/jWcE2iywuop5HaoFLYKZSTI5IzCIdFjH76tHg6Q8Kabo+aBG68T6AnUwgSCAfZ5rgYxnXyhBBYi23mxpr9TkSt1maHgOLfxb/4QA8KcTHmDIWppxbzhDOErujh79W4/HFLA9UkGEcW8jiFtVlzWiMKMEoeoHYVRAwroPDMB4AItXEBqRexzjNYAtyiE7AQDmPJm/FyWDlncMU8ChekScXK1jC7Cse/qT83A+UE4ogHetATCxGztGbifY+3HDkhtXpFCBg5FG5h2OjTPUXNBKCeWnLhrC1AmCG3cAxYBg60wyhsG2GfrylsIW0ObZQKxtsYsdbDRQhjG2Srff7dURShiw8/Xaqp5nxlsU1MJGcSbsC9FT72jWf0CU0w/LTLZQVqlV1xkBrBl1AryFmgdoN0NI3DH57ALSwpGFUhxqXWHLXdaW7RoRutNNha6bM2g5+u8FpqJQyU5wT2f1TYPLWkbqtJHMr51ptqLcWa0ZzTqJXDguR065COWvwFnzBu5/WPWFgrYRc2SIPGqxAz8zxqDtRym1A7RSwuY39usSJxxAAYl1oYe3AUMbPwa2WRxy2MVcldi11cGmBDmFYIqLUGZkS0U4EeqQwwd/AbR8y2r4ris611WXPWwckRy1mutehKjw/zTDUS1mV5pU9NbIdixjpeiDmqMh63AbVGD6mx2JA9TJvTnxfi+ETUGthvEzRKjWC03jUthChoTYJQwPgIMBBiHbCJCinVWlIad/4cgHWiFAYc0m87tInjG11rrRyxnEm4gcC09k5TS2FXLQNh7aRqZVPwsQYrkCnEXuXbM4vbgFoYKcw95vTpA/PKykJ/90ju+cekFjDoi04yXDBaLwyFXJyHynXYPcZBC2CgRNFZLYqCNlAz1CK3fXe0g3VhBkquFgWGtBFig+zig8dJw+phNerkiOW8JqVWFKvFatGhVYVESC6AGINUfdxfgQaZY+5AcRG7YrXcFtSaGfALJ2Z2K0sd5bTgXdnxqMUKb7pD1dsVuUF4UVyq12hAa+G0YUdD7Famlhy607JHI/hQJ+hGHgpFPuP4kobVI9Somwl4OZNw7icibVrc53Ehinnr2QpkCqHmlt1et8VtQC20vFAeVztKHoVFWijtKNNBSesn41FrFTSF07mAxDmB05J4wwYWVq3yoz64TK2N65SYxUeRTsgN/tpGMo5vJLVOjljODLWuGMHCaoZaGO0piIEHAU70VdExA5yFBFq5Lag1c3YZagpL1rxblRoIhW3gmNRarEfDMT3D82U7oGUgE8G01D1PqXXLb2Yd1kOdLlxA0rYNEMc3ehhl5UjkLFNrhac1ngy10GpjDGu0GuJSLMQxEN4u3jLOPrUGVn7p6xwOPNxOPHTCuGKaUAtdSqQ+XMSnaR0UzBM9N1UETPGMbqBiapkzw4rQa7avpQ7fUTuAdV783qWIrS5muHoOVjtWBmg5bHwD7GtjigIB3BqyLTtOTgyRUGsP7eC5LJ7X+jR5nkMxwBBs1XrCwRVqJz29wCng4gjX7VjALCaiFnp5XDUxZgVX03yt1aviUvg6R4nbldNyrTU0OYQ5KGBol7UQi7APGdYDgu2JcPUH3GcoFVIlKoZ+zuAMCL0OBXTjA1rbgLJCn3h0y3TOp1Jv4wsp4tWtsEWk8ZXxclg5w6UO1xiEVQzPgtG8hifF/HkxH4HBKg6M8uEKGuDhonRA3QyNo7FdAfVb+WsxEbVmh4BlcZg8DiRwsktI2m803SXiCA6rAlblBssW1GxUAEzhYc2OtLQucCuGUZyPWyclanEtwjWZJlqNgh0HorgDDNtn61jUOCJjV4FhnoLL71RrfW2AT17OQ+dAKOxSqbyyHImcPhwS5KjlbpT2DHjpwubfDrZZAhQdk8D51Qbu3nkBbOtip1muZ6jDRNTCMiM2HIdBnUdAMFvpFujghTmK9Qnmv3DDADAl3FIV5x889pkBqlwWPa7LyRFCWzvdyvsMTat5ithVwYo7RozrZbD9YtXclbS0OBCzFCFR41fylzh2fhpXCqjzLgH4FsgJBwJ8OGiw4Sf4mqHDRdzWhp8Qg5tZ8xoKN8j0pTvrjvAgZiSlcICnvFb+WkxErdnARX3M3lDCvmOhOnTUbEosYhMGJxphteGowpNZRi/0VLhBhfUVayuOFKBLDGScpqVpGK2FpZK3eLGlwqK0Iafhg7fWlpmKDqwhY8SG+1qzxg2x7ssVeHwQN5rtspKPj0Zzq2oX1OUNQUsTTgDuqWHHjR46OamN8uHQ3UaKC3d8ONfmmz6h6EMMRh/ldQ2xhtP4w+jb6Cnex7coFEY5J07hz3BZrBITUaunxLTNMa44mmNCdDYGg4UpgVuWICo1yDtWxdJxuD0wS/tvBF/0V8TSfFcPNmHj1btvCJiPLuwVask9w4xxbQHOT2u9UFDHviFgMLYBW+dQnjDmFdm76oQeTNMO7MBWwOMCdr5PFzQdtxMSGx8PFJblxTNaX9rDHZzg9IeNxcnBcq4LsQQ/bbhZKhJzolgw+jQPNzK1FnlfWtHmwLoQtv3Rxtg8aOMPFpKcy6LYZbrzgk8yWvlrMRm1Q4HbyYCDVIGP4LkOqeymFA+jtDnQUfA6N6HgxIGDv/qwF5ddxCou+zpMC9HrKTXVUb3gpK3tP6EBV2K1hwdeIFgfT8WcojEZn7JYh4iVLLDBM3j2BTwP8ayNoCMOvBrv4pNTh+EH3FO6eFbM9al2esFWhViFAzQsh5VTgJwL2rhw3IFOC0lpgWeuhy4wU2xjKERvwU+0XS86lHy0ijFUYknhZDqQvx4TUWs6/g7RCl/wGCz3e53+1GlWxIa7Q9E9OiyKYli6dISzEyj5w6LoL0dnoKBo9IvVUwt6ZQiVzIInNAAz1y96Qzux6h7q94aXuoMbROfGdFEsLvNe4QKcTsNvPqA2PkKMbxrnbSDzcr+3Oa+H6d2VhWGv04/kYDmPDXFJk8NN0/E7rY8vurTcRRgb2H7O9YtiyubU3ZaxX+aLzVAzRm8MZzvrdpM8EKQaE1H744O4QFAr1iLGHZRaB+TYjYpaBLijUgs0djs8sxG9HfCkpTbCHZVaoLIL549xoIzj9pbZGHdMaolHs676K93Ty8ItarYIcMekFmedRg868FJlaacELSLcQallJrtzw9nO/l0tszncQakFYJvsWG3JTXEHprZFPVpqG4uW2saipbaxaKltLFpqG4uW2saipbaxODvUbuP6AUZVHR+vWVR7YIz0QBjTW7hWsn0Ib7BVoTLd8tMKagOPkeaSxCv0Xn5yJrCJlGMNpCk7hrCuUV4yyKZSxhgUWEzkdVT6E0RWSW2QBH/adJPE7bMUmUeTwZ2YGiumSpX4p6GdrtsMmN6YiY7pLQfeCEue5qlFgNerhsVqgSbK3dMslSWckWnc5aLwV4Gu4suMWZjwvFIV1vlKJCK9GhhifKHHSjej7koYbeaGRdEbss3aClSnWw5WQS3zd1IqCa6JqZvc1wTuoP1WcEhIa5jGwCnj6AJQghHGWKA+wxlHzkj91m5wNXokRqTrMVaMaO0FoUYUryTdwFBgmlAFtQCjj4CJ8gEctx0Yjcc5cy1yKU6AvXqzJSxLuIvAUU8Lvr2RS8Ybdsk5c5ju2mAwmBfFYLA2A54zPglj0xWmW4fKjiIBmJeSxcZg0N3oxPdMS4jTNVJyAkbJ4DmgilrUyqo8hAH74iiWK7o/k/gswF5aCfa61pawrO6JR8ExqZ6kBjlNl935itXI1zFcShcSaj1BeayzemkRpFsPaD1H+wIvG3KWvJ6W1Q1LJl0hrAt/86iiFjDDVtTIyJi7+5Qgd1J0THtkVVgWQ7Bvh0kNRN/dz86BT267M9oJXDi6VVYZDcKZHRgDY2VwLE+Ive6OVGrbMEESpXR1VYxbawErgno8Q3as+QJ3qh1rccc/p8KVq8uENIYSlsUpNEUFPufFVNmIqKt9ziyPu/qKDuCepBJfGMwBrs+l7XW1qGOxVt12kdFWjz4Y0cNvy2Ld5SMABYjKMHjxdXWiWutuz5Ida7QOUG4Zl/cEVo6ss7sLnpHQ67/kylhWc0t4ow6/Hyn4DhnBhuU/fJtxeY+/h8BjgjhytgfifAQSu2fcAoRBg0ji+Ph+B1zB8s5post7rMGzXE7DZ4W7jHocbqen3nle4m5e4zP4sxVqscKwTi9VYCPSXiBm13hQZTNl//K1pErl4FfrzP+c8x4xN6QRNtwIXKEWwMfvo0Hrlni9nn9ZL+EnwTfI7rmPkb9weaT6FArEPsMYXa11SvCJZ4aayQ+og9Fjd9XcHKWLaPg9+GLDJa3FpNRylKf59im/M8Lb9Agy4i0AWQf64+4r4sC6hFDo+AFgWRyfsgZ2VkXXN2uZYK4MhYscae0JGuQ4CpcThK+JoRt55OfO2au4XAZCxDRXrQqYDt4nBbc5MshKj5278xlcrYWPSalldAXbbl07Pu8MPmO0cLeITH+7eX6xurYwvVScmkFtmI4arAx7xTrryhzZ/FYxTVdKwWK0Ngfhfq3pLnfADPkqXcSy2KuOHsGrf3T3mTQOF1jBODhHos1cp+g7y+GrJIXRR9C6eOn9EkGtRXPm7h7c8c1iyd28EoNdw6I4yUIXxdqB4WwH7I4TQRvDpWLIVxKtUKALeMi1d8dyZ7U4bpXi3jzEZs2Jk5z99sKZOABqQdKiGCzsLdDq+cL+JbZ+jt33rmFvdZ2Db5FaMxSLrtoxtWjlYwgG2/GSIdpmoGtyckMU/Z7o0R3gQsJSg5RkbhCuQHZWyVg4LKiAKeo98BVuUfbE9FI8ot8v5hYkNUvHxLplD+9RQrJULTfhVVJiioc+fA8TrYuvgsnwIDoEUIslYhPtlktrt1yqTiHIdJ4u1DIca5ZgAR0bjIOqs9iz9mzxeqeQcFUhqLXRQ6MvFqJYktN86d1OQr3tdRiOLgmxKuRsVJo7Ak3+A/HzaJdUrwqyfl50NyCnqqB7TYU4RLdX6cr5FqkF+wZkJRZ1Yk0YOyvddA2Zb4QWYhbq4TqbBiuEWO7qhY5Cc+7HBVRLsCEOURVFt7+6AUYwjovOaRilqZjadTVHloaNnlNHDbwghV7XB9ZZespaHN8FlsPR0ILT9IaCK40H+iq1TeqGUUdxucfGssG/yFZdIcXJwWCh4GJVqN5xMouOohyUvfnu2lU9uvnK5e2I6F21YzDfk/ROQbyKbealvWtNDM9JuEa8skRDpXWxfgLNrIfirUY2PaiwiqMnwHLdtDg10AOcEyHjoNjTHbWMrExKrUtknUyU02+yh4Q2VdjqALLIQ7YOGqo3Ax56FWSQEy3dQZnEnnND4eQNjIHTqJqu/YOBrWhsAEYL+tTP7xcrVosFWqdA4+A4W8CCxRbHbZc7pKdgBT3WlOtrCwnGCbzdcjaZgEWhQ/VqRSxhnsH8MY4xevizT2+lIkvitixF5sWhekYZ4loLkuM1c0yTTO8mhnlgGIUSYy2yT8BghCKhTgeK1UZfxUbTJqXWodu3b0FwxlJKVro7ClsK20DxZwHmR+CNIrPdNIQ32W3NkIOdkXDoA9ROkTpAD7T+R9Y/0N4LmhRBA/dg9z2kllOnOh+BqaVwZKRaG81mq1aYLhr7oThJlsDeOFkfiSxYJ9bRXYaYWir2zrgKNhzWXk1sv90bY/JPKPXA+jn8XCXr9ycEWGnnhQpqmlUcfgS1erCK5k8xLFu2cUbRSFI7h46ohSpGvR3OTWixg4yTo5vd3nCB4rUkoHZDHcWXzazi8oe1E8SfgV1EzrErUdh2D9Szkkprh1G26aHw1jDbDqrlLDuWJW8TjhYeHCWcMjmydXQnTqmAQ0fDkhswgw9FBKxXpLMYojYcTge6wVJPvw29WsHZrPGEqslqrdYLPWcHn8Q/bIvtYbLu4oZRcaboxSysJapozkJ1x1mdKdQ12Htjn+TJAGpXsMWE6sQ2KlzJQqsvbtXTKxE/2AoDW68KwLUWhGYuyJwnC4ZvBLT2bAOD9/iJFsKoSAU27sHRGnLihzAxwN+rGITX5KysrtHCjn0azaxbeOt4/gnaXjFszcE2SLCGDL64H4QtLdzTUlIlpbmeWrDDN0uGfFyeXK0FS2p+eSShFvIIhQ1dWSuhDXGCNcphLX0zgNousjMnlqGAArWxjXlXa52lNxcDNtfs6sHUYkOMRsWgBrHJbD0jLwZHZ5CNKopd+KHR9wyXT/e2AMhgUFLQq7X6w+ue9IoCuyAA2YfhoMLEYlDPOhgMBjNrkSKd0T7ut509QFIdTBoK2IzuTNjXAlaEIhPltl2xNgi59nJBTai1Bmzx0xkLh0oClcLOuq2Ru2Txdh0mI6vyBIyV522ULhLUJjeloL2o0cBIVhZtnfZgaqme2j7C2Wk7zb0ILUSzESH/IgisexACjQg6ar3he0stKwOMtmFEAqb5M2RfiV+AYHQfKkuydkG1dhVe1MSmrjhHJAWaHcKWjQfdVrhwGBVFOAa1MBijF2X4dkXsBSvdQ+q2PJfonz+t2Tqsl2QsfO9+sCGOGV7jjFn7mYmxnHWYc63DgBjrBlOrxP71/evrw8BQbbnRgKnwUIjYWhyA+9o1EmV9k3tsb9SKFi3xKxnyC2yi+mbVfVqhotdVuF0RtKJJnlBhIPj6NHkyg4z9dqIWaqB9TbelluKAKQhq1KmMGjq332MmrbWY8T00BXJDBilXySQ4rl9kqSWjk3aJdyAFmQqnxSwocKRRLNXoKzqTgbV2Tm3oLhrY4wZZimKVTI57XaajOKNPD4Xo26lBAJ7XzoBBZzhMA3ag3Nopp02dKkcWNMjEoi3ZvkFO+QZpbIOMTTpVLUiz6KDwlNLgYjRQFsKvIePGso0CPm2UIJxNwZlZxmEU+pu81gIKCU1y2vgQrMXQmNr4p1t9hvDh2DDRpQUa4zsmpnhSUqAVUtd4Iqh5LtdaWMFxtsFDuAaZwyG86WLSIkdiV7iCPPgxeVRr/esqqKSRV/cZ8+/RHaK5uAB+8uMm4FwB7KZpbibiG2Qz0bx2BasHFL4NPKrkG2TSBynFNvpJkr6fQmpt+wjZdipD16BkOt7W5RwY1ezDKAp9wZDSJk/Fw713lAs1xWmOkkE08Jt0ZpZaHjuTm6v7hCQP/mfQIMcjZM835dBbaIZP25Wwp3BqMwWnKgJ4am2LkwhTFgo/t7ZkwauuqFWw/4v6ckaAAShofoRsR8GFnPHDKA7je1YaImCgkIl1BRPfQnSn0HQnvZTJ1Vr052pCVLIGAoyAGx6L5qh1b/fArFjBuJSmeXA/ofTY9MNhlIsOJ4Ku7wgKHAyjXNuAf1mq/WRmnRHYj56Ph1HJpzWvbHv1ialFteDrTEmSHpinDFok7CAHRWhbPZLAN7rYnLiQRWCh2nqGrUtbexmbaHZ1Uyz0BbzFFWot9HE0vhygqUB6Cx5F4eOMrYtH4L4WXgRBsYAPiJNmsjgfrqE2GEVSvSdHW8wH8uHo6F80QIseOEPhQmEgTZuUPrHEbwgjMLWHtbm0llr3xnH+OTG1CNvo46rxPNfaaJoe5DGSAN93yT8hc14Bzho7wX6zkzXGxbgevUdsCFzTwgbZT6dRDJ6BBQdo4IOKQlg3HbgNCtYYYH3INs8kdSW1sBoGKULcPCgmRzufoYUmN7amEm0jJEXZQsFOkf12o2G7ghQwboPMI+StUMs26IHZHd8Sx7gqQIPMLwaIOp2yBPTSC/yZDDasV1QapHD4We4Joo+1dl4s0lvKqUG2JYsU5Y58RKMLbg+9GWQP19fSdIdE4bVSCl5DLQ2jQmP2ljW0b+6Gzb5BdmNLXPa02YdyYE9o76e3nDLg0CgC7ONSFDlqQUaq7Px4K9TidIzL1Wk82mjrnjX2zZs8uWEULDisgJ8uvmO3q2D5ATSJZo5DalET9O55jz7MayF92lUt8M3oXWENkYMN4i68ZtWQBXPyAx9LPGO287QAbnuAyusaioK/oNPt4WZDDbU4hcGDTqfJkjhTy7sUC3h6zAWx2wPUIKOsWA5AYX1ba8l6NWOdNhKN3lGMqLUU7AQfwt8KtdiqdGixd0rA0pjrwC7m3TVJpr9zerCvdKKzkLpPZujZ4p4fRg0VbmUt0zt9HS4mE+c9IY7grFcdADHIOLg5AuMPEA73CQ9GOz+8pwbbpuFwFGC7l75aATLZbnmftklPxz1FhlpsgNiSOG6yoSPkBXUBD0GqIW4Dm0NuqxGLbl/uwokGpgnDf2B/ljdQCCtYj+DN4aKGWujpqAzM00uRt0QtvG9eCDjRvjAlcNMdbHljnWDT39gB03JDWRLail/jl6GCXW8IwZv3jlowQw5/mR8LapDhbAJml2qtjYQHHMvi4oHW80uzIQ0b+FYuuO4QHYIE8GpUEstRUax09aCv8JhFKQ/uJ7juEcWK7s7zC43Y8ZDoHPMPfYZsDNjhzInVBUNpGjgCPN/VM0M6k+owFL25wWBlaN9tnwrjhFJyuWtm7Ftmt0It4AhYIYd9BToPxBbBUeedWfeaezc7t50r+lV90evje+ux9YFzJfYECa/CARbxZMmUnQ4ykFq87YONDlAL/iGSnuTTCWA5vN+Tc4u07MVdLpyfWZIQ4VKy3GNrLV40IRPjUM82legVgt/WEE3GXc7coBQiR2UE+bQP7TYlHKDxGbK0oOQ2+3DkpiOCjXCUpHsxHsQRq4N+PbXiYlIsJUiExvWXUUutHhzq91b7UzTsJIvg8M3MXRycFYOLIUZ30BC9/dRFcWCuX1zs7p3N9Tu9ITZ+cDYKlxcBJ5b7s8OrmBhXiofFBk4D0P44TBcOoH8zt1j0pvEtARCULJgPVynHfDFkbjGwDR7iWMfu8x1Fc+boG+7Hwa8NStwZHOeTfPantbG/MeyxJXGXT62PTPeKvTiwAHSXF2c35/mNL/5iyNziam8T0oRfG8NO0XcnlB02hj2UZMjU8oWb4JNkXJjrr/b58F1AqJyMWov0rLv/QWRFD8OfRIn1HABnxtbP2DcyXEx+PSJ45JE5IVt6wKDnpdjcTydm9JUdA8QxcBWLMl+OO/eDg+T/2W+5uJJHI6j1IXCBMHVOJEqeRAgeh8La58k1kopIwME5ZXPDCKMOH0W/nNq9MsPI+bsPZyN1gexHFDX/cG/bipwz8bsnHG1AX+bT/rCy1KKWWgwfZCL8EhZgm5JPMQ0Uljjv0uWLWnCCKpU+89UmYpMOCnjgXvoWihPHlgluf5WS9WmGf0JXyAgPgezUJJXC/YwTDhMtyViFkR5HUWuRZJlV7D4TeMnDvxEg2A4+2HTEv2s+9JBGjT8CQfzXci2IwAGdVPZLGsYL68tP6poJ5R+cWKKhvn1xWia1NLRFnIlUv75Ih/+T/6oYR1Ibp5Y0GXVRlx4nD+Dnuujv6i4sK3rLVsmZv/BX+yT4TCRJk/DwHhMkcbsfXpGckNdnDvY52FXfsbAs6JSzk75cTtI0PZyoUfLV/isxktqtwOWmrvAD7C1/PO9bhcQp/sm/SsHTgZ9TUPDbfXPaLDumqHQhB5shnJeX/bonJbXgz5IcZ4SzQu342DG3uVTYNxM1AKY7N+yt7v2xyNDtTC3CFuHtK7C3P34M8nK7U/tjoIOG4vamtrr3uSOCs/DjkZPbm1rA9o4eblf4bNz+Gbq9qf1x0sUZA7MQtEO3L25XaoNGOJ2b3DHxY1VQb1dqk7Hxj4E6zhQ/Tlm4faltcRbRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jUVLbWPRUttYtNQ2Fi21jYWl9lsvbdEY/AL+3cnUtmgiWmobizv9f24QzoaBL2EAAAAAAElFTkSuQmCC" alt="ASIO Compatible" width="150"></p>
+<p>ASIO is a registered trademark of Steinberg Media Technologies GmbH.<br>
+ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.</p></body></html>

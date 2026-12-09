@@ -1,0 +1,79 @@
+# Spoken cues (on, what is said, Voice..., Folder..., Listen), the metronome's switches and the limiter.
+demo
+click "Later"
+expect cues on = yes
+# folded: On, the volume, one line that says what is said, Edit
+expect visible "Listen" = no
+expect visible "Voice..." = no
+expect text "Spoken cues, in words" = Song names, count-in
+expect visible "Only to count the song in" = yes
+expect visible "Metronome sound" = no
+expect text "Metronome, in words" = Click, every beat
+click "Edit the spoken cues"
+expect visible "Voice..." = yes
+click "Listen"
+click "Voice..."
+wait 1500
+expect menu contains The computer's default voice (ticked)
+menu "Daniel"
+expect voice = Daniel
+click "Voice..."
+expect menu contains Daniel (ticked)
+menu "The computer's default voice"
+expect voice =
+
+# a folder of your own recordings, and back to Hedron's
+click "Folder..."
+expect menu contains Hedron's own voice files (ticked)
+tone "$TMP/mycues/one.wav" 1
+files $TMP/mycues
+menu "A folder with your own recordings..."
+expect cues folder contains mycues
+expect enabled "Voice..." = no
+click "Folder..."
+expect menu contains A folder with your own recordings... (ticked)
+menu "Hedron's own voice files"
+expect cues folder =
+expect enabled "Voice..." = yes
+click "Listen"
+
+click "Part names"
+expect cues parts = yes
+click "Spoken cues on"
+expect cues on = no
+expect enabled "Listen" = no
+expect enabled "Folder..." = no
+click "Spoken cues on"
+expect cues on = yes
+
+# the metronome: Edit opens it and folds the spoken cues
+expect metronome on = yes
+click "Edit the metronome"
+expect visible "Metronome sound" = yes
+expect visible "Listen" = no
+expect text "Spoken cues, in words" = Song names, count-in, part names
+select "Metronome sound" = Cowbell
+expect metronome sound = 3
+select "Metronome beats" = Triplets
+expect metronome beats = 3
+click "Accent on the one"
+expect metronome accent = yes
+click "Fold the metronome"
+expect visible "Metronome sound" = no
+expect text "Metronome, in words" = Cowbell, triplets, accent on the one
+# the demo set has a click track too: the warning shows also while folded
+expect visible "The set has a click track too: you'll hear both." = yes
+click "Only to count the song in"
+expect undo = Metronome count-in
+key "cmd + z"
+click "Edit the metronome"
+click "Metronome on"
+expect metronome on = no
+expect enabled "Metronome sound" = no
+key "cmd + z"
+expect metronome on = yes
+
+click "Limiter"
+expect limiter = no
+click "Limiter"
+expect limiter = yes

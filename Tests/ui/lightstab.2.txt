@@ -1,0 +1,11 @@
+# The second start (see lightstab.txt): the same six tabs, and the Lights tab opens on the section it was left on.
+# (the setup steps were never finished: they are up again)
+expect sheet contains SETUP
+click "Close setup"
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+expect button "More" = no
+expect tab contains SET
+key "F4"
+expect tab contains LIGHTS
+expect on "Calibrate" = yes
+expect visible "Light timing" = yes

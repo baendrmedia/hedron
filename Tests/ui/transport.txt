@@ -1,0 +1,209 @@
+# The transport: PLAY / STOP, Space, the song jumps (buttons, Page Up / Down, Home, End), a song's play button and
+# double click, the menu bar's Set menu; and that songs can't be moved while the set plays. STOP goes to the start
+# of the song; after a song the set waits for PLAY unless the song goes on; the cursor after an undone move.
+# The made-up set.
+demo
+click "Later"
+expect playing = no
+
+# the set has problems (a missing file, a device that isn't there): PLAY shows the gig check first
+click "PLAY"
+expect sheet contains GIG CHECK
+expect playing = no
+click "Play anyway"
+expect sheet = none
+expect playing = yes
+expect text "STOP" = STOP
+wait 700
+expect position > 0.3
+
+# Space pauses: the set stays where it stopped (in the window; Stage mode and the foot switch go to the song's start)
+key "spacebar"
+expect playing = no
+expect position > 0.3
+expect text "PLAY" = PLAY
+expect tooltip "PLAY" contains pauses
+# the same problems were said yes to: PLAY starts at once now
+key "spacebar"
+expect playing = yes
+expect sheet = none
+
+# song jumps while it plays: it goes on playing
+key "page down"
+expect song = 2
+expect playing = yes
+click "Song >>"
+expect song = 3
+key "end"
+expect song = 5
+key "home"
+expect song = 1
+wait 1600
+# more than a second into a song: back goes to its start first
+key "page up"
+expect song = 1
+expect position < 1
+expect playing = yes
+# STOP (the transport bar's) three songs on from where PLAY was pressed: it pauses there, PLAY goes on from there,
+# << Song goes back to the song's start
+key "page down"
+key "page down"
+expect song = 3
+wait 700
+click "STOP"
+expect playing = no
+expect song = 3
+expect position > 446.5
+click "PLAY"
+expect playing = yes
+expect song = 3
+wait 500
+click "STOP"
+expect position > 447
+click "<< Song"
+expect position ~ 446
+key "home"
+expect song = 1
+
+# after a song the set waits for PLAY at the next song's start (the made-up set's songs start at 0, 240, 446, 720, 1030)
+expect song 1 goes on = no
+seek 238.4
+key "spacebar"
+expect playing = yes
+expect song = 1
+wait 2500
+expect playing = no
+expect song = 2
+expect position ~ 240
+expect text "PLAY" = PLAY
+# PLAY starts that song
+key "spacebar"
+expect playing = yes
+wait 600
+expect song = 2
+expect position > 240.3
+key "spacebar"
+expect playing = no
+expect position > 240.3
+# Space held (the key repeats itself): pressed once
+keydown "spacebar"
+keydown "spacebar"
+expect playing = yes
+keyup "spacebar"
+key "spacebar"
+expect playing = no
+expect position > 240.3
+# another set mid-song (Cmd+N, a set dropped on the window, a double click in the Finder) would end the show: asked first
+key "spacebar"
+expect playing = yes
+key "cmd + n"
+expect alert contains The set is playing
+click "Keep playing"
+expect playing = yes
+expect songs contains Banshee
+expect alert = none
+key "spacebar"
+expect playing = no
+expect position > 240.3
+# "go on into the next song" for song 1 (its right-click menu): it plays through
+mouse rclick "Songs list" 120,23
+expect menu contains Wait for PLAY (ticked)
+menu "Go on into the next song"
+expect song 1 goes on = yes
+expect undo = Go on into the next song
+mouse rclick "Songs list" 120,23
+expect menu contains Go on into the next song (ticked)
+expect menu contains goes on into "Banshee"
+key "escape"
+seek 238.4
+key "spacebar"
+wait 2500
+expect playing = yes
+expect song = 2
+expect position > 240.3
+key "spacebar"
+expect playing = no
+# the last song has nothing after it to wait for
+mouse rclick "Songs list" 120,207
+expect menu lacks Go on into the next song
+key "escape"
+key "cmd + z"
+expect song 1 goes on = no
+key "home"
+
+# a song moved and the move undone: the cursor goes back with the song (PLAY starts the same song as before)
+expect song = 1
+expect position ~ 0
+mouse rclick "Songs list" 120,23
+menu "Move down"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect song = 2
+key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect song = 1
+expect position ~ 0
+key "cmd + shift + z"
+expect song = 2
+key "cmd + z"
+expect song = 1
+expect position ~ 0
+
+# stopped: the jumps move the cursor
+key "page down"
+expect song = 2
+expect playing = no
+click "<< Song"
+expect song = 1
+key "end"
+expect song = 5
+click "<< Song"
+expect song = 4
+key "home"
+expect song = 1
+
+# a song's own play button: plays from its start, again stops
+mouse click "Songs list" 20,115
+expect playing = yes
+expect song = 3
+mouse click "Songs list" 20,115
+expect playing = no
+# double click on a song plays it
+mouse dblclick "Songs list" 120,161
+expect playing = yes
+expect song = 4
+
+# while it plays the songs stay where they are
+key "alt + cursor up"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+mouse drag "Songs list" 120,23 to 120,148
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+mouse move "Songs list" -12,170
+expect tooltip "Songs list" contains Stop the set to move songs
+mouse click "Songs list" -12,170
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+mouse rclick "Songs list" 120,23
+expect menu lacks Move down
+expect menu contains stop the set first
+menu "Play from the start"
+expect song = 1
+expect playing = yes
+key "spacebar"
+expect playing = no
+
+# the menu bar's Set menu
+appmenu Set > Play
+expect playing = yes
+appmenu Set > Next song
+expect song = 2
+appmenu Set > Previous song
+expect song = 1
+appmenu Set > Stop
+expect playing = no
+appmenu Set > Gig check...
+expect sheet contains GIG CHECK
+key "escape"
+expect sheet = none
+appmenu Set > Setup...
+expect sheet contains SETUP
+click "Later"
+expect sheet = none

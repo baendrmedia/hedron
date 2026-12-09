@@ -1,0 +1,288 @@
+#pragma once
+
+#include "Timeline.h"
+
+namespace sl
+{
+
+/** The Hedron app's own set: what REAPER's project is for the plugin. One timeline in project seconds, like a
+    REAPER project, so the Timeline tab reads it the same way: songs are regions, Hedron's track holds the part and
+    flash notes, the other tracks play audio files or send MIDI (the Helix units). */
+
+/** A tempo (and time signature) change. */
+struct TempoPoint
+{
+    double time = 0.0;      // project seconds
+    double bpm = 120.0;     // quarter notes per minute
+    int num = 0, den = 0;   // time signature from here on; 0 = unchanged
+    bool linear = false;    // the tempo ramps linearly to the next point's (REAPER's "gradual" shape)
+    double barPhase = -1.0; // >= 0: the bars are counted anew from here, with a bar line this many quarter notes after
+                            // this point (0: right on it). A song moved to another place in the set starts with one,
+                            // so it keeps its own bar lines whatever was played before it.
+};
+
+/** Musical time over the tempo changes: seconds to quarter notes and back, the bar and beat grid. */
+class TempoMap
+{
+public:
+    TempoMap();
+    explicit TempoMap (std::vector<TempoPoint>);
+
+    void set (std::vector<TempoPoint>);   // sorted by time; the first one is moved to 0 if later
+    const std::vector<TempoPoint>& points() const { return pts; }
+
+    double timeToQN (double seconds) const;
+    double qnToTime (double qn) const;
+    double bpmAt (double seconds) const;
+    void timeSigAt (double seconds, int& num, int& den) const;
+
+    /** Bar and beat lines from t0 to t1 (bars counted from 1 at time 0; qn set). */
+    std::vector<GridLine> grid (double t0, double t1) const;
+
+private:
+    struct Segment { double time, qn, bpm, bpmEnd; int num, den; double barQN; int bar; bool stretch; };   // bar: the bar number at its
+                                                                 // start; stretch: its bars start anew (signature change, barPhase)
+    std::vector<TempoPoint> pts;
+    std::vector<Segment> segs;
+    std::vector<double> sigStart;   // per segment: the qn where its time signature's bars start
+    std::vector<double> takesOver;  // per segment: the qn from which its stretch of bars counts (a barPhase point: the
+                                    // point itself, its running bar started before it; else the same as sigStart)
+    void build();
+    const Segment& segmentAtTime (double) const;
+    const Segment& segmentAtQN (double) const;
+    double segmentLength (size_t i) const;   // seconds, infinity for the last
+};
+
+/** An audio file placed on a track. */
+struct AudioClip
+{
+    juce::String file;             // as stored: relative to the set's folder (Media/x.wav) or absolute
+    juce::String name;
+    double position = 0.0;         // project seconds
+    double length = 0.0;           // seconds on the timeline
+    double offset = 0.0;           // seconds into the file where the clip starts (at rate 1)
+    double rate = 1.0;             // playback rate (pitch follows)
+    float gain = 1.0f;             // linear
+    double fadeIn = 0.0, fadeOut = 0.0;   // seconds
+    bool loop = false;             // the file starts again when the clip is longer than it
+    bool muted = false;
+};
+
+/** Where a track (or the master) goes on the audio interface. */
+struct TrackOutput
+{
+    int channel = 0;               // first output channel, 0-based (2 = outputs 3/4)
+    bool mono = false;             // one channel only (the track's sum)
+    float gain = 1.0f;             // linear
+};
+
+/** What a sound is for. A venue's output layout says where each role goes, so the same set plays right on the
+    rehearsal room's X32 (click 3, cues 4, samples 5/6), another room's X18, or a 2-output interface at a concert
+    (click and cues on 1, samples on 2). Original: the song as it was recorded, to program the lights to and to play
+    along at home; the places for rehearsal and concerts send it nowhere (the band's REAPER sets call it "Track"). */
+enum class Role { Song, Samples, Click, Cues, Other, Original };
+constexpr int kRoles = 6;
+const char* roleName (Role);   // what the user reads: "Backing track", "Samples", "Click", "Cues", "Other", "Original song"
+const char* roleKey (Role);    // what files store (sets, the places in the settings): "Song", "Samples", "Click", "Cues", "Other", "Original"
+const char* roleWord (Role);   // in a sentence, and what Test says on that role's output: "song", "samples", "click", "cues", "other", "original"
+/** A track nobody named: "", "Track", "Track 3", "Spur 2", "Audio 1" (REAPER's and others' names for a new track).
+    In the band's REAPER sets that's the original song. */
+inline bool isUnnamedTrack (const juce::String& name)
+{
+    const auto n = name.trim().toLowerCase();
+    if (n.isEmpty()) return true;
+    for (auto* w : { "track", "spur", "audio" })
+        if (n == w || (n.startsWith (juce::String (w) + " ") && n.fromFirstOccurrenceOf (" ", false, false).trim().containsOnly ("0123456789")))
+            return true;
+    return false;
+}
+
+/** The roles in the order the pickers list them (the backing track and the original song together). */
+constexpr Role kRolesListed[kRoles] = { Role::Song, Role::Original, Role::Samples, Role::Click, Role::Cues, Role::Other };
+
+/** One input of a place's interface for recording (REC): its number, the name its file gets ("Kick"), and
+    whether it is recorded. */
+struct RecordInput
+{
+    int channel = 0;               // 0-based input
+    juce::String name;             // "Kick"; empty: "Input <n>"
+    bool on = false;               // recorded
+    bool operator== (const RecordInput& o) const { return channel == o.channel && name == o.name && on == o.on; }
+};
+
+/** The digital mixer a place has (a Behringer X32 or an X18 / XR18), for the Mixer tab and Stage mode's MIXES: how to
+    reach it, and which of its buses are in-ear mixes. Nothing of it is in the set. */
+struct PlaceMixer
+{
+    juce::String name;             // what the desk calls itself ("X32 Compact"); empty: no mixer here
+    juce::String ip;               // "192.168.1.20"; empty: no mixer here
+    juce::String model;            // what the desk said it is ("X32C", "XR18"): X32 or X-Air protocol (Mixer.h)
+    int port = 0;                  // 0: the model's own (X32 10023, X-Air 10024); a made-up desk has its own
+    std::vector<int> notInEars;    // the buses (1-based) that aren't in-ear mixes; empty: every bus is one
+    bool isSet() const { return ip.isNotEmpty(); }
+    bool operator== (const PlaceMixer& o) const { return name == o.name && ip == o.ip && model == o.model && port == o.port && notInEars == o.notInEars; }
+    bool operator!= (const PlaceMixer& o) const { return ! (*this == o); }
+};
+
+/** A place: where each role goes on one interface ("Rehearsal X32", "Concert"), and the interface it was last played
+    with there. The user picks one; kept in the app's settings, not in the set. */
+struct OutputLayout
+{
+    juce::String name;
+    std::array<std::vector<TrackOutput>, kRoles> outputs;   // per Role; empty = not played
+    juce::String deviceType, deviceName;                    // the place's interface (driver, name); empty: none remembered yet
+    std::vector<RecordInput> record;                        // the interface's inputs as the user named them here, and
+                                                            // which are recorded (REC); empty: nothing set up yet
+    PlaceMixer mixer;                                       // the mixer here (the Mixer tab), if any
+    juce::String rig;                                       // the set's light rig played here, by name; empty: the set's first
+};
+
+/** Layouts to start from: Rehearsal X32, Concert (2 outputs), Laptop (everything on 1/2). Only the laptop plays the
+    original song. */
+std::vector<OutputLayout> defaultLayouts();
+
+struct SetTrack
+{
+    enum class Kind { Audio, Midi, Hedron };
+
+    juce::String name;
+    Kind kind = Kind::Audio;
+    std::vector<AudioClip> clips;              // Audio
+    std::vector<TimelineItem> midiItems;       // Midi and Hedron: notes and CC / program changes in project seconds
+    float volume = 1.0f;                       // linear
+    float pan = 0.0f;                          // -1 left .. 1 right
+    bool muted = false;
+    Role role = Role::Song;                    // Audio: goes where the layout sends this role
+    bool ownOutputs = false;                   // Audio: ignore the layout, use `outputs` (and the master if toMaster)
+    bool toMaster = true;                      // with ownOutputs: plays through the master's outputs
+    std::vector<TrackOutput> outputs;          // with ownOutputs: straight to these outputs
+    juce::String midiDevice;                   // Midi: the output device's name (empty: none chosen yet)
+    int reaperMidiOut = -1;                    // Midi: REAPER's device index from an imported project, -1 = none
+    int midiChannel = 0;                       // Midi: 0 = as recorded, 1-16 = everything on that channel
+    double playOffset = 0.0;                   // Midi and Hedron: the track's events go out this much later (seconds;
+                                               // < 0 earlier, e.g. -0.067 so a Helix switches on the beat), as REAPER's
+                                               // track playback offset; the timeline still shows them on the grid
+};
+
+/** The app's own click, made from the tempo map (no audio file needed). */
+struct Metronome
+{
+    bool on = true;
+    bool countInOnly = false;                  // only before a song: from its region start to where the song starts
+    float volume = 0.5f;                       // linear
+    int sound = 0;                             // 0 click, 1 beep, 2 woodblock, 3 cowbell
+    bool accent = false;                       // the first beat of a bar higher (off: the same click on every beat,
+                                               // so a song with unmarked time signature changes doesn't throw anyone)
+    int subdivision = 1;                       // clicks per beat: 1, 2 (8ths), 3 (triplets), 4 (16ths)
+    // goes where the layout sends Role::Click
+};
+
+/** Spoken cues for the in-ears, in the count-in before each song: the song's name at the start of its region, then
+    "one, two, three, four" over the last bar before the song starts (where its first audio clip starts, on the bar).
+    Optional: a part marker's first word ("Chorus" for "Chorus 2 blue") a little before the marker.
+    The voice: files in `folder` (<song name>.wav, one.wav .. eight.wav, chorus.wav ...; wav/aiff/mp3/flac); the app
+    makes missing ones with the computer's own voice. */
+struct SpokenCues
+{
+    bool on = true;
+    bool songNames = true;
+    bool countIn = true;
+    bool partNames = false;
+    juce::String folder;                       // relative to the set's folder or absolute; empty = the app's voice folder
+    double leadBeats = 2.0;                    // part names: this many beats before the marker
+    float volume = 0.7f;
+    // goes where the layout sends Role::Cues
+};
+
+/** A sample to fire by hand (a speech, a bell): from the Set tab, a key or a MIDI note. */
+struct SamplePad
+{
+    juce::String name;
+    juce::String file;                         // like AudioClip::file
+    float gain = 1.0f;
+    bool hold = false;                         // plays while held (else to the end; pressing again stops it)
+    int key = 0;                               // keyboard key code, 0 = none
+    int midiNote = -1;                         // a note from a MIDI input, -1 = none
+    // goes where the layout sends Role::Samples
+};
+
+/** An extra count-in inside a song (before a break, after a stop), set on the Timeline tab's Show lanes: beats from
+    its time on, on the Cues output, in time with the tempo map (also with the metronome off or on count-in only). */
+struct CountIn
+{
+    double time = 0.0;                         // its first beat (project seconds)
+    int beats = 4;                             // how many beats (1 to 16; spoken: up to 8)
+    bool voice = false;                        // false: beeps (the metronome's sound, the first one higher);
+                                               // true: "one, two, three, four" (the voice files of the spoken count)
+};
+
+/** A word said at a moment of a song ("Break", "Chorus", "Stop"), set on the Timeline tab's Say lane: the computer's
+    voice says it (made once like the songs' names, a file in the voice folder), on the Cues output. */
+struct SpokenWord
+{
+    double time = 0.0;                         // project seconds
+    juce::String text;
+};
+
+/** The times of a count-in's beats: from its time on, a beat as long as the signature there says (a quarter in x/4,
+    an eighth in x/8), following tempo changes. */
+std::vector<double> countInBeatTimes (const TempoMap&, const CountIn&);
+
+/** Per song (a region, found by its number): what happens after it and how it starts. */
+struct SongOptions
+{
+    int region = 0;                            // the region's number
+    bool goOn = false;                         // after the song, play on into the next one (else stop at the next
+                                               // song's start and wait for PLAY: the band's default, decision 12)
+    int countInBars = 2;                       // bars between the region's start and where the song starts (new songs)
+    bool notTonight = false;                   // left out tonight: it stays in the set, PLAY and the song jumps pass
+                                               // over it (playing arrives at the next song that is played)
+};
+
+struct ShowSet
+{
+    juce::File file;                           // the .hedronset; media paths are relative to its folder
+    std::vector<SetTrack> tracks;
+    std::vector<TimelineMarker> markers;       // markers and regions (= the songs)
+    TempoMap tempo;
+    float masterVolume = 1.0f;                 // REAPER's master track (tracks with ownOutputs + toMaster)
+    float outputVolume = 1.0f;                 // "Volume (all outputs)" on the Set tab: the whole set's sound,
+                                               // every output, before the limiter (linear, 0 .. 2 = +6 dB)
+    std::vector<TrackOutput> masterOutputs { TrackOutput {} };   // tracks with ownOutputs + toMaster: outputs 1/2
+    juce::String show;                         // the Hedron show as JSON (what the plugin saves as its state)
+    Metronome metronome;
+    SpokenCues cues;
+    std::vector<SamplePad> samplePads;
+    std::vector<SongOptions> songOptions;      // songs without an entry: the defaults
+    std::vector<CountIn> countIns;             // extra count-ins inside songs, by time
+    std::vector<SpokenWord> spokenWords;       // words said inside songs, by time
+    const SongOptions* findOptions (int region) const;   // nullptr: the song has the defaults
+    SongOptions& optionsFor (int region);      // made with the defaults if missing
+
+    /** Does a spoken cue (a clip on a Cues track) that starts before a song's region open that song: it starts up to
+        4 s before the region and runs on into it for a second or more (a short one: for half its length or more).
+        The band's guides start two seconds before the region and run just under two seconds into it. One rule for
+        where a song begins (songEntry) and for which song a cue goes with when songs are moved. */
+    static bool cueOpens (double clipStart, double clipLength, double regionStart);
+    /** Where a song begins for PLAY, a song jump and a song that waits: its region's start, or earlier where it is
+        announced or counted in (one that starts after `after`, the song before's start): a spoken cue that opens it
+        (cueOpens), or, in the quiet after the song before's sounds (at most 8 s before the region), a spoken cue or
+        the song's tempo starting (its count-in). Regions in REAPER sets often start a bar after the count-in. */
+    double songEntry (double regionStart, double after) const;
+
+    int hedronTrack() const;                   // index of the first Hedron track, -1 if none
+    double length() const;                     // end of the last clip, item or region
+    juce::File resolve (const juce::String& path) const;   // a clip's file: relative to the set's folder, '\' or '/'
+};
+
+/** The set as a .hedronset (JSON) and back. */
+bool saveSet (const ShowSet&, const juce::File&, juce::String& error);
+/** The two halves of saveSet, for saving without holding up the window: the set as text (quick, wherever the set
+    lives), and the text into the file (a temporary file first, the version before kept as .bak, then replaced:
+    slow on an SD card, any thread, the file is never half-written). keepBak false: no .bak (the autosave's copy:
+    nothing reads a .bak of it, and it would be written to the card a second time every three minutes). */
+juce::String setToText (const ShowSet&);
+bool writeSetText (const juce::String& text, const juce::File&, juce::String& error, bool keepBak = true);
+bool loadSet (const juce::File&, ShowSet&, juce::String& error);
+
+} // namespace sl

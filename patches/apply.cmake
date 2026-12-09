@@ -1,0 +1,15 @@
+# Applies Hedron's patches to the JUCE checkout (FetchContent PATCH_COMMAND), once: a patch that's already in is skipped.
+# Run with the JUCE source directory as the working directory: cmake -P apply.cmake
+file(GLOB patches "${CMAKE_CURRENT_LIST_DIR}/*.patch")
+foreach(p IN LISTS patches)
+    execute_process(COMMAND git apply --ignore-whitespace --reverse --check "${p}" RESULT_VARIABLE already OUTPUT_QUIET ERROR_QUIET)
+    if(already EQUAL 0)
+        message(STATUS "JUCE patch already applied: ${p}")
+    else()
+        execute_process(COMMAND git apply --ignore-whitespace "${p}" RESULT_VARIABLE failed)
+        if(NOT failed EQUAL 0)
+            message(FATAL_ERROR "Couldn't apply JUCE patch ${p}")
+        endif()
+        message(STATUS "Applied JUCE patch: ${p}")
+    endif()
+endforeach()

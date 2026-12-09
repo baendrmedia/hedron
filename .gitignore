@@ -1,0 +1,7 @@
+build/
+build-*/
+.DS_Store
+*.slshow.bak
+tools/autoshow/.venv/
+__pycache__/
+

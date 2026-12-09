@@ -1,0 +1,343 @@
+# Stage mode in the app: its own screen with a reduced header and no transport bar. PLAY and STOP apart (STOP by
+# mouse needs a hold of a second; Space stops at once), STOP + BLACKOUT held, the song buttons and the song list
+# (one rule: a jump while it plays keeps playing, << SONG goes to this song's start first), HELIX AGAIN, the sample
+# pads, the lock (covers the mouse, header included; keys still work), what comes THEN, the dots, Esc and F12.
+demo
+click "Later"
+wait 1500
+midi out "Helix (demo)"
+wait 2500
+# song 3 goes on into song 4 (the Set tab's right-click menu); the others wait for PLAY
+mouse rclick "Songs list" 120,115
+menu "Go on into the next song"
+expect song 3 goes on = yes
+key "home"
+click "Stage"
+expect visible "Exit stage mode" = yes
+expect focus contains Stage
+expect stage up = yes
+expect show song = 1
+
+# the header is down to Master and BLACKOUT, the bar along the bottom is gone
+expect visible "Lights state" = no
+expect button "Save..." = no
+expect button "Load..." = no
+expect button "SCAN" = no
+expect visible "BLACKOUT" = yes
+expect visible "<< Song#2" = no
+expect stage dots contains Helix Jan ok
+expect stage then contains 2 Banshee: waits for PLAY
+
+# PLAY and STOP are two buttons. The set has problems (a missing file): Stage mode plays and says so, no sheet.
+expect enabled "STOP" = no
+click "PLAY"
+expect playing = yes
+expect sheet = none
+expect stage banner contains Playing with
+expect text "PLAYING" = PLAYING
+expect enabled "PLAYING" = no
+expect enabled "STOP" = yes
+# a click on STOP doesn't stop, a short press neither; a hold of a second does
+click "STOP"
+expect playing = yes
+mouse down "STOP" 30,20
+wait 300
+mouse up "STOP" 30,20
+wait 300
+expect playing = yes
+mouse down "STOP" 30,20
+wait 1300
+expect playing = no
+mouse up "STOP" 30,20
+wait 300
+expect playing = no
+expect song = 1
+expect position ~ 0
+
+# the song buttons and the list while standing still: they move there and wait
+click "SONG >>"
+expect show song = 2
+expect song = 2
+expect playing = no
+click "SONG >>"
+expect song = 3
+click "<< SONG"
+expect song = 2
+mouse click "Stage songs" 100,400
+expect song = 5
+expect show song = 5
+expect enabled "SONG >>" = no
+expect stage then = the end of the set
+mouse click "Stage songs" 100,70
+expect song = 1
+
+# the keys: Space plays and stops at once; a song jump while it plays keeps playing, from the new song's start
+key "spacebar"
+expect playing = yes
+key "cursor right"
+expect song = 2
+expect playing = yes
+wait 1600
+# more than a second into the song: back is this song's start first, then the song before
+key "cursor left"
+expect song = 2
+expect playing = yes
+expect position < 240.9
+key "cursor left"
+expect song = 1
+expect playing = yes
+click "SONG >>"
+expect song = 2
+expect playing = yes
+mouse click "Stage songs" 100,240
+expect song = 3
+expect playing = yes
+key "page down"
+expect song = 4
+key "page up"
+expect song = 3
+# stop: the set goes to the start of the song it is in, not to where PLAY was pressed (song 1)
+wait 800
+key "spacebar"
+expect playing = no
+expect song = 3
+expect song start ~ 446
+expect position ~ 446
+# Esc leaves only while the set is stopped; F12 too
+key "spacebar"
+expect playing = yes
+key "escape"
+expect visible "Exit stage mode" = yes
+expect stage banner contains only while the set is stopped
+key "F12"
+expect visible "Exit stage mode" = yes
+expect playing = yes
+key "spacebar"
+expect playing = no
+# Space held a moment too long (the system repeats the key): it plays, and doesn't stop again; let go and pressed
+# again, it stops. The same for a song key: one song on, not through the set.
+keydown "spacebar"
+expect playing = yes
+keydown "spacebar"
+keydown "spacebar"
+expect playing = yes
+keydown "cursor right"
+keydown "cursor right"
+expect song = 4
+keyup "cursor right"
+keyup "spacebar"
+key "cursor left"
+expect song = 3
+key "spacebar"
+expect playing = no
+
+# what comes THEN: song 3 goes on by itself, and it does; song 4 waits, and the set stops at song 5's start
+expect song = 3
+expect stage then contains 4 Post Void: starts by itself in
+seek 718.5
+key "spacebar"
+wait 2500
+expect playing = yes
+expect song = 4
+expect stage then contains 5 Nachtfalter: waits for PLAY
+seek 1028.5
+wait 2500
+expect playing = no
+expect song = 5
+expect position ~ 1030
+expect text "PLAY" = PLAY
+mouse click "Stage songs" 100,240
+expect song = 3
+
+# HELIX AGAIN: the device gets its sounds again, the set stays where it is
+key "home"
+expect song = 3
+click "HELIX AGAIN"
+expect stage banner contains Sent the sounds again
+expect playing = no
+expect position ~ 446
+key "h"
+expect position ~ 446
+
+# the sample pads: a click plays, a hold pad plays while it's held; the pad's own key
+mouse down "Stage pad 1" 30,20
+mouse up "Stage pad 1" 30,20
+expect pad 1 sounding = yes
+mouse down "Stage pad 1" 30,20
+mouse up "Stage pad 1" 30,20
+expect pad 1 sounding = no
+mouse down "Stage pad 2" 30,20
+expect pad 2 sounding = yes
+mouse up "Stage pad 2" 30,20
+expect pad 2 sounding = no
+key "b"
+expect pad 1 sounding = yes
+expect blackout = no
+key "b"
+expect pad 1 sounding = no
+
+# locked: the mouse does nothing, anywhere (the header's BLACKOUT included); the keys still work
+click "Lock the mouse"
+expect stage locked = yes
+expect text "Locked" contains hold to unlock
+click "PLAY"
+expect playing = no
+click "SONG >>"
+expect song = 3
+mouse click "Stage songs" 100,70
+expect song = 3
+mouse down "Stage pad 2" 30,20
+mouse up "Stage pad 2" 30,20
+expect pad 2 sounding = no
+click "Exit stage mode"
+expect visible "Exit stage mode" = yes
+mouse click "BLACKOUT" 20,10
+expect blackout = no
+key "spacebar"
+expect playing = yes
+mouse down "STOP" 30,20
+wait 1300
+mouse up "STOP" 30,20
+expect playing = yes
+key "spacebar"
+expect playing = no
+# a short click on the lock doesn't unlock, holding it for a second does (and letting go doesn't lock again)
+click "Locked"
+expect stage locked = yes
+mouse down "Locked" 20,10
+wait 1300
+expect stage locked = no
+mouse up "Locked" 20,10
+wait 300
+expect stage locked = no
+expect text "Lock the mouse" = Lock the mouse
+# the L key locks and unlocks
+key "l"
+expect stage locked = yes
+key "l"
+expect stage locked = no
+
+# STOP + BLACKOUT: held; then the same button brings the lights back with a click
+click "PLAY"
+expect playing = yes
+click "STOP + BLACKOUT"
+expect playing = yes
+expect blackout = no
+mouse down "STOP + BLACKOUT" 30,20
+wait 1300
+expect playing = no
+expect blackout = yes
+mouse up "STOP + BLACKOUT" 30,20
+wait 300
+expect blackout = yes
+expect text "LIGHTS BACK ON" = LIGHTS BACK ON
+click "LIGHTS BACK ON"
+expect blackout = no
+
+# a device unplugged: its dot and a banner say so
+midi unplug "Helix (demo)"
+wait 2500
+expect stage dots contains Helix Jan BAD
+expect stage banner contains ISN'T CONNECTED
+
+# out with Exit, in and out with F12, out with Esc (the set is stopped)
+click "Exit stage mode"
+expect visible "Exit stage mode" = no
+expect stage up = no
+expect visible "Lights state" = yes
+expect visible "Song >>" = yes
+key "F12"
+expect visible "Exit stage mode" = yes
+key "F12"
+expect visible "Exit stage mode" = no
+key "F12"
+key "escape"
+expect visible "Exit stage mode" = no
+# back on the Set tab the keys are the Set tab's again: PLAY asks about new problems (the device that went)
+key "spacebar"
+expect sheet contains GIG CHECK
+click "Play anyway"
+expect playing = yes
+
+# "Lock the mouse?": offered on the lock button when Stage mode opens on a set that plays...
+key "F12"
+expect stage up = yes
+expect stage lock offer = yes
+expect text "Lock the mouse" contains Lock the mouse?
+key "l"
+expect stage locked = yes
+expect stage lock offer = no
+key "l"
+expect stage locked = no
+key "spacebar"
+expect playing = no
+expect stage lock offer = no
+# ...and ten seconds after PLAY when the set stood still
+key "spacebar"
+expect playing = yes
+wait 3000
+expect stage lock offer = no
+wait 7500
+expect stage lock offer = yes
+snapshot stage-lock-offer
+key "spacebar"
+expect playing = no
+
+# the rehearsal lights: switched on, a stopped set shows warm white (moving heads dark), PLAY brings the show back,
+# STOP the warm white again; blackout wins; kept for the next time (per computer)
+rig demo
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+expect rehearsal lights = no
+expect button "Rehearsal lights: off" = yes
+click "Rehearsal lights"
+expect rehearsal lights = yes
+expect button "Rehearsal lights: on" = yes
+wait 300
+expect light "Par 1" = 255 255 160 70 0
+expect light "Head L" contains 0 0 0 0 0 0 0
+key "spacebar"
+expect playing = yes
+wait 500
+expect light "Par 1" != 255 255 160 70 0
+key "spacebar"
+expect playing = no
+wait 300
+expect light "Par 1" = 255 255 160 70 0
+mouse click "BLACKOUT" 20,10
+expect blackout = yes
+expect light "Par 1" != 255 255 160 70 0
+mouse click "BLACKOUT" 20,10
+expect blackout = no
+key "w"
+expect rehearsal lights = no
+wait 300
+expect light "Par 1" != 255 255 160 70 0
+key "w"
+expect rehearsal lights = yes
+click "Rehearsal lights"
+expect rehearsal lights = no
+key "escape"
+expect stage up = no
+
+# Stage mode takes the whole screen by itself when the Set menu's tick is on (a scripted run starts with it off),
+# and gives it back when it goes
+expect full screen = no
+appmenu Set > Stage mode takes the whole screen
+key "F12"
+expect stage up = yes
+expect full screen = yes
+expect visible "Exit stage mode" = yes
+key "spacebar"
+expect playing = yes
+key "spacebar"
+expect playing = no
+key "escape"
+expect stage up = no
+expect full screen = no
+expect visible "Song >>" = yes
+appmenu Set > Stage mode takes the whole screen
+key "F12"
+expect stage up = yes
+expect full screen = no
+key "escape"
+expect stage up = no

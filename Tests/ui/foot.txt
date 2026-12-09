@@ -1,0 +1,274 @@
+# The foot switch: a MIDI controller's control changes, notes and program changes run the show. Its sheet (Set menu >
+# Foot switch...): the input, Learn per command ("press the pedal"), None, the usual numbers; then the commands
+# themselves on the Set tab and in Stage mode with the mouse locked; another input's messages do nothing.
+demo
+click "Later"
+wait 1500
+midi in "Pedal"
+midi in "Keyboard"
+wait 2500
+expect foot input = none
+expect foot connected = no
+expect foot Play / stop = CC 24
+expect foot Next song = CC 25
+expect foot Stop + blackout = CC 27
+
+appmenu Set > Foot switch...
+expect sheet contains FOOT SWITCH
+expect text "Foot switch input" = No foot switch
+# no input chosen: the numbers do nothing yet, and the sheet says what to do first
+expect text "Foot switch status" contains pick the input first
+# Learn: the pedal that is pressed becomes the foot switch, whatever it sends
+click "Learn Play / stop"
+expect text "Play / stop listens for" contains press the pedal now
+midi play "Pedal" cc 40 127
+expect text "Play / stop listens for" contains let go
+midi play "Pedal" cc 40 0
+expect foot Play / stop = CC 40
+expect foot Play / stop pedal = held
+expect foot input = Pedal
+expect foot connected = yes
+expect text "Foot switch input" = Pedal
+expect text "Play / stop listens for" = CC 40
+expect text "Foot switch status" contains connected
+# the foot switch's device is never offered as an audio interface (some are USB interfaces too); another box is
+interface plug "Pedal"
+wait 300
+expect offer = none
+interface unplug "Pedal"
+interface plug "Some box"
+expect offer = Some box > new
+interface unplug "Some box"
+expect offer = none
+expect text "Play / stop pedal" = on while held
+expect playing = no
+click "Learn Next song"
+midi play "Pedal" note 50
+expect foot Next song contains Note 50
+expect foot Next song pedal = -
+expect visible "Next song pedal" = no
+midi play "Pedal" note 50 off
+click "Learn Helix again"
+midi play "Pedal" program 3
+expect foot Helix again = Program 4
+click "Learn Sample pad 2"
+midi play "Pedal" cc 41 127
+midi play "Pedal" cc 41 0
+expect foot Sample pad 2 = CC 41
+# a pedal that's learned for another command leaves the first
+click "Learn Stop"
+midi play "Pedal" cc 41 127
+midi play "Pedal" cc 41 0
+expect foot Stop = CC 41
+expect foot Sample pad 2 = -
+click "No pedal for Stop"
+expect foot Stop = -
+click "Learn Sample pad 2"
+midi play "Pedal" cc 41 127
+midi play "Pedal" cc 41 0
+expect foot Sample pad 2 = CC 41
+# a latching pedal (127 on one press, 0 on the next): Learn sees it stays on...
+click "Learn Play"
+midi play "Pedal" cc 42 127
+wait 1200
+expect foot Play = CC 42
+expect foot Play pedal = every press
+expect text "Play pedal" = switches on every press
+# ...or that its first message switches it off (it was on)
+click "Learn Stop"
+midi play "Pedal" cc 43 0
+expect foot Stop = CC 43
+expect foot Stop pedal = every press
+# the kind of pedal can be set by hand
+select "Stop pedal" = on while held
+expect foot Stop pedal = held
+select "Stop pedal" = switches on every press
+expect foot Stop pedal = every press
+snapshot foot-sheet
+# Learn again cancels
+click "Learn Previous part"
+expect text "Previous part listens for" contains press the pedal now
+click "Learn Previous part"
+expect text "Previous part listens for" = CC 21
+# while the sheet is learning nothing is carried out; with the sheet open and not learning it is
+key "escape"
+expect sheet = none
+
+# play / stop: outside Stage mode a set with problems shows the gig check first, as Space does
+midi play "Pedal" cc 40 127
+expect sheet contains GIG CHECK
+midi play "Pedal" cc 40 0
+click "Play anyway"
+expect playing = yes
+midi play "Pedal" cc 40 127
+expect playing = no
+midi play "Pedal" cc 40 0
+# a control change counts when it goes to 64 or more: staying up, or going down, isn't a press
+midi play "Pedal" cc 40 100
+expect playing = yes
+midi play "Pedal" cc 40 127
+wait 300
+expect playing = yes
+midi play "Pedal" cc 40 0
+wait 300
+expect playing = yes
+# the latching pedals: every change is a press. Play (CC 42, now at 127) and Stop (CC 43, now at 0)
+midi play "Pedal" cc 43 127
+expect playing = no
+midi play "Pedal" cc 42 0
+expect playing = yes
+midi play "Pedal" cc 43 0
+expect playing = no
+midi play "Pedal" cc 42 127
+expect playing = yes
+# next song (a note), previous song (the usual CC 26): while it plays it keeps playing
+midi play "Pedal" note 50
+expect song = 2
+expect playing = yes
+midi play "Pedal" note 50 off
+midi play "Pedal" cc 26 127
+midi play "Pedal" cc 26 0
+expect song = 1
+expect playing = yes
+# the same messages from another input are nobody's commands
+midi play "Keyboard" cc 40 127
+midi play "Keyboard" cc 40 0
+midi play "Keyboard" note 50
+midi play "Keyboard" note 50 off
+wait 400
+expect playing = yes
+expect song = 1
+# the controller plays the lights too, as on Hedron's track in REAPER: flash pads (C7 up), Master (CC 7), Blackout
+# (CC 8) and Tap (CC 22), with the numbers on the MIDI tab. The set plays on.
+expect flash 1 = no
+midi play "Pedal" note 96
+expect flash 1 = yes
+midi play "Pedal" note 96 off
+expect flash 1 = no
+midi play "Pedal" note 98
+expect flash 3 = yes
+midi play "Pedal" note 98 off
+expect flash 3 = no
+expect master = 100
+midi play "Pedal" cc 7 64
+expect master = 50
+midi play "Pedal" cc 7 127
+expect master = 100
+midi play "Pedal" cc 8 127
+expect blackout = yes
+midi play "Pedal" cc 8 0
+expect blackout = no
+expect lights tempo = set
+midi play "Pedal" cc 22 127
+midi play "Pedal" cc 22 0
+wait 500
+midi play "Pedal" cc 22 127
+midi play "Pedal" cc 22 0
+expect lights tempo = tapped
+expect playing = yes
+expect song = 1
+# another input's notes and control changes aren't the lights' either
+midi play "Keyboard" note 96
+midi play "Keyboard" cc 8 127
+wait 400
+expect flash 1 = no
+expect blackout = no
+midi play "Keyboard" note 96 off
+midi play "Keyboard" cc 8 0
+# a pedal's own messages never reach the lights: Master learned as a command is only that command
+appmenu Set > Foot switch...
+click "Learn Previous part"
+midi play "Pedal" cc 7 127
+midi play "Pedal" cc 7 0
+expect foot Previous part = CC 7
+# (while learning nothing went to the lights)
+expect master = 100
+key "escape"
+midi play "Pedal" cc 7 1
+wait 300
+expect master = 100
+midi play "Pedal" cc 7 0
+# the usual song and part numbers of the plugin (CC 23 song, program changes) aren't taken from the controller:
+# the foot switch's commands are the app's own
+midi play "Pedal" cc 23 2
+midi play "Pedal" program 2
+wait 400
+expect song = 1
+expect show song = 1
+# a sample pad from the pedal: a hold pad plays while the pedal is down
+midi play "Pedal" cc 41 127
+expect pad 2 sounding = yes
+midi play "Pedal" cc 41 0
+expect pad 2 sounding = no
+# stop + blackout: once does nothing but say so, twice within a second stops and blacks out; again: lights back
+midi play "Pedal" cc 27 127
+midi play "Pedal" cc 27 0
+wait 1500
+expect playing = yes
+expect blackout = no
+midi play "Pedal" cc 27 127
+midi play "Pedal" cc 27 0
+midi play "Pedal" cc 27 127
+midi play "Pedal" cc 27 0
+expect playing = no
+expect blackout = yes
+midi play "Pedal" cc 27 127
+midi play "Pedal" cc 27 0
+expect blackout = no
+
+# Stage mode: the dot, and the pedal works while the mouse is locked
+midi out "Helix (demo)"
+wait 2500
+expect midi outs contains Helix (demo)
+key "F12"
+expect stage up = yes
+expect stage dots contains Foot switch ok
+key "l"
+expect stage locked = yes
+midi play "Pedal" cc 40 127
+midi play "Pedal" cc 40 0
+expect playing = yes
+expect text "STOP" = STOP
+midi play "Pedal" note 50
+midi play "Pedal" note 50 off
+expect song = 2
+expect playing = yes
+midi play "Pedal" program 3
+expect stage banner contains Sent the sounds again
+midi play "Pedal" cc 40 127
+midi play "Pedal" cc 40 0
+expect playing = no
+expect song = 2
+key "l"
+# the pedal unplugged: its dot says so; back again
+midi unplug "Pedal"
+wait 2500
+expect foot connected = no
+expect stage dots contains Foot switch BAD
+midi in "Pedal"
+wait 2500
+expect foot connected = yes
+expect stage dots contains Foot switch ok
+midi play "Pedal" cc 40 127
+midi play "Pedal" cc 40 0
+expect playing = yes
+midi play "Pedal" cc 40 127
+midi play "Pedal" cc 40 0
+expect playing = no
+key "escape"
+expect stage up = no
+
+# back to the usual numbers; no foot switch
+appmenu Set > Foot switch...
+click "Back to the usual numbers"
+expect foot Play / stop = CC 24
+expect foot Helix again = -
+expect foot input = Pedal
+select "Foot switch input" = No foot switch
+expect foot input = none
+expect foot connected = no
+key "escape"
+midi play "Pedal" cc 24 127
+midi play "Pedal" cc 24 0
+wait 400
+expect playing = no

@@ -1,0 +1,105 @@
+name: Build
+
+# Builds only on request (Actions tab > Build > Run workflow, or `gh workflow run Build`)
+# or when a release tag like v1.0 is pushed, not on every change.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+# only the newest push matters: cancel older builds still running for the same branch
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+          # 22.04 on purpose: the oldest glibc we can get, so the binaries run on most distros
+          - os: ubuntu-22.04
+            name: Linux
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages (ALSA, JACK, X11, GL, fonts)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libasound2-dev libjack-jackd2-dev \
+            libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libxi-dev libgl1-mesa-dev libcurl4-openssl-dev
+
+      # (Windows: ASIO comes from third_party/ASIOSDK, Steinberg's SDK 2.3.4 under its GPLv3 option)
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DHEDRON_BUILD=${{ github.run_number }}
+          elif [ "${{ runner.os }}" = "Linux" ]; then
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHEDRON_BUILD=${{ github.run_number }}
+          else
+            cmake -B build -A x64 -DHEDRON_BUILD=${{ github.run_number }}
+          fi
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Run tests
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            ./build/HedronTests_artefacts/Release/HedronTests.exe
+          elif [ "${{ runner.os }}" = "Linux" ]; then
+            find build -maxdepth 3 -name HedronTests -type f -print
+            "$(find build -maxdepth 3 -name HedronTests -type f | head -1)"
+          else
+            ./build/HedronTests_artefacts/Release/HedronTests
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            find build/Hedron_artefacts -maxdepth 3
+            A=build/Hedron_artefacts; [ -d $A/Release ] && A=$A/Release
+            cp -R $A/VST3/Hedron.vst3 dist/
+            cp $A/Standalone/Hedron dist/
+          else
+            cp -R build/Hedron_artefacts/Release/VST3/Hedron.vst3 dist/
+          fi
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp build/Hedron_artefacts/Release/Standalone/Hedron.exe dist/
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            cp -R build/Hedron_artefacts/Release/AU/Hedron.component dist/
+            cp -R build/Hedron_artefacts/Release/Standalone/Hedron.app dist/
+          fi
+          cp examples/band-show.hedron dist/
+          cp "examples/Hedron box setup.txt" dist/
+          mkdir -p dist/songs && cp examples/songs/*.mid examples/songs/*.html dist/songs/ 2>/dev/null || true
+          cp README.md LICENSE THIRD_PARTY.md dist/
+          cp "docs/Hedron manual.html" "docs/Hedron manual.md" dist/
+          cp "examples/Hedron note names.txt" dist/Hedron.txt
+          cp "tools/reaper/Hedron - write cues from markers.lua" dist/
+          # the starter project: an empty REAPER project with Hedron, the rig and the looks, to try it with your songs
+          python tools/release/make_starter.py "dist/Hedron starter"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hedron-${{ matrix.name }}
+          path: dist

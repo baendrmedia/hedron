@@ -1,0 +1,88 @@
+# The Timeline tab's Show mode: extra count-ins inside a song on the Count-ins lane. Add (a Draw click on a bar, a
+# double-click), beeps or the voice, change, make longer by dragging the end, move, delete, undo; a word on the Say
+# lane; saved with the set.
+demo
+click "Later"
+wait 2600
+click "F3 TIMELINE"
+click "Show mode"
+expect lane "Count-ins" =
+
+# Draw: a click goes on the nearest bar; a bar's beats, beeps, to start with
+key "d"
+mouse click "Timeline" lane "Count-ins" bar 3.2
+wait 700
+expect text "Beats" = 4
+expect text "Sound" = Beeps
+click "Add"
+expect lane "Count-ins" = 4 beeps
+expect lane "Count-ins" bars = 3.1
+expect undo = Add count-in
+expect dirty = yes
+
+# a double-click: the voice at bar 6, at most eight beats
+key "s"
+mouse dblclick "Timeline" lane "Count-ins" bar 6
+select "Sound" = Voice
+type "Beats" = 9
+expect enabled "Add" = no
+expect visible "The voice counts 1 to 8 beats." = yes
+type "Beats" = 3
+click "Add"
+expect lane "Count-ins" = 4 beeps, 1 2 3
+expect lane "Count-ins" bars = 3.1, 6.1
+snapshot countins-show
+
+# its editor: fewer beats
+mouse dblclick "Timeline" lane "Count-ins" bar 3.2
+expect text "Beats" = 4
+type "Beats" = 2
+click "Apply"
+expect lane "Count-ins" = 2 beeps, 1 2 3
+expect undo = Change count-in
+# longer by its end: from bar 3.3 to bar 4 is two beats more
+mouse drag "Timeline" lane "Count-ins" bar 3.3 to bar 4
+expect lane "Count-ins" = 4 beeps, 1 2 3
+expect undo = Count-in length
+# moved a bar on
+mouse drag "Timeline" lane "Count-ins" bar 3.2 to bar 4.2
+expect lane "Count-ins" bars = 4.1, 6.1
+expect undo = Move count-in
+
+# delete: the picked one with Delete, the other with a right-click; undo
+key "delete"
+expect lane "Count-ins" = 1 2 3
+mouse rclick "Timeline" lane "Count-ins" bar 6.2
+expect lane "Count-ins" =
+key "z"
+expect lane "Count-ins" = 1 2 3
+key "z"
+expect lane "Count-ins" = 4 beeps, 1 2 3
+expect lane "Count-ins" bars = 4.1, 6.1
+
+# the Say lane: a word said at a moment of the song
+mouse dblclick "Timeline" lane "Say" bar 5
+expect visible "Say something at bar 5.1" = yes
+expect enabled "Add" = no
+type "Words" = Break
+click "Add"
+expect lane "Say" = Break
+expect lane "Say" bars = 5.1
+expect undo = Add word
+mouse dblclick "Timeline" lane "Say" bar 5
+type "Words" = Stop
+click "Apply"
+expect lane "Say" = Stop
+mouse drag "Timeline" lane "Say" bar 5 to bar 7
+expect lane "Say" bars = 7.1
+expect undo = Move word
+key "delete"
+expect lane "Say" =
+key "z"
+expect lane "Say" = Stop
+
+# saved with the set
+appmenu File > Save
+expect dirty = no
+click "Lights mode"
+expect timeline mode = lights

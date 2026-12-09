@@ -1,0 +1,266 @@
+# The Mixer tab (F5) and Stage mode's MIXES, with a made-up X32 and a made-up XR18 on 127.0.0.1 (a test run never looks
+# on the network and talks to nothing else): find and connect, MAIN and the in-ear mixes, a fader, - / +, mute, the
+# mix's own volume, the desk's own moves, Aux / FX, Mixer settings, MIXES in Stage mode with its keys and the mouse
+# lock, the desk gone and back, the XR18 by its address and its numbering.
+demo
+click "Close setup"
+wait 1000
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+key "F5"
+expect tab = F5 MIXER
+expect mixer = none
+expect text "Mixer state" = no mixer here
+expect text "Mixer notice" = No mixer for this place yet
+expect enabled "Mixer settings" = no
+# no mixer for the place: no MIXES in Stage mode
+click "Stage"
+expect stage up = yes
+expect button "MIXES" = no
+key "m"
+expect stage mixes = closed
+key "escape"
+expect stage up = no
+key "F5"
+
+# Find mixers: nothing there (a test run asks only the made-up desk)
+click "Find mixers"
+expect text "Find state" = Looking on the network...
+wait 3200
+expect text "Find state" = Nothing found yet.
+mixer fake x32
+click "Find mixers"
+expect visible "Use Made-up X32" = yes
+click "Use Made-up X32"
+expect mixer = connected
+expect mixer place contains Made-up X32 127.0.0.1:
+expect text "Mixer state" contains connected  127.0.0.1:
+expect text "Mixer place" contains Laptop
+expect visible "Mixer notice" = no
+wait 1500
+expect mixer channel 8 = Gtr Jan
+expect mixer buses contains IEM Jan, IEM Rene, IEM Drums, IEM Bass, Bus 5
+expect mixer buses contains Bus 16
+
+# MAIN: the channels' faders and the main volume
+expect on "MAIN" = yes
+expect mixer fader 13 = -inf
+expect mixer mute 13 = yes
+expect text "Click mute" = MUTED
+expect mixer fader 1 = -2.0
+click "Kick +"
+expect desk db /ch/01/mix/fader = -1.0
+click "Click mute"
+expect desk /ch/13/mix/on = 1
+expect text "Click mute" = mute
+click "Click mute"
+expect desk /ch/13/mix/on = 0
+click "Mix volume mute"
+expect desk /main/st/mix/on = 0
+expect mixer main mute = yes
+click "Mix volume mute"
+expect desk /main/st/mix/on = 1
+click "Mix volume -"
+expect desk db /main/st/mix/fader = -1.0
+
+# an in-ear mix: the channels' sends to its bus
+click "IEM Jan"
+expect on "IEM Jan" = yes
+expect mixer send 8 to 1 = +2.0
+click "Gtr Jan +"
+expect desk db /ch/08/mix/01/level = +3.0
+expect mixer send 8 to 1 = +3.0
+click "Gtr Jan -"
+click "Gtr Jan -"
+expect desk db /ch/08/mix/01/level = +1.0
+click "Gtr Jan mute"
+expect desk /ch/08/mix/01/on = 0
+expect mixer send mute 8 to 1 = yes
+expect text "Gtr Jan mute" = MUTED
+click "Gtr Jan mute"
+expect desk /ch/08/mix/01/on = 1
+# the mix's own volume is the bus master
+click "Mix volume +"
+expect desk db /bus/01/mix/fader = -1.0
+expect mixer bus 1 = -1.0
+# a drag (the desk gets it, never more than 30 changes a second), a double-click is 0 dB
+mouse drag "Kick fader" 30,300 to 30,120
+expect desk db /ch/01/mix/01/level != -6.0
+expect mixer send 1 to 1 != -6.0
+expect mixer sent < 40
+mouse dblclick "Kick fader" 30,100
+expect desk db /ch/01/mix/01/level = 0.0
+expect mixer send 1 to 1 = 0.0
+
+# moves on the desk show at once
+mixer desk /ch/08/mix/01/level 0.8
+expect mixer send 8 to 1 = +2.0
+mixer desk /ch/02/mix/01/on 0
+expect text "Snare mute" = MUTED
+mixer desk /ch/05/config/name "Overhead"
+expect visible "Overhead fader" = yes
+expect mixer channel 5 = Overhead
+mixer desk /bus/04/config/name "IEM Max"
+expect button "IEM Max" = yes
+mixer desk /bus/04/config/name "IEM Bass"
+expect button "IEM Bass" = yes
+
+# the pages: 17-32 and the aux inputs and FX returns
+click "17-32"
+expect visible "Ch 17 fader" = yes
+expect visible "Kick fader" = no
+click "Aux / FX"
+expect visible "Aux 1 fader" = yes
+expect visible "Rev L fader" = yes
+click "MAIN"
+click "Rev L +"
+expect desk db /fxrtn/01/mix/fader = -9.0
+expect mixer fader fx1 = -9.0
+click "Ch 1-16"
+expect visible "Kick fader" = yes
+
+# Mixer settings: which buses are in-ear mixes
+click "Mixer settings"
+expect visible "Forget this mixer" = yes
+expect on "In-ear bus 16" = yes
+click "In-ear bus 16"
+expect on "In-ear bus 16" = no
+click "Close"
+expect visible "Forget this mixer" = no
+expect mixer buses lacks Bus 16
+expect button "Bus 16" = no
+expect button "Bus 15" = yes
+
+# each place has its own mixer: another place has none (yet), back at this one Hedron talks to the X32 again
+key "F1"
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect mixer = none
+key "F5"
+expect text "Mixer notice" = No mixer for this place yet
+expect text "Mixer place" contains Concert
+key "F1"
+select "Where are we playing?" = Laptop (everything on 1/2)
+expect place contains Laptop
+expect mixer = connected
+key "F5"
+expect button "Bus 16" = no
+wait 1000
+
+# Stage mode: MIXES over the stage screen; the set keeps playing and Stage mode's own keys keep working
+click "Stage"
+expect button "MIXES" = yes
+click "MIXES"
+expect stage mixes = IEM Jan
+expect stage mix row = volume -1.0
+key "cursor down"
+expect stage mix row = Gtr Jan +2.0
+key "cursor right"
+expect desk db /ch/08/mix/01/level = +3.0
+expect stage mix row = Gtr Jan +3.0
+key "cursor down"
+expect stage mix row = Vox Jan 0.0
+key "cursor left"
+expect desk db /ch/11/mix/01/level = -1.0
+key "cursor down"
+expect stage mix row = Click -4.0
+key "cursor up"
+key "cursor up"
+key "cursor up"
+expect stage mix row = volume -1.0
+key "tab"
+expect stage mixes = IEM Rene
+key "spacebar"
+expect playing = yes
+expect stage mixes = IEM Rene
+# the mouse lock: clicks do nothing, the keys still work
+key "l"
+expect stage locked = yes
+click "Stage Gtr Rene +"
+wait 300
+expect desk db /ch/09/mix/02/level = +3.0
+key "l"
+click "Stage Gtr Rene +"
+expect desk db /ch/09/mix/02/level = +4.0
+click "Stage Gtr Rene mute"
+expect desk /ch/09/mix/02/on = 0
+click "Stage Gtr Rene mute"
+expect desk /ch/09/mix/02/on = 1
+click "Stage mix MAIN"
+expect stage mixes = MAIN
+key "escape"
+expect stage mixes = closed
+expect stage up = yes
+expect playing = yes
+key "m"
+expect stage mixes = MAIN
+key "m"
+expect stage mixes = closed
+key "spacebar"
+expect playing = no
+key "escape"
+expect stage up = no
+
+# the desk goes away: the dot goes red, the page says so; it comes back: Hedron connects again by itself
+key "F5"
+mixer fake off
+wait 4500
+expect mixer = lost
+expect text "Mixer state" contains not answering
+expect text "Mixer notice" = Made-up X32 isn't answering
+expect visible "Kick fader" = no
+click "Stage"
+click "MIXES"
+expect stage mixes = MAIN
+key "escape"
+key "escape"
+key "F5"
+mixer fake back
+expect mixer = connected
+expect visible "Kick fader" = yes
+expect mixer send 8 to 1 = +3.0
+
+# an XR18 by its address: 16 channels, 6 buses without the leading 0, the aux return and four FX returns
+mixer fake xr18
+wait 4500
+expect mixer = lost
+type "Mixer address" = "x32.local"
+click "Connect"
+expect text "Find state" contains That isn't an address
+type "Mixer address" = "$DESK"
+click "Connect"
+expect mixer = connected
+expect mixer name = Made-up XR18
+wait 800
+expect mixer buses = IEM Jan, IEM Rene, IEM Drums, IEM Bass, Bus 5, Bus 6
+expect button "17-32" = no
+click "IEM Rene"
+expect mixer send 9 to 2 = +3.0
+click "Gtr Rene mute"
+expect desk db /ch/09/mix/02/level = -inf
+expect mixer send mute 9 to 2 = yes
+click "Gtr Rene mute"
+expect desk db /ch/09/mix/02/level = +3.0
+expect mixer send mute 9 to 2 = no
+click "Mix volume +"
+expect desk db /bus/2/mix/fader = -3.0
+click "Aux / FX"
+expect visible "Aux fader" = yes
+expect visible "Reverb fader" = yes
+expect visible "FX 4 fader" = yes
+click "Reverb +"
+expect desk db /rtn/1/mix/02/level = -30.0
+click "MAIN"
+click "Aux mute"
+expect desk /rtn/aux/mix/on = 0
+click "Mix volume -"
+expect desk db /lr/mix/fader = -1.0
+mixer desk /bus/2/config/name "IEM Rene 2"
+expect button "IEM Rene 2" = yes
+
+# the place forgets its mixer
+click "Ch 1-16"
+click "Mixer settings"
+click "Forget this mixer"
+expect mixer = none
+expect text "Mixer notice" = No mixer for this place yet
+snapshot mixer-none

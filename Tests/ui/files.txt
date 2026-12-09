@@ -1,0 +1,256 @@
+# The set as a file: the empty set's three ways to start, + Song (the new song's sheet: what each file is, name,
+# tempo, count-in), Save (asks where the first time: a set folder, as Save as), Save as, New, Open, Open recent, the question about unsaved
+# changes (Save / Don't save / Cancel), the shortcuts, the Set button's menu and the menu bar. Then audio files
+# dropped on the window, on a song and on a track, a track for a device, and a song's settings.
+click "Close setup"
+expect set = New set
+expect dirty = no
+# no songs yet: the three ways to start, and nothing of the set's controls
+expect visible "Open your REAPER set" = yes
+expect visible "New song from audio files" = yes
+expect visible "Open a Hedron set" = yes
+expect visible "Edit tracks" = no
+expect visible "+ Song" = no
+expect text "GIG CHECK" = GIG CHECK
+tone "$TMP/audio/One.wav" 3
+tone "$TMP/audio/One click.wav" 3
+files $TMP/audio/One.wav ; $TMP/audio/One click.wav
+click "New song from audio files"
+expect sheet contains NEW SONG
+expect text "name" = One
+expect text "What is One click.wav" = Click
+expect text "What is One.wav" = Backing track
+expect text "Tempo" = 120
+expect enabled "Same as the last song" = no
+type "Tempo" = 90
+select "Count-in" = 1 bar
+click "Add the song"
+expect sheet = none
+expect songs = One
+expect song "One" tempo = 90.0
+expect song "One" count-in = 1.00
+expect song "One" sound ~ 2.67
+expect visible "Edit tracks" = yes
+expect visible "+ Song" = yes
+# All tracks and + Track only while editing the tracks
+expect visible "All tracks" = no
+expect visible "+ Track" = no
+expect visible "Open a Hedron set" = no
+expect dirty = yes
+expect title = Hedron - New set *
+# Save the first time asks where; cancelled, nothing is saved
+files
+click "Save"
+expect dialog = Save the set
+expect dirty = yes
+files $TMP/sets/First.hedronset
+click "Save"
+expect file $TMP/sets/First/First.hedronset = yes
+expect file $TMP/sets/First/Media/One click.wav = yes
+expect set = First
+expect dirty = no
+expect title = Hedron - First
+expect enabled "Save" = no
+expect recent = First
+# (the setlist follows the set's songs a moment later: that isn't a change to save)
+wait 3500
+expect dirty = no
+
+# a change and Cmd+S
+click "Mute Backing track"
+expect dirty = yes
+expect text "Set:" = Set: First *
+key "cmd + s"
+expect dirty = no
+
+# Save as (Cmd+Shift+S): the folder Second with the set (the ending is added) and its files (from First's folder)
+files $TMP/sets/Second
+key "cmd + shift + s"
+expect file $TMP/sets/Second/Second.hedronset = yes
+expect file $TMP/sets/Second/Media/One.wav = yes
+expect set = Second
+expect recent = Second, First
+
+# New (nothing to save: no question), Open, Open recent
+click "Set:"
+menu "New set"
+expect set = New set
+expect songs =
+files $TMP/sets/First/First.hedronset
+click "Set:"
+menu "Open set..."
+expect set = First
+expect songs = One
+expect track "Backing track" muted = yes
+click "Set:"
+menu "Second"
+expect set = Second
+expect recent = Second, First
+
+# unsaved changes: Cancel stays, Don't save drops them, Save keeps them
+click "Mute Backing track"
+expect track "Backing track" muted = no
+key "cmd + o"
+expect alert contains Save the changes?
+click "Cancel"
+expect set = Second
+expect dirty = yes
+key "cmd + n"
+click "Don't save"
+expect set = New set
+files $TMP/sets/Second/Second.hedronset
+key "cmd + o"
+expect set = Second
+expect track "Backing track" muted = yes
+click "Mute Backing track"
+click "Set:"
+menu "First"
+expect alert contains Save the changes?
+click "Save"
+expect set = First
+click "Set:"
+menu "Second"
+expect set = Second
+expect track "Backing track" muted = no
+expect alert = none
+
+# the menu's Save and Save as, and the menu bar
+click "Mute Backing track"
+click "Set:"
+menu "Save"
+expect dirty = no
+files $TMP/sets/Third.hedronset
+click "Set:"
+menu "Save as..."
+expect set = Third
+click "Mute Backing track"
+appmenu File > Save
+expect dirty = no
+files $TMP/sets/Fourth.hedronset
+appmenu File > Save as...
+expect set = Fourth
+appmenu File > Open recent > First
+expect set = First
+appmenu File > New set
+expect set = New set
+expect recent = First, Fourth, Third, Second
+
+# audio files dropped on the window: a new song. A file whose name says nothing is asked about, not guessed silently
+tone "$TMP/audio/Two.wav" 2
+tone "$TMP/audio/Two mystery.wav" 2
+tone "$TMP/audio/Two guide.wav" 2
+drop $TMP/audio/Two.wav ; $TMP/audio/Two mystery.wav on "New song from audio files"
+expect sheet contains NEW SONG
+expect visible "Hedron wasn't sure about this one" = yes
+select "What is Two mystery.wav" = Samples
+click "Tap"
+click "Add the song"
+expect sheet = none
+expect songs = Two
+expect track "Samples" clips = 1
+expect track "Backing track" clips = 1
+# a second song starts from the last song's tempo
+tone "$TMP/audio/Three.wav" 2
+drop $TMP/audio/Three.wav on "Set:"
+expect sheet contains NEW SONG
+expect enabled "Same as the last song" = yes
+expect visible "Hedron wasn't sure about this one" = no
+click "Cancel"
+expect sheet = none
+expect songs = Two
+# a file dropped on a song: more files for it, each with its role to confirm
+drop $TMP/audio/Two guide.wav on "Songs list" 60,20
+expect sheet contains MORE FILES FOR TWO
+expect text "What is Two guide.wav" = Cues
+click "Add to the song"
+expect sheet = none
+expect tracks contains Cues
+expect undo = Add files to the song
+# a file dropped on a track's row goes on that track, in the selected song
+drop $TMP/audio/Three.wav on "Track Samples"
+expect track "Samples" clips = 2
+expect undo = Add a sound
+key "cmd + z"
+expect track "Samples" clips = 1
+# + Track > Audio files for the selected song: the file picker, then the same question
+tone "$TMP/audio/Two pad.wav" 2
+files $TMP/audio/Two pad.wav
+click "Edit tracks"
+expect visible "All tracks" = yes
+click "+ Track"
+menu "Audio files for “Two”..."
+expect dialog contains Audio files for "Two"
+expect sheet contains MORE FILES FOR TWO
+select "What is Two pad.wav" = Samples
+click "Add to the song"
+expect sheet = none
+expect undo = Add files to the song
+key "cmd + z"
+expect undo = Add files to the song
+
+# a track for a device (a Helix): there in every song, ready for its device and its changes
+click "+ Track"
+menu "A track for a device (Helix, amp, effect board)..."
+expect alert contains A track for a device
+type "name" = Helix Rene
+click "Add the track"
+expect tracks contains Helix Rene
+expect track "Helix Rene" kind = MIDI
+expect track "Helix Rene" timing = 67 ms early
+expect visible "Changes of Helix Rene" = yes
+expect text "Changes of Helix Rene" = Changes (0)
+
+# the song's settings: tempo, time signature and count-in at its start, a tempo change inside it
+mouse rclick "Songs list" 60,20
+menu "Song settings"
+expect sheet contains SONG: TWO
+expect text "Tempo" = 120
+expect enabled "Apply" = no
+type "Tempo" = 100
+type "Beats in a bar" = 3
+select "Count-in" = 4 bars
+expect enabled "Apply" = yes
+click "Apply"
+expect song "Two" tempo = 100.0
+expect song "Two" signature = 3/4
+expect song "Two" count-in = 4.00
+expect song "Two" sound ~ 7.2
+expect undo = Song settings
+type "From bar" = 9
+type "New tempo" = 140
+click "Add the change"
+# (the song is only as long as its file: the sheet says where it ends)
+expect visible "The song ends at bar" = yes
+type "From bar" = 5
+type "New tempo" = 140
+click "Add the change"
+expect song "Two" tempo changes = bar 5: 140.0
+click "Close"
+expect sheet = none
+key "cmd + z"
+expect song "Two" tempo changes = none
+expect song "Two" tempo = 100.0
+
+# the light show alone as a file, from the File menu (from any tab): Export doesn't touch the set, Import does;
+# cancelled, nothing happens
+expect button "Save..." = no
+files $TMP/Lights
+appmenu File > Light show alone > Export...
+expect dialog = Export the light show
+expect file $TMP/Lights.hedron = yes
+expect songs = Two
+files
+appmenu File > Light show alone > Import...
+expect dialog = Import a light show
+expect alert = none
+files $TMP/Lights.hedron
+appmenu File > Light show alone > Import...
+expect songs = Two
+expect alert = none
+# a song left out for tonight, and back with Undo (the rest of it: tonight.txt)
+mouse rclick "Songs list" 60,20
+menu "Not tonight"
+expect song "Two" tonight = no
+expect songs total contains 0 songs tonight
+key "cmd + z"
+expect song "Two" tonight = yes

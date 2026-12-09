@@ -1,0 +1,532 @@
+#pragma once
+
+#include <set>
+
+#include <juce_core/juce_core.h>
+#include <juce_graphics/juce_graphics.h>
+
+#include <array>
+#include <vector>
+#include <map>
+
+namespace sl
+{
+
+constexpr int kUniverse    = 512;                       // channels in one DMX universe
+constexpr int kUniverses   = 2;                         // the DoReMiDi box drives two (DMX 513+ = universe 2)
+constexpr int kChannels    = kUniverse * kUniverses;    // channels Hedron computes, both universes back to back
+constexpr int kBanks       = 8;
+constexpr int kPadsPerBank = 16;
+constexpr int kNumPresets  = kBanks * kPadsPerBank; // 128 factory looks, one per MIDI note
+/** After the factory looks come the band's own ("My looks", another 128): the shipped library can be regenerated
+    without touching them. Song parts and flashes point at either. */
+constexpr int kAllPresets  = kNumPresets * 2;
+inline bool isUserPreset (int index) { return index >= kNumPresets; }
+
+using DmxFrame = std::array<uint8_t, kChannels>;
+using ChannelMask = std::array<bool, kChannels>;
+
+//==============================================================================
+enum class ChannelKind : uint8_t
+{
+    Generic, Dimmer, Red, Green, Blue, White, Amber, UV, Strobe,
+    Pan, PanFine, Tilt, TiltFine, ColorWheel, Gobo, Speed, Haze, Fan,
+    Program,     // built-in programs / function select; most fixtures need it at 0 for DMX control
+    Prism,
+    NumKinds
+};
+
+juce::String kindName (ChannelKind);
+ChannelKind kindFromName (const juce::String&, bool* ok = nullptr);
+juce::StringArray allKindNames();
+bool isColourKind (ChannelKind);
+
+enum class FixtureShape : uint8_t { Par, Bar, MovingHead, Strobe, Wash, Haze, NumShapes };
+juce::String shapeName (FixtureShape);
+FixtureShape shapeFromName (const juce::String&);
+juce::StringArray allShapeNames();
+
+//==============================================================================
+/** What a light is for on stage. Factory looks are written for roles ("front left red"), so Hedron can rebuild
+    them for any rig. Auto works it out from the light's type and place. */
+enum class FixtureRole : uint8_t { Auto, Front, Back, Bar, Head, Centre, NumRoles };
+juce::String roleName (FixtureRole);          // "auto", "front", ...
+juce::String roleLabel (FixtureRole);         // "Front", "Moving head", ...
+FixtureRole roleFromName (const juce::String&);
+
+struct FixtureType
+{
+    juce::String name;
+    FixtureShape shape = FixtureShape::Par;
+    std::vector<ChannelKind> channels;
+    /** Colour wheel: DMX value of each colour's slot ("red" -> 14). Empty: Hedron uses the open (white) slot. */
+    std::map<juce::String, int> wheel;
+
+    int numChannels() const { return (int) channels.size(); }
+    int indexOfKind (ChannelKind k, int occurrence = 0) const;
+    juce::String channelListString() const;            // "Dimmer, Red, Green, Blue"
+    static bool parseChannelList (const juce::String&, std::vector<ChannelKind>& out, juce::String& error);
+};
+
+/** Per-light calibration.
+    Output side (changes what's sent to the light): colour gains, maximum dimmer, pan/tilt invert and limits.
+    Geometry (only for the preview): pan/tilt range in degrees and the DMX values where the head points
+    at the audience (pan) and straight along its base axis, up or down (tilt). */
+struct Calibration
+{
+    float gainR = 1.0f, gainG = 1.0f, gainB = 1.0f, gainW = 1.0f, gainA = 1.0f, gainUV = 1.0f;
+    float dimmerMax = 1.0f;
+
+    float panRange = 540.0f, tiltRange = 270.0f;   // degrees across the full DMX range
+    int panCentre = 128, tiltCentre = 128;         // DMX values
+    bool panInvert = false, tiltInvert = false;
+    int panMin = 0, panMax = 255, tiltMin = 0, tiltMax = 255;
+    /** Output: added to pan / tilt (after invert) so the real head points where the look means it to:
+        set by the alignment steps on the Calibrate tab. Looks are written for 128 = facing the audience /
+        straight up; the stage view draws that, and these make the real head match. */
+    int panOffset = 0, tiltOffset = 0;
+
+    bool isDefault() const;
+    float gainFor (ChannelKind) const;
+};
+
+struct Fixture
+{
+    juce::String name;
+    int typeIndex = 0;
+    int address   = 1;      // DMX start address within its universe, 1-based
+
+    /** 0-based index into Hedron's frame, which holds universe 1 then universe 2. */
+    int firstChannel() const { return (universe - 1) * kUniverse + address - 1; }
+    /** "9" on universe 1, "2/9" on universe 2. */
+    juce::String addressText() const { return universe > 1 ? juce::String (universe) + "/" + juce::String (address) : juce::String (address); }
+    float x = 0.5f;         // stage position, 0..1
+    float y = 0.15f;
+    float aim = 0.0f;       // beam direction in degrees, 0 = straight down, positive = to the right
+    float size = 1.0f;
+    float rotation = 0.0f;     // body rotation in degrees (90 = a bar standing upright)
+    float beamWidth = 1.0f;    // beam spread for this light, times the global beam width
+    bool faceAudience = false; // light points at the audience: drawn as a glowing face, no beam
+    bool faceBand = false;     // light in front of the stage pointing back at the band: drawn from behind, its light
+                               // washing over the band and the back wall (Aim turns it left or right)
+    bool onStand = false;      // draw a stand from the fixture down to the floor
+    bool houseLight = false;   // colour locked to a warm white: only its brightness follows the show (no strobe)
+    bool behindDrums = false;  // drawn behind the drum kit (e.g. drum backlights)
+    Calibration cal;
+    int universe = 1;       // 1 or 2: which DMX line (cable run) the light is on (kept last so older {name, type, address, ...} initialisers still work)
+    FixtureRole role = FixtureRole::Auto;
+};
+
+/** A light's role, with Auto worked out (moving head, bar, behind the drums, in the middle, else front). */
+FixtureRole effectiveRole (const Fixture&, const FixtureType*);
+/** A role as a word in a look's or pad's name: "Bars", "Front", "Drums", "Heads", "Centre". */
+juce::String roleWord (FixtureRole);
+/** Moving heads stand in for nothing: when a rig has none, the lights that take their place (the first the rig has). */
+std::vector<FixtureRole> headStandIns();
+/** A name about moving heads ("Heads flicker 1/16") about other lights instead ("Bars flicker 1/16"); "" when it
+    doesn't mention heads. */
+juce::String nameForStandIn (const juce::String& name, FixtureRole standIn);
+/** 'L', 'R' or 'C' (middle of the stage). */
+char fixtureSide (const Fixture&);
+
+/** Output corrections for one universe, flattened from the lights' calibration so the audio thread
+    can apply them cheaply. */
+struct Corrections
+{
+    std::array<float, kChannels> gain;
+    std::array<uint8_t, kChannels> lo, hi;
+    std::array<bool, kChannels> invert;
+    std::array<int16_t, kChannels> offset;
+    bool any = false;
+
+    Corrections() { gain.fill (1.0f); lo.fill (0); hi.fill (255); invert.fill (false); offset.fill (0); }
+    void apply (DmxFrame&) const;
+};
+
+//==============================================================================
+// FadeHalf: full at the start of the cycle, fading to dark over its first half, dark for the second (a moving head
+// that's lit going one way and dark coming back)
+enum class FxShape : uint8_t { None, Sine, Triangle, SawUp, SawDown, Square, Pulse, Random, SmoothRandom, FadeHalf, NumShapes };
+juce::StringArray allFxShapeNames();
+
+/** Per note effect speed: a part's or a flash hit's note can play its look's effects faster or slower, written in
+    the note's velocity. Velocities 1-6 are the speeds (a pad controller hardly ever sends those), everything else is
+    normal speed. */
+constexpr int kNormalVelocity = 100;
+float speedForVelocity (int velocity);       // 1 = the look's own speed
+int velocityForSpeed (float speed);          // kNormalVelocity for 1
+const std::vector<float>& noteSpeeds();      // 0.25, 0.5, 2/3, 1, 1.5, 2, 4
+juce::String speedLabel (float speed);       // "1/4x", "1/2x", "2/3x", "", "1.5x", "2x", "4x"
+
+struct ChannelFx
+{
+    FxShape shape = FxShape::None;
+    uint8_t high  = 255;    // the effect moves between the preset value and this value
+    float rate    = 1.0f;   // beats per cycle
+    float phase   = 0.0f;   // 0..1, offset within the cycle (use it to build chases)
+};
+
+/** Beat lengths offered for effect rates. */
+const std::vector<float>& fxRates();
+
+/** Note-value fade lengths in beats (4/4): 1/16 note up to 4 bars, with names. */
+struct FadeNote { float beats; const char* name; };
+const std::vector<FadeNote>& fadeNotes();
+juce::String fadeDescription (float fadeMs, float fadeBeats);
+juce::String fxRateName (float beats);
+
+/** One step of a look written as intent: a colour, a channel value or an effect, for the lights with a role on a side. */
+struct LookOp
+{
+    enum class Type : uint8_t { Colour, Set, Fx } type = Type::Set;
+    FixtureRole role = FixtureRole::Front;
+    char side = 'C';
+    juce::String colour;      // Colour
+    int level = 255;          // Colour: dimmer
+    ChannelKind kind = ChannelKind::Dimmer;   // Set, Fx
+    int value = 0;            // Set
+    FxShape shape = FxShape::None;            // Fx
+    int high = 255;
+    float rate = 1.0f, phase = 0.0f;
+    bool stagePhase = false;  // Fx: phase follows the light's place across the stage (chases)
+    int spread = 0;           // with stagePhase: 0 left to right, 1 right to left, 2 outside in, 3 inside out
+    int base = -1;            // Fx: the channel's value under the effect, -1 = leave it
+    /** Set, Fx: a value that only means something on this fixture type (a gobo or prism slot, a colour wheel slot
+        that has no colour name, an unnamed channel). Lights of other types are left as they are (open, no prism). */
+    juce::String forType;
+};
+
+/** A look colour as (R, G, B, W): a named one ("red", "warm") or an exact one, "#RRGGBB" or "#RRGGBBWW". False when
+    the name isn't known. */
+bool lookColourRgbw (const juce::String& colour, std::array<int, 4>& rgbw);
+/** An exact colour for a look: "#RRGGBB", or "#RRGGBBWW" when w > 0. */
+juce::String hexLookColour (int r, int g, int b, int w = 0);
+/** The slot of a colour wheel (the type's named slots) nearest to a colour, -1 when the wheel names no slot with a
+    known colour. */
+int nearestWheelSlot (const FixtureType&, const std::array<int, 4>& rgbw);
+
+struct FixtureSelector { FixtureRole role = FixtureRole::Front; char side = 'C'; };
+
+struct Preset
+{
+    juce::String name;
+    float fadeMs = 0.0f;
+    float fadeBeats = 0.0f;   // > 0: fade length in beats (follows the tempo) instead of fadeMs
+    std::array<uint8_t, kChannels> values {};
+    std::array<ChannelFx, kChannels> fx {};
+    bool autoMade = false;    // made by "Parts from markers": its slot may be reused once nothing uses it
+
+    bool isEmpty() const;
+    void clear();
+};
+
+bool samePreset (const Preset&, const Preset&);
+
+/** A factory look as intent, rebuilt for whatever rig is patched. */
+struct LookSpec
+{
+    int index = -1;
+    juce::String name;
+    float fadeBeats = 0.5f;
+    std::vector<LookOp> ops;
+    // the look as Hedron last built it (not saved): if the preset no longer matches, someone edited it by hand,
+    // and Hedron stops rebuilding it
+    Preset rendered;
+    bool hasRendered = false;
+};
+
+/** A look the band made (My looks), read into intent like a factory look (LookOps by role and side) so it follows
+    the rig. Only when the intent builds the look back exactly (within 1 DMX step) on the rig it was made on does it
+    follow the rig; otherwise it stays as made, with the reason. */
+struct HandLook
+{
+    LookSpec spec;               // index, name and ops (as read from the look)
+    bool follows = false;        // the ops build it back exactly: it follows the rig
+    bool keep = false;           // "Keep exactly as made": never rebuilt on the rig it was made on
+    juce::String reason;         // why it doesn't follow ("the two left front lights differ"); "" when it does
+    juce::String rig;            // the rig it was made (or last changed) on
+    juce::String rigKey;         // that rig's lights as they were then (Show::rigKey)
+    Preset made;                 // the look as made
+    // what Hedron last put in the slot (not saved): a slot that no longer matches was changed by hand, and is read again
+    Preset shown;
+    bool hasShown = false;
+};
+
+/** What a look does, read from its channels as intent for the rig it's on. */
+struct LookReading
+{
+    std::vector<LookOp> ops;
+    bool exact = false;          // the ops build the look back (values within 1, the same effects)
+    juce::String reason;         // when not: why, in a few plain words
+};
+
+/** One rig: the lights of one room or stage, their types, where they stand, their roles and calibration. */
+struct Rig
+{
+    juce::String name;
+    std::vector<FixtureType> types;
+    std::vector<Fixture> fixtures;
+};
+inline const char* firstRigName() { return "Our rig"; }
+
+//==============================================================================
+struct VisualSettings
+{
+    juce::Colour background { 0xff0a0704 };
+    juce::Colour floor      { 0xff1a1007 };
+    juce::Colour truss      { 0xff6e4f1c };
+    float glow        = 0.8f;
+    float beamLength  = 0.65f;
+    float beamWidth   = 0.35f;
+    float fixtureSize = 1.0f;
+    float hazeBoost   = 0.3f;   // extra beam visibility, on top of any haze channels
+    bool showLabels   = true;
+    bool showAddress  = false;
+    bool showBeams    = true;
+    bool showTruss    = true;
+    bool editLayout   = false;  // drag fixtures around
+    bool showDrums    = true;   // drum kit silhouette on stage
+    bool crtOverlay   = true;   // scanlines and the curved monitor edge over the whole window
+    float drumX       = 0.5f;   // 0..1 across the stage
+    juce::String kickLogo;      // the band's logo on the kick drum: an image (PNG), base64; "" = none
+    bool drumLeftHanded = false; // the kit set up for a left-handed drummer (hi-hat on the audience's left)
+    float drumSize    = 1.0f;
+};
+
+struct MidiInSettings
+{
+    int channel       = 0;      // 0 = omni, else 1..16
+    int firstNote     = 0;      // MIDI note that selects part 1 (or library look A1)
+    int masterCC      = 7;      // -1 = off
+    int blackoutCC    = 8;      // -1 = off, value >= 64 = blackout
+    bool programChange = true;  // program change n selects song n+1 (or library look n+1)
+    bool notesSelectParts = true; // notes pick parts of the current song; false = library looks directly
+    int nextCC        = 20;     // -1 = off, value >= 64 = next part (a foot switch)
+    int prevCC        = 21;     // -1 = off, value >= 64 = previous part
+    float freeBpm     = 120.0f; // tapped / fixed tempo; used when not following the host, or the host gives none
+    bool followHost   = true;   // use the DAW's tempo and song position when it has them
+    int tapCC         = 22;     // -1 = off, value >= 64 = tap
+    int flashFirstNote = 96;    // C7: this note and the 15 above it are the flash pads; -1 = off
+    int songCC        = 23;     // -1 = off, value n = song n+1 (VST3 hosts don't pass program changes to plugins)
+
+    // stage mode: buttons (and these CCs, value 64+) drive REAPER over OSC
+    int stagePlayCC     = 24;   // play / stop
+    int stageNextSongCC = 25;
+    int stagePrevSongCC = 26;
+    int stagePanicCC    = 27;   // stop and blackout
+    int oscPort         = 8000; // REAPER's OSC listen port on this computer, -1 = don't send
+    bool stageRecord    = false;// PLAY records too (the armed tracks, e.g. every channel of the mixer)
+};
+
+//==============================================================================
+/** One part of a song (Intro, Verse, Chorus...): a label and the library look it uses. */
+struct SongPart
+{
+    juce::String label;
+    int preset = 0;   // index into Show::presets (the library)
+    double seconds = -1.0;   // where the part starts in the DAW's timeline (from the generated cues, or learned while
+                             // playing), so stage mode can send REAPER there; -1 = not known yet
+    bool keep = false;       // "Parts from markers" leaves its look alone
+};
+
+struct Song
+{
+    juce::String name;
+    std::vector<SongPart> parts;
+    int region = -1;         // the REAPER region it is (its number), -1 = none known
+    juce::String regionName; // that region's name when last seen: a rename in REAPER renames the song
+};
+
+/** A flash (bump) button: while on, the listed lights take their channels from a library look,
+    overriding whatever the main look does with them. */
+/** Which channels of its lights a flash pad takes, so pads can be layered: a position pad (where the moving heads
+    point) under a colour pad under a gobo pad. */
+enum class FlashPart : uint8_t
+{
+    All,        // every channel
+    Position,   // pan, tilt and their speed only
+    Look,       // everything except the position (colour, brightness, gobo, strobe)
+    Beam        // gobo and prism only
+};
+bool flashPartTakes (FlashPart, ChannelKind);
+juce::String flashPartName (FlashPart);       // "", "position", "look", "beam"
+FlashPart flashPartFromName (const juce::String&);
+
+struct Flash
+{
+    juce::String name;
+    int preset = -1;                 // library look, -1 = empty pad
+    std::vector<int> fixtures;       // lights it overrides
+    bool latch = false;              // press on / press off instead of only while held
+    bool bump = false;               // dimmers only: the lights flash in the colours of the look that's on
+    float releaseBeats = 0.0f;       // > 0: after letting go it fades out over this many beats instead of cutting off
+    FlashPart part = FlashPart::All; // which of its lights' channels it takes (e.g. only where moving heads point)
+    std::vector<FixtureSelector> selectors;   // factory pads: which roles they take, so they follow the patch
+    juce::String factoryName;        // a factory pad moved to other lights (the rig has none of its own): its name before
+    /** A pad set up by hand (no selectors): its lights on the other rigs where they were set by hand too, by rig name
+        (the rig in use has them in `fixtures`). */
+    std::map<juce::String, std::vector<int>> rigFixtures;
+    /** A pad set up by hand: its lights as they were where they were last set by hand (by name, role and side), so on
+        a rig where nobody set them it takes the same lights (by name), else the lights with the same role and side, and
+        takes them again whenever that rig's patch changes. homeAll: it had every light there (takes every light). */
+    struct PadLight { juce::String name; FixtureRole role = FixtureRole::Front; char side = 'C'; };
+    std::vector<PadLight> home;
+    bool homeAll = false;
+    /** The rigs where its lights were set by hand. */
+    std::set<juce::String> handRigs;
+    /** Not saved: the lights Hedron last knew it had on the rig in use (a difference is a change by hand). */
+    std::vector<int> placed;
+    bool placedKnown = false;
+
+    bool isEmpty() const { return preset < 0; }
+};
+
+constexpr int kNumFlashes = 48;               // 6 pages of 8; MIDI reaches as many as fit above the first note
+
+enum class OutputMode : uint8_t { Off, MidiPluginOut, MidiDevice, OpenDmx, ArtNet, Sacn, UsbPro };   // (saved by number: add at the end)
+juce::StringArray allOutputModeNames();
+
+enum class MidiEncodeMode : uint8_t { NoteVelocity, ControlChange, BoxSetup };
+
+struct OutputSettings
+{
+    OutputMode mode = OutputMode::Off;
+    juce::String deviceName;          // MIDI output or Open DMX device; Art-Net / sACN: the address (empty: everyone)
+    MidiEncodeMode encode = MidiEncodeMode::NoteVelocity;
+    int baseChannel = 1;              // MIDI channel used for DMX 1..128 (next one for 129..256, ...)
+    int universe2Channel = 0;         // MIDI channel universe 2 starts on; 0 = carry on counting from universe 1
+    int noteOffset  = 0;              // MIDI note (or CC) used for DMX channel 1
+    float rateHz    = 40.0f;          // frames per second sent out
+    int artNetUniverse = 0;           // Art-Net: the universe DMX 1-512 goes out as (513-1024 as the next one)
+    int sacnUniverse = 1;             // sACN (E1.31): the same, counted from 1
+    float lightDelayMs = 0.0f;        // light timing: > 0 the lights later, < 0 earlier (Hedron then reports that much
+                                      // latency to the host); the stage view stays with the sound either way
+    float stageDelayMs = 0.0f;        // stage view timing: > 0 the stage view later, < 0 earlier than the sound
+                                      // (while REAPER plays: it follows REAPER's audible position plus this)
+
+    /** BoxSetup mode: the message the box listens to for each DMX channel, read from the box's own
+        setup file. Entry = MIDI status << 8 | number, 0 = the box has no mapping for that channel. */
+    std::vector<uint16_t> boxMap;
+    juce::String boxSetupName;        // file it came from, shown in the UI
+
+    uint16_t boxMessageFor (int dmxChannel) const
+    {
+        return juce::isPositiveAndBelow (dmxChannel, (int) boxMap.size()) ? boxMap[(size_t) dmxChannel] : (uint16_t) 0;
+    }
+};
+
+//==============================================================================
+struct Show
+{
+    Show();
+
+    std::vector<FixtureType> types;     // the rig in use: its types and lights (the set's other rigs are in `rigs`)
+    std::vector<Fixture> fixtures;
+    std::vector<Preset> presets;        // the look library, always kAllPresets long: factory looks, then My looks
+    std::vector<LookSpec> lookSpecs;    // the factory looks as intent (from the library builder); empty = none
+    std::vector<HandLook> handLooks;    // My looks read as intent, by slot
+    /** The set's rigs, at least one. rigs[activeRig] is the rig in use: its types and lights are `types` and
+        `fixtures` (its own copies here aren't kept up to date). Looks, pads, parts and songs are shared. */
+    std::vector<Rig> rigs { Rig { firstRigName(), {}, {} } };
+    int activeRig = 0;
+    std::vector<Song> songs;            // the setlist
+    std::vector<Flash> flashes;         // always kNumFlashes long
+    VisualSettings visual;
+    MidiInSettings midiIn;
+    OutputSettings output;
+
+    juce::var toVar() const;
+    static bool fromVar (const juce::var&, Show& out, juce::String& error);
+
+    static std::vector<FixtureType> builtinTypes();
+    /** A small example rig with a few presets, to try things out before the real rig is patched. */
+    static Show demoRig();
+
+    const FixtureType* typeOf (const Fixture& f) const;
+    /** Library look a song part uses, or -1 if the song or part doesn't exist. */
+    int presetForPart (int song, int part) const;
+    /** How many song parts use a library look. */
+    int timesUsed (int preset) const;
+    /** Removes lights and fixes flashes that pointed at them or past them. */
+    void removeFixtures (std::vector<int> indices);
+    int nextFreeAddress (int universe = 1) const;   // first address after the last light on that universe
+    /** Returns a description of overlapping or out-of-range fixtures, or an empty string. */
+    juce::String patchProblems() const;
+
+    void buildMasks (ChannelMask& intensity, ChannelMask& patched) const;
+
+    /** The lights a look step or a flash pad means on this rig: the role (or the nearest one the rig has) on that side. */
+    std::vector<int> fixturesFor (FixtureRole role, char side) const;
+    /** A factory look made for this rig from its intent. */
+    Preset renderSpec (const LookSpec&) const;
+    /** Each light's phase in a chase across the stage (LookOp::spread: 0 left to right, 1 right to left, 2 outside
+        in, 3 inside out), as renderSpec gives it. */
+    std::vector<float> stagePhases (int spread) const;
+    /** Remakes every factory look and factory flash pad for the current patch (after lights were added, moved,
+        changed). Does nothing without look specs. */
+    void rebuildFactoryLooks();
+    void rebuildFactoryLibrary();   // the factory looks and pads only (rebuildFactoryLooks does My looks too)
+    /** A show with no factory library (a fresh Hedron, a show started from nothing) gets it from `library` (the band
+        library built into Hedron): its factory looks and factory flash pads, made for the lights patched here. A show
+        that has any factory look or flash pad is left alone. True when it added them. */
+    bool addFactoryLibraryIfMissing (const Show& library);
+    Corrections buildCorrections() const;
+
+    //==============================================================================
+    // My looks follow the rig
+    /** A look read as intent for the lights here (pure: nothing changes). */
+    LookReading readLook (const Preset&) const;
+    /** My looks that are new or were changed since Hedron last put them in their slots are read again (after every
+        edit; cheap when nothing changed). A slot that was cleared forgets its look. */
+    void readHandLooks();
+    /** Puts each of My looks in its slot as it comes out on the rig in use: as made on the rig it was made on (when its
+        lights are as they were, or it's kept as made), else built from its intent (dark when it has none). Called by
+        rebuildFactoryLooks. */
+    void rebuildHandLooks();
+    /** Pads set up by hand: one whose lights were changed just now (by hand) remembers them as its own on this rig
+        (after every edit; a set from before rigs takes the rig in use as where they were set). */
+    void readHandPads();
+    /** Pads set up by hand, on a rig where nobody set their lights: the same lights by name, else by role and side
+        (with the stand-ins for moving heads). Called by rebuildFactoryLooks. */
+    void placeHandPads();
+    /** The lights a pad set up by hand takes on this rig, from what it had where it was set by hand. */
+    std::vector<int> padLightsHere (const Flash&) const;
+    /** A look read as intent, built for this rig (with the stand-ins for moving heads when it would be dark). */
+    Preset renderHandLook (const HandLook&) const;
+    HandLook* handLook (int presetIndex);
+    const HandLook* handLook (int presetIndex) const;
+    /** Clears a look's slot (one of My looks forgets what it was read as, too). */
+    void clearLook (int presetIndex);
+    /** "Keep exactly as made" for one of My looks. */
+    void setKeepAsMade (int presetIndex, bool keep);
+    /** The rig's lights as the looks see them (types, addresses, places, roles), as a short key. */
+    juce::String rigKey() const;
+
+    // the set's rigs
+    const juce::String& rigName() const { return rigs[(size_t) juce::jlimit (0, (int) rigs.size() - 1, activeRig)].name; }
+    int rigIndex (const juce::String& name) const;
+    /** Switches to another rig: the one in use is kept, the other one's lights come in, hand-set pads take that rig's
+        lights, the factory looks and My looks are built for it. False when it's the one in use (or not there). */
+    bool useRig (int index);
+    /** A new rig (an empty one, or a copy of the one in use) at the end; returns its index. The one in use stays. */
+    int addRig (const juce::String& name, bool copyOfThisOne);
+    bool renameRig (int index, const juce::String& newName);
+    /** Not the last one. The rig in use: the first other one is used. */
+    bool removeRig (int index);
+    /** A rig name that isn't taken ("Club", "Club 2"). */
+    juce::String freeRigName (const juce::String& base) const;
+    /** The show with only the rig in use (the "Light show alone" export). */
+    Show withRigInUseOnly() const;
+    /** My looks made on another rig and kept as they are there (kept as made, or not read back exactly): on this rig
+        Hedron builds them from what was read (`dark` false), or they're dark. */
+    struct ForeignLook { int index; juce::String name, rig; bool dark; };
+    std::vector<ForeignLook> looksMadeElsewhere() const;
+};
+
+juce::String presetLabel (int presetIndex);   // "A1".."H16", "My A1".."My H16"
+
+/** A note/CC name file for DAW MIDI editors (REAPER's format: "# MIDI note/CC name map", then "<note> <name>"
+    and "CC<n> <name>" lines): what each note and controller does in this show. */
+juce::String noteNameMap (const Show&);
+
+} // namespace sl

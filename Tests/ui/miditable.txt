@@ -1,0 +1,86 @@
+# The lights' MIDI out, own table (Lights tab > MIDI > Send DMX as): it starts as the numbering that was on, each
+# channel's message is picked by hand (Note / CC / Aftertouch / Off, MIDI channel, number), Fill with notes or CCs
+# numbers it again (asking first), Save table writes a text file and Load table reads it back. Nothing goes to real
+# lights (the show's output is off).
+demo
+click "Close setup"
+rig demo
+key "F4"
+expect tab contains LIGHTS
+click "MIDI"
+expect on "MIDI" = yes
+expect visible "Mapping table" = no
+expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
+
+# own table: the notes it was numbered with, now per channel
+select "Send DMX as" = Own table (per channel)
+expect visible "Mapping table" = yes
+expect visible "Fill with notes" = yes
+expect visible "Export note names" = no
+expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
+expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
+expect text "DMX 1 kind" = Note
+snapshot miditable
+
+# DMX 1 by hand: a control change on channel 14, number 20
+select "DMX 1 kind" = CC
+expect dmx 1 midi = MIDI ch 1, CC 0
+select "DMX 1 MIDI channel" = Ch 14
+select "DMX 1 number" = 20
+expect dmx 1 midi = MIDI ch 14, CC 20
+expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
+# DMX 2 off: not sent, and the line turns red
+select "DMX 2 kind" = Off
+expect dmx 2 midi = !! not in the table
+expect enabled "DMX 2 number" = no
+select "DMX 2 kind" = Note
+expect dmx 2 midi = MIDI ch 1, note 0 (C-1)
+select "DMX 2 number" = 1
+expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
+
+# saved as text and read back after a change
+files $TMP/table.txt
+click "Save table..."
+expect file $TMP/table.txt = yes
+select "DMX 1 number" = 21
+expect dmx 1 midi = MIDI ch 14, CC 21
+files $TMP/table.txt
+click "Load table..."
+expect dmx 1 midi = MIDI ch 14, CC 20
+expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
+
+# Fill with CCs asks, then numbers every channel anew (Cancel keeps the table)
+click "Fill with CCs"
+expect alert contains Fill the table again?
+click "Cancel"
+expect dmx 1 midi = MIDI ch 14, CC 20
+click "Fill with CCs"
+click "Fill it"
+expect dmx 1 midi = MIDI ch 1, CC 0
+expect dmx 2 midi = MIDI ch 1, CC 1
+
+# back to plain notes: the sheet again, and the table is kept for later
+select "Send DMX as" = Note + velocity
+expect visible "Mapping table" = no
+expect visible "Export note names" = yes
+expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
+select "Send DMX as" = Own table (per channel)
+expect dmx 1 midi = MIDI ch 1, CC 0
+
+# the lights over the venue's network (the OUT boxes above): sACN, then Art-Net, to 127.0.0.1 (a test run sends
+# nowhere else); the universe row shows only for them
+select "Lights output" = sACN
+expect lights = 5
+expect visible "Network universe" = yes
+expect visible "CHECK  A test run sends to 127.0.0.1 only" = yes
+type "Lights output device" = 127.0.0.1
+expect lights status = sACN to 127.0.0.1, universe 1
+expect visible "ONLINE  sACN to 127.0.0.1, universe 1" = yes
+select "Lights output" = Art-Net
+expect lights status = Art-Net to 127.0.0.1, universe 0
+expect text "Lights output device" = 127.0.0.1
+select "Lights output" = Enttec DMX USB Pro
+expect lights = 6
+expect visible "Network universe" = no
+expect enabled "Lights output device" = yes
+select "Lights output" = Lights off

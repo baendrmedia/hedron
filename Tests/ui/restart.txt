@@ -1,0 +1,22 @@
+# Two starts. This one: the setup steps to the end, a set saved, a place picked. The second (restart.2.txt): no
+# setup steps again, the set is back, the place too, the panels open or folded as they were left, and the keys work at once.
+click "Next"
+click "Play at Laptop"
+click "Next"
+click "Next"
+click "Next"
+click "Done: gig check"
+expect setup done = yes
+key "escape"
+demo
+expect set = Demo set
+expect place contains Laptop
+click "Mute Backing track"
+appmenu File > Save
+expect dirty = no
+# the folded panels: what's opened here is open at the next start (the tracks' boxes, the metronome)
+expect visible "All tracks" = no
+click "Edit tracks"
+expect visible "All tracks" = yes
+click "Edit the metronome"
+expect visible "Metronome sound" = yes

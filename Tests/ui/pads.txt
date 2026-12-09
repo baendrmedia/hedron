@@ -1,0 +1,142 @@
+# The sample pads: click, key and MIDI note; a hold pad and its release; the pad's sheet (name, sound, key,
+# note with Learn, Notes from, hold, Listen, clear). The made-up set: pad 1 "Church bell" (key B, plays to its
+# end, 1 s long), pad 2 "Speech" (hold, note C3).
+demo
+click "Later"
+tone "$TMP/long.wav" 6
+midi in "Fake pads"
+midi in "Other keys"
+wait 2600
+
+# folded away at first (a new user's Set tab stays calm); their keys still play them
+expect visible "Pad 1" = no
+expect text "Show the sample pads" = Show
+key "b"
+expect pad 1 sounding = yes
+wait 1300
+click "Show the sample pads"
+expect visible "Pad 1" = yes
+expect text "Hide the sample pads" = Hide
+
+# pad 1 by mouse: plays on after the button is let go, to its end
+mouse down "Pad 1" 40,20
+expect pad 1 sounding = yes
+mouse up "Pad 1" 40,20
+wait 300
+expect pad 1 sounding = yes
+wait 1000
+expect pad 1 sounding = no
+# by its key; pressing again stops it
+key "b"
+expect pad 1 sounding = yes
+key "b"
+expect pad 1 sounding = no
+
+# pad 2's sheet: another sound, a name, a key
+mouse rclick "Pad 2" 40,20
+expect sheet contains SAMPLE PAD 2
+files $TMP/long.wav
+click "Choose..."
+expect pad 2 file contains long.wav
+expect text "Pad name" = Speech
+type "Pad name" = Long speech
+expect pad 2 name = Long speech
+click "Pad key"
+expect text "Pad key" = Press the key now...
+# (not the keys Hedron uses itself)
+key "spacebar"
+expect pad 2 key = none
+key "g"
+expect pad 2 key = G
+expect text "Pad key" = Key: G
+
+# Learn a note: the note, and the input it came from becomes one the pads listen to
+expect pad inputs = Fake pads
+click "Pad note"
+expect text "Pad note" = Play the note now...
+midi play "Other keys" note 64
+expect pad 2 note = 64
+expect pad inputs = Fake pads, Other keys
+
+# Notes from: tick and untick the inputs
+click "Notes from"
+expect menu contains Fake pads (ticked)
+expect menu contains Other keys (ticked)
+menu "Other keys"
+expect pad inputs = Fake pads
+expect text "Notes from" = Fake pads
+click "Notes from"
+menu "None (pads"
+expect pad inputs =
+expect text "Notes from" contains No MIDI input
+click "Notes from"
+menu "Fake pads"
+expect pad inputs = Fake pads
+
+# hold on and off, Listen
+click "Hold to play"
+expect pad 2 hold = no
+click "Hold to play"
+expect pad 2 hold = yes
+click "Listen"
+click "Close"
+expect sheet = none
+
+# the hold pad plays while its key is held
+keydown "g"
+expect pad 2 sounding = yes
+wait 700
+expect pad 2 sounding = yes
+keyup "g"
+expect pad 2 sounding = no
+# while the mouse button is held
+mouse down "Pad 2" 40,20
+expect pad 2 sounding = yes
+wait 400
+expect pad 2 sounding = yes
+mouse up "Pad 2" 40,20
+expect pad 2 sounding = no
+# while its note is held, from an input the pads listen to
+midi play "Fake pads" note 64
+expect pad 2 sounding = yes
+wait 400
+midi play "Fake pads" note 64 off
+expect pad 2 sounding = no
+# a note from another input doesn't fire it
+midi play "Other keys" note 64
+wait 400
+expect pad 2 sounding = no
+midi play "Other keys" note 64 off
+
+# under a sheet the pads' keys do nothing
+click "GIG CHECK"
+key "b"
+wait 300
+expect pad 1 sounding = no
+key "escape"
+expect sheet = none
+
+# an empty pad: a click opens its sheet; give it a sound, then clear it
+mouse click "Pad 3" 40,20
+expect sheet contains SAMPLE PAD 3
+files $TMP/long.wav
+click "Choose..."
+expect pad 3 name = long
+mouse rclick "Pad 3" 40,20
+click "Clear the pad"
+expect sheet = none
+expect pad 3 file =
+
+# no key, no note
+mouse rclick "Pad 2" 40,20
+click "No key"
+expect pad 2 key = none
+click "No note"
+expect pad 2 note = -1
+key "escape"
+expect sheet = none
+# Undo takes the pad's changes back one by one
+key "cmd + z"
+expect pad 2 note = 64
+key "cmd + z"
+expect pad 2 key = G

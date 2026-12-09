@@ -1,0 +1,84 @@
+# The header: what a player needs (the lights' state, Lights brightness, Blackout, Stage), the same on every tab, and
+# no More button. The tabs are always Set, Show, Timeline, Lights, Mixer and Help (F1 to F6). The rest of the light show's
+# setup is the Lights tab: its strip has the output boxes with SCAN, the tempo and Tap, and the light show alone as a
+# file (Save... / Load...; the File menu's Light show alone has them too, as Export... / Import...). And the F keys.
+demo
+click "Close setup"
+wait 1500
+expect show fixtures = 0
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+expect button "More" = no
+expect button "Less" = no
+expect button "Save..." = no
+expect button "Load..." = no
+expect button "SCAN" = no
+expect visible "OFF (no lights)" = yes
+expect visible "Lights brightness" = yes
+expect visible "BLACKOUT" = yes
+# the File menu: the light show alone, to a .hedron file and back, from any tab
+files $TMP/FromMenu
+appmenu File > Light show alone > Export...
+expect dialog = Export the light show
+expect file $TMP/FromMenu.hedron = yes
+expect dirty = no
+files $SCRIPTS/../../examples/band-show.hedron
+appmenu File > Light show alone > Import...
+expect dialog = Import a light show
+expect show fixtures > 0
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect dirty = yes
+files $TMP/FromMenu.hedron
+appmenu File > Light show alone > Import...
+expect show fixtures = 0
+# the Lights tab: its strip, under the same header
+click "F4 LIGHTS"
+expect tab = F4 LIGHTS
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+expect button "Save..." = yes
+expect button "Load..." = yes
+expect button "SCAN" = yes
+expect button "Tap" = yes
+expect visible "Lights tempo" = yes
+expect text "Lights tempo" contains (set)
+expect button "More" = no
+expect visible "Lights state" = yes
+expect visible "BLACKOUT" = yes
+files $TMP/Mine
+click "Save..."
+expect dialog = Export the light show
+expect file $TMP/Mine.hedron = yes
+# cancelled: nothing happens
+files
+click "Load..."
+expect dialog = Import a light show
+expect alert = none
+files $SCRIPTS/../../examples/band-show.hedron
+click "Load..."
+expect show fixtures > 0
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect dirty = yes
+files $TMP/Mine.hedron
+click "Load..."
+expect show fixtures = 0
+# a file that isn't a show
+tone "$TMP/not-a-show.hedron" 1
+files $TMP/not-a-show.hedron
+click "Load..."
+expect alert contains Couldn't load
+click "OK"
+
+key "F2"
+expect tab contains SHOW
+key "F3"
+expect tab contains TIMELINE
+key "F4"
+expect tab contains LIGHTS
+key "F5"
+expect tab contains MIXER
+key "F6"
+expect tab contains HELP
+key "F1"
+expect tab contains SET
+# the lights line opens where their device is picked
+click "Lights state"
+expect sheet contains SETUP 4

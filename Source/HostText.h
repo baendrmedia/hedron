@@ -1,0 +1,32 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+#include <functional>
+
+namespace sl
+{
+
+/** True in the Hedron app (set once at start), false in the plugin. */
+inline bool& runningAsApp() { static bool app = false; return app; }
+
+/** Words for the host Hedron runs in: the plugin's texts name REAPER ("REAPER's cursor"); in the app the same texts
+    say "the cursor", "the playhead", "a marker". */
+inline juce::String forHost (const juce::String& text)
+{
+    if (! runningAsApp() || ! text.contains ("REAPER")) return text;
+    auto t = text;
+    const char* pairs[][2] = {
+        { "REAPER's cursor", "the cursor" }, { "REAPER's edit cursor", "the cursor" }, { "REAPER's playhead", "the playhead" },
+        { "REAPER's time selection", "the time selection" }, { "REAPER's own time selection", "the time selection" },
+        { "REAPER's markers", "the markers" }, { "REAPER's bars", "the bars" }, { "REAPER's undo", "Undo" },
+        { "a REAPER marker", "a marker" }, { "REAPER markers", "markers" }, { "REAPER marker", "marker" },
+        { "REAPER's regions", "the songs" }, { "REAPER regions", "songs" }, { "REAPER's", "Hedron's" },
+        { "in REAPER", "" }, { "stop REAPER", "stop" }, { "Stop REAPER", "Stop" }, { "REAPER", "Hedron" } };
+    for (auto& p : pairs) t = t.replace (p[0], p[1]);
+    return t.replace ("  ", " ").replace (" .", ".").replace (" :", ":");
+}
+
+/** The app's own "add a song" (from audio files, on the Set tab): the Show tab's + Song opens it in the app. */
+inline std::function<void()>& appAddSong() { static std::function<void()> f; return f; }
+
+} // namespace sl

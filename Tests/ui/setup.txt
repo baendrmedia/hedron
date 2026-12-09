@@ -1,0 +1,208 @@
+# The first start: the five setup steps (the interface, the place, the set, the devices, a try) with Next, Back and
+# the steps' own buttons; the settings folded behind More; picking the place (it remembers the interface); the
+# place editor in step 2 (new place, rename, outputs, their names, Test says the role, Delete); the set's buttons
+# and the new song's sheet; the devices (a track for a Helix with a test, the lights, the foot switch); the try.
+expect sheet contains SETUP 1
+expect setup done = no
+expect enabled "Back" = no
+expect visible "Skip this step" = no
+expect visible "Close setup" = yes
+click "Test 1"
+click "Test 2"
+# the sample rate and the buffer are behind More settings
+expect visible "Sample rate" = no
+click "Sound problems? More settings"
+expect visible "Sample rate" = yes
+click "Fewer settings"
+expect visible "Sample rate" = no
+expect tooltip "Step 1" contains Done
+expect tooltip "Step 2" contains Still open
+click "Next"
+expect sheet contains SETUP 2
+expect sheet contains WHERE ARE WE PLAYING
+expect enabled "Back" = yes
+click "Back"
+expect sheet contains SETUP 1
+click "Step 2"
+expect sheet contains SETUP 2
+
+# where are we: nothing picked yet; pick one, and the place remembers the interface that's open
+expect place = none
+click "Play at Concert"
+expect place contains Concert
+expect place interface != none
+expect tooltip "Step 2" contains Done
+click "Play at Laptop"
+expect place contains Laptop
+
+# an interface plugged in while Setup is up (made-up ones: the real interface isn't touched): kept for the Set tab's
+# bar. A Helix is a USB interface too and is never offered, nor is anything with one output.
+interface plug "HX Stomp XL"
+wait 300
+expect offer = none
+interface unplug "HX Stomp XL"
+interface plug "Talkback mic" 1
+wait 300
+expect offer = none
+interface unplug "Talkback mic"
+interface plug "Stage box" 4
+expect offer = Stage box > new
+expect place contains Laptop
+expect interface != Stage box
+interface unplug "Stage box"
+expect offer = none
+
+# the place editor inside the step
+click "Change what goes where..."
+expect visible "+ New place" = yes
+click "+ New place"
+expect place = New place
+expect place interface = none
+type "Place name" = Club
+expect places contains Club
+expect place = Club
+
+# the outputs' names (from the editor); two single outputs
+click "Name the outputs..."
+type "Name of 1/2" = PA
+expect output names contains PA
+click "Test 1"
+click "Two single outputs 1/2"
+type "Name of output 1" = Click
+type "Name of output 2" = Cues
+expect output names contains Cues
+click "Test 2"
+click "< Back to what goes where"
+
+select "Backing track goes to" = Click (1)
+expect place role Backing track = Click (1)
+# Test says the role's name on its output (the voice files are made a moment after the first start)
+timeout 30000
+expect role voices = ready
+timeout 2000
+click "Test Backing track"
+expect spoken = song
+select "Click goes to" = Off (not played)
+expect place role Click = Off
+click "Test Click"
+expect spoken = nothing
+select "Cues goes to" = Cues (2)
+click "Test Cues"
+expect spoken = cues
+# all in turn: the click goes nowhere here, so the cues come first
+click "Test all in turn"
+expect spoken = cues
+expect visible "Stop the test" = yes
+click "Stop the test"
+click "+ New place"
+expect places contains New place
+click "Delete"
+expect places lacks New place
+select "Place" = Club
+click "Delete"
+expect places lacks Club
+click "< Back to the places"
+expect visible "Change what goes where..." = yes
+click "Next"
+expect sheet contains SETUP 3
+
+# the set: a new song from audio files asks what each file is, the name and the tempo, then the step is back
+click "Start an empty set"
+expect set = New set
+tone "$TMP/audio/Opener.wav" 3
+tone "$TMP/audio/Opener click.wav" 3
+files $TMP/audio/Opener.wav ; $TMP/audio/Opener click.wav
+click "New song from audio files..."
+expect sheet contains NEW SONG
+expect text "name" = Opener
+expect text "What is Opener click.wav" = Click
+expect text "What is Opener.wav" = Backing track
+type "name" = First song
+type "Tempo" = 96
+click "Add the song"
+expect sheet contains SETUP 3
+expect songs = First song
+expect song "First song" tempo = 96.0
+expect tracks contains Click
+expect tooltip "Step 3" contains Done
+# open a set: the changes are asked about first; Cancel leaves everything
+click "Open a Hedron set..."
+expect alert contains Save the changes?
+click "Cancel"
+expect songs = First song
+click "Open your REAPER set..."
+click "Cancel"
+click "Next"
+expect sheet contains SETUP 4
+
+# the devices: a track for a Helix with its device and a test, the lights, the foot switch
+click "+ Track for a device (Helix, amp...)"
+expect alert contains A track for a device
+click "Add the track"
+expect tracks contains Helix
+midi out "Fake Helix"
+midi in "Fake pedal"
+wait 2600
+select "Device of Helix" = Fake Helix
+expect track "Helix" device = Fake Helix
+click "Send a test"
+expect received "Fake Helix" contains PC 0
+select "The lights go out through" = Open DMX cable
+expect lights = 3
+click "Scan"
+# the venue's network: Art-Net to every node (a test run sends to 127.0.0.1 only), then to one address; sACN keeps it
+select "The lights go out through" = Art-Net
+expect lights = 4
+expect text "Lights device" = Every node (broadcast)
+expect lights status = A test run sends to 127.0.0.1 only
+type "Lights device" = 127.0.0.1
+expect lights = 4 127.0.0.1
+expect lights status = Art-Net to 127.0.0.1, universe 0
+expect gig contains Lights: Art-Net to 127.0.0.1, universe 0
+expect gig contains can't tell whether a node or desk takes it
+select "The lights go out through" = sACN
+expect lights = 5 127.0.0.1
+expect lights status = sACN to 127.0.0.1, universe 1
+type "Lights device" = 10.0.0
+expect lights status contains isn't an address
+expect gig contains The lights' sACN isn't going out
+# the Enttec DMX USB Pro (a test run opens no real interface)
+select "The lights go out through" = Enttec DMX USB Pro
+expect lights = 6
+expect lights status = A test run opens no DMX interface
+expect gig contains The DMX USB Pro isn't answering
+select "The lights go out through" = Off
+expect lights = 0
+expect foot input = none
+select "Foot switch input" = Fake pedal
+expect foot input = Fake pedal
+expect visible "Press a pedal now" = yes
+# (a control change no command listens to: the line only has to see that the pedal sends)
+midi play "Fake pedal" cc 3 127
+expect visible "It's sending" = yes
+expect playing = no
+click "Back"
+expect sheet contains SETUP 3
+click "Next"
+click "Next"
+expect sheet contains SETUP 5
+
+# try it: the first seconds of the first song
+click "Try the start"
+expect playing = yes
+click "Try the start"
+expect playing = no
+click "Done: gig check"
+expect sheet contains GIG CHECK
+expect setup done = yes
+key "escape"
+expect sheet = none
+
+# Setup again from the Set tab; Close setup and Esc close it
+click "Setup"
+expect sheet contains SETUP
+key "escape"
+expect sheet = none
+click "Setup"
+click "Close setup"
+expect sheet = none

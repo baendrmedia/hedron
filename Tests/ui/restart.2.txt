@@ -1,0 +1,26 @@
+# The second start (see restart.txt).
+expect sheet = none
+expect set = Demo set
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect track "Backing track" muted = yes
+expect place contains Laptop
+expect dirty = no
+# open or folded as they were left
+expect visible "All tracks" = yes
+expect visible "What is Backing track" = yes
+expect visible "Metronome sound" = yes
+expect visible "Voice..." = no
+expect visible "Show the sample pads" = yes
+# nothing was clicked yet: the keys work all the same
+key "page down"
+expect song = 2
+key "spacebar"
+expect sheet contains GIG CHECK
+key "escape"
+expect sheet = none
+key "F12"
+expect visible "Exit stage mode" = yes
+key "escape"
+expect visible "Exit stage mode" = no
+wait 3000
+expect dirty = no

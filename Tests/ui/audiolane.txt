@@ -1,0 +1,104 @@
+# The Timeline's audio lanes (Show mode) and songs whose files start with silence: the new song's sheet says so and
+# starts the song at its first sound (or keeps the silence), a clip dragged and nudged on the grid, all of a song's
+# audio picked, Start at its first sound (the stems by the same amount), the song's settings, undo.
+click "Close setup"
+tone "$TMP/audio/Kept.wav" 8 after 3
+tone "$TMP/audio/Kept click.wav" 8 after 3
+# (no songs yet: + Song comes with the Songs panel; the start panel has the same)
+files $TMP/audio/Kept.wav ; $TMP/audio/Kept click.wav
+click "New song from audio files"
+expect sheet contains NEW SONG
+expect visible "The files start with 3.0 s of silence (all of them): the song starts at its first sound, and they stay together." = yes
+expect on "Keep the silence at the start" = no
+# kept: the count-in then leads up to the silence
+click "Keep the silence at the start"
+expect visible "The files start with 3.0 s of silence (all of them): kept, so the music comes 3.0 s after the count-in." = yes
+click "Add the song"
+expect songs = Kept
+expect song "Kept" sound ~ 4.0
+expect track "Backing track" clip 1 offset = 0.00
+expect track "Click" clip 1 offset = 0.00
+
+# the song's settings say where the sound starts
+mouse rclick "Songs list" 60,20
+menu "Song settings"
+expect sheet contains SONG: KEPT
+expect visible "The sound starts 3.0 s into the files: the count-in leads up to silence." = yes
+click "Close"
+
+# the Timeline in Show mode: a lane per audio track, each clip a block
+click "F3 TIMELINE"
+click "Show mode"
+expect lane "Backing track" = Kept
+expect lane "Backing track" bars = 3.1
+expect lane "Click" = Kept click
+snapshot audiolane-show
+# a drag moves the clip on the grid; Z puts it back
+key "s"
+mouse drag "Timeline" lane "Backing track" bar 3.2 to bar 4.2
+expect lane "Backing track" bars = 4.1
+expect lane "Click" bars = 3.1
+expect undo = Move audio clip
+expect dirty = yes
+expect track "Backing track" clip 1 offset = 0.00
+# the arrow keys: a grid step; with Alt 10 ms
+key "cursor left"
+expect lane "Backing track" bars = 3.4
+key "alt + cursor right"
+expect lane "Backing track" times = 5.51
+key "z"
+key "z"
+key "z"
+expect lane "Backing track" bars = 3.1
+# all of the song's audio, then the stems together
+mouse rclick "Timeline" lane "Backing track" bar 3.2
+menu "Pick all of this song's audio (2 clips)"
+expect picked = 2
+mouse rclick "Timeline" lane "Backing track" bar 3.2
+menu "Start these 2 at their first sound, by the same amount (they stay together)"
+expect undo = Start at the first sound
+expect track "Backing track" clip 1 offset = 2.99
+expect track "Click" clip 1 offset = 2.99
+expect track "Backing track" clip 1 position = 4.00
+expect song "Kept" sound ~ 4.0
+expect lane "Backing track" bars = 3.1
+# once more: nothing left to cut (a click picks only that clip)
+mouse click "Timeline" lane "Click" bar 3.2
+expect picked = 1
+mouse rclick "Timeline" lane "Click" bar 3.2
+menu "Start at its first sound"
+expect visible "It starts with its sound already." = yes
+key "z"
+expect track "Backing track" clip 1 offset = 0.00
+# both stems moved together
+mouse rclick "Timeline" lane "Click" bar 3.2
+menu "Pick all of this song's audio (2 clips)"
+mouse drag "Timeline" lane "Click" bar 3.2 to bar 5.2
+expect lane "Backing track" bars = 5.1
+expect lane "Click" bars = 5.1
+expect undo = Move audio clips
+key "z"
+expect lane "Click" bars = 3.1
+
+# the song's settings: Start at the first sound there
+click "F1 SET"
+mouse rclick "Songs list" 60,20
+menu "Song settings"
+click "Start at the first sound"
+expect track "Backing track" clip 1 offset = 2.99
+expect track "Click" clip 1 offset = 2.99
+expect visible "The sound starts 3.0 s into the files: the count-in leads up to silence." = no
+click "Close"
+expect undo = Start at the first sound
+
+# a new song whose file starts with silence starts at its first sound by itself
+tone "$TMP/audio/Auto.wav" 6 after 2
+files $TMP/audio/Auto.wav
+click "+ Song"
+expect visible "Auto.wav starts with 2.0 s of silence: the song starts at its first sound." = yes
+click "Add the song"
+expect songs = Kept, Auto
+expect track "Backing track" clip 2 offset = 1.99
+expect track "Backing track" clip 2 length = 4.01
+click "F3 TIMELINE"
+expect lane "Backing track" = Kept, Auto

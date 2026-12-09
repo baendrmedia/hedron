@@ -1,0 +1,152 @@
+# The gig check: the button's count, the problems first with the fix on each line (Pick the device..., Pick the
+# input..., Pick the place..., Find missing files...), what's fine folded into one line, the header's lights line
+# (no green ONLINE without a device); a MIDI device unplugged and back. Made-up MIDI devices stand in for the
+# Helix, the lights' box and a pad controller (nothing is sent to real devices).
+demo
+click "Close setup"
+midi out "Fake Helix"
+midi out "Fake box"
+midi in "Fake keys"
+wait 2600
+expect midi outs contains Fake Helix
+expect problems = 2
+expect text "GIG CHECK" = GIG CHECK: 2
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+expect visible "2 THINGS WON'T WORK IF YOU PLAY NOW" = yes
+expect visible "Play anyway" = no
+# what's fine is one folded line
+expect text "Things that are fine" contains fine: show
+click "Things that are fine"
+expect text "Things that are fine" = Hide what's fine
+click "Things that are fine"
+
+# the MIDI track's device, on its line (the problems come first: this is the first such button)
+click "Pick the device..."
+expect menu contains Fake Helix
+menu "Fake Helix"
+expect track "Helix Jan" device = Fake Helix
+expect problems = 1
+expect gig lacks isn't connected
+expect visible "1 THING WON'T WORK IF YOU PLAY NOW" = yes
+
+# the lights: sent to a MIDI device, but none picked yet (Setup's devices step); the header doesn't say ONLINE,
+# and the line in the check has the picker
+key "escape"
+expect visible "OFF (no lights)" = yes
+click "Setup"
+click "Step 4"
+expect sheet contains SETUP 4
+select "The lights go out through" = DoReMiDi box
+expect gig contains No MIDI device is chosen for the lights
+expect visible "NO DEVICE" = yes
+expect visible "ONLINE" = no
+expect tooltip "Step 4" contains Still open
+click "Step 5"
+click "Done: gig check"
+expect sheet contains GIG CHECK
+click "Pick the device..."
+menu "Fake box"
+expect lights contains Fake box
+expect gig lacks chosen for the lights
+expect problems = 1
+expect visible "NO DEVICE" = no
+
+# the pads: pad 2 has a note, and no input is one the pads listen to ("Fake keys" isn't named like a pad controller)
+expect pad inputs =
+expect gig contains pads
+click "Pick the input..."
+expect menu contains Fake keys
+menu "Fake keys"
+expect pad inputs = Fake keys
+expect gig contains Sample pads: MIDI notes from Fake keys
+
+# Find missing files, on its line: shown the folder, it finds the file by name
+tone "$TMP/found/sub/Blutmond guide.wav" 2
+files $TMP/found
+click "Find missing files..."
+expect dialog contains missing audio files
+expect alert contains All found
+click "OK"
+expect gig lacks missing
+expect visible "Find missing files..." = no
+expect undo = Find missing files
+
+# no place picked yet: its line picks it
+expect gig contains No place picked
+click "Pick the place..."
+expect menu contains Concert (2 outputs)
+menu "Laptop"
+expect place contains Laptop
+expect gig lacks No place picked
+key "escape"
+expect sheet = none
+
+# nothing wrong any more: PLAY starts at once, and the Helix track's first change goes out
+expect problems = 0
+expect text "GIG CHECK" contains GIG CHECK
+click "PLAY"
+expect playing = yes
+expect sheet = none
+expect received "Fake Helix" contains PC 5 ch1
+key "spacebar"
+
+# the Helix unplugged: a problem again, PLAY asks first; plugged in again: fine by itself
+midi unplug "Fake Helix"
+wait 2600
+expect problems = 1
+expect gig contains "Fake Helix" isn't connected (MIDI track "Helix Jan")
+key "spacebar"
+expect sheet contains GIG CHECK
+expect visible "1 THING WON'T WORK IF YOU PLAY NOW" = yes
+expect visible "Play anyway" = yes
+expect playing = no
+key "escape"
+expect sheet = none
+midi out "Fake Helix"
+wait 2600
+expect problems = 0
+key "spacebar"
+expect playing = yes
+expect received "Fake Helix" contains PC 5 ch1
+key "spacebar"
+expect playing = no
+
+# the place's interface isn't connected (a made-up one; the real interface is never touched): the set plays on the
+# open interface, and the gig check says so with the place to pick on the line. Not a problem that stops PLAY.
+interface plug "Mixer" 8
+expect offer = Mixer > new
+click "Another place"
+menu "Concert (2 outputs)"
+expect place = Concert (2 outputs)
+expect interface = Mixer
+expect gig lacks for now; Hedron switches
+# unplugged while it was the interface in use: the old line, a problem
+interface unplug "Mixer"
+expect interface != Mixer
+expect gig contains Your interface "Mixer" isn't connected
+expect problems = 1
+# another place, and back to the one whose interface is away: no problem that stops PLAY, a line that says so
+select "Where are we playing?" = Laptop (everything on 1/2)
+expect problems = 0
+select "Where are we playing?" = Concert (2 outputs)
+expect interface != Mixer
+expect gig contains "Concert (2 outputs)": "Mixer" isn't connected: playing on
+expect gig contains for now; Hedron switches when it's plugged in
+expect problems = 0
+# Stage mode says it too
+key "F12"
+expect stage up = yes
+expect stage banner contains "MIXER" ISN'T CONNECTED: PLAYING ON
+key "escape"
+expect stage up = no
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+expect visible "Pick the place..." = yes
+# plugged in again while the set stands still: Hedron opens it, the line goes
+interface plug "Mixer" 8
+expect interface = Mixer
+expect gig lacks for now; Hedron switches
+key "escape"
+expect sheet = none
+interface unplug "Mixer"

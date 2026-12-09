@@ -1,0 +1,204 @@
+# Light rigs: My looks follow the rig, a set holds several rigs and each place plays with its own. The look editor's
+# line (Follows the rig / Made for this rig: why) and the lock (Keep exactly as made); a second rig on the Lights
+# tab's Patch section (New rig, an empty one, two made-up RGB pars on it); a place picking it and the looks built for
+# it (the lights' output), switching back; rename and delete; a place naming a rig the set doesn't have; the Gig
+# check's notes. Nothing goes to real lights (the show's output is off).
+demo
+click "Close setup"
+rig demo
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+expect rig = Our rig
+expect rigs = Our rig
+expect place rig = none
+
+# the light show alone, with its one rig, for later (a set that has no other rig)
+files $TMP/one rig.hedron
+appmenu File > Light show alone (.hedron) > Export...
+expect file $TMP/one rig.hedron = yes
+
+# a factory look copied to My looks: read as what it does, it follows the rig
+key "F2"
+expect tab contains SHOW
+click "Library"
+click "Factory"
+click "Red"
+expect light "Par 1" = 255 255 0 0 0
+click "Copy to My looks"
+expect on "My looks" = yes
+type "Look name" = Red, mine
+expect my looks = 1 of 1 follow
+expect my look "Red, mine" = follows
+expect text "Does the look follow the rig?" = Follows the rig
+expect visible "Keep exactly as made" = yes
+expect on "Keep exactly as made" = no
+expect tooltip "Does the look follow the rig?" contains builds it for any rig
+snapshot rigs-look-follows
+# the lock: kept exactly as made on this rig
+click "Keep exactly as made"
+expect on "Keep exactly as made" = yes
+expect my look "Red, mine" = kept as made
+expect text "Does the look follow the rig?" = Made for this rig: kept exactly as made
+expect light "Par 1" = 255 255 0 0 0
+
+# a look of my own on an empty slot: the two left front pars differ, so it stays as made, and says why
+click "My A2"
+light set "Par 1" Dimmer 255
+light set "Par 1" Red 200
+light set "Par 3" Dimmer 255
+light set "Par 3" Blue 255
+expect text "Does the look follow the rig?" contains Made for this rig: the two left front lights differ
+expect my looks = 0 of 2 follow
+expect light "Par 1" = 255 200 0 0 0
+expect light "Par 3" = 255 0 0 255 0
+snapshot rigs-look-made
+# the gig check has nothing to say about looks while the rig they were made on plays
+expect gig lacks made for another rig
+
+# the Lights tab: the rig picker (the place isn't picked yet)
+key "F4"
+expect tab contains LIGHTS
+expect visible "Light rig" = yes
+expect text "Light rig" = Our rig
+expect text "Where this rig plays" contains No place picked yet: this rig plays.
+# a flash pad set up by hand on this rig: one front par and one head
+flash lights 40 "Par 1, Head R"
+expect flash 40 lights = Par 1, Head R
+# a new rig, an empty one: the place in use plays with it (the place that was in use, Laptop, is picked)
+select "Light rig" = New rig...
+expect alert contains A new rig
+expect alert contains Empty rig | Copy of Our rig | Cancel
+type "Rig name" = Club
+click "Empty rig"
+expect alert = none
+expect rigs = Our rig, Club
+expect rig = Club
+expect text "Light rig" = Club
+expect place contains Laptop
+expect place rig = Club
+expect show fixtures = 0
+expect text "Where this rig plays" contains Laptop (everything on 1/2) plays with this rig.
+# two RGB pars there, left and right
+rig add "RGB Par (3ch)" "Club L" 0.25
+rig add "RGB Par (3ch)" "Club R" 0.75
+expect light names = Club L, Club R
+# the pad takes the club's lights, patched after the rig was made (the head: a stand-in, the right one)
+expect flash 40 lights = Club L, Club R
+snapshot rigs-patch-club
+
+# the looks, built for the club's pars
+key "F2"
+expect on "My looks" = yes
+click "Red, mine"
+expect my look "Red, mine" = made for Our rig
+expect text "Does the look follow the rig?" = Made for Our rig: Hedron's own version here
+expect light "Club L" = 255 0 0
+expect light "Club R" = 255 0 0
+click "My A2"
+expect text "Does the look follow the rig?" = Made for Our rig: Hedron's own version here
+expect light "Club L" = 200 0 0
+expect light "Club R" = 0 0 255
+# a factory look follows too
+click "Factory"
+click "Orange"
+expect light "Club L" = 255 70 0
+# the gig check names the looks made for the other rig
+expect gig contains 2 of My looks are made for another rig and kept as made there: My A1 Red, mine (Our rig), My A2 (Our rig).
+expect gig contains Here Hedron plays its own version of them.
+expect gig contains Light rig: "Club".
+
+# another place: it has no rig of its own, the set's first plays (Our rig); the looks are as they were made
+key "F1"
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect place rig = none
+expect rig = Our rig
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+expect flash 40 lights = Par 1, Head R
+key "F2"
+click "My looks"
+click "My A2"
+expect light "Par 1" = 255 200 0 0 0
+expect text "Does the look follow the rig?" contains Made for this rig: the two left front lights differ
+expect gig lacks made for another rig
+# the place picks the club's rig on the Patch section
+key "F4"
+select "Light rig" = Club
+expect place rig = Club
+expect rig = Club
+expect text "Where this rig plays" contains Concert (2 outputs) plays with this rig.
+expect light "Club L" = 200 0 0
+# and back: Rehearsal X32 has none (the first, Our rig), Concert plays the club's
+key "F1"
+select "Where are we playing?" = Rehearsal X32
+expect rig = Our rig
+expect light "Par 3" = 255 0 0 255 0
+select "Where are we playing?" = Concert (2 outputs)
+expect rig = Club
+expect light "Club R" = 0 0 255
+# switching places isn't a change to the set (each place plays its own rig)
+key "F1"
+
+# renamed: the places that play with it keep it
+key "F4"
+select "Light rig" = Rename this rig...
+expect alert contains Rename the rig
+type "Rig name" = Small club
+click "Rename"
+expect rigs = Our rig, Small club
+expect place rig = Small club
+expect rig = Small club
+# deleted (asked first): the place plays with the set's first rig again
+select "Light rig" = Delete this rig...
+expect alert contains Delete the rig "Small club"?
+click "Cancel"
+expect rigs = Our rig, Small club
+select "Light rig" = Delete this rig...
+click "Delete"
+expect alert = none
+expect rigs = Our rig
+expect rig = Our rig
+expect place rig = none
+expect text "Light rig" = Our rig
+
+# a place that names a rig the set doesn't have: the first plays, the Patch section and the gig check say so
+select "Light rig" = New rig...
+type "Rig name" = Festival
+click "Copy of Our rig"
+expect rig = Festival
+expect place rig = Festival
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+files $TMP/one rig.hedron
+appmenu File > Light show alone (.hedron) > Import...
+expect rigs = Our rig
+expect rig = Our rig
+expect place rig = Festival
+expect gig contains "Concert (2 outputs)" plays with the light rig "Festival", which this set doesn't have: the lights play as "Our rig".
+key "F4"
+expect text "Where this rig plays" contains names the rig "Festival", which this set doesn't have: this one plays.
+
+# a light show file with two rigs (as the plugin in REAPER loads one): the place's rig plays, here the first
+files $SCRIPTS/../data/two-rigs.hedron
+appmenu File > Light show alone (.hedron) > Import...
+expect rigs = Our rig, Club
+expect rig = Our rig
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+select "Light rig" = Club
+expect place rig = Club
+expect light names = Club L, Club R
+# saved and opened again (the light show is in the set as the plugin saves its state): the rigs are there, the
+# place's rig plays, nothing counts as changed
+files $TMP/Two rigs.hedronset
+appmenu File > Save the set file only...
+expect file $TMP/Two rigs.hedronset = yes
+expect dirty = no
+select "Light rig" = Our rig
+expect rig = Our rig
+select "Light rig" = Club
+expect dirty = no
+files $TMP/Two rigs.hedronset
+appmenu File > Open set...
+expect set = Two rigs
+expect rigs = Our rig, Club
+expect rig = Club
+expect light names = Club L, Club R
+expect dirty = no

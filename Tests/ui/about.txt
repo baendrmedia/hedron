@@ -1,0 +1,9 @@
+# About Hedron (the Mac's Hedron menu; File on Windows): the build and Steinberg's ASIO notices, which its licence asks
+# for in the About box.
+demo
+click "Close setup"
+appmenu Hedron > About Hedron
+expect text "About Hedron text" contains A build made on this computer
+expect text "About Hedron text" contains ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+expect text "About Hedron text" contains registered in Europe and other countries.
+snapshot about

@@ -1,0 +1,121 @@
+# "Not tonight": a song left out for tonight without taking it out of the set (the Set tab's right-click menu). It
+# stays in the list, dim; PLAY, the song jumps, playing through and Stage mode pass over it; its own play button
+# still plays it; "Play it tonight" brings it back. One undo step, saved with the set.
+demo
+click "Later"
+wait 1500
+midi out "Helix (demo)"
+wait 2500
+expect midi outs contains Helix (demo)
+expect songs total = 5 songs, 20:30
+expect song "Banshee" tonight = yes
+mouse rclick "Songs list" 120,69
+menu "Not tonight"
+expect song "Banshee" tonight = no
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect undo = Not tonight
+expect dirty = yes
+expect songs total = 4 songs tonight, 17:08  (1 left out)
+snapshot tonight-set-tab
+
+# the song jumps pass over it, both ways; Home and End too
+key "home"
+expect song = 1
+key "page down"
+expect song = 3
+key "page up"
+expect song = 1
+click "Song >>"
+expect song = 3
+click "<< Song"
+expect song = 1
+
+# standing in the song itself, PLAY starts the next one that is played
+seek 250
+expect song = 2
+key "spacebar"
+expect sheet contains GIG CHECK
+click "Play anyway"
+expect playing = yes
+expect song = 3
+key "spacebar"
+expect playing = no
+expect song = 3
+# its own play button still plays it (to hear it without putting it back)
+mouse click "Songs list" 20,69
+expect playing = yes
+expect song = 2
+key "spacebar"
+expect playing = no
+
+# playing through: song 1 waits for PLAY, so when it's over the set stands at song 3, not at the one left out
+seek 238.5
+key "spacebar"
+expect playing = yes
+wait 2500
+expect playing = no
+expect song = 3
+expect position ~ 446
+# a song that goes on plays on into the next one that is played
+mouse rclick "Songs list" 120,23
+menu "Go on into the next song"
+seek 238.5
+key "spacebar"
+wait 2500
+expect playing = yes
+expect song = 3
+key "spacebar"
+expect playing = no
+
+# Stage mode: greyed in the songs, never what comes THEN, and not to be tapped
+key "home"
+key "F12"
+expect stage up = yes
+expect stage then contains 3 Jekyll and Hyde
+click "SONG >>"
+expect song = 3
+click "<< SONG"
+expect song = 1
+snapshot tonight-stage
+# (a tap on the song that's left out: the set stays where it is, and the screen says why)
+mouse click "Stage songs" 100,160
+expect song = 1
+expect stage banner contains left out tonight
+key "escape"
+expect stage up = no
+
+# the last songs left out: the set ends before them
+mouse rclick "Songs list" 120,207
+menu "Not tonight"
+mouse rclick "Songs list" 120,161
+menu "Not tonight"
+expect songs total = 2 songs tonight, 8:25  (3 left out)
+seek 500
+key "page down"
+expect song = 3
+key "end"
+expect song = 3
+
+# back again; Undo takes each step back
+mouse rclick "Songs list" 120,69
+menu "Play it tonight"
+expect song "Banshee" tonight = yes
+expect undo = Play it tonight
+key "cmd + z"
+expect song "Banshee" tonight = no
+key "cmd + z"
+key "cmd + z"
+expect song "Nachtfalter" tonight = yes
+expect songs total = 4 songs tonight, 17:08  (1 left out)
+
+# saved with the set
+files $TMP/Tonight.hedronset
+appmenu File > Save the set file only...
+expect dirty = no
+appmenu File > New set
+expect songs =
+files $TMP/Tonight.hedronset
+appmenu File > Open set...
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect song "Banshee" tonight = no
+expect song "Blutmond" tonight = yes

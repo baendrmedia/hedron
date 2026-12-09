@@ -1,0 +1,216 @@
+# The place on the Set tab and its Edit sheet (the place editor): pick a place (it remembers its interface), what
+# goes where in words under its box, make a place, rename it, say where the roles go, Test says the role, delete
+# it. An interface that's plugged in: Hedron asks which place it is, and offers that place the next time (not a
+# Helix, not something with one output). A place whose interface isn't connected plays on the open one and switches
+# when it's plugged in; another place while the set plays asks first (Switch now / After this song / Cancel). And a
+# track's "What is it?" box. The interfaces are made up ("interface plug"): "opening" one only changes the name
+# Hedron shows, the sound stays on the real interface, which is never closed or changed.
+demo
+click "Close setup"
+expect place = none
+expect track "Click" goes = Outputs 1/2
+expect tooltip "Where are we playing?" contains Now: everything > Outputs 1/2
+# no note about the place while there's nothing to say
+expect visible "Note about the place" = no
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect track "Click" goes != Outputs 1/2
+expect tooltip "Where are we playing?" contains Now: click + cues > Output 1    song + samples > Output 2
+expect place interface != none
+select "Where are we playing?" = Edit...
+expect sheet contains PLACE: CONCERT
+select "Place" = Laptop
+expect place contains Laptop
+expect sheet contains PLACE: LAPTOP
+click "+ New place"
+type "Place name" = Garage
+expect place = Garage
+expect sheet contains PLACE: GARAGE
+# a new place doesn't know its interface until it's played there (or told)
+expect place interface = none
+click "Use the open interface here"
+expect place interface != none
+select "Samples goes to" = Off (not played)
+expect place role Samples = Off
+select "Click goes to" = Output 2
+expect place role Click contains 2
+timeout 30000
+expect role voices = ready
+timeout 2000
+click "Test Click"
+expect spoken = click
+click "Test Samples"
+expect spoken = nothing
+click "Test Backing track"
+expect spoken = song
+click "Close"
+expect sheet = none
+expect text "Where are we playing?" = Garage
+expect track "Click" goes contains 2
+expect track "Samples" goes = Off
+
+# an interface no place knows is plugged in (a made-up one: the real interface isn't touched): which place is this?
+interface plug "Fake box"
+expect offer = Fake box > new
+expect visible "is new. Which place is this?" = yes
+click "Another place"
+expect menu contains Concert (2 outputs)
+menu "Concert (2 outputs)"
+expect offer = none
+expect place = Concert (2 outputs)
+expect place interface = Fake box
+# the next time it's plugged in Hedron knows the place; Not now leaves everything as it is
+interface unplug "Fake box"
+select "Where are we playing?" = Garage
+interface plug "Fake box"
+expect offer = Fake box > Concert (2 outputs)
+expect visible "was plugged in. Play here as" = yes
+click "Not now"
+expect offer = none
+expect place = Garage
+interface unplug "Fake box"
+interface plug "Fake box"
+expect offer contains Fake box
+click "Play here"
+expect place = Concert (2 outputs)
+expect offer = none
+interface unplug "Fake box"
+select "Where are we playing?" = Garage
+expect place = Garage
+expect place away = no
+
+# a Helix is a USB audio interface too, but nobody plays the backing tracks through one by accident: not offered,
+# and nothing with fewer than two outputs
+interface plug "Helix Floor" 8
+wait 300
+expect offer = none
+expect visible "is new. Which place is this?" = no
+interface unplug "Helix Floor"
+interface plug "HX Effects"
+wait 300
+expect offer = none
+interface unplug "HX Effects"
+interface plug "USB mono thing" 1
+wait 300
+expect offer = none
+interface unplug "USB mono thing"
+interface plug "Four outs" 4
+expect offer = Four outs > new
+click "Not now"
+interface unplug "Four outs"
+
+# a place whose interface isn't connected: the open interface keeps playing, with the place's routing, and Hedron
+# says so on the Set tab, in the transport bar and in the gig check
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect place interface = Fake box
+expect interface != Fake box
+expect place away contains "Fake box" isn't connected: playing on
+expect place away contains for now; Hedron switches when it's plugged in
+expect text "Note about the place" contains "Fake box" isn't connected
+expect gig contains "Fake box" isn't connected: playing on
+expect track "Click" goes = Output 1
+# it is plugged in while the set stands still: Hedron switches by itself, nothing to offer
+interface plug "Fake box"
+expect interface = Fake box
+expect place away = no
+expect offer = none
+expect gig lacks for now; Hedron switches
+expect tooltip "Where are we playing?" contains Now: click + cues > Output 1    song + samples > Output 2
+
+# another place while the set plays, whose interface is another one: asked first
+click "PLAY"
+click "Play anyway"
+expect playing = yes
+select "Where are we playing?" = Garage
+expect alert contains The set is playing
+expect alert contains Switch now | After this song | Cancel
+click "Cancel"
+expect alert = none
+expect place = Concert (2 outputs)
+expect text "Where are we playing?" = Concert (2 outputs)
+expect interface = Fake box
+expect playing = yes
+# After this song: when the set next stands still
+select "Where are we playing?" = Garage
+click "After this song"
+expect alert = none
+expect pending place = Garage
+expect place = Concert (2 outputs)
+expect interface = Fake box
+expect text "Note about the place" contains After this song: Garage
+expect playing = yes
+key "spacebar"
+expect playing = no
+expect place = Garage
+expect pending place = none
+expect interface != Fake box
+expect place away = no
+expect text "Where are we playing?" = Garage
+# standing still there is nothing to ask
+select "Where are we playing?" = Concert (2 outputs)
+expect alert = none
+expect interface = Fake box
+# Switch now: at once, and the set plays on (another place: the gig check asks about its problems again)
+key "spacebar"
+click "Play anyway"
+expect playing = yes
+select "Where are we playing?" = Garage
+expect alert contains Switch now | After this song | Cancel
+click "Switch now"
+expect place = Garage
+expect interface != Fake box
+expect playing = yes
+# a place whose interface is away, picked while playing: no question, the sound stays where it is; plugged in
+# mid-song it is left alone until the set stands still
+interface unplug "Fake box"
+select "Where are we playing?" = Concert (2 outputs)
+expect alert = none
+expect place = Concert (2 outputs)
+expect place away contains "Fake box" isn't connected
+expect playing = yes
+interface plug "Fake box"
+wait 800
+expect interface != Fake box
+expect playing = yes
+key "spacebar"
+expect playing = no
+expect interface = Fake box
+expect place away = no
+interface unplug "Fake box"
+expect place away contains "Fake box" isn't connected
+select "Where are we playing?" = Garage
+expect place = Garage
+expect place away = no
+expect real interface != Fake box
+
+# what a track is: plain words, boxes with Edit tracks
+expect visible "What is Samples" = no
+expect text "What is Samples, in words" = Samples
+click "Edit tracks"
+select "What is Samples" = Click
+expect track "Samples" role = Click
+expect track "Samples" goes contains 2
+key "cmd + z"
+expect track "Samples" role = Samples
+click "Mute Backing track"
+expect track "Backing track" muted = yes
+# a volume dragged: one undo step for the whole drag
+expect track "Backing track" volume = 1.00
+mouse drag "Volume of Backing track" 60,8 to 20,8
+expect track "Backing track" volume < 0.6
+expect undo = Track volume
+key "cmd + z"
+expect track "Backing track" volume = 1.00
+expect track "Backing track" muted = yes
+click "All tracks"
+expect visible "Mute Helix Jan" = yes
+click "Done editing tracks"
+expect visible "All tracks" = no
+expect visible "What is Samples" = no
+
+select "Where are we playing?" = Edit...
+click "Delete"
+expect places lacks Garage
+key "escape"
+expect sheet = none

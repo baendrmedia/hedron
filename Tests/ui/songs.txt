@@ -1,0 +1,124 @@
+# The song list on the Set tab: select, the play button, the arrows, Alt + Up / Down, drag, the right-click menu
+# (move, rename, take out), and Undo / Redo of all of it. The made-up five song set.
+# A row of the list is 46 high: row 1 is y 0..45, row 2 y 46..91... The play button is the left 46, the arrows
+# the right 24 (up in the row's top half, down in its bottom half).
+demo
+click "Later"
+expect sheet = none
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# select the third song: the tracks panel says so, the cursor goes to its start
+mouse click "Songs list" 120,115
+expect text "Tracks in" contains Jekyll
+expect song = 3
+
+# its down arrow, then the up arrow of where it is now (row 4)
+mouse click "Songs list" -12,127
+expect songs = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
+expect setlist = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
+expect undo = Move song
+expect alert = none
+expect song = 4
+mouse click "Songs list" -12,150
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect song = 3
+
+# Alt + Down / Up moves the selected song
+key "alt + cursor down"
+expect songs = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
+key "alt + cursor up"
+key "alt + cursor up"
+expect songs = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
+expect setlist = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
+
+# Undo (the button), Cmd+Z, Cmd+Shift+Z
+click "Undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+key "cmd + shift + z"
+expect songs = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
+expect setlist = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect enabled "Undo" = no
+
+# drag the first song below the third
+mouse drag "Songs list" 120,23 to 120,148
+expect songs = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
+expect setlist = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
+# and the last one to the top
+mouse drag "Songs list" 120,207 to 120,2
+expect songs = Nachtfalter, Banshee, Jekyll and Hyde, Blutmond, Post Void
+# a drag that ends where it started moves nothing
+mouse drag "Songs list" 120,23 to 120,40
+expect songs = Nachtfalter, Banshee, Jekyll and Hyde, Blutmond, Post Void
+key "cmd + z"
+key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# the right-click menu
+mouse rclick "Songs list" 120,23
+# (what can't be done is greyed out: a screen reader, and this script, don't get those items)
+expect menu lacks Move up
+expect menu lacks Move to the start
+menu "Move down"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+mouse rclick "Songs list" 120,69
+menu "Move to the end of the set"
+expect songs = Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Blutmond
+mouse rclick "Songs list" 120,207
+expect menu lacks Move down
+menu "Move to the start of the set"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+mouse rclick "Songs list" 120,69
+menu "Move up"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+
+# rename
+mouse rclick "Songs list" 120,23
+menu "Rename..."
+expect alert contains Rename the song
+type "name" = Banshee II
+click "Rename"
+expect alert = none
+expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+# cancelled: nothing changes
+mouse rclick "Songs list" 120,23
+menu "Rename..."
+type "name" = Nope
+click "Cancel"
+expect songs contains Banshee II
+
+# take a song out, and back with Undo
+mouse rclick "Songs list" 120,115
+menu "Take"
+expect songs = Banshee II, Blutmond, Post Void, Nachtfalter
+key "cmd + z"
+expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+
+# saved, then a song moved and the move undone: nothing is changed, the title's star is gone again
+files $TMP/Saved.hedronset
+appmenu File > Save the set file only...
+expect dirty = no
+key "alt + cursor down"
+expect dirty = yes
+key "cmd + z"
+expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect dirty = no
+expect title = Hedron - Saved
+
+# the arrows on the Set tab walk the songs
+mouse click "Songs list" 120,23
+key "cursor down"
+expect song = 2
+key "cursor up"
+expect song = 1
+snapshot songs-end

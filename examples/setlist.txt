@@ -1,0 +1,7 @@
+# Songs in band-show.hedron, in set order (program change 0 = the first). One slug per line.
+whispers-in-the-void
+in-plain-sight
+silent-thoughts
+end-of-dawn
+jekyll-and-hyde
+redshift

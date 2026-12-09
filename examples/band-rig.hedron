@@ -1,0 +1,214 @@
+{
+  "format": "stagelights-show",
+  "version": 1,
+  "types": [
+    {
+      "name": "RGBW Par 14x4in1 (8ch)",
+      "shape": "Par",
+      "channels": [
+        "Dimmer",
+        "Red",
+        "Green",
+        "Blue",
+        "White",
+        "Strobe",
+        "Program",
+        "Speed"
+      ]
+    },
+    {
+      "name": "RGB Par (7ch)",
+      "shape": "Par",
+      "channels": [
+        "Dimmer",
+        "Red",
+        "Green",
+        "Blue",
+        "Strobe",
+        "Program",
+        "Speed"
+      ]
+    },
+    {
+      "name": "LED pixel bar (11ch)",
+      "shape": "Bar",
+      "channels": [
+        "Dimmer",
+        "Strobe",
+        "Program",
+        "Generic",
+        "Generic",
+        "Red",
+        "Green",
+        "Blue",
+        "Generic",
+        "Generic",
+        "Generic"
+      ]
+    },
+    {
+      "name": "Ignition Mini Studio PAR One (7ch)",
+      "shape": "Par",
+      "channels": [
+        "Dimmer",
+        "Red",
+        "Green",
+        "Blue",
+        "White",
+        "Strobe",
+        "Program"
+      ]
+    },
+    {
+      "name": "Moving head spot (12ch)",
+      "shape": "Moving head",
+      "channels": [
+        "Pan",
+        "Pan fine",
+        "Tilt",
+        "Tilt fine",
+        "Speed",
+        "Dimmer",
+        "Strobe",
+        "Colour wheel",
+        "Gobo",
+        "Prism",
+        "Program",
+        "Generic"
+      ]
+    },
+    {
+      "name": "LED pixel bar (5ch)",
+      "shape": "Bar",
+      "channels": [
+        "Dimmer",
+        "Strobe",
+        "Red",
+        "Green",
+        "Blue"
+      ]
+    }
+  ],
+  "fixtures": [
+    {
+      "name": "RGBW Par L",
+      "type": 0,
+      "address": 9,
+      "x": 0.19,
+      "y": 0.425,
+      "aim": 0,
+      "size": 1.2,
+      "rotation": 0,
+      "faceAudience": true,
+      "onStand": true
+    },
+    {
+      "name": "RGBW Par R",
+      "type": 0,
+      "address": 9,
+      "x": 0.81,
+      "y": 0.425,
+      "aim": 0,
+      "size": 1.2,
+      "rotation": 0,
+      "faceAudience": true,
+      "onStand": true,
+      "universe": 2
+    },
+    {
+      "name": "Drum back L",
+      "type": 1,
+      "address": 1,
+      "x": 0.42,
+      "y": 0.79,
+      "aim": 172,
+      "size": 1.0,
+      "faceAudience": false,
+      "onStand": false,
+      "behindDrums": true
+    },
+    {
+      "name": "Drum back R",
+      "type": 1,
+      "address": 1,
+      "x": 0.58,
+      "y": 0.79,
+      "aim": -172,
+      "size": 1.0,
+      "faceAudience": false,
+      "onStand": false,
+      "behindDrums": true,
+      "universe": 2
+    },
+    {
+      "name": "Bar L",
+      "type": 5,
+      "address": 25,
+      "x": 0.19,
+      "y": 0.57,
+      "aim": 0,
+      "size": 1.5,
+      "rotation": 90,
+      "faceAudience": true,
+      "onStand": true
+    },
+    {
+      "name": "Bar R",
+      "type": 5,
+      "address": 25,
+      "x": 0.81,
+      "y": 0.57,
+      "aim": 0,
+      "size": 1.5,
+      "rotation": 90,
+      "faceAudience": true,
+      "onStand": true,
+      "universe": 2
+    },
+    {
+      "name": "Ignition",
+      "type": 3,
+      "address": 17,
+      "x": 0.5,
+      "y": 0.12,
+      "aim": 0,
+      "size": 0.9
+    },
+    {
+      "name": "Head L",
+      "type": 4,
+      "address": 45,
+      "x": 0.31,
+      "y": 0.79,
+      "aim": 180,
+      "size": 1.0,
+      "behindDrums": true
+    },
+    {
+      "name": "Head R",
+      "type": 4,
+      "address": 45,
+      "x": 0.69,
+      "y": 0.79,
+      "aim": -180,
+      "size": 1.0,
+      "behindDrums": true,
+      "universe": 2
+    }
+  ],
+  "presets": [],
+  "output": {
+    "mode": 1,
+    "device": "",
+    "encode": 0,
+    "baseChannel": 16,
+    "noteOffset": 0,
+    "rateHz": 40,
+    "universe2Channel": 14
+  },
+  "visual": {
+    "showDrums": true,
+    "drumX": 0.5,
+    "drumSize": 0.75
+  }
+}

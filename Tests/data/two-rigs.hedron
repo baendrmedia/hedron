@@ -1,0 +1,406 @@
+{
+ "format": "stagelights-show",
+ "version": 1,
+ "types": [
+  {
+   "name": "Dimmer (1ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer"
+   ]
+  },
+  {
+   "name": "RGB Par (3ch)",
+   "shape": "Par",
+   "channels": [
+    "Red",
+    "Green",
+    "Blue"
+   ]
+  },
+  {
+   "name": "RGBW Par (4ch)",
+   "shape": "Par",
+   "channels": [
+    "Red",
+    "Green",
+    "Blue",
+    "White"
+   ]
+  },
+  {
+   "name": "Dim RGB Par (4ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue"
+   ]
+  },
+  {
+   "name": "Dim RGB Strobe Par (5ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "Strobe"
+   ]
+  },
+  {
+   "name": "Dim RGBW Strobe Par (6ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "White",
+    "Strobe"
+   ]
+  },
+  {
+   "name": "Dim RGBWA UV Strobe Par (8ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "White",
+    "Amber",
+    "UV",
+    "Strobe"
+   ]
+  },
+  {
+   "name": "LED bar RGB (3ch)",
+   "shape": "Bar",
+   "channels": [
+    "Red",
+    "Green",
+    "Blue"
+   ]
+  },
+  {
+   "name": "Moving head spot (9ch)",
+   "shape": "Moving head",
+   "channels": [
+    "Pan",
+    "Pan fine",
+    "Tilt",
+    "Tilt fine",
+    "Speed",
+    "Dimmer",
+    "Strobe",
+    "Colour wheel",
+    "Gobo"
+   ]
+  },
+  {
+   "name": "Moving head wash RGBW (11ch)",
+   "shape": "Moving head",
+   "channels": [
+    "Pan",
+    "Pan fine",
+    "Tilt",
+    "Tilt fine",
+    "Speed",
+    "Dimmer",
+    "Strobe",
+    "Red",
+    "Green",
+    "Blue",
+    "White"
+   ]
+  },
+  {
+   "name": "Strobe (2ch)",
+   "shape": "Strobe",
+   "channels": [
+    "Dimmer",
+    "Strobe"
+   ]
+  },
+  {
+   "name": "Hazer (2ch)",
+   "shape": "Hazer",
+   "channels": [
+    "Haze",
+    "Fan"
+   ]
+  },
+  {
+   "name": "RGBW Par 14x4in1 (8ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "White",
+    "Strobe",
+    "Program",
+    "Speed"
+   ]
+  },
+  {
+   "name": "RGBW Par 14x4in1 (4ch)",
+   "shape": "Par",
+   "channels": [
+    "Red",
+    "Green",
+    "Blue",
+    "White"
+   ]
+  },
+  {
+   "name": "RGB Par (7ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "Strobe",
+    "Program",
+    "Speed"
+   ]
+  },
+  {
+   "name": "LED pixel bar (5ch)",
+   "shape": "Bar",
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "Red",
+    "Green",
+    "Blue"
+   ]
+  },
+  {
+   "name": "LED pixel bar (3ch)",
+   "shape": "Bar",
+   "channels": [
+    "Red",
+    "Green",
+    "Blue"
+   ]
+  },
+  {
+   "name": "Moving head spot (12ch)",
+   "shape": "Moving head",
+   "channels": [
+    "Pan",
+    "Pan fine",
+    "Tilt",
+    "Tilt fine",
+    "Speed",
+    "Dimmer",
+    "Strobe",
+    "Colour wheel",
+    "Gobo",
+    "Prism",
+    "Program",
+    "Generic"
+   ]
+  },
+  {
+   "name": "Ignition Mini Studio PAR One (7ch)",
+   "shape": "Par",
+   "channels": [
+    "Dimmer",
+    "Red",
+    "Green",
+    "Blue",
+    "White",
+    "Strobe",
+    "Program"
+   ]
+  },
+  {
+   "name": "LED pixel bar (11ch)",
+   "shape": "Bar",
+   "channels": [
+    "Dimmer",
+    "Strobe",
+    "Program",
+    "Generic",
+    "Generic",
+    "Red",
+    "Green",
+    "Blue",
+    "Generic",
+    "Generic",
+    "Generic"
+   ]
+  }
+ ],
+ "fixtures": [
+  {
+   "name": "Par 1",
+   "type": 4,
+   "address": 1,
+   "x": 0.140000000596046,
+   "y": 0.140000000596046,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Par 2",
+   "type": 4,
+   "address": 6,
+   "x": 0.379999995231628,
+   "y": 0.140000000596046,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Par 3",
+   "type": 4,
+   "address": 11,
+   "x": 0.620000004768372,
+   "y": 0.140000000596046,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Par 4",
+   "type": 4,
+   "address": 16,
+   "x": 0.860000014305115,
+   "y": 0.140000000596046,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Head L",
+   "type": 9,
+   "address": 21,
+   "x": 0.280000001192093,
+   "y": 0.319999992847443,
+   "aim": 15.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Head R",
+   "type": 9,
+   "address": 32,
+   "x": 0.720000028610229,
+   "y": 0.319999992847443,
+   "aim": -15.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Strobe",
+   "type": 10,
+   "address": 43,
+   "x": 0.5,
+   "y": 0.059999998658895,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Floor bar",
+   "type": 7,
+   "address": 45,
+   "x": 0.5,
+   "y": 0.899999976158142,
+   "aim": 180.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  },
+  {
+   "name": "Hazer",
+   "type": 11,
+   "address": 48,
+   "x": 0.920000016689301,
+   "y": 0.899999976158142,
+   "aim": 0.0,
+   "size": 1.0,
+   "rotation": 0.0,
+   "beamWidth": 1.0,
+   "faceAudience": false,
+   "onStand": false,
+   "behindDrums": false
+  }
+ ],
+ "presets": [],
+ "rigs": [
+  {
+   "name": "Our rig",
+   "inUse": true
+  },
+  {
+   "name": "Club",
+   "types": [
+    {
+     "name": "RGB Par (3ch)",
+     "shape": "Par",
+     "channels": [
+      "Red",
+      "Green",
+      "Blue"
+     ]
+    }
+   ],
+   "fixtures": [
+    {
+     "name": "Club L",
+     "type": 0,
+     "address": 1,
+     "x": 0.25,
+     "y": 0.15
+    },
+    {
+     "name": "Club R",
+     "type": 0,
+     "address": 4,
+     "x": 0.75,
+     "y": 0.15
+    }
+   ]
+  }
+ ]
+}

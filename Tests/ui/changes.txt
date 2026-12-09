@@ -1,0 +1,161 @@
+# A MIDI track's changes (the Changes button): Send now, add, change, delete, the song, device and channel boxes;
+# and the track row's own device, channel and mute. A made-up MIDI device stands in for the Helix.
+demo
+click "Later"
+midi out "Fake Helix"
+wait 2600
+expect changes "Helix Jan" = 3
+click "Changes"
+expect sheet contains MIDI CHANGES: HELIX JAN
+
+# the set's device isn't there
+click "Send now"
+expect visible "isn't connected." = yes
+select "Sends to" = Fake Helix
+expect track "Helix Jan" device = Fake Helix
+type "Number" = 7
+click "Send now"
+expect received "Fake Helix" = PC 7 ch1
+expect text "Sent" contains to Fake Helix
+
+# a Helix track speaks the Helix's words: Preset (as the device shows it, or the program's number), Snapshot, Footswitch
+expect text "What" = Preset
+type "Number" = 02B
+expect visible "preset 02B." = yes
+click "Send now"
+expect received "Fake Helix" contains PC 5 ch1
+expect text "Sent" contains Preset 02B  (program 5)
+select "What" = Snapshot
+expect text "Number" = 1
+type "Number" = 3
+expect visible "snapshot 3 of the preset" = yes
+click "Send now"
+expect received "Fake Helix" contains CC 69=2 ch1
+expect text "Sent" contains Snapshot 3  (control 69 = 2)
+select "What" = Footswitch
+type "Number" = 2
+click "Send now"
+expect received "Fake Helix" contains CC 50=127 ch1
+expect text "Sent" contains Footswitch 2  (control 50 = 127)
+# a snapshot added at bar 3; picked from the list it's a snapshot again; the plain form is still there
+select "What" = Snapshot
+type "Bar" = 3
+type "Number" = 4
+click "Add"
+expect changes "Helix Jan" = 4
+expect text "What" = Snapshot
+expect text "Number" = 4
+snapshot changes-helix
+click "Delete the selected"
+expect changes "Helix Jan" = 3
+select "What" = Program change
+expect text "Number" = 0
+
+# add a control change at bar 5, beat 3
+select "What" = Control change
+type "Bar" = 5
+type "Beat" = 3
+type "Number" = 69
+type "Value" = 1
+click "Add"
+expect changes "Helix Jan" = 4
+expect undo = Add MIDI change
+
+# the first line picked: the boxes show it; change it; send it
+mouse click "Changes list" 100,14
+expect text "What" = Preset
+expect text "Number" = 02B
+expect text "Bar" = 1
+expect enabled "Change the selected" = yes
+type "Number" = 9
+click "Change the selected"
+expect changes "Helix Jan" = 4
+click "Send now"
+expect received "Fake Helix" contains PC 9 ch1
+# a double click on a line sends that line
+mouse dblclick "Changes list" 100,42
+expect received "Fake Helix" contains CC 69=1 ch1
+
+# delete
+mouse click "Changes list" 100,14
+click "Delete the selected"
+expect changes "Helix Jan" = 3
+expect enabled "Delete the selected" = no
+
+# a bar after the song's end isn't added
+type "Bar" = 900
+click "Add"
+expect visible "The song ends at bar" = yes
+expect changes "Helix Jan" = 3
+
+# the timing: how early its changes go out (the Helix needs about 67 ms); a step for Undo
+select "Timing" = 30 ms early
+expect track "Helix Jan" timing = 30 ms early
+expect undo = MIDI timing
+select "Timing" = 10 ms late
+expect track "Helix Jan" timing = 10 ms late
+select "Timing" = 67 ms early
+expect track "Helix Jan" timing = 67 ms early
+
+# the channel; a note
+select "Channel" = 3
+expect track "Helix Jan" channel = 3
+select "What" = Note
+type "Bar" = 2
+type "Beat" = 1
+type "Number" = 60
+type "Value" = 100
+click "Send now"
+expect received "Fake Helix" contains note 60 ch3
+select "Channel" = As recorded
+expect track "Helix Jan" channel = 0
+
+# another song
+select "Song" = 2  Banshee
+click "Add"
+expect changes "Helix Jan" = 4
+click "Close"
+expect sheet = none
+
+# Undo takes them back
+key "cmd + z"
+expect changes "Helix Jan" = 3
+expect undo = MIDI channel
+
+# the track's row: device, how many changes the song has, mute (the channel is in the Changes sheet)
+expect text "Changes of Helix Jan" contains Changes (
+# (its device is connected: plain words; the box comes with Edit tracks)
+expect visible "Device of Helix Jan" = no
+expect text "Device of Helix Jan, in words" contains Fake Helix
+click "Edit tracks"
+select "Device of Helix Jan" = (none)
+expect track "Helix Jan" device =
+# no device: the box stays also without Edit tracks, one click to pick one
+click "Done editing tracks"
+expect visible "Device of Helix Jan" = yes
+select "Device of Helix Jan" = Fake Helix
+expect track "Helix Jan" device = Fake Helix
+expect visible "Device of Helix Jan" = no
+expect visible "Channel of Helix Jan" = no
+click "Mute Helix Jan"
+expect track "Helix Jan" muted = yes
+click "Mute Helix Jan"
+expect track "Helix Jan" muted = no
+
+# a track that isn't a Helix has the plain words only
+click "Edit tracks"
+click "+ Track"
+menu "A track for a device (Helix, amp, effect board)..."
+type "name" = Amp
+click "Add the track"
+expect tracks contains Amp
+click "Changes of Amp"
+expect sheet contains MIDI CHANGES: AMP
+expect text "What" = Program change
+expect text "Timing" = On time
+type "Number" = 5
+select "Sends to" = Fake Helix
+# (the device is a Helix: its words come with it)
+select "What" = Preset
+expect text "Number" = 01A
+click "Close"

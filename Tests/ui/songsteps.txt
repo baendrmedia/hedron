@@ -1,0 +1,64 @@
+# needs: rpp
+# Song >> and << through a whole REAPER set (Post Void). Its regions don't start on an audio sample and often a bar
+# after the song's count-in and spoken guide: a jump lands where the song is announced or counted in, and the next
+# Song >> goes on from there (it used to land a hair before the region and count as the song before).
+expect sheet contains SETUP
+click "Later"
+key "home"
+expect song = 1
+click "Song >>"
+expect song = 2
+expect position ~ 291.86
+click "Song >>"
+expect song = 3
+expect position ~ 510.89
+click "Song >>"
+expect song = 4
+expect position ~ 722.39
+click "Song >>"
+expect song = 5
+expect position ~ 987.89
+click "Song >>"
+expect song = 6
+expect position ~ 1302.39
+# the last song: Song >> stays, and says so
+click "Song >>"
+expect song = 6
+expect position ~ 1302.39
+# back: at a song's start << goes to the song before
+click "<< Song"
+expect song = 5
+expect position ~ 987.89
+click "<< Song"
+expect song = 4
+click "<< Song"
+expect song = 3
+click "<< Song"
+expect song = 2
+expect position ~ 291.86
+click "<< Song"
+expect song = 1
+expect position ~ 0.00
+# Page Down while playing goes on to the next song, and again
+key "page down"
+expect song = 2
+key "spacebar"
+# (this copy has things the Gig check names, no Helix picked: PLAY asks once)
+expect sheet contains GIG CHECK
+click "Play anyway"
+wait 600
+expect playing = yes
+key "page down"
+wait 300
+expect song = 3
+key "spacebar"
+expect playing = no
+# after a click on Song >> the keyboard isn't with that button: Space plays (it used to press the button again)
+click "Song >>"
+expect song = 4
+key "spacebar"
+wait 400
+expect playing = yes
+key "spacebar"
+expect playing = no
+expect song = 4
