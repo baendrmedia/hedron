@@ -75,3 +75,31 @@ menu "Nachtfalter"
 expect songs = Jekyll and Hyde, Nachtfalter
 expect setlist = Jekyll and Hyde, Nachtfalter
 expect undo = Add "Nachtfalter" from another set
+
+# Take out of the set (for good): the song and its lights go, nothing stays behind in the light show's list
+mouse rclick "Songs list" 120,23
+menu "Take"
+expect songs = Nachtfalter
+expect setlist = Nachtfalter
+expect undo = Remove song
+click "Undo"
+expect setlist = Jekyll and Hyde, Nachtfalter
+
+# a light show imported into a set without its songs: the Show tab can remove a song that isn't one of the set's
+files $TMP/show.hedron
+appmenu File > Light show alone > Export...
+expect file $TMP/show.hedron = yes
+appmenu File > New set
+click "Don't save"
+expect set = New set
+files $TMP/show.hedron
+appmenu File > Light show alone > Import...
+key "F2"
+expect setlist = Jekyll and Hyde, Nachtfalter
+expect visible "Remove leftover song" = yes
+click "Remove leftover song"
+expect alert contains Remove "Jekyll and Hyde"?
+click "Remove"
+expect setlist = Nachtfalter
+key "cmd + z"
+expect setlist = Jekyll and Hyde, Nachtfalter

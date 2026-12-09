@@ -346,7 +346,28 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     addAndMakeVisible (libraryButton);
 
     addSongButton.onClick = [this] { addSong(); };
-    deleteSongButton.onClick = [this] { deleteSong(); };
+    deleteSongButton.onClick = [this]
+    {
+        // the app: only a song that isn't one of the set's (left over from another set) is removed here
+        if (! runningAsApp()) { deleteSong(); return; }
+        const int song = processor.getCurrentSong();
+        const auto name = processor.readShow ([song] (const Show& s)
+        {
+            return juce::isPositiveAndBelow (song, (int) s.songs.size()) ? s.songs[(size_t) song].name : juce::String();
+        });
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                          .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                          .withTitle ("Remove \"" + name + "\"?")
+                                          .withMessage ("It isn't one of this set's songs (it came along from another set). This removes it and its parts "
+                                                        "from the light show. The looks stay in the library. Undo brings it back.")
+                                          .withButton ("Remove", 1).withButton ("Cancel", 0),
+                                      [this, song] (int r)
+        {
+            if (r == 1 && processor.appHooks != nullptr && processor.appHooks->removeLeftoverSong) processor.appHooks->removeLeftoverSong (song);
+            shownSongs = -1;
+            refresh();
+        });
+    };
     upButton.onClick = [this] { moveSong (-1); };
     downButton.onClick = [this] { moveSong (+1); };
     for (auto* b : { &addSongButton, &deleteSongButton, &upButton, &downButton }) addAndMakeVisible (*b);
@@ -443,12 +464,21 @@ void SongPanel::resized()
     r.removeFromTop (4);
 
     auto songButtons = r.removeFromTop (26);
-    if (runningAsApp()) toSetTab.setBounds (songButtons.reduced (2, 0));
-    const int bw = songButtons.getWidth() / 4;
-    addSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
-    deleteSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
-    upButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
-    downButton.setBounds (songButtons.reduced (2, 0));
+    if (runningAsApp())
+    {
+        // a song left over from another set can be removed here: Remove beside the way to the Set tab
+        auto row = songButtons;
+        if (deleteSongButton.isVisible()) deleteSongButton.setBounds (row.removeFromRight (90).reduced (2, 0));
+        toSetTab.setBounds (row.reduced (2, 0));
+    }
+    else
+    {
+        const int bw = songButtons.getWidth() / 4;
+        addSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
+        deleteSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
+        upButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
+        downButton.setBounds (songButtons.reduced (2, 0));
+    }
     r.removeFromTop (6);
 
     songList.setBounds (r.removeFromTop (juce::jlimit (110, 220, r.getHeight() / 4)));
@@ -520,6 +550,26 @@ void SongPanel::refresh()
     const bool haveSong = juce::isPositiveAndBelow (song, numSongs);
     songName.setEnabled (haveSong);
     deleteSongButton.setEnabled (haveSong);
+    if (runningAsApp())
+    {
+        // the app: Remove only for a song that isn't one of the set's (left over from another set)
+        bool leftover = false;
+        if (haveSong)
+        {
+            const int region = processor.readShow ([song] (const Show& s) { return s.songs[(size_t) song].region; });
+            std::vector<TimelineMarker> markers;
+            processor.getReaper().readMarkers (markers);
+            leftover = std::none_of (markers.begin(), markers.end(), [region] (const TimelineMarker& m) { return m.region && m.number == region; });
+        }
+        if (leftover != deleteSongButton.isVisible())
+        {
+            deleteSongButton.setButtonText ("Remove");
+            deleteSongButton.setTitle ("Remove leftover song");
+            deleteSongButton.setTooltip ("This song isn't one of the set's songs (it came along from another set): remove it and its parts from the light show.");
+            deleteSongButton.setVisible (leftover);
+            resized();
+        }
+    }
     upButton.setEnabled (haveSong && song > 0);
     downButton.setEnabled (haveSong && song < numSongs - 1);
     partName.setEnabled (juce::isPositiveAndBelow (part, numParts));

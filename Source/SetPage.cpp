@@ -18,16 +18,6 @@ void setupVolume (juce::Slider& s)
     s.setDoubleClickReturnValue (true, 1.0);
 }
 
-/** Takes a song out of the set: its region, and the clips and MIDI items inside it. */
-void removeSong (ShowSet& set, const SongInfo& song)
-{
-    for (auto& t : set.tracks)
-    {
-        t.clips.erase (std::remove_if (t.clips.begin(), t.clips.end(), [&] (const AudioClip& c) { return c.position >= song.start - 1.0e-6 && c.position < song.end; }), t.clips.end());
-        t.midiItems.erase (std::remove_if (t.midiItems.begin(), t.midiItems.end(), [&] (const TimelineItem& m) { return m.start >= song.start - 1.0e-6 && m.start < song.end; }), t.midiItems.end());
-    }
-    if (juce::isPositiveAndBelow (song.marker, (int) set.markers.size())) set.markers.erase (set.markers.begin() + song.marker);
-}
 }
 
 //==============================================================================
@@ -2112,12 +2102,13 @@ void SetPage::songMenu (int song)
         if (result == 12) moveSong (song, 0);
         if (result == 13) moveSong (song, last);
         if (result == 3)
-            session.edit ("Remove song", [&] (ShowSet& set)
-            {
-                // found again by where it starts: the marker's place may have moved
-                for (const auto& s : songsOf (set))
-                    if (std::abs (s.start - info.start) < 1.0e-6 && s.name == info.name) { removeSong (set, s); break; }
-            });
+        {
+            // found again by where it starts and its name (the list may have changed while the menu was open);
+            // its lights go with it (else they'd stay in the light show's list as a song the set doesn't have)
+            const auto now = songsOf (session.set());
+            for (int k = 0; k < (int) now.size(); ++k)
+                if (std::abs (now[(size_t) k].start - info.start) < 1.0e-6 && now[(size_t) k].name == info.name) { session.takeSongOut (k); break; }
+        }
         if (result != 2) return;
         auto* box = new juce::AlertWindow ("Rename the song", "The spoken cue says this name.", juce::MessageBoxIconType::NoIcon);
         box->addTextEditor ("name", info.name);

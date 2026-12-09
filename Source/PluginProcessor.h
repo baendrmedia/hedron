@@ -207,6 +207,9 @@ public:
         std::function<void (const juce::String& rig)> useRigHere;                      // the place in use plays with this rig now
         std::function<void (const juce::String& from, const juce::String& to)> rigRenamed;   // to "": deleted
         std::function<juce::String()> placeRigMissing;                                 // the rig the place names that the set lacks
+        // a song of the show's setlist that isn't one of the set's songs (left over from another set) out of the
+        // setlist, the set's part changes following (one undo step)
+        std::function<bool (int song)> removeLeftoverSong;
     };
     AppHooks* appHooks = nullptr;
 

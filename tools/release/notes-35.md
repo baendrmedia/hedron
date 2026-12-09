@@ -2,3 +2,5 @@
 - Song files: export a song as a .hedronsong (with its audio) and import it into any set.
 - Songs from another set: copy songs straight from an old set (or its shelf) into this one.
 - New set starts with an empty song list (it no longer brings the last set's songs into the light show).
+- Take a song out of the set: its lights go with it now (before, they stayed behind in the Show tab's list).
+- A song in the Show tab's list that isn't one of the set's songs (left over from an older build) can be removed there: select it, Remove.

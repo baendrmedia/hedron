@@ -1705,6 +1705,39 @@ bool AppSession::changeSongs (const juce::String& name, const std::function<bool
     return true;
 }
 
+bool AppSession::isLeftoverSong (int showSong) const
+{
+    const int region = processor.readShow ([showSong] (const Show& sh)
+    {
+        return juce::isPositiveAndBelow (showSong, (int) sh.songs.size()) ? sh.songs[(size_t) showSong].region : -2;
+    });
+    if (region == -2) return false;
+    for (const auto& m : set().markers) if (m.region && m.number == region) return false;
+    return true;
+}
+
+bool AppSession::removeLeftoverSong (int showSong)
+{
+    processor.editShow ([this] (Show& sh) { followRegions (sh.songs, set().markers); });
+    if (! isLeftoverSong (showSong)) return false;
+    const auto name = processor.readShow ([showSong] (const Show& sh) { return sh.songs[(size_t) showSong].name; });
+    return changeSongs ("Remove \"" + name + "\" from the light show", [showSong] (ShowSet& s, Show& sh)
+    {
+        if (! juce::isPositiveAndBelow (showSong, (int) sh.songs.size())) return false;
+        sh.songs.erase (sh.songs.begin() + showSong);
+        std::vector<int> map;
+        for (int i = 0; i <= (int) sh.songs.size(); ++i) map.push_back (i <= showSong ? juce::jmax (0, i == showSong ? i - 1 : i) : i - 1);
+        remapSongSelects (s, sh.midiIn.songCC, map);
+        return true;
+    });
+}
+
+bool AppSession::takeSongOut (int song)
+{
+    if (! juce::isPositiveAndBelow (song, (int) songsOf (set()).size())) return false;
+    return changeSongs ("Remove song", [song] (ShowSet& s, Show& sh) { takeOutSong (s, sh, song); return true; });
+}
+
 bool AppSession::shelveSong (int song)
 {
     const auto songs = songsOf (set());

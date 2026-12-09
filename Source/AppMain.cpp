@@ -399,6 +399,7 @@ public:
             hooks.createStage = nullptr, hooks.stage = nullptr, hooks.stageGoToSong = nullptr;
         hooks.placeName = [this] { return session->placeChosen() ? session->layout().name : juce::String(); };
         hooks.useRigHere = [this] (const juce::String& rig) { session->setPlaceRig (rig); };
+        hooks.removeLeftoverSong = [this] (int song) { return session->removeLeftoverSong (song); };
         hooks.rigRenamed = [this] (const juce::String& from, const juce::String& to) { session->placesRigRenamed (from, to); };
         hooks.placeRigMissing = [this] { return session->placeRigMissing(); };
         hooks.lightsDevice = [this] { return session->engine.lightsDevice(); };

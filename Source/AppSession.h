@@ -163,6 +163,9 @@ public:
     bool moveSong (int from, int to);
     // A song on its own (app::songAlone): the shelf, song files, songs from another set. Each change is one undo
     // step (the set and the light show together); none while the set plays.
+    /** Takes a song out of the set for good: everything that's its (app::takeOutSong), its song in the light show
+        too; the songs after it close up. One undo step. */
+    bool takeSongOut (int song);
     /** Puts a song on the set's shelf: out of the set with everything that is its, kept in the set file. */
     bool shelveSong (int song);
     /** Puts a song from the shelf back into the set at `place` (0 .. the number of songs; past that: the end). */
@@ -181,6 +184,11 @@ public:
     void songsFromSet (const juce::File&);
     /** Copies songs of another set (`songs`: places in it; `shelved`: places on its shelf) to the end of this one. */
     bool addSongsFrom (const ShowSet& other, const std::vector<int>& songs, const std::vector<int>& shelved);
+    /** Is a song of the show's setlist one of the set's songs? (No: left over from another set, a light show
+        imported on its own.) */
+    bool isLeftoverSong (int showSong) const;
+    /** Takes such a song out of the show's setlist; the set's part changes of the songs after it follow. */
+    bool removeLeftoverSong (int showSong);
     /** What the last put-back or import should tell the user (looks that found no free slot). */
     juce::StringArray songNotes;
 
