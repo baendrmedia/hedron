@@ -824,7 +824,7 @@ struct AppScript::Run final : private juce::Timer
 
         // the set
         if (all == "songs") return names (songs);
-        if (all == "setlist") return s.processor.readShow ([&] (const Show& sh) { return names (sh.songs); });
+        if (all == "setlist") return s.processor.readShow ([&] (const Show& sh) { return sh.songs.empty() ? juce::String ("none") : names (sh.songs); });
         if (all == "set") return s.setName();
         if (all == "dirty") return yesNo (s.isDirty());
         if (all == "set file") return set.file.getFullPathName();

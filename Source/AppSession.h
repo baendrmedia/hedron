@@ -161,6 +161,29 @@ public:
         tempo, the setlist and the Hedron track's song numbers follow. One undo step. Not while the set plays.
         False when it couldn't (playing, or nothing to move). */
     bool moveSong (int from, int to);
+    // A song on its own (app::songAlone): the shelf, song files, songs from another set. Each change is one undo
+    // step (the set and the light show together); none while the set plays.
+    /** Puts a song on the set's shelf: out of the set with everything that is its, kept in the set file. */
+    bool shelveSong (int song);
+    /** Puts a song from the shelf back into the set at `place` (0 .. the number of songs; past that: the end). */
+    bool putBackFromShelf (int shelfIndex, int place);
+    /** Takes a song off the shelf for good (asks first). */
+    void dropFromShelf (int shelfIndex);
+    /** Writes a song of the set (or of the shelf: shelfIndex >= 0, song ignored) as a .hedronsong: a zip with the
+        song, its light show and its audio files. Asks where. */
+    void exportSong (int song, int shelfIndex = -1);
+    /** Adds the song of a .hedronsong at the end of the set (asks which file). Its audio files are unpacked next to
+        the set (<set folder>/Songs/<name>/), or into ~/Music/Hedron songs/<name>/ for a set not saved yet. */
+    void importSongFile();
+    bool importSongFile (const juce::File&);
+    /** Opens another set and offers its songs (and its shelf's) to copy into this one, at the end. */
+    void songsFromAnotherSet();
+    void songsFromSet (const juce::File&);
+    /** Copies songs of another set (`songs`: places in it; `shelved`: places on its shelf) to the end of this one. */
+    bool addSongsFrom (const ShowSet& other, const std::vector<int>& songs, const std::vector<int>& shelved);
+    /** What the last put-back or import should tell the user (looks that found no free slot). */
+    juce::StringArray songNotes;
+
     /** After moveSong: sounds that run from one song well into the next, whose two songs are apart now (see
         soundsLeftBehind). Empty when there is nothing to look at. */
     juce::StringArray moveCheck;
@@ -322,6 +345,10 @@ public:
     void redo();
 
 private:
+    /** One step that changes the set and the light show's songs and My looks together (the shelf, song files):
+        `change` works on copies; false from it changes nothing. Undo puts both back. */
+    bool changeSongs (const juce::String& name, const std::function<bool (ShowSet&, Show&)>& change);
+    juce::File songFolderFor (const juce::String& name) const;   // where an imported song's files are unpacked
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void pushSet();

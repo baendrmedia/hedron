@@ -95,9 +95,12 @@ expect alert contains Save the changes?
 click "Cancel"
 expect set = Second
 expect dirty = yes
+expect setlist contains One
 key "cmd + n"
 click "Don't save"
 expect set = New set
+# a new set's light show keeps the rig and looks, not the last set's songs
+expect setlist = none
 files $TMP/sets/Second/Second.hedronset
 key "cmd + o"
 expect set = Second

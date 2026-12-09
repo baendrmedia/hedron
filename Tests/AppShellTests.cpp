@@ -1245,6 +1245,119 @@ void runAppShellTests (int& failures)
             APP_CHECK (bridge.undoInOrder (false) == "Move song" && bridge.undoInOrder (false) == "Track volume" && doc.get().tracks[1].volume == 1.0f);
             APP_CHECK (bridge.undoInOrder (false).isEmpty());
         }
+
+        // A song on its own (the shelf, song files): taken out with everything that is its, put back where it was,
+        // into another set's light show with its own look, and into an empty set
+        {
+            auto makeShow = [] (const ShowSet& s)
+            {
+                Show sh;
+                for (const auto& sg : songsOf (s))
+                {
+                    Song song;
+                    song.name = sg.name;
+                    song.region = s.markers[(size_t) sg.marker].number;
+                    song.parts.push_back ({ "Intro", 3, sg.start + 4.0, false });
+                    sh.songs.push_back (song);
+                }
+                // B's chorus uses a look of the band's own (My looks)
+                auto& look = sh.presets[(size_t) kNumPresets + 2];
+                look.name = "B red"; look.values[0] = 200; look.values[1] = 17;
+                sh.songs[1].parts.push_back ({ "Chorus", kNumPresets + 2, 30.0, false });
+                return sh;
+            };
+            auto selects = [] (const ShowSet& s)
+            {
+                juce::String out;
+                for (const auto& it : s.tracks[(size_t) s.hedronTrack()].midiItems)
+                    for (const auto& cc : it.ccs) if (cc.number == 23) out << cc.value;
+                return out;
+            };
+            auto set = original;
+            auto show = makeShow (set);
+
+            const auto alone = songAlone (set, show, 1);
+            const auto aloneSongs = songsOf (alone);
+            APP_CHECK (aloneSongs.size() == 1 && aloneSongs[0].name == "B" && nearly (aloneSongs[0].start, 0.0) && nearly (aloneSongs[0].end, 24.0));
+            APP_CHECK (sameSong (original, 1, alone, 0));
+            {
+                bool helix = false, chorus = false;
+                for (const auto& t : alone.tracks) if (t.name == "Helix") helix = t.midiItems.size() == 1 && nearly (t.midiItems[0].ccs[0].time, 12.0);
+                for (const auto& m : alone.markers) chorus = chorus || (! m.region && m.name == "Chorus" && nearly (m.time, 8.0));
+                APP_CHECK (helix && chorus && selects (alone) == "0");
+                Show light;
+                juce::String error;
+                APP_CHECK (Show::fromVar (juce::JSON::parse (alone.show), light, error));
+                APP_CHECK (light.songs.size() == 1 && light.songs[0].name == "B" && light.songs[0].region == 1 && nearly (light.songs[0].parts[1].seconds, 8.0));
+                int myLooks = 0;
+                for (int i = kNumPresets; i < kAllPresets; ++i) if (! light.presets[(size_t) i].isEmpty()) ++myLooks;
+                APP_CHECK (myLooks == 1 && light.presets[(size_t) kNumPresets + 2].name == "B red");
+            }
+
+            // on the shelf: A and C close up, C keeps its own time; the setlist and the part changes follow
+            takeOutSong (set, show, 1);
+            APP_CHECK (names (set) == "AC" && sameSong (original, 2, set, 1) && selects (set) == "01");
+            APP_CHECK (show.songs.size() == 2 && show.songs[0].name == "A" && show.songs[1].name == "C");
+            {
+                bool helixGone = true, chorusGone = true;
+                for (const auto& t : set.tracks) if (t.name == "Helix") helixGone = t.midiItems.empty();
+                for (const auto& m : set.markers) chorusGone = chorusGone && m.name != "Chorus";
+                APP_CHECK (helixGone && chorusGone);
+            }
+            // and back between them: as it was
+            juce::StringArray notes;
+            APP_CHECK (putSong (set, show, alone, 1, &notes) == 1 && notes.isEmpty());
+            APP_CHECK (names (set) == "ABC" && sameSong (original, 0, set, 0) && sameSong (original, 1, set, 1) && sameSong (original, 2, set, 2));
+            APP_CHECK (selects (set) == "012" && show.songs.size() == 3 && show.songs[1].name == "B" && show.songs[1].parts[1].preset == kNumPresets + 2);
+            {
+                const auto b = songsOf (set)[1];
+                bool helix = false;
+                for (const auto& t : set.tracks) if (t.name == "Helix") helix = t.midiItems.size() == 1 && nearly (t.midiItems[0].ccs[0].time - b.start, 12.0);
+                APP_CHECK (helix && nearly (show.songs[1].parts[1].seconds - b.start, 8.0));
+            }
+
+            // into another set whose My looks slot holds something else: B's look goes to a free slot
+            {
+                auto other = original;
+                auto otherShow = makeShow (other);
+                otherShow.presets[(size_t) kNumPresets + 2].name = "Theirs";
+                otherShow.presets[(size_t) kNumPresets + 2].values[5] = 9;
+                APP_CHECK (putSong (other, otherShow, alone, 99) == 3 && names (other) == "ABCB");
+                const auto& part = otherShow.songs.back().parts[1];
+                APP_CHECK (part.preset != kNumPresets + 2 && isUserPreset (part.preset) && otherShow.presets[(size_t) part.preset].name == "B red");
+                APP_CHECK (otherShow.presets[(size_t) kNumPresets + 2].name == "Theirs" && sameSong (original, 1, other, 3));
+                bool newTrack = false;
+                for (const auto& t : other.tracks) newTrack = newTrack || t.name == "Helix";
+                APP_CHECK (newTrack && selects (other) == "0123");
+            }
+            // on the shelf in the set file: saved and read back, its media paths as the set's, moved with the set
+            {
+                auto shelved = set;
+                shelved.file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Shelf test").getChildFile ("Set.hedronset");
+                auto showCopy = show;
+                auto song = songAlone (shelved, showCopy, 1);
+                takeOutSong (shelved, showCopy, 1);
+                shelved.shelf.push_back (song);
+                ShowSet back;
+                juce::String error;
+                APP_CHECK (setFromText (setToText (shelved), shelved.file, back, error) && error.isEmpty());
+                APP_CHECK (back.shelf.size() == 1 && names (back.shelf[0]) == "B" && back.shelf[0].file == shelved.file && names (back) == "AC");
+                bool clip = false;
+                for (const auto& t : back.shelf[0].tracks) for (const auto& c : t.clips) clip = clip || c.file == "B.wav";
+                APP_CHECK (clip && back.shelf[0].show.contains ("B red"));
+                moveSetTo (back, shelved.file.getParentDirectory().getSiblingFile ("Elsewhere").getChildFile ("Set.hedronset"));
+                bool moved = false;
+                for (const auto& t : back.shelf[0].tracks) for (const auto& c : t.clips) moved = moved || c.file.endsWith ("Shelf test/B.wav");
+                APP_CHECK (moved && back.shelf[0].file == back.file);
+            }
+            // into an empty set: it starts the set
+            {
+                auto empty = emptySet();
+                Show emptyShow;
+                APP_CHECK (putSong (empty, emptyShow, alone, 0) == 0 && names (empty) == "B" && sameSong (original, 1, empty, 0));
+                APP_CHECK (emptyShow.songs.size() == 1 && empty.tracks.size() == 3);
+            }
+        }
     }
     // The first run: everything on 1/2 until the user says where they are; the mixer's layout is suggested
     {

@@ -1,0 +1,77 @@
+# The shelf: a song out of the set for now, with everything that's its, and back in where it's wanted; a song as a
+# file (export, import); songs from another set, its shelf's too. The made-up five song set (in $TMP/Demo set).
+demo
+click "Later"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect text "Shelf" = Shelf
+
+# Banshee on the shelf: out of the set and the light show's setlist; Undo and Redo
+mouse rclick "Songs list" 120,69
+menu "Put on the shelf"
+expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect undo = Put "Banshee" on the shelf
+expect text "Shelf" = Shelf: 1
+key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect text "Shelf" = Shelf
+key "cmd + shift + z"
+expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect text "Shelf" = Shelf: 1
+
+# kept in the set file: saved, opened again, still on the shelf
+key "cmd + s"
+expect dirty = no
+files $TMP/Demo set/Demo set.hedronset
+key "cmd + o"
+expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect text "Shelf" = Shelf: 1
+
+# back in, at the start of the set
+click "Shelf"
+menu "Banshee"
+menu "Put back at the start of the set"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect text "Shelf" = Shelf
+expect undo = Put "Banshee" back
+
+# as a song file, and in again from it: at the end, its files unpacked next to the set
+files $TMP/Banshee.hedronsong
+mouse rclick "Songs list" 120,23
+menu "Export as a song file..."
+expect file $TMP/Banshee.hedronsong = yes
+files $TMP/Banshee.hedronsong
+click "Shelf"
+menu "Import a song file..."
+expect alert contains "Banshee" is in the set
+click "OK"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
+expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
+expect file $TMP/Demo set/Songs/Banshee/Banshee.hedronset = yes
+expect undo = Import "Banshee"
+key "cmd + z"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+
+# songs from another set: this one (with Nachtfalter on its shelf), into a new set
+mouse rclick "Songs list" 120,207
+menu "Put on the shelf"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void
+key "cmd + s"
+key "cmd + n"
+expect set = New set
+expect setlist = none
+files $TMP/Demo set/Demo set.hedronset
+click "Set:"
+menu "Songs from another set..."
+menu "Jekyll and Hyde"
+expect songs = Jekyll and Hyde
+expect setlist = Jekyll and Hyde
+files $TMP/Demo set/Demo set.hedronset
+click "Set:"
+menu "Songs from another set..."
+menu "Nachtfalter"
+expect songs = Jekyll and Hyde, Nachtfalter
+expect setlist = Jekyll and Hyde, Nachtfalter
+expect undo = Add "Nachtfalter" from another set

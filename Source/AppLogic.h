@@ -241,6 +241,29 @@ std::vector<int> moveShowSongs (std::vector<Song>&, const std::vector<int>& regi
     the setlist): after the setlist changed places, the values follow. */
 void remapSongSelects (ShowSet&, int songCC, const std::vector<int>& newIndexByOld);
 
+//==============================================================================
+// A song on its own: the shelf, song files, songs from another set
+
+/** A song with everything that belongs to it, as a set of its own with that one song (its region numbered 1). What
+    comes before its region (a spoken cue that opens it) starts at 0. Its tracks: the ones with something in the song,
+    and Hedron's. Its tempo: the song's own (its bars start at the region, TempoPoint::barPhase). Its options,
+    count-ins, spoken words and part markers. `show` (JSON): the light show with only this song in its setlist (its
+    parts' times in the new set's seconds) and only the My looks its parts use. Media paths stay as `set` stores them
+    and the new set has `set`'s file, so they point at the same files. A song that isn't there: an empty set. */
+ShowSet songAlone (const ShowSet& set, const Show& show, int song);
+
+/** Puts the song of `alone` (a set songAlone made, from this set or another) into `set` at place `place` (0 to the
+    number of songs; past that: the end). Its tracks go onto this set's tracks of the same name and kind (made when
+    missing), it gets a new region number, its tempo, options, count-ins and words come along. Into `show`'s setlist
+    goes its song, with the My looks its parts use: the same look where `show` has it, else into a free My looks
+    slot. Returns the song's place, -1 when `alone` has no song. `notes`: what the user should know (looks without a
+    free slot). */
+int putSong (ShowSet& set, Show& show, const ShowSet& alone, int place, juce::StringArray* notes = nullptr);
+
+/** Takes a song out of the set: everything songAlone takes with it, its region, and its song in `show`'s setlist;
+    the songs after it close up. */
+void takeOutSong (ShowSet& set, Show& show, int song);
+
 /** The tracks with something in the song. */
 std::vector<int> tracksInSong (const ShowSet&, const SongInfo&);
 

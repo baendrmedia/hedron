@@ -256,6 +256,9 @@ struct ShowSet
     std::vector<SongOptions> songOptions;      // songs without an entry: the defaults
     std::vector<CountIn> countIns;             // extra count-ins inside songs, by time
     std::vector<SpokenWord> spokenWords;       // words said inside songs, by time
+    /** Songs put on the shelf (not played for now): each one a set of its own with that one song and everything that
+        is its (app::songAlone), its file this set's, so its media paths are stored as this set's are. */
+    std::vector<ShowSet> shelf;
     const SongOptions* findOptions (int region) const;   // nullptr: the song has the defaults
     SongOptions& optionsFor (int region);      // made with the defaults if missing
 
@@ -284,5 +287,7 @@ bool saveSet (const ShowSet&, const juce::File&, juce::String& error);
 juce::String setToText (const ShowSet&);
 bool writeSetText (const juce::String& text, const juce::File&, juce::String& error, bool keepBak = true);
 bool loadSet (const juce::File&, ShowSet&, juce::String& error);
+/** A set from its text (a song file's set, read from the zip): `file` is where its media paths count from. */
+bool setFromText (const juce::String& text, const juce::File& file, ShowSet&, juce::String& error);
 
 } // namespace sl

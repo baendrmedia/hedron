@@ -651,6 +651,39 @@ namespace
 {
 /** The song a spoken cue goes with: the one it starts in, or the next one when it opens that (ShowSet::cueOpens) or
     most of it sounds there. */
+/** How a song starts, as a tempo point for its new place (`delta` seconds later): its tempo, its first bar line with
+    that bar's signature (barPhase), and whether its tempo glides on (as the old map's point in force there did). */
+TempoPoint songHeadPoint (const TempoMap& old, double was, double delta)
+{
+    constexpr double eps = 1.0e-6;
+    const auto& pts = old.points();
+    // how the song starts: its tempo, and its first bar line with that bar's signature
+    TempoPoint head;
+    head.time = was + delta;
+    head.bpm = old.bpmAt (was + eps);   // (a tempo marker a hair after the region's start is the song's own)
+    old.timeSigAt (was + eps, head.num, head.den);
+    head.barPhase = 0.0;
+    const double qnAtStart = old.timeToQN (was);
+    for (double span : { 30.0, 300.0 })
+    {
+        const auto grid = old.grid (was - eps, was + span);
+        const auto bar = std::find_if (grid.begin(), grid.end(), [] (const GridLine& l) { return l.beat == 0; });
+        if (bar == grid.end()) continue;
+        int beats = 0;
+        for (auto l = bar; l != grid.end() && l->bar == bar->bar; ++l) ++beats;
+        const auto after = std::find_if (bar + 1, grid.end(), [] (const GridLine& l) { return l.beat == 0; });
+        if (after == grid.end() && span < 100.0) continue;   // the bar isn't whole in this window: look further
+        head.barPhase = std::max (0.0, bar->qn - qnAtStart);
+        if (bar->beatQN > 0.0) { head.num = juce::jmax (1, beats); head.den = juce::jmax (1, juce::roundToInt (4.0 / bar->beatQN)); }
+        break;
+    }
+    const TempoPoint* inForce = nullptr;   // the old point that says the tempo at the song's start
+    for (const auto& p : pts) if (p.time <= was + eps) inForce = &p;
+    const TempoPoint* following = inForce != nullptr && inForce + 1 < pts.data() + pts.size() ? inForce + 1 : nullptr;
+    head.linear = inForce != nullptr && inForce->linear && following != nullptr;
+    return head;
+}
+
 int cueSong (const std::vector<SongInfo>& songs, double start, double length)
 {
     const int k = songOwning (songs, start);
@@ -770,30 +803,7 @@ SongMove moveSong (ShowSet& set, int from, int to)
             const double newEnd = place + 1 < n ? starts[(size_t) place + 1] : inf;   // where the next song starts now
             const double keepUntil = std::min (oldEnd, newEnd - delta);              // (in the old map's time)
 
-            // how the song starts: its tempo, and its first bar line with that bar's signature
-            TempoPoint head;
-            head.time = was + delta;
-            head.bpm = old.bpmAt (was + eps);   // (a tempo marker a hair after the region's start is the song's own)
-            old.timeSigAt (was + eps, head.num, head.den);
-            head.barPhase = 0.0;
-            const double qnAtStart = old.timeToQN (was);
-            for (double span : { 30.0, 300.0 })
-            {
-                const auto grid = old.grid (was - eps, was + span);
-                const auto bar = std::find_if (grid.begin(), grid.end(), [] (const GridLine& l) { return l.beat == 0; });
-                if (bar == grid.end()) continue;
-                int beats = 0;
-                for (auto l = bar; l != grid.end() && l->bar == bar->bar; ++l) ++beats;
-                const auto after = std::find_if (bar + 1, grid.end(), [] (const GridLine& l) { return l.beat == 0; });
-                if (after == grid.end() && span < 100.0) continue;   // the bar isn't whole in this window: look further
-                head.barPhase = std::max (0.0, bar->qn - qnAtStart);
-                if (bar->beatQN > 0.0) { head.num = juce::jmax (1, beats); head.den = juce::jmax (1, juce::roundToInt (4.0 / bar->beatQN)); }
-                break;
-            }
-            const TempoPoint* inForce = nullptr;   // the old point that says the tempo at the song's start
-            for (const auto& p : pts) if (p.time <= was + eps) inForce = &p;
-            const TempoPoint* following = inForce != nullptr && inForce + 1 < pts.data() + pts.size() ? inForce + 1 : nullptr;
-            head.linear = inForce != nullptr && inForce->linear && following != nullptr;
+            TempoPoint head = songHeadPoint (old, was, delta);
             out.push_back (head);
 
             // its own tempo and signature changes, as far as the song goes in its new place
@@ -935,6 +945,335 @@ void remapSongSelects (ShowSet& set, int songCC, const std::vector<int>& newInde
     }
 }
 
+namespace
+{
+constexpr double kPutGap = 4.0;   // seconds of quiet between the set's last sound and a song put at its end
+
+/** The song at place `song` moved to the end of the set, with the show's setlist following (as the Set tab's move
+    does). Returns the songs as they are then. */
+std::vector<SongInfo> toTheEnd (ShowSet& set, Show& show, int song)
+{
+    auto songs = songsOf (set);
+    const int n = (int) songs.size();
+    if (! juce::isPositiveAndBelow (song, n) || song == n - 1) return songs;
+    std::vector<int> numbers;
+    for (const auto& sg : songs) numbers.push_back (set.markers[(size_t) sg.marker].number);
+    const auto move = moveSong (set, song, n - 1);
+    const auto map = moveShowSongs (show.songs, numbers, move);
+    remapSongSelects (set, show.midiIn.songCC, map);
+    return songsOf (set);
+}
+
+/** What belongs to the last song of a set (everything from its start on, and a spoken cue that opens it). */
+struct LastSong
+{
+    const std::vector<SongInfo>& songs;
+    int last;
+    bool clip (const SetTrack& t, const AudioClip& c) const
+    {
+        return (t.role == Role::Cues ? cueSong (songs, c.position, c.length) : songOwning (songs, c.position)) == last;
+    }
+    bool at (double t) const { return songOwning (songs, t) == last; }
+};
+
+/** The index in the show's setlist of the song for a region number, -1 if none. */
+int showSongFor (const Show& show, int region)
+{
+    for (size_t i = 0; i < show.songs.size(); ++i) if (show.songs[i].region == region) return (int) i;
+    return -1;
+}
+
+/** Hedron's track says which song its part changes belong to (control change songCC, value = the song's index in
+    the setlist). */
+void setSongSelects (TimelineItem& item, int songCC, int value)
+{
+    if (songCC < 0) return;
+    for (auto& cc : item.ccs) if (cc.status == 0xB0 && cc.number == songCC) cc.value = value;
+}
+}
+
+ShowSet songAlone (const ShowSet& from, const Show& fromShow, int song)
+{
+    ShowSet out;
+    out.file = from.file;
+    out.tracks.clear();
+    auto set = from;
+    Show show = fromShow;
+    followRegions (show.songs, set.markers);
+    const auto songs = toTheEnd (set, show, song);
+    const int n = (int) songs.size(), last = n - 1;
+    if (! juce::isPositiveAndBelow (song, n)) return out;
+    const LastSong owns { songs, last };
+    const auto& region = set.markers[(size_t) songs[(size_t) last].marker];
+    const double start = region.time;
+
+    // where the song's things begin: at its region, or earlier (a spoken cue that opens it)
+    double first = start;
+    for (const auto& t : set.tracks)
+    {
+        for (const auto& c : t.clips) if (owns.clip (t, c)) first = std::min (first, c.position);
+        for (const auto& it : t.midiItems) if (owns.at (it.start)) first = std::min (first, it.start);
+    }
+    first = std::max (0.0, first);
+    const double d = -first;
+
+    // the tracks with something in it, and Hedron's
+    for (const auto& t : set.tracks)
+    {
+        auto copy = t;
+        copy.clips.clear();
+        copy.midiItems.clear();
+        for (auto c : t.clips)
+            if (owns.clip (t, c)) { c.position += d; copy.clips.push_back (c); }
+        for (auto it : t.midiItems)
+            if (owns.at (it.start))
+            {
+                it.start += d; it.end += d;
+                for (auto& note : it.notes) { note.start += d; note.end += d; }
+                for (auto& cc : it.ccs) cc.time += d;
+                if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn.songCC, 0);
+                copy.midiItems.push_back (it);
+            }
+        if (! copy.clips.empty() || ! copy.midiItems.empty() || t.kind == SetTrack::Kind::Hedron) out.tracks.push_back (std::move (copy));
+    }
+    if (out.hedronTrack() < 0) out.tracks.insert (out.tracks.begin(), emptySet().tracks.front());
+
+    // its region (number 1) and the markers in it
+    {
+        auto r = region;
+        r.time += d; r.end += d; r.number = 1;
+        out.markers.push_back (r);
+        int number = 1;
+        for (const auto& m : set.markers)
+            if (! m.region && owns.at (m.time))
+            {
+                auto copy = m;
+                copy.time += d; copy.end += d; copy.number = number++;
+                out.markers.push_back (copy);
+            }
+    }
+
+    // its tempo: how it starts (its bars from its region on), and its own changes
+    {
+        const auto head = songHeadPoint (set.tempo, start, d);
+        std::vector<TempoPoint> pts;
+        if (head.time > 1.0e-9)
+        {
+            TempoPoint lead = head;   // (before the region: the song's tempo, counted from 0)
+            lead.time = 0.0; lead.barPhase = -1.0; lead.linear = false;
+            pts.push_back (lead);
+        }
+        pts.push_back (head);
+        for (const auto& p : set.tempo.points())
+            if (p.time > start + 1.0e-6) { auto q = p; q.time += d; pts.push_back (q); }
+        out.tempo.set (std::move (pts));
+    }
+
+    for (auto c : set.countIns) if (owns.at (c.time)) { c.time += d; out.countIns.push_back (c); }
+    for (auto w : set.spokenWords) if (owns.at (w.time)) { w.time += d; out.spokenWords.push_back (w); }
+    if (const auto* o = set.findOptions (region.number)) { auto copy = *o; copy.region = 1; out.songOptions.push_back (copy); }
+
+    // the light show: this song only, and only the My looks it uses (the rig, the factory looks, the pads and the
+    // pictures are the set's: a show of its own holds just that)
+    {
+        Show light;
+        light.midiIn.songCC = show.midiIn.songCC;
+        for (int i = kNumPresets; i < kAllPresets && i < (int) show.presets.size() && i < (int) light.presets.size(); ++i)
+            light.presets[(size_t) i] = show.presets[(size_t) i];
+        light.handLooks = show.handLooks;
+        const int k = showSongFor (show, region.number);
+        light.songs.clear();
+        if (k >= 0)
+        {
+            auto sg = show.songs[(size_t) k];
+            sg.region = 1;
+            for (auto& part : sg.parts) if (part.seconds >= 0.0) part.seconds = std::max (0.0, part.seconds + d);
+            light.songs.push_back (sg);
+        }
+        std::vector<bool> used ((size_t) kAllPresets, false);
+        for (const auto& sg : light.songs) for (const auto& part : sg.parts) if (juce::isPositiveAndBelow (part.preset, kAllPresets)) used[(size_t) part.preset] = true;
+        for (int i = kNumPresets; i < kAllPresets && i < (int) light.presets.size(); ++i) if (! used[(size_t) i]) light.presets[(size_t) i].clear();
+        light.handLooks.erase (std::remove_if (light.handLooks.begin(), light.handLooks.end(), [&used] (const HandLook& h)
+                                               { return ! juce::isPositiveAndBelow (h.spec.index, kAllPresets) || ! used[(size_t) h.spec.index]; }),
+                               light.handLooks.end());
+        out.show = juce::JSON::toString (light.toVar(), true);
+    }
+    return out;
+}
+
+int putSong (ShowSet& set, Show& show, const ShowSet& alone, int place, juce::StringArray* notes)
+{
+    const auto theirs = songsOf (alone);
+    if (theirs.empty()) return -1;
+    const auto& region = alone.markers[(size_t) theirs[0].marker];
+    followRegions (show.songs, set.markers);
+    const auto songs = songsOf (set);
+    const int n = (int) songs.size();
+
+    // at the end of the set, after a pause (a set with nothing in it: from its start)
+    const double end = set.length();
+    const double d = end > 0.0 ? end + kPutGap : 0.0;
+
+    int number = 0, markerNumber = 0;
+    for (const auto& m : set.markers) (m.region ? number : markerNumber) = std::max (m.region ? number : markerNumber, m.number);
+    ++number;
+
+    // the light show's song and the My looks it uses (read first: its index goes onto Hedron's track)
+    Show light;
+    juce::String error;
+    const bool hasLight = alone.show.isNotEmpty() && Show::fromVar (juce::JSON::parse (alone.show), light, error);
+    int showIndex = -1;
+    if (hasLight && ! light.songs.empty())
+    {
+        auto sg = light.songs.front();
+        std::map<int, int> slotOf;   // their My looks slot -> ours
+        for (auto& part : sg.parts)
+        {
+            if (! isUserPreset (part.preset) || part.preset >= (int) light.presets.size() || part.preset >= (int) show.presets.size()) continue;
+            if (auto it = slotOf.find (part.preset); it != slotOf.end()) { part.preset = it->second; continue; }
+            const auto& look = light.presets[(size_t) part.preset];
+            int to = -1;
+            if (samePreset (show.presets[(size_t) part.preset], look)) to = part.preset;
+            for (int i = kNumPresets; to < 0 && i < (int) show.presets.size(); ++i) if (samePreset (show.presets[(size_t) i], look)) to = i;
+            for (int i = kNumPresets; to < 0 && i < (int) show.presets.size(); ++i) if (show.presets[(size_t) i].isEmpty()) to = i;
+            if (to < 0)
+            {
+                if (notes != nullptr) notes->add ("My looks are full: \"" + look.name + "\" (part \"" + part.label + "\") uses the look that's in its slot here.");
+                to = part.preset;
+            }
+            else if (! samePreset (show.presets[(size_t) to], look))
+            {
+                show.presets[(size_t) to] = look;
+                for (const auto& h : light.handLooks)
+                    if (h.spec.index == part.preset)
+                    {
+                        auto copy = h;
+                        copy.spec.index = to;
+                        show.handLooks.erase (std::remove_if (show.handLooks.begin(), show.handLooks.end(), [to] (const HandLook& x) { return x.spec.index == to; }), show.handLooks.end());
+                        show.handLooks.push_back (copy);
+                    }
+            }
+            slotOf[part.preset] = to;
+            part.preset = to;
+        }
+        sg.region = number;
+        sg.regionName = region.name;
+        for (auto& part : sg.parts) if (part.seconds >= 0.0) part.seconds += d;
+        show.songs.push_back (sg);
+        showIndex = (int) show.songs.size() - 1;
+    }
+
+    // the tracks: onto this set's of the same name and kind, made when missing
+    for (const auto& t : alone.tracks)
+    {
+        int to = -1;
+        if (t.kind == SetTrack::Kind::Hedron) to = set.hedronTrack();
+        for (size_t i = 0; to < 0 && i < set.tracks.size(); ++i)
+            if (set.tracks[i].kind == t.kind && set.tracks[i].name.trim().equalsIgnoreCase (t.name.trim())) to = (int) i;
+        if (to < 0)
+        {
+            if (t.clips.empty() && t.midiItems.empty()) continue;
+            auto copy = t;
+            copy.clips.clear();
+            copy.midiItems.clear();
+            set.tracks.push_back (copy);
+            to = (int) set.tracks.size() - 1;
+        }
+        auto& into = set.tracks[(size_t) to];
+        for (auto c : t.clips)
+        {
+            c.position += d;
+            // (from this set's own shelf, or neither set saved yet: the path stays as it is)
+            if (alone.file != set.file && ! (alone.file == juce::File() && ! juce::File::isAbsolutePath (c.file)))
+                c.file = storedPath (set, alone.resolve (c.file));
+            into.clips.push_back (c);
+        }
+        for (auto it : t.midiItems)
+        {
+            it.start += d; it.end += d;
+            for (auto& note : it.notes) { note.start += d; note.end += d; }
+            for (auto& cc : it.ccs) cc.time += d;
+            if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn.songCC, juce::jmax (0, showIndex));
+            into.midiItems.push_back (it);
+        }
+        std::stable_sort (into.clips.begin(), into.clips.end(), [] (const AudioClip& a, const AudioClip& b) { return a.position < b.position; });
+        std::stable_sort (into.midiItems.begin(), into.midiItems.end(), [] (const TimelineItem& a, const TimelineItem& b) { return a.start < b.start; });
+    }
+
+    for (const auto& m : alone.markers)
+    {
+        auto copy = m;
+        copy.time += d; copy.end += d;
+        copy.number = m.region ? (&m == &region ? number : ++number) : ++markerNumber;
+        set.markers.push_back (copy);
+    }
+    std::stable_sort (set.markers.begin(), set.markers.end(), [] (const TimelineMarker& a, const TimelineMarker& b) { return a.time < b.time; });
+
+    // its tempo after what's there (a set with nothing in it: the song's alone)
+    {
+        std::vector<TempoPoint> pts;
+        if (d > 0.0) for (const auto& p : set.tempo.points()) if (p.time < d - 1.0e-6) pts.push_back (p);
+        if (! pts.empty() && pts.back().linear) pts.back().linear = false;   // (a glide stops before the song)
+        for (auto p : alone.tempo.points()) { p.time += d; pts.push_back (p); }
+        set.tempo.set (std::move (pts));
+    }
+    for (auto c : alone.countIns) { c.time += d; set.countIns.push_back (c); }
+    std::stable_sort (set.countIns.begin(), set.countIns.end(), [] (const CountIn& a, const CountIn& b) { return a.time < b.time; });
+    for (auto w : alone.spokenWords) { w.time += d; set.spokenWords.push_back (w); }
+    std::stable_sort (set.spokenWords.begin(), set.spokenWords.end(), [] (const SpokenWord& a, const SpokenWord& b) { return a.time < b.time; });
+    if (const auto* o = alone.findOptions (region.number)) { auto copy = *o; copy.region = number; set.songOptions.push_back (copy); }
+
+    // then to its place
+    const int at = juce::jlimit (0, n, place);
+    if (at < n)
+    {
+        std::vector<int> numbers;
+        for (const auto& sg : songsOf (set)) numbers.push_back (set.markers[(size_t) sg.marker].number);
+        const auto move = moveSong (set, n, at);
+        const auto map = moveShowSongs (show.songs, numbers, move);
+        remapSongSelects (set, show.midiIn.songCC, map);
+    }
+    return at;
+}
+
+void takeOutSong (ShowSet& set, Show& show, int song)
+{
+    followRegions (show.songs, set.markers);
+    const auto songs = toTheEnd (set, show, song);
+    const int n = (int) songs.size(), last = n - 1;
+    if (! juce::isPositiveAndBelow (song, n)) return;
+    const LastSong owns { songs, last };
+    const auto region = set.markers[(size_t) songs[(size_t) last].marker];
+    const double start = region.time;
+
+    for (auto& t : set.tracks)
+    {
+        t.clips.erase (std::remove_if (t.clips.begin(), t.clips.end(), [&] (const AudioClip& c) { return owns.clip (t, c); }), t.clips.end());
+        t.midiItems.erase (std::remove_if (t.midiItems.begin(), t.midiItems.end(), [&] (const TimelineItem& it) { return owns.at (it.start); }), t.midiItems.end());
+    }
+    set.markers.erase (std::remove_if (set.markers.begin(), set.markers.end(), [&] (const TimelineMarker& m)
+                                       { return m.region ? m.number == region.number : owns.at (m.time); }), set.markers.end());
+    set.countIns.erase (std::remove_if (set.countIns.begin(), set.countIns.end(), [&] (const CountIn& c) { return owns.at (c.time); }), set.countIns.end());
+    set.spokenWords.erase (std::remove_if (set.spokenWords.begin(), set.spokenWords.end(), [&] (const SpokenWord& w) { return owns.at (w.time); }), set.spokenWords.end());
+    set.songOptions.erase (std::remove_if (set.songOptions.begin(), set.songOptions.end(), [&] (const SongOptions& o) { return o.region == region.number; }), set.songOptions.end());
+    {
+        std::vector<TempoPoint> pts;
+        for (const auto& p : set.tempo.points()) if (p.time < start - 1.0e-6) pts.push_back (p);
+        if (! pts.empty() && pts.back().linear) pts.back().linear = false;
+        if (pts.empty()) pts.push_back (set.tempo.points().front());
+        set.tempo.set (std::move (pts));
+    }
+
+    // its song in the setlist goes; the part changes of the songs after it name them one lower
+    if (const int k = showSongFor (show, region.number); k >= 0)
+    {
+        show.songs.erase (show.songs.begin() + k);
+        std::vector<int> map;
+        for (int i = 0; i <= (int) show.songs.size(); ++i) map.push_back (i < k ? i : juce::jmax (0, i - 1));
+        remapSongSelects (set, show.midiIn.songCC, map);
+    }
+}
+
 std::vector<int> tracksInSong (const ShowSet& set, const SongInfo& song)
 {
     std::vector<int> out;
@@ -1005,6 +1344,13 @@ void moveSetTo (ShowSet& set, const juce::File& newFile)
         for (auto& p : set.samplePads)
             if (hadFile || juce::File::isAbsolutePath (p.file)) p.file = path (p.file);
         if (set.cues.folder.isNotEmpty() && (hadFile || juce::File::isAbsolutePath (set.cues.folder))) set.cues.folder = path (set.cues.folder);
+        for (auto& song : set.shelf)
+        {
+            for (auto& t : song.tracks)
+                for (auto& c : t.clips)
+                    if (hadFile || juce::File::isAbsolutePath (c.file)) c.file = path (c.file);
+            song.file = newFile;
+        }
     }
     set.file = newFile;
 }

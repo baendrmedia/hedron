@@ -1,0 +1,4 @@
+- The shelf: right-click a song > Put on the shelf. It leaves the set with everything that's its (audio, tempo, Helix and MIDI changes, count-ins, spoken words, lights and its own looks) and goes back in from the Shelf button whenever you want it again.
+- Song files: export a song as a .hedronsong (with its audio) and import it into any set.
+- Songs from another set: copy songs straight from an old set (or its shelf) into this one.
+- New set starts with an empty song list (it no longer brings the last set's songs into the light show).

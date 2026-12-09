@@ -1041,7 +1041,7 @@ first song.
 | **Playing at** | Where are we playing? Pick the place when you set up: at the concert *Concert*, in the rehearsal room *Rehearsal X32*. Its tooltip says what goes where there. **Edit...**, the box's last entry, opens the place editor. A note appears under the box when the place's interface is away or another place waits for the song to end. |
 | **Setup** | The five steps again. |
 | **GIG CHECK** | Green when everything is ready; red with the number of things that won't work. Click it to read them. |
-| **Songs** | The songs in order, and under them how many and how long together, and **+ Song**: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for **Song settings...**, rename, **Not tonight** (see below), move, take out, or say what happens after it (**Wait for PLAY** or **Go on into the next song**, see below). A long name is shown smaller on two lines; the tooltip has it in full. |
+| **Songs** | The songs in order, and under them how many and how long together, and **+ Song**: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for **Song settings...**, rename, **Not tonight** and **Put on the shelf** (see below), **Export as a song file...**, move, take out, or say what happens after it (**Wait for PLAY** or **Go on into the next song**, see below). A long name is shown smaller on two lines; the tooltip has it in full. |
 | **Tracks** | The tracks of the selected song, and every track for a device. *What is it?* is the track's role, which decides where it goes; *Where it goes* shows the output. Volume and **Mute** per track, **Changes** on a device's track: always there. Double-click a name to rename; right-click it to delete the track. A track is the same in every song. **Edit tracks** (top right of the panel) turns the roles and the devices into boxes to pick from and shows **All tracks** (every track of the set, not only the selected song's) and **+ Track**, which adds audio files to the selected song, or a MIDI track for a Helix, an amp or an effect board. **Done** puts the plain words back; Hedron remembers which you had. A device track with no device yet, or one that isn't connected, keeps its red box also without Edit tracks: one click picks the device. |
 | **Sample pads** | Eight pads for sounds you fire by hand. Drop an audio file on a pad, or click an empty one. A new pad gets the key with its number (1 to 8). Right-click a pad for its name, volume, **Hold to play**, a key on the computer's keyboard and a MIDI note (press **Learn a note**, then play it). They sound where the samples go. A **Hold to play** pad sounds while you hold the pad, its key or its note, and stops when you let go. |
 | **Metronome** | Hedron's own click, from each song's tempo. The panel shows **On**, the volume, **Only to count the song in** and one line that says what's set (*Click, every beat*). **Edit** opens the rest in place: the sound, every beat or 8ths, triplets, 16ths, **Accent on the one**, and the line that says what you'll hear; **Done** folds it again (remembered; opening it folds the spoken cues). A warning (*The set has a click track too: you'll hear both.*) shows also while folded. **Accent on the one** is off unless you turn it on: the same click on every beat can't land wrong when a song changes time signature. |
@@ -1115,6 +1115,26 @@ set where it is, dim, with *not tonight* where its length was, and the line unde
 
 **Play it tonight** (the same menu) brings it back. It's one step for Undo, moves with the song, and is saved in the
 set: next week it's still left out until you say otherwise.
+
+**The shelf: songs you don't play for now.** Right-click a song, **Put on the shelf**. It goes out of the set with
+everything that's its: its audio clips on every track, its tempo and time signatures, its Helix and other MIDI changes,
+its count-ins and spoken words, its part markers, its song settings, and its light show parts with the My looks they
+use. The songs after it close up. The **Shelf** button under the songs says how many are on it (*Shelf: 2*); its menu
+has each song with **Put back at the end of the set**, **Put back after** the selected song, **Put back at the start
+of the set**, **Export as a song file...** and **Take it off the shelf...** (for good, after a question). The shelf is
+saved in the set file; *Save as* and *Save as a zip* take the shelved songs' audio files along. Putting a song on the
+shelf and back are one step each for Undo. Use **Not tonight** for a song you skip at one gig, the shelf for a song
+that's out of the set for a while.
+
+**A song as a file, and songs from another set.** Right-click a song (or a song on the shelf), **Export as a song
+file...**: a *.hedronsong* file, a zip with the song, its light show parts and looks, and its audio files. **Import a
+song file...** (the Shelf button's menu, or the Set menu) puts it at the end of the set: its audio files are unpacked
+next to the set (*Songs/<name>/* in the set's folder; *Music/Hedron songs/* for a set that isn't saved yet).
+**Songs from another set...** (same menus) opens another set and lists its songs and its shelf's: pick one (or *All
+songs*) and it's copied to the end of this set, nothing to export first. Either way the song's tracks go onto this
+set's tracks of the same name (a track it needs that isn't there is made), and its own looks go into this show's My
+looks: the same look where it's there already, else a free slot (if My looks are full, Hedron says which part uses
+the look that's in its slot here). Its factory looks are the same in every set, made for this set's lights.
 
 What belongs to a song is what *starts* in it (a Helix change REAPER put a hair before the song's start counts as
 the song's). A spoken cue (a sound on a *Cues* track) that starts in the last four seconds before a song and runs a

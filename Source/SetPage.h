@@ -49,6 +49,8 @@ private:
     void showFileMenu();
     void showVoiceMenu();
     void songMenu (int song);
+    void addShelfItems (juce::PopupMenu&);           // the shelf's songs and the song file items (ids 2000 and up)
+    bool shelfPicked (int id);                       // true when the id was one of those
     void trackMenu (int track);
     void showEmpty (bool empty);
     int songUnder (int x, int y) const;    // the song row at a point of the page, -1: none
@@ -65,6 +67,7 @@ private:
 
     // the top row
     juce::TextButton fileButton { "Set" }, saveButton { "Save set" }, addSongButton { "+ Song" }, undoButton { "Undo" };
+    juce::TextButton shelfButton { "Shelf" };       // the songs on the shelf, song files, songs from another set
     juce::Label whereLabel, whereLine;
     std::unique_ptr<OfferBar> offerBar;
     std::unique_ptr<StartPanel> startPanel;

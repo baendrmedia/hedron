@@ -5,7 +5,8 @@ namespace sl
 
 /** The .hedronset file: one JSON object,
         { "format": "hedronset", "version": 1, "masterVolume", "masterOutputs", "tempo", "markers", "tracks",
-          "metronome", "cues", "samplePads", "songOptions", "countIns", "say", "show" }
+          "metronome", "cues", "samplePads", "songOptions", "countIns", "say", "show", "shelf" }
+    "shelf": the songs put on the shelf, each a set of this kind with one song (without a shelf of its own).
     Paths (clip files, the cue folder) are stored exactly as the set holds them, so relative stays relative.
     Missing fields load as the structs' defaults, so older or hand-written files open.
 
@@ -270,7 +271,14 @@ bool saveSet (const ShowSet& set, const juce::File& file, juce::String& error)
     return writeSetText (setToText (set), file, error);
 }
 
+juce::var setToVar (const ShowSet& set);
+
 juce::String setToText (const ShowSet& set)
+{
+    return juce::JSON::toString (setToVar (set), false);
+}
+
+juce::var setToVar (const ShowSet& set)
 {
     auto* root = new juce::DynamicObject();
     juce::var rootVar (root);
@@ -361,7 +369,13 @@ juce::String setToText (const ShowSet& set)
 
     root->setProperty ("show", showToVar (set.show));
 
-    return juce::JSON::toString (rootVar, false);
+    if (! set.shelf.empty())
+    {
+        juce::Array<juce::var> shelf;
+        for (const auto& song : set.shelf) shelf.add (setToVar (song));
+        root->setProperty ("shelf", shelf);
+    }
+    return rootVar;
 }
 
 bool writeSetText (const juce::String& text, const juce::File& file, juce::String& error, bool keepBak)
@@ -413,14 +427,24 @@ bool writeSetText (const juce::String& text, const juce::File& file, juce::Strin
     return true;
 }
 
+namespace
+{
+bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, juce::String& error);
+}
+
 bool loadSet (const juce::File& file, ShowSet& out, juce::String& error)
 {
     error.clear();
     if (! file.existsAsFile())
         return failWith (error, "The set " + file.getFullPathName() + " doesn't exist.");
+    return setFromText (file.loadFileAsString(), file, out, error);
+}
 
+bool setFromText (const juce::String& text, const juce::File& file, ShowSet& out, juce::String& error)
+{
+    error.clear();
     juce::var root;
-    auto res = juce::JSON::parse (file.loadFileAsString(), root);
+    auto res = juce::JSON::parse (text, root);
     if (res.failed() || ! root.isObject())
         return failWith (error, file.getFileName() + " isn't a Hedron set (not valid JSON).");
     if (getOr<juce::String> (root, "format", {}) != "hedronset")
@@ -429,7 +453,13 @@ bool loadSet (const juce::File& file, ShowSet& out, juce::String& error)
     if (version > kFormatVersion)
         return failWith (error, file.getFileName() + " was made by a newer Hedron (set version " + juce::String (version)
                                     + ", this Hedron reads up to " + juce::String (kFormatVersion) + "). Update Hedron to open it.");
+    return setFromVar (root, file, out, error);
+}
 
+namespace
+{
+bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, juce::String& error)
+{
     ShowSet s;
     s.file = file;
     s.masterVolume = getOr (root, "masterVolume", 1.0f);
@@ -527,8 +557,17 @@ bool loadSet (const juce::File& file, ShowSet& out, juce::String& error)
     if (show.isObject() || show.isArray()) s.show = juce::JSON::toString (show, true);
     else if (! show.isVoid()) s.show = show.toString();
 
+    if (auto* a = root.getProperty ("shelf", juce::var()).getArray())
+        for (auto& e : *a)
+        {
+            ShowSet song;
+            if (e.isObject() && setFromVar (e, file, song, error)) { song.shelf.clear(); s.shelf.push_back (std::move (song)); }
+            error.clear();
+        }
+
     out = std::move (s);
     return true;
+}
 }
 
 } // namespace sl

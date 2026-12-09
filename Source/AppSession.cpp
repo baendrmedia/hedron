@@ -194,6 +194,7 @@ struct AppSession::DirtyCheck final : juce::Thread
     of a file at a time, so it can be stopped. The set file itself is written by the session once it's done. */
 struct AppSession::CollectThread final : juce::Thread
 {
+    bool song = false;   // a song file (exportSong), not the set
     CollectThread (ShowSet s, juce::File target, juce::File z)
         : juce::Thread ("Hedron save as"), set (std::move (s)), setFile (std::move (target)), zip (std::move (z)) {}
     ~CollectThread() override { signalThreadShouldExit(); waitForThreadToExit (-1); }   // a stopped copy cleans up after itself
@@ -861,7 +862,15 @@ void AppSession::replaceSet (ShowSet s, bool loadShow)
 
 void AppSession::newSet()
 {
-    askToSave ([this] { lastReport.clear(); replaceSet (emptySet(), false); });
+    askToSave ([this]
+    {
+        lastReport.clear();
+        // the light show keeps the rig, the looks and the pads, but not the last set's songs and their parts: they
+        // aren't this set's (in REAPER a song may stay without its region; in the app every song is one of the set's)
+        processor.editShow ([] (Show& sh) { sh.songs.clear(); });
+        processor.setSongPointer (0, -1);
+        replaceSet (emptySet(), false);
+    });
 }
 
 void AppSession::openSet()
@@ -1322,7 +1331,7 @@ void AppSession::finishCollect()
     }
     if (zip)
     {
-        say ("Written \"" + t->zip.getFileName() + "\": the set and " + files ((int) plan.copies.size()) + ", " + megabytes (plan.totalBytes));
+        say ("Written \"" + t->zip.getFileName() + "\": the " + juce::String (t->song ? "song" : "set") + " and " + files ((int) plan.copies.size()) + ", " + megabytes (plan.totalBytes));
         if (missingText.isNotEmpty())
             tell ("Written, without the missing files", "\"" + t->zip.getFileName() + "\" is written." + missingText, true);
         sendChangeMessage();
@@ -1667,6 +1676,234 @@ bool AppSession::moveSong (int from, int to)
     const auto now = songsOf (set());
     seek (set().songEntry (now[(size_t) to].start, to > 0 ? now[(size_t) to - 1].start : -1.0e18));
     return true;
+}
+
+//==============================================================================
+// A song on its own: the shelf, song files, songs from another set
+
+bool AppSession::changeSongs (const juce::String& name, const std::function<bool (ShowSet&, Show&)>& change)
+{
+    if (isPlaying()) { tell ("Stop the set first", "Songs go on the shelf, back into the set and in from files while the set stands still.", false); return false; }
+    processor.editShow ([this] (Show& sh) { followRegions (sh.songs, set().markers); });
+    struct Light { std::vector<Song> songs; std::vector<Preset> presets; std::vector<HandLook> handLooks; };
+    auto read = [this] { return processor.readShow ([] (const Show& sh) { return Light { sh.songs, sh.presets, sh.handLooks }; }); };
+    auto trialSet = set();
+    Show trialShow = processor.readShow ([] (const Show& sh) { return sh; });
+    if (! change (trialSet, trialShow)) return false;
+    const auto before = read();
+    const Light after { trialShow.songs, trialShow.presets, trialShow.handLooks };
+    auto put = [this] (const Light& l)
+    {
+        processor.editShow ([&l] (Show& sh) { sh.songs = l.songs; sh.presets = l.presets; sh.handLooks = l.handLooks; });
+        const int n = processor.readShow ([] (const Show& sh) { return (int) sh.songs.size(); });
+        if (processor.getCurrentSong() >= n) processor.setSongPointer (juce::jmax (0, n - 1), -1);
+        sendChangeMessage();
+    };
+    doc.edit (name, [&trialSet] (ShowSet& s) { s = trialSet; });
+    put (after);
+    processor.getReaper().appNoteStep (name, [put, before] { put (before); }, [put, after] { put (after); });
+    return true;
+}
+
+bool AppSession::shelveSong (int song)
+{
+    const auto songs = songsOf (set());
+    if (! juce::isPositiveAndBelow (song, (int) songs.size())) return false;
+    const auto name = songs[(size_t) song].name;
+    return changeSongs ("Put \"" + name + "\" on the shelf", [song] (ShowSet& s, Show& sh)
+    {
+        auto alone = songAlone (s, sh, song);
+        if (songsOf (alone).empty()) return false;
+        takeOutSong (s, sh, song);
+        alone.shelf.clear();
+        s.shelf.push_back (std::move (alone));
+        return true;
+    });
+}
+
+bool AppSession::putBackFromShelf (int shelfIndex, int place)
+{
+    if (! juce::isPositiveAndBelow (shelfIndex, (int) set().shelf.size())) return false;
+    const auto shelved = songsOf (set().shelf[(size_t) shelfIndex]);
+    const auto name = shelved.empty() ? juce::String ("the song") : shelved[0].name;
+    songNotes.clear();
+    juce::StringArray notes;
+    const bool done = changeSongs ("Put \"" + name + "\" back", [&] (ShowSet& s, Show& sh)
+    {
+        const auto alone = s.shelf[(size_t) shelfIndex];
+        if (putSong (s, sh, alone, place, &notes) < 0) return false;
+        s.shelf.erase (s.shelf.begin() + shelfIndex);
+        return true;
+    });
+    songNotes = notes;
+    if (done && ! notes.isEmpty()) tell ("\"" + name + "\" is back", notes.joinIntoString ("\n"), false);
+    return done;
+}
+
+void AppSession::dropFromShelf (int shelfIndex)
+{
+    if (! juce::isPositiveAndBelow (shelfIndex, (int) set().shelf.size())) return;
+    const auto shelved = songsOf (set().shelf[(size_t) shelfIndex]);
+    const auto name = shelved.empty() ? juce::String ("the song") : shelved[0].name;
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle ("Take \"" + name + "\" off the shelf?")
+                                      .withMessage ("It goes out of the set for good, with its lights and MIDI changes (its audio files stay on the disk). "
+                                                    "Undo brings it back. To keep a copy, export it as a song file first.")
+                                      .withButton ("Take it off", 1).withButton ("Cancel", 0),
+                                  [this, shelfIndex, name] (int r)
+    {
+        if (r != 1 || ! juce::isPositiveAndBelow (shelfIndex, (int) set().shelf.size())) return;
+        doc.edit ("Take \"" + name + "\" off the shelf", [shelfIndex] (ShowSet& s) { s.shelf.erase (s.shelf.begin() + shelfIndex); });
+    });
+}
+
+void AppSession::exportSong (int song, int shelfIndex)
+{
+    if (collecting()) { tell ("Still saving", "Hedron is still saving: " + collectLine(), false); return; }
+    processor.editShow ([this] (Show& sh) { followRegions (sh.songs, set().markers); });
+    ShowSet alone;
+    if (shelfIndex >= 0)
+    {
+        if (! juce::isPositiveAndBelow (shelfIndex, (int) set().shelf.size())) return;
+        alone = set().shelf[(size_t) shelfIndex];
+    }
+    else
+        alone = songAlone (set(), processor.readShow ([] (const Show& sh) { return sh; }), song);
+    const auto songs = songsOf (alone);
+    if (songs.empty()) return;
+    const auto name = juce::File::createLegalFileName (songs[0].name.isNotEmpty() ? songs[0].name : juce::String ("Song"));
+    const auto where = set().file != juce::File() ? set().file.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    pickFiles (chooser, "Export the song", where.getChildFile (name + ".hedronsong"), "*.hedronsong",
+               juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+               [this, alone] (const juce::Array<juce::File>& picked)
+    {
+        auto file = picked.getFirst();
+        if (file == juce::File() || collecting()) return;
+        if (! file.hasFileExtension ("hedronsong")) file = file.withFileExtension ("hedronsong");
+        // a zip like a set's: <name>/<name>.hedronset and <name>/Media/...
+        const auto folder = file.getParentDirectory().getChildFile (file.getFileNameWithoutExtension());
+        collector = std::make_unique<CollectThread> (alone, folder.getChildFile (folder.getFileName() + ".hedronset"), file);
+        collector->song = true;
+        collectDone = nullptr;
+        collectSaid.clear();
+        collector->startThread (juce::Thread::Priority::low);
+        collectTimer.startTimer (100);
+        sendChangeMessage();
+    });
+}
+
+juce::File AppSession::songFolderFor (const juce::String& name) const
+{
+    const auto base = set().file != juce::File() ? set().file.getParentDirectory().getChildFile ("Songs")
+                                                 : juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Hedron songs");
+    return base.getNonexistentChildFile (juce::File::createLegalFileName (name.isNotEmpty() ? name : juce::String ("Song")), {}, true);
+}
+
+void AppSession::importSongFile()
+{
+    const auto where = set().file != juce::File() ? set().file.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    pickFiles (chooser, "Import a song", where, "*.hedronsong",
+               juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+               [this] (const juce::Array<juce::File>& picked) { if (picked.getFirst().existsAsFile()) importSongFile (picked.getFirst()); });
+}
+
+bool AppSession::importSongFile (const juce::File& file)
+{
+    auto fail = [this, &file] (const juce::String& why)
+    {
+        tell ("Couldn't import \"" + file.getFileName() + "\"", why, true);
+        return false;
+    };
+    juce::ZipFile zip (file);
+    // the song's set in it: <name>/<name>.hedronset
+    int entry = -1;
+    for (int i = 0; i < zip.getNumEntries(); ++i)
+        if (zip.getEntry (i)->filename.endsWithIgnoreCase (".hedronset")) { entry = i; break; }
+    if (entry < 0) return fail ("It isn't a Hedron song file (there is no song in it).");
+    const auto inner = zip.getEntry (entry)->filename.replaceCharacter ('\\', '/');
+    const auto top = inner.upToFirstOccurrenceOf ("/", false, false);
+    const auto folder = songFolderFor (top.isNotEmpty() && inner.contains ("/") ? top : file.getFileNameWithoutExtension());
+    // unpacked in a folder of its own: its set file and its Media
+    if (! folder.createDirectory()) return fail ("Hedron couldn't make the folder " + folder.getFullPathName() + ".");
+    const auto tmp = folder.getChildFile (".unpacking");
+    if (zip.uncompressTo (tmp).failed()) { tmp.deleteRecursively(); folder.deleteRecursively(); return fail ("The file is damaged (it couldn't be unpacked)."); }
+    const auto from = inner.contains ("/") ? tmp.getChildFile (top) : tmp;
+    for (const auto& f : from.findChildFiles (juce::File::findFilesAndDirectories, false)) f.moveFileTo (folder.getChildFile (f.getFileName()));
+    tmp.deleteRecursively();
+    ShowSet alone;
+    juce::String error;
+    const auto setFile = folder.getChildFile (inner.fromLastOccurrenceOf ("/", false, false));
+    if (! loadSet (setFile, alone, error) || songsOf (alone).empty()) { folder.deleteRecursively(); return fail (error.isNotEmpty() ? error : juce::String ("There is no song in it.")); }
+    const auto name = songsOf (alone)[0].name;
+    juce::StringArray notes;
+    const bool done = changeSongs ("Import \"" + name + "\"", [&] (ShowSet& s, Show& sh) { return putSong (s, sh, alone, 1 << 20, &notes) >= 0; });
+    songNotes = notes;
+    if (! done) return false;
+    tell ("\"" + name + "\" is in the set", "It's at the end of the set, with its tracks, lights and MIDI changes. Its audio files are in "
+          + folder.getFullPathName() + "." + (notes.isEmpty() ? juce::String() : "\n\n" + notes.joinIntoString ("\n")), false);
+    return true;
+}
+
+void AppSession::songsFromAnotherSet()
+{
+    const auto where = set().file != juce::File() ? set().file.getParentDirectory().getParentDirectory() : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    pickFiles (chooser, "Songs from another set", where, "*.hedronset",
+               juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectDirectories,
+               [this] (const juce::Array<juce::File>& picked) { if (picked.getFirst().exists()) songsFromSet (picked.getFirst()); });
+}
+
+void AppSession::songsFromSet (const juce::File& picked)
+{
+    const auto file = picked.isDirectory() ? setInFolder (picked) : picked;
+    ShowSet other;
+    juce::String error;
+    if (file == juce::File() || ! loadSet (file, other, error)) { tell ("Couldn't open that set", error.isNotEmpty() ? error : juce::String ("There's no set in that folder."), true); return; }
+    const auto songs = songsOf (other);
+    if (songs.empty() && other.shelf.empty()) { tell ("No songs in it", "\"" + file.getFileNameWithoutExtension() + "\" has no songs.", false); return; }
+    juce::PopupMenu menu;
+    menu.addSectionHeader ("Songs of \"" + file.getFileNameWithoutExtension() + "\": to the end of this set");
+    if (songs.size() > 1) menu.addItem (1, "All " + juce::String ((int) songs.size()) + " songs");
+    for (size_t i = 0; i < songs.size(); ++i) menu.addItem (100 + (int) i, songs[i].name);
+    if (! other.shelf.empty())
+    {
+        menu.addSectionHeader ("On its shelf");
+        for (size_t i = 0; i < other.shelf.size(); ++i)
+        {
+            const auto sh = songsOf (other.shelf[i]);
+            menu.addItem (1000 + (int) i, sh.empty() ? juce::String ("(no name)") : sh[0].name);
+        }
+    }
+    menu.showMenuAsync ({}, [this, other, n = (int) songs.size()] (int r)
+    {
+        std::vector<int> pick, shelved;
+        if (r == 1) for (int i = 0; i < n; ++i) pick.push_back (i);
+        else if (r >= 1000) shelved.push_back (r - 1000);
+        else if (r >= 100) pick.push_back (r - 100);
+        if (! pick.empty() || ! shelved.empty()) addSongsFrom (other, pick, shelved);
+    });
+}
+
+bool AppSession::addSongsFrom (const ShowSet& other, const std::vector<int>& songs, const std::vector<int>& shelved)
+{
+    Show otherShow;
+    juce::String error;
+    if (other.show.isNotEmpty()) Show::fromVar (juce::JSON::parse (other.show), otherShow, error);
+    std::vector<ShowSet> alones;
+    for (int k : songs) if (auto a = songAlone (other, otherShow, k); ! songsOf (a).empty()) alones.push_back (std::move (a));
+    for (int k : shelved) if (juce::isPositiveAndBelow (k, (int) other.shelf.size())) alones.push_back (other.shelf[(size_t) k]);
+    if (alones.empty()) return false;
+    juce::StringArray notes;
+    const auto first = songsOf (alones.front())[0].name;
+    const bool done = changeSongs (alones.size() == 1 ? "Add \"" + first + "\" from another set" : "Add " + juce::String ((int) alones.size()) + " songs from another set",
+                                   [&] (ShowSet& s, Show& sh)
+    {
+        for (const auto& a : alones) if (putSong (s, sh, a, 1 << 20, &notes) < 0) return false;
+        return true;
+    });
+    songNotes = notes;
+    if (done && ! notes.isEmpty()) tell ("Songs added", notes.joinIntoString ("\n"), false);
+    return done;
 }
 
 //==============================================================================

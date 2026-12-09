@@ -1234,7 +1234,7 @@ first song.</p>
 </tr>
 <tr>
 <td><strong>Songs</strong></td>
-<td>The songs in order, and under them how many and how long together, and <strong>+ Song</strong>: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for <strong>Song settings...</strong>, rename, <strong>Not tonight</strong> (see below), move, take out, or say what happens after it (<strong>Wait for PLAY</strong> or <strong>Go on into the next song</strong>, see below). A long name is shown smaller on two lines; the tooltip has it in full.</td>
+<td>The songs in order, and under them how many and how long together, and <strong>+ Song</strong>: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for <strong>Song settings...</strong>, rename, <strong>Not tonight</strong> and <strong>Put on the shelf</strong> (see below), <strong>Export as a song file...</strong>, move, take out, or say what happens after it (<strong>Wait for PLAY</strong> or <strong>Go on into the next song</strong>, see below). A long name is shown smaller on two lines; the tooltip has it in full.</td>
 </tr>
 <tr>
 <td><strong>Tracks</strong></td>
@@ -1319,6 +1319,24 @@ set where it is, dim, with <em>not tonight</em> where its length was, and the li
 </ul>
 <p><strong>Play it tonight</strong> (the same menu) brings it back. It's one step for Undo, moves with the song, and is saved in the
 set: next week it's still left out until you say otherwise.</p>
+<p><strong>The shelf: songs you don't play for now.</strong> Right-click a song, <strong>Put on the shelf</strong>. It goes out of the set with
+everything that's its: its audio clips on every track, its tempo and time signatures, its Helix and other MIDI changes,
+its count-ins and spoken words, its part markers, its song settings, and its light show parts with the My looks they
+use. The songs after it close up. The <strong>Shelf</strong> button under the songs says how many are on it (<em>Shelf: 2</em>); its menu
+has each song with <strong>Put back at the end of the set</strong>, <strong>Put back after</strong> the selected song, <strong>Put back at the start
+of the set</strong>, <strong>Export as a song file...</strong> and <strong>Take it off the shelf...</strong> (for good, after a question). The shelf is
+saved in the set file; <em>Save as</em> and <em>Save as a zip</em> take the shelved songs' audio files along. Putting a song on the
+shelf and back are one step each for Undo. Use <strong>Not tonight</strong> for a song you skip at one gig, the shelf for a song
+that's out of the set for a while.</p>
+<p><strong>A song as a file, and songs from another set.</strong> Right-click a song (or a song on the shelf), <strong>Export as a song
+file...</strong>: a <em>.hedronsong</em> file, a zip with the song, its light show parts and looks, and its audio files. <strong>Import a
+song file...</strong> (the Shelf button's menu, or the Set menu) puts it at the end of the set: its audio files are unpacked
+next to the set (<em>Songs/&lt;name&gt;/</em> in the set's folder; <em>Music/Hedron songs/</em> for a set that isn't saved yet).
+<strong>Songs from another set...</strong> (same menus) opens another set and lists its songs and its shelf's: pick one (or <em>All
+songs</em>) and it's copied to the end of this set, nothing to export first. Either way the song's tracks go onto this
+set's tracks of the same name (a track it needs that isn't there is made), and its own looks go into this show's My
+looks: the same look where it's there already, else a free slot (if My looks are full, Hedron says which part uses
+the look that's in its slot here). Its factory looks are the same in every set, made for this set's lights.</p>
 <p>What belongs to a song is what <em>starts</em> in it (a Helix change REAPER put a hair before the song's start counts as
 the song's). A spoken cue (a sound on a <em>Cues</em> track) that starts in the last four seconds before a song and runs a
 second or more into it announces that song: it goes with the song it opens. Any other sound that starts at the end of

@@ -894,6 +894,16 @@ SetPage::SetPage (AppSession& s) : session (s)
     saveButton.onClick = [this] { session.save(); };
     saveButton.setTooltip ("Saves the set (Cmd/Ctrl+S). Hedron also keeps a copy every few minutes, in case the computer goes down.");
     addSongButton.onClick = [this] { session.addSongFromFiles(); };
+    shelfButton.setTitle ("Shelf");
+    shelfButton.setTooltip ("Songs you don't play for now: right-click a song > Put on the shelf. They stay in the set with everything "
+                            "that's theirs, and go back in from here. Also: songs from a song file or from another set.");
+    shelfButton.onClick = [this]
+    {
+        juce::PopupMenu menu;
+        addShelfItems (menu);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (shelfButton), [this] (int r) { shelfPicked (r); });
+    };
+    addAndMakeVisible (shelfButton);
     addSongButton.setTooltip ("A new song at the end of the set, from its audio files: the backing track, a click, a guide... Hedron asks what each file is and the song's tempo.");
     undoButton.onClick = [this] { session.undo(); };
     styleSectionLabel (whereLabel, "Playing at");
@@ -1208,7 +1218,7 @@ SetPage::SetPage (AppSession& s) : session (s)
     // everything under the top row: there once the set has a song
     startPanel = std::make_unique<StartPanel> (*this);
     addChildComponent (*startPanel);
-    setParts = { &addSongButton, &tracksEdit, &metroSummary, &metroEdit, &cuesSummary, &cuesEdit,
+    setParts = { &addSongButton, &shelfButton, &tracksEdit, &metroSummary, &metroEdit, &cuesSummary, &cuesEdit,
                  &songsHeading, &songView, &songsHint, &tracksHeading, &colName, &colKind, &colGoes, &colVolume, &allTracks, &trackView, &tracksHint, &addTrackButton, &padsHeading, &padsSummary, &padsToggle,
                  &metroHeading, &metroVolumeLabel, &metroStatus, &metroOn, &metroCountIn, &metroAccent, &metroSound, &metroSub, &metroVolume,
                  &cuesHeading, &cuesVolumeLabel, &cuesStatus, &cuesOn, &cuesNames, &cuesCount, &cuesParts, &cuesVolume, &cuesVoice, &cuesFolder, &cuesListen,
@@ -1402,6 +1412,7 @@ void SetPage::refresh()
     showEmpty (songs.empty());
     updatePadsSummary();
     songsHint.setText (setTotalText (set, songs), juce::dontSendNotification);
+    shelfButton.setButtonText (set.shelf.empty() ? juce::String ("Shelf") : "Shelf: " + juce::String ((int) set.shelf.size()));
     const double now = juce::Time::getMillisecondCounterHiRes();
     const bool lookAtFiles = now - checkedAt > 900.0;   // the check reads the disk: not on every step of a slider
     if (lookAtFiles)
@@ -1639,6 +1650,8 @@ void SetPage::resized()
         songsHeading.setBounds (p.removeFromTop (28));
         auto foot = p.removeFromBottom (28);
         addSongButton.setBounds (foot.removeFromRight (80));
+        foot.removeFromRight (6);
+        shelfButton.setBounds (foot.removeFromRight (90));
         songsHint.setBounds (foot.withTrimmedRight (6));
         p.removeFromBottom (6);
         songView.setBounds (p);
@@ -1934,6 +1947,8 @@ void SetPage::showFileMenu()
     // (+ Song, + Track and Find missing files are buttons on the page: not here a second time)
     menu.addItem (10, "Line up the original songs and drums with the click", session.hasOriginalSongs() && ! session.lineUpRunning());
     menu.addSeparator();
+    addShelfItems (menu);
+    menu.addSeparator();
     menu.addItem (15, "Record... (what to record here)");
     menu.addItem (16, "Recordings...");
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this, recents] (int result)
@@ -1954,6 +1969,7 @@ void SetPage::showFileMenu()
             case 16: open (makeRecordSheet (session, "takes")); break;
             case 10: session.lineUpWithClick(); break;
             default:
+                if (shelfPicked (result)) break;
                 if (result >= 100 && result - 100 < recents.size())
                 {
                     const juce::File f (recents[result - 100]);
@@ -1998,6 +2014,48 @@ void SetPage::showVoiceMenu()
     });
 }
 
+void SetPage::addShelfItems (juce::PopupMenu& menu)
+{
+    const auto& set = session.set();
+    const bool still = ! session.isPlaying();
+    const auto songs = songsOf (set);
+    const int after = juce::jlimit (-1, (int) songs.size() - 1, selectedSong);
+    menu.addSectionHeader (set.shelf.empty() ? juce::String ("Shelf: no songs on it (right-click a song > Put on the shelf)")
+                                             : "Shelf: songs not played for now");
+    for (int i = 0; i < (int) set.shelf.size() && i < 100; ++i)
+    {
+        const auto sh = songsOf (set.shelf[(size_t) i]);
+        const auto name = sh.empty() ? juce::String ("(no name)") : sh[0].name;
+        juce::PopupMenu one;
+        one.addItem (2000 + i * 10, "Put back at the end of the set", still);
+        if (after >= 0 && after < (int) songs.size() - 1)
+            one.addItem (2001 + i * 10, "Put back after \"" + songs[(size_t) after].name + "\"", still);
+        one.addItem (2002 + i * 10, "Put back at the start of the set", still && ! songs.empty());
+        one.addSeparator();
+        one.addItem (2003 + i * 10, "Export as a song file...", ! session.collecting());
+        one.addItem (2004 + i * 10, "Take it off the shelf...");
+        menu.addSubMenu (name, one);
+    }
+    menu.addSeparator();
+    menu.addItem (3000, "Import a song file...", still);
+    menu.addItem (3001, "Songs from another set...", still);
+}
+
+bool SetPage::shelfPicked (int id)
+{
+    if (id == 3000) { session.importSongFile(); return true; }
+    if (id == 3001) { session.songsFromAnotherSet(); return true; }
+    if (id < 2000 || id >= 3000) return false;
+    const int i = (id - 2000) / 10, what = (id - 2000) % 10;
+    const int n = (int) songsOf (session.set()).size();
+    if (what == 0) session.putBackFromShelf (i, n);
+    if (what == 1) { if (session.putBackFromShelf (i, selectedSong + 1)) selectSong (selectedSong + 1); }
+    if (what == 2) session.putBackFromShelf (i, 0);
+    if (what == 3) session.exportSong (-1, i);
+    if (what == 4) session.dropFromShelf (i);
+    return true;
+}
+
 void SetPage::songMenu (int song)
 {
     const auto songs = songsOf (session.set());
@@ -2018,6 +2076,8 @@ void SetPage::songMenu (int song)
     menu.addSeparator();
     // left out for tonight without taking it out of the set
     menu.addItem (22, leftOut ? "Play it tonight" : "Not tonight  (it stays in the set, PLAY passes over it)");
+    menu.addItem (25, "Put on the shelf  (out of the set for now, kept with everything that's its)", still);
+    menu.addItem (26, "Export as a song file...", ! session.collecting());
     if (session.hasOriginalSongs ({ song }))
         menu.addItem (23, "Line up the original song and drums with the click", ! session.lineUpRunning());
     if (song < (int) songs.size() - 1)
@@ -2041,6 +2101,8 @@ void SetPage::songMenu (int song)
         if (result == 22)
             session.edit (leftOut ? "Play it tonight" : "Not tonight", [number, leftOut] (ShowSet& set) { set.optionsFor (number).notTonight = ! leftOut; });
         if (result == 4) open (makeSongSheet (session, song));
+        if (result == 25) session.shelveSong (song);
+        if (result == 26) session.exportSong (song);
         if (result == 24) session.addFilesToSong (song);
         if (result == 23) session.lineUpWithClick ({ song });
         if ((result == 20 && goesOn) || (result == 21 && ! goesOn))
