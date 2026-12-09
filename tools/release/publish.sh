@@ -1,38 +1,54 @@
 #!/bin/sh
-# Publishes a finished CI build as an update: the built plugin, app and manual (no source) go to the public
-# releases repository, tagged build-<run number>; Hedron's updater finds them there.
-#   tools/release/publish.sh <run id>
+# Publishes the next build (run from the private repository, on a clean, committed tree):
+#  1. the source: tools/release/export-public.sh puts it in the public repository, tagged build-<n> (the AGPL's
+#     "source for every build");
+#  2. the build: CI in the public repository (free there) builds that tag for Windows, macOS and Linux;
+#  3. the zips for the shop: Hedron-Windows.zip and Hedron-macOS.zip in ~/Desktop/Hedron build <n>, to upload there;
+# Then upload the zips to the shop and publish the product there, and only then announce it:
+#   tools/release/announce.sh <n>   the release on the releases page (what every installed Hedron's update check sees)
+#   tools/release/publish.sh
+# The shop's address is the first line of tools/release/shop-url.txt.
 set -e
-RUN="$1"
-REPO_SRC="baendrmedia/hedron"
-REPO_PUB="baendrmedia/hedron-releases"
-[ -n "$RUN" ] || { echo "usage: $0 <run id>"; exit 1; }
-NUM=$(gh run view "$RUN" --repo "$REPO_SRC" --json number --jq .number)
-SHA=$(gh run view "$RUN" --repo "$REPO_SRC" --json headSha --jq .headSha)
-WORK=$(mktemp -d)
-gh run download "$RUN" --repo "$REPO_SRC" --dir "$WORK"
-for P in Windows macOS; do
-  (cd "$WORK/Hedron-$P" && zip -qry "$WORK/Hedron-$P.zip" .)
-done
-# what's new: commit subjects since the previous published build
-PREV=$(gh release list --repo "$REPO_PUB" --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
-NOTES="$WORK/notes.md"
-if [ -n "$PREV" ] && PREV_SHA=$(gh release view "$PREV" --repo "$REPO_PUB" --json body --jq .body | sed -n 's/^Commit: //p' | head -1) && [ -n "$PREV_SHA" ]; then
-  gh api "repos/$REPO_SRC/compare/$PREV_SHA...$SHA" --jq '.commits[].commit.message | split("\n")[0] | "- " + .' > "$NOTES"
-else
-  gh api "repos/$REPO_SRC/commits?sha=$SHA&per_page=10" --jq '.[].commit.message | split("\n")[0] | "- " + .' > "$NOTES"
+DEV_DIR=$(git rev-parse --show-toplevel)
+PUB_SRC="baendrmedia/hedron"
+PUB_REL="baendrmedia/hedron-releases"
+PUBLIC_DIR="${HEDRON_PUBLIC_DIR:-$HOME/Code/hedron-public}"
+cd "$DEV_DIR"
+[ -z "$(git status --porcelain)" ] || { echo "Commit first: the build is made from what's committed."; exit 1; }
+SHOP=$(head -1 tools/release/shop-url.txt 2>/dev/null | tr -d '[:space:]')
+if [ -z "$SHOP" ]; then
+  SHOP="https://github.com/baendrmedia/hedron#get-it"
+  echo "No shop address in tools/release/shop-url.txt: the release points to $SHOP"
 fi
-printf '\nCommit: %s\n' "$SHA" >> "$NOTES"
-# Steinberg's ASIO Compatible logo and notices: the ASIO licence asks for them on every page offering the Windows build
-# (the logo, Resources/asio-compatible.png, and tools/release/releases-readme.md as README.md are in the releases
-# repository's root)
-cat >> "$NOTES" <<'NOTICE'
 
-<img src="https://raw.githubusercontent.com/baendrmedia/hedron-releases/main/asio-compatible.png" alt="ASIO Compatible" width="150">
+PREV=$(gh release list --repo "$PUB_REL" --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
+N=$(( ${PREV#build-} + 1 ))
+SHA=$(git rev-parse HEAD)
+echo "Publishing build $N from $SHA"
 
-ASIO is a registered trademark of Steinberg Media Technologies GmbH.
-ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.
-NOTICE
-gh release create "build-$NUM" --repo "$REPO_PUB" --title "Hedron build $NUM" --notes-file "$NOTES" \
-  "$WORK/Hedron-Windows.zip" "$WORK/Hedron-macOS.zip"
-echo "published build-$NUM"
+# 1. the source
+tools/release/export-public.sh "$PUBLIC_DIR" "Hedron build $N"
+(cd "$PUBLIC_DIR" && git tag "build-$N" && git push -q origin main "build-$N")
+
+# 2. the build
+gh workflow run Build --repo "$PUB_SRC" --ref "build-$N" -f build="$N"
+RUN=""
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  sleep 5
+  RUN=$(gh run list --repo "$PUB_SRC" --workflow Build --branch "build-$N" --limit 1 --json databaseId --jq '.[0].databaseId')
+  [ -n "$RUN" ] && break
+done
+[ -n "$RUN" ] || { echo "The build didn't start"; exit 1; }
+gh run watch "$RUN" --repo "$PUB_SRC" --exit-status
+
+# 3. the zips for the shop
+OUT="$HOME/Desktop/Hedron build $N"
+WORK=$(mktemp -d)
+mkdir -p "$OUT"
+gh run download "$RUN" --repo "$PUB_SRC" --dir "$WORK"
+for P in Windows macOS; do
+  (cd "$WORK/Hedron-$P" && zip -qry "$OUT/Hedron-$P.zip" .)
+done
+
+printf '%s\n' "$SHA" > "$OUT/.commit"
+echo "Build $N is in $OUT. Upload both zips to the shop, publish the product there, then run: tools/release/announce.sh $N"

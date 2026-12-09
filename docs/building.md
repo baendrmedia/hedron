@@ -58,7 +58,12 @@ runs on distributions with glibc 2.35 or newer.
 | `Hedron-Linux` | `Hedron.vst3`, `Hedron` (standalone) + extras |
 
 Extras (all three): show example, box setup, songs, README, manual (html and md), note names, REAPER Lua script,
-starter project. `tools/release/publish.sh` publishes only the Windows and macOS artifacts; Linux is not published yet.
+starter project. `tools/release/publish.sh` makes a build: the source snapshot in the public repository (tag `build-<n>`), CI there
+(free for public repositories; artifacts kept one day), and the Windows and macOS zips in `~/Desktop/Hedron build <n>`
+for the shop (`tools/release/shop-url.txt`). After the zips are on the shop and the product is published,
+`tools/release/announce.sh <n>` makes the release on `baendrmedia/hedron-releases`: what's new (from the commits, or
+`tools/release/notes-<n>.md` if there is one), `Get it: <shop>`, the source link and the ASIO notices, no zips. Every
+installed Hedron's update check then offers the build and opens the shop page. Linux is not published yet.
 The Windows job builds with the ASIO SDK in `third_party/ASIOSDK`.
 
 ## Licences

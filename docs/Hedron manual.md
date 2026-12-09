@@ -60,9 +60,15 @@ and stops, **Cmd/Ctrl+Z** undoes (Shift: redo), **Cmd/Ctrl+S** saves the project
 on the Calibrate and Patch tabs open it at the right section.
 
 **Updates:** when there's internet, Hedron looks for a new version when it opens. If there is one, an **Update** button
-shows in the header. On the Help tab (under the contents) press **Install update**; on Windows, allow it when Windows
-asks. Then restart REAPER: it keeps using the old version until then. *Check for updates* looks again by hand. Without
-internet (at rehearsal), use the zip as before.
+shows in the header. On the Help tab (under the contents) press **Get build ...**: the download page opens in the
+browser; install the new build from there as you did the first time. (Builds that come with their files say
+**Install update** instead: it puts the new version in place, on Windows after you allow it, and REAPER uses it once
+restarted.) *Check for updates* looks again by hand.
+
+**Source code and builds:** Hedron is free software (GNU AGPLv3); its source code is at
+https://github.com/baendrmedia/hedron, free to build yourself. The ready-made builds on the download page (https://baendr.gumroad.com/l/wzhslk) are
+what supports the project. **About Hedron** (Mac: the Hedron menu; Windows: File) shows the build, the licence and where
+the source is.
 
 **Two themes:** *Terminal* (the amber CRT look) and *Glass* (dark liquid glass: clear rounded panels and buttons, the
 system font, easier to read). Switch on the **Look** tab, top right. The choice is saved on the

@@ -4,6 +4,10 @@ name: Build
 # or when a release tag like v1.0 is pushed, not on every change.
 on:
   workflow_dispatch:
+    inputs:
+      build:
+        description: "Build number (tools/release/publish.sh sets it; empty: the run number)"
+        required: false
   push:
     tags: ["v*"]
 
@@ -45,11 +49,11 @@ jobs:
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "macOS" ]; then
-            cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DHEDRON_BUILD=${{ github.run_number }}
+            cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DHEDRON_BUILD=${{ inputs.build || github.run_number }}
           elif [ "${{ runner.os }}" = "Linux" ]; then
-            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHEDRON_BUILD=${{ github.run_number }}
+            cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHEDRON_BUILD=${{ inputs.build || github.run_number }}
           else
-            cmake -B build -A x64 -DHEDRON_BUILD=${{ github.run_number }}
+            cmake -B build -A x64 -DHEDRON_BUILD=${{ inputs.build || github.run_number }}
           fi
 
       - name: Build
@@ -103,3 +107,5 @@ jobs:
         with:
           name: Hedron-${{ matrix.name }}
           path: dist
+          # (only until the publish script has fetched them: the builds are sold, the source is free)
+          retention-days: 1

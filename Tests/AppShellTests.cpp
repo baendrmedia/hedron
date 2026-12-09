@@ -5,6 +5,7 @@
 #include "../Source/RppImport.h"
 #include "../Source/GlowCache.h"
 #include "../Source/AppControl.h"
+#include "../Source/ReleaseNotes.h"
 
 #include <cmath>
 
@@ -1547,6 +1548,16 @@ void runAppShellTests (int& failures)
         APP_CHECK (nearly (set.tracks[(size_t) midi].playOffset, -0.067));
         APP_CHECK (set.tracks[(size_t) addMidiTrack (set, "Amp")].playOffset == 0.0);
         APP_CHECK (midiTimingText (67) == "67 ms early" && midiTimingText (-20) == "20 ms late" && midiTimingText (0) == "On time");
+        // a sold build's release notes: the download page from "Get it:", what's new without HTML, Get it or Commit
+        {
+            const juce::String body = "- Lights: the Enttec DMX USB Pro\n- About Hedron\n\nGet it: https://shop.example/hedron\n\nCommit: abc123\n\n"
+                                      "<img src=\"x.png\" alt=\"ASIO Compatible\">\n\nASIO is a registered trademark of Steinberg Media Technologies GmbH.";
+            APP_CHECK (releasenotes::getItUrl (body) == "https://shop.example/hedron");
+            const auto news = releasenotes::whatsNew (body);
+            APP_CHECK (news.startsWith ("- Lights: the Enttec") && news.contains ("ASIO is a registered") && ! news.contains ("Get it")
+                       && ! news.contains ("Commit") && ! news.contains ("<img"));
+            APP_CHECK (releasenotes::getItUrl ("- Fixes\nCommit: abc") .isEmpty() && releasenotes::getItUrl ("Get it: ftp://x").isEmpty());
+        }
         // the About box: the build, and Steinberg's ASIO notice word for word (its licence asks for it)
         APP_CHECK (aboutText (34).startsWith ("Build 34") && aboutText (0).startsWith ("A build made on this computer"));
         APP_CHECK (aboutText (34).contains ("GNU Affero General Public License") && aboutText (34).contains (kSourceUrl));

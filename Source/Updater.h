@@ -10,11 +10,13 @@
 namespace sl
 {
 
-/** Checks the public release page for a newer build and installs it over the running plugin (or app).
+/** Checks the public release page for a newer build and installs it over the running plugin (or app), or, for a
+    build that's sold, points to the page where it's downloaded.
 
-    Releases live in a public repository (only the built plugin and the manual, no source):
-    each release is tagged "build-<n>" and carries Hedron-Windows.zip and Hedron-macOS.zip.
-    Installing replaces the files on disk; the host keeps the old code loaded until it restarts. */
+    Releases live in a public repository (no source; the source is baendrmedia/hedron): each release is tagged
+    "build-<n>". It carries Hedron-Windows.zip and Hedron-macOS.zip (installed here: the files on disk are replaced,
+    the host keeps the old code loaded until it restarts), or only its notes with a "Get it: <address>" line
+    (ReleaseNotes.h): then "install" opens that page in the browser. */
 class Updater : public juce::ChangeBroadcaster,
                 private juce::Thread
 {
@@ -29,8 +31,9 @@ public:
 
     /** Looks for a newer build in the background. quiet: no "you're up to date" (used when the window opens). */
     void check (bool quiet);
-    /** Downloads and installs the newest build. */
+    /** Downloads and installs the newest build, or opens its download page (installsItself() false). */
     void install();
+    bool installsItself() const;
 
     State getState() const;
     juce::String getMessage() const;     // one line for the UI
@@ -51,7 +54,7 @@ private:
 
     mutable juce::CriticalSection lock;
     State state = State::Idle;
-    juce::String message, notes, assetUrl;
+    juce::String message, notes, assetUrl, pageUrl;
     std::atomic<int> latestBuild { 0 };
     std::atomic<bool> wantInstall { false }, quietCheck { false };
     std::atomic<bool> checkedThisSession { false };

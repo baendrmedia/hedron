@@ -1,6 +1,8 @@
 # hedron-releases
 
-Hedron light show plugin and app: built updates (no source). Each release has the macOS and the Windows build.
+The list of Hedron's builds: what's new in each, for the app's update check. Hedron's source code is free (AGPLv3) at
+https://github.com/baendrmedia/hedron; ready-made builds for Mac and Windows are on the download page each release
+links to ("Get it").
 
 The Windows app plays through ASIO® drivers.
 

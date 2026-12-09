@@ -700,6 +700,9 @@ struct AppScript::Run final : private juce::Timer
                 menu = *juce::MenuBarModel::getMacExtraAppleItemsMenu();
             }
             else
+           #else
+            // elsewhere the Hedron menu's items (About Hedron) are in File
+            if (index < 0 && path[0].trim() == "Hedron") index = model->getMenuBarNames().indexOf ("File");
            #endif
             {
                 if (index < 0) return "no such menu";

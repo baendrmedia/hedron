@@ -652,7 +652,7 @@ EditorContent::EditorContent (HedronProcessor& p)
     stageButton.onClick = [this] { showStage (! stageUp()); };
     addAndMakeVisible (stageButton);
 
-    updateButton.setTooltip ("A new version of Hedron is ready: open Help to install it.");
+    updateButton.setTooltip ("A new version of Hedron is out: open Help to get it.");
     updateButton.setColour (juce::TextButton::buttonColourId, colours::hot);
     updateButton.setColour (juce::TextButton::textColourOffId, colours::ink);
     updateButton.onClick = [this] { setCurrentTab (tabHelp); };

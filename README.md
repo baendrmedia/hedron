@@ -12,7 +12,8 @@ MIDI to a MIDI-to-DMX box, as DMX through an Enttec Open DMX or DMX USB Pro, or 
 - **Build it yourself, free:** see [docs/building.md](docs/building.md). Everything needed is in this repository
   (JUCE is fetched by CMake; the ASIO SDK for Windows is in `third_party/ASIOSDK`).
 - **Ready-made builds:** for those who'd rather not build it, and to support the project, builds for Mac and
-  Windows are sold for a few euros. Same code as here, nothing extra.
+  Windows are on [Gumroad](https://baendr.gumroad.com/l/wzhslk), pay what you want from a few euros. Same code as
+  here, nothing extra.
 
 ## Licence
 Hedron is free software: you can redistribute it and/or modify it under the terms of the **GNU Affero General Public

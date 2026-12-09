@@ -1,4 +1,5 @@
 #include "Updater.h"
+#include "ReleaseNotes.h"
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
@@ -90,9 +91,22 @@ void Updater::check (bool quiet)
     startThread();
 }
 
+bool Updater::installsItself() const
+{
+    const juce::ScopedLock sl (lock);
+    return assetUrl.isNotEmpty();
+}
+
 void Updater::install()
 {
     if (isThreadRunning() || getState() != State::Available) return;
+    if (! installsItself())
+    {
+        // a sold build: its download page opens in the browser
+        const auto page = [this] { const juce::ScopedLock sl (lock); return pageUrl; }();
+        if (page.isNotEmpty()) juce::URL (page).launchInDefaultBrowser();
+        return;
+    }
     wantInstall = true;
     startThread();
 }
@@ -134,12 +148,9 @@ void Updater::doCheck()
 
     {
         const juce::ScopedLock sl (lock);
-        // (without the page's own HTML, like the ASIO logo's <img> line: the notes show as plain text)
-        juce::StringArray lines;
-        lines.addLines (json.getProperty ("body", "").toString());
-        for (int i = lines.size(); --i >= 0;)
-            if (lines[i].trimStart().startsWith ("<")) lines.remove (i);
-        notes = lines.joinIntoString ("\n").trim();
+        const auto body = json.getProperty ("body", "").toString();
+        notes = releasenotes::whatsNew (body);
+        pageUrl = releasenotes::getItUrl (body);
         assetUrl = url;
     }
     latestBuild = build;
@@ -151,9 +162,14 @@ void Updater::doCheck()
                   "Developer build: updates are for installed builds (newest published: build " + juce::String (build) + ").");
         return;
     }
-    if (build <= currentBuild() || url.isEmpty())
+    const auto page = [this] { const juce::ScopedLock sl (lock); return pageUrl; }();
+    if (build <= currentBuild() || (url.isEmpty() && page.isEmpty()))
         setState (quietCheck ? State::Idle : State::UpToDate,
                   "You have the newest version (build " + juce::String (juce::jmax (build, currentBuild())) + ").");
+    else if (url.isEmpty())
+        // a sold build: the notes say where it's downloaded
+        setState (State::Available, "Build " + juce::String (build) + " is out (you have build " + juce::String (currentBuild())
+                                        + "). Get it from the download page.");
     else
         setState (State::Available, "Build " + juce::String (build) + " is ready (you have build " + juce::String (currentBuild()) + ").");
 }

@@ -485,6 +485,10 @@ void HelpPage::refreshUpdate()
     const auto notes = updater->getNotes();
     updStatus.setTooltip (notes.isNotEmpty() ? "What's new:\n" + notes : juce::String());
     installButton.setVisible (st == S::Available);
+    // a sold build is downloaded from its page (the shop), not installed from here
+    installButton.setButtonText (updater->installsItself() ? "Install update" : "Get build " + juce::String (updater->getLatestBuild()) + "...");
+    installButton.setTooltip (updater->installsItself() ? "Downloads the new version and puts it in place of this one. Restart REAPER afterwards."
+                                                        : "Opens the download page in the browser. Install the new build from there.");
     checkButton.setEnabled (st != S::Checking && st != S::Downloading);
     resized();
 }
