@@ -4,3 +4,4 @@
 - New set starts with an empty song list (it no longer brings the last set's songs into the light show).
 - Take a song out of the set: its lights go with it now (before, they stayed behind in the Show tab's list).
 - A song in the Show tab's list that isn't one of the set's songs (left over from an older build) can be removed there: select it, Remove.
+- A set whose song got paired with another set's first song (by an older build) gets its own song back.

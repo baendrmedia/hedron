@@ -1475,6 +1475,18 @@ static void testFollowRegions()
     CHECK (followRegions (set, regs));
     CHECK (set.size() == 3 && set[0].region == 1 && set[0].name == "Whispers in the Void" && set[1].region == 2
            && set[1].name == "Sturm und Drang" && set[2].name == "Encore");
+    // another set's songs were in the list when this set's song came (an older build): its first song was paired with
+    // the region by place, and the region's own song came in last. The region's own song takes it back, the paired
+    // one lets go (with its parts: a song left over, which the app's Show tab can remove)
+    std::vector<Song> carried;
+    carried.push_back ({ "Whispers in the Void", { { "Intro", 3 } }, 1, "Der Kaiser" });
+    carried.push_back ({ "In Plain Sight", {} });
+    carried.push_back ({ "Der Kaiser", {} });
+    std::vector<TimelineMarker> kaiser = { { 0.0, 300.0, true, 1, "Der Kaiser" } };
+    CHECK (followRegions (carried, kaiser));
+    CHECK (carried[2].region == 1 && carried[2].regionName == "Der Kaiser" && carried[0].region == -1 && carried[0].parts.size() == 1
+           && carried[0].name == "Whispers in the Void");
+    CHECK (! followRegions (carried, kaiser));
 
     // the count-in: bars before the bar the audio starts in, as far back as there are bars
     std::vector<GridLine> grid;

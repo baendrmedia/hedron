@@ -683,6 +683,20 @@ bool followRegions (std::vector<Song>& songs, const std::vector<TimelineMarker>&
         const auto* r = regions[k];
         const auto name = r->name.trim();
         auto it = std::find_if (songs.begin(), songs.end(), [&] (const Song& s) { return s.region == r->number; });
+        // linked only by its place in the setlist (its name was never the region's), while a song of exactly the
+        // region's name is free: that one is the region's (a light show brought over from another set paired its
+        // first song with this set's first region)
+        if (it != songs.end() && name.isNotEmpty() && ! it->name.trim().equalsIgnoreCase (name) && it->regionName.trim().equalsIgnoreCase (name))
+        {
+            const auto exact = unlinked ([&] (const Song& s) { return s.name.trim().equalsIgnoreCase (name); });
+            if (exact != songs.end())
+            {
+                it->region = -1;
+                it->regionName = {};
+                it = exact;
+                changed = true;
+            }
+        }
         if (it == songs.end() && name.isNotEmpty())
         {
             // the first time: the same name, else one name starting the other ("Whispers" / "Whispers in the Void")

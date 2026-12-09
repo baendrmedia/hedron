@@ -384,6 +384,7 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     }
 
     songList.setRowHeight (28);
+    songList.setTitle ("Show songs list");
     songList.setColour (juce::ListBox::outlineColourId, colours::outline);
     songList.setOutlineThickness (1);
     addAndMakeVisible (songList);
