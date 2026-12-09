@@ -1347,7 +1347,7 @@ void runAppShellTests (int& failures)
                 APP_CHECK (clip && back.shelf[0].show.contains ("B red"));
                 moveSetTo (back, shelved.file.getParentDirectory().getSiblingFile ("Elsewhere").getChildFile ("Set.hedronset"));
                 bool moved = false;
-                for (const auto& t : back.shelf[0].tracks) for (const auto& c : t.clips) moved = moved || c.file.endsWith ("Shelf test/B.wav");
+                for (const auto& t : back.shelf[0].tracks) for (const auto& c : t.clips) moved = moved || c.file.replaceCharacter ('\\', '/').endsWith ("Shelf test/B.wav");
                 APP_CHECK (moved && back.shelf[0].file == back.file);
             }
             // into an empty set: it starts the set
