@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en" data-mode="mono">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedron UI: Phosphor 2, Slab</title>
+<link rel="stylesheet" href="phosphor.css">
+<style>
+/* Phosphor 2, "Slab": no frames. Areas are soft filled slabs that glow a little brighter than the glass,
+   rows and controls are rounded blocks, and what is selected is a block lit all the way. The pages are on a rail at
+   the left, the song that plays fills a band across the top, and the transport floats as a dock. */
+.screen { display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); grid-template-areas: "rail util" "rail band" "rail main"; gap: .8rem 1.1rem; padding: 1.1rem 1.3rem 1rem 1.1rem; position: relative; }
+.b { display: inline-flex; align-items: center; justify-content: center; gap: .6ch; min-height: 2.1rem; padding: 0 1.5ch; border-radius: var(--r); background: var(--faint); white-space: nowrap; transition: background .12s, color .12s, box-shadow .2s, transform .08s; }
+.b:hover { background: var(--line); color: var(--hi); } .b:active { transform: scale(.96); }
+.b.on { background: var(--acc); color: var(--on); text-shadow: none; box-shadow: 0 0 16px var(--glow); }
+.b.sm { min-height: 1.7rem; padding: 0 1.1ch; } .b.ghost { background: none; color: var(--dim); } .b.ghost:hover { background: var(--faint); color: var(--hi); }
+.dimmed, .note { color: var(--dim); } .hi { color: var(--hi); } .num, .val { color: var(--num); font-variant-numeric: tabular-nums; } .grow { flex: 1; }
+.dot { width: .7rem; height: .7rem; border-radius: var(--r-s); background: var(--ok); box-shadow: 0 0 8px var(--ok); flex: none; }
+
+.card { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-radius: 24px; padding: 1rem 1.1rem; background: var(--well);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 45%, transparent), inset 0 0 30px color-mix(in srgb, var(--acc) 4%, transparent); transition: background .4s; }
+.card > h2 { font: inherit; color: var(--info); display: flex; gap: 1ch; align-items: center; margin-bottom: .6rem; min-height: 1.7rem; white-space: nowrap; }
+.card > h2 .r { margin-left: auto; display: flex; gap: .6ch; align-items: center; }
+.scroll { overflow: auto; min-height: 0; flex: 1; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.page.bloom > * { animation: bloom .45s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+@keyframes bloom { from { opacity: 0; transform: scale(.975); filter: brightness(2.5); } }
+
+/* rows are blocks */
+.rows li { display: grid; align-items: center; gap: 1ch; padding: .32rem 1.3ch; margin-bottom: 2px; cursor: pointer; white-space: nowrap; border-radius: var(--r); transition: background .14s, color .14s, box-shadow .2s; }
+.rows li:hover { background: var(--faint); color: var(--hi); }
+.rows li.cur, .rows li.cur:hover { background: var(--acc); color: var(--on); text-shadow: none; box-shadow: 0 0 18px var(--glow); } .rows li.cur > * { color: var(--on) !important; }
+.rows .name { overflow: hidden; text-overflow: ellipsis; }
+.rows .n, .rows .bars, .rows .after, .rows .look { color: var(--dim); } .rows .len, .rows .bpm { color: var(--num); }
+.go { width: 1.5rem; height: 1.5rem; border-radius: var(--r-s); background: var(--faint); display: grid; place-items: center; flex: none; } .go:hover { background: var(--hi); color: var(--on); }
+.go i { border-left: .5rem solid currentColor; border-block: .32rem solid transparent; margin-left: .14rem; }
+.song.playing .go i { border: 0; width: .5rem; height: .5rem; border-radius: 2px; background: currentColor; margin: 0; }
+.part { grid-template-columns: 2.5ch 1.6rem minmax(0, 1.1fr) minmax(0, 1fr) 7ch; }
+.part .look { border: 0; padding: 0; display: block; overflow: hidden; text-overflow: ellipsis; background: none; border-radius: 0; }
+.part .sw { height: .8rem; border-radius: var(--r); background: linear-gradient(90deg, var(--c), var(--c2)); } .part .at { display: none; } .part .bars { text-align: right; }
+.part.done { opacity: .55; } .part.next { box-shadow: inset 0 0 0 1px var(--hot); }
+
+/* sliders are bars that fill */
+.sl { position: relative; height: 1rem; min-width: 5rem; border-radius: var(--r); background: var(--faint); cursor: ew-resize; touch-action: none; }
+.sl i { position: absolute; inset: 0 auto 0 0; width: max(1rem, calc(var(--v) * 100%)); border-radius: var(--r); background: var(--c, var(--acc)); opacity: .85; box-shadow: 0 0 12px color-mix(in srgb, var(--c, var(--acc)) 50%, transparent); }
+.sl::after { content: ""; position: absolute; top: 50%; left: clamp(.5rem, calc(var(--v) * 100%), calc(100% - .5rem)); width: 1.35rem; height: 1.35rem; margin: -.675rem; border-radius: var(--r-s); background: var(--hi); box-shadow: 0 0 0 3px var(--well), 0 0 12px var(--glow); transition: transform .1s; }
+.sl:hover::after, .sl.drag::after { transform: scale(1.18); } .val { text-align: right; }
+
+/* ---- rail, utility line, band */
+.rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: .7rem; }
+.rail svg { width: 2.2rem; height: 2.2rem; margin: .2rem 0 .9rem; stroke: var(--hi); fill: none; stroke-width: 1.3; filter: drop-shadow(0 0 6px var(--glow)); }
+.rail button { width: 4.2rem; height: 4.2rem; border-radius: var(--r-s); background: var(--well); display: grid; place-content: center; line-height: 1.25; transition: background .12s, color .12s, box-shadow .2s, transform .1s; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 45%, transparent); }
+.rail button small { font-size: .8rem; color: var(--dim); } .rail button span { font-size: .86rem; }
+.rail button:hover { background: var(--faint); color: var(--hi); transform: scale(1.05); }
+.rail button.on { background: var(--acc); color: var(--on); text-shadow: none; box-shadow: 0 0 20px var(--glow); } .rail button.on small { color: var(--on); }
+.util { grid-area: util; display: flex; align-items: center; gap: 1ch; white-space: nowrap; min-width: 0; } .util > * { flex: none; } .util > .grow { flex: 1; }
+.util .name { font: 1.7rem/1 "VT323"; letter-spacing: .14em; color: var(--hi); margin-right: 1ch; }
+.band { grid-area: band; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.6rem; align-items: center; padding: .9rem 1.4rem; border-radius: 28px; background: var(--well);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 45%, transparent), inset 0 0 40px color-mix(in srgb, var(--acc) 5%, transparent); }
+.clock { font: 4.2rem/.9 "VT323"; color: var(--hi); letter-spacing: .02em; min-width: 6.6ch; } .is-playing .clock { color: var(--run); }
+.clock small { display: block; font: 1rem/1.4 "Departure Mono"; color: var(--dim); letter-spacing: 0; } .clock small b { font-weight: normal; color: var(--num); }
+.title { min-width: 0; display: grid; gap: .3rem; }
+.title h1 { font: 2.3rem/1 "VT323"; font-weight: normal; letter-spacing: .03em; color: var(--hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title .line { display: flex; gap: 1.2ch; white-space: nowrap; overflow: hidden; align-items: center; }
+.tag { padding: 0 1.2ch; border-radius: var(--r); min-height: 1.6rem; display: inline-flex; align-items: center; } .tag.now { background: var(--hot); color: var(--on); text-shadow: none; } .tag.then { box-shadow: inset 0 0 0 1px var(--line); }
+.strip-parts { display: flex; height: .9rem; gap: 3px; position: relative; margin-top: .15rem; }
+.strip-parts li.part { flex: var(--w) 0 0; border-radius: var(--r); background: var(--faint); cursor: pointer; min-width: 0; padding: 0; display: block; transition: background .2s; } .strip-parts li.part > * { display: none; }
+.strip-parts li.done { background: var(--line); } .strip-parts li.cur { background: var(--acc); box-shadow: 0 0 12px var(--glow); } .strip-parts li.part:hover { background: var(--dim); }
+[data-mode=colour] .strip-parts li.part { background: linear-gradient(90deg, var(--c), var(--c2)); opacity: .85; } [data-mode=colour] .strip-parts li.done { opacity: .28; } [data-mode=colour] .strip-parts li.cur { opacity: 1; box-shadow: 0 0 0 1.5px #fff, 0 0 14px var(--c); }
+.strip-parts::after { content: ""; position: absolute; top: 50%; left: calc(var(--p) * 100%); width: 1.1rem; height: 1.1rem; margin: -.55rem; border-radius: var(--r-s); background: var(--hi); box-shadow: 0 0 0 3px var(--well), 0 0 12px #fff; }
+.is-playing .strip-parts::after { background: var(--run); box-shadow: 0 0 0 3px var(--well), 0 0 12px var(--run); }
+.lightbox { display: grid; gap: .5rem; justify-items: end; }
+.lightbox .row { display: flex; align-items: center; gap: 1.2ch; } .lightbox .sl { width: 9rem; } .lightbox .val { width: 4ch; }
+.is-blackout .dot.lt { background: var(--bad); box-shadow: 0 0 8px var(--bad); } .is-blackout [data-bind=lights] { background: var(--bad); color: #000; padding: 0 1ch; border-radius: var(--r); text-shadow: none; }
+.is-blackout .band { box-shadow: inset 0 0 0 2px var(--bad), 0 0 24px -6px var(--bad); }
+.b.blackout { min-width: 16ch; min-height: 2.5rem; background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad); }
+.b.blackout:hover { background: color-mix(in srgb, var(--bad) 35%, transparent); } .b.blackout.on { background: var(--bad); color: #000; box-shadow: 0 0 22px var(--bad); }
+
+/* ---- pages */
+main { grid-area: main; min-height: 0; min-width: 0; position: relative; }
+.page { height: 100%; display: grid; gap: .9rem; min-height: 0; padding-bottom: 4.9rem; }
+.p-show { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(17rem, 25rem) minmax(18rem, 24rem); grid-template-areas: "chips chips chips" "stage parts side" "pads parts side"; }
+.chipsrow { grid-area: chips; display: flex; gap: .6ch; overflow-x: auto; scrollbar-width: none; align-items: center; }
+.chipsrow ul { display: flex; gap: .6ch; } .chipsrow li { display: flex; align-items: center; gap: .9ch; padding: .25rem 1.4ch .25rem .5ch; border-radius: var(--r); background: var(--well); cursor: pointer; white-space: nowrap; transition: background .14s, color .14s, box-shadow .2s; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 45%, transparent); }
+.chipsrow li:hover { background: var(--faint); color: var(--hi); } .chipsrow li.cur { background: var(--acc); color: var(--on); text-shadow: none; box-shadow: 0 0 18px var(--glow); } .chipsrow li.cur > * { color: var(--on) !important; }
+.chipsrow .n { color: var(--dim); } .chipsrow .len { color: var(--num); } .chipsrow .bpm, .chipsrow .after { display: none; }
+.stage { grid-area: stage; padding: .5rem; } .stage h2 { position: absolute; top: 1rem; left: 1.4rem; z-index: 6; margin: 0; text-shadow: 0 0 4px #000; } .stage .sel { position: absolute; top: 1rem; right: 1.4rem; z-index: 6; color: var(--dim); text-shadow: 0 0 4px #000; }
+.stage canvas { width: 100%; height: 100%; display: block; background: #000; border-radius: 18px; cursor: crosshair; }
+.padcard { grid-area: pads; }
+.pads { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .7ch; }
+.pad { position: relative; height: 5.4rem; overflow: hidden; border-radius: 20px; background: var(--faint); padding: .5rem .7rem; text-align: left; display: grid; grid-template: auto 1fr / 1fr auto; touch-action: none; transition: background .3s, color .3s, box-shadow .45s, transform .08s; }
+.pad:hover { background: var(--line); }
+.pad .n { color: var(--dim); grid-area: 1 / 1; } .pad .flags { color: var(--dim); text-align: right; grid-area: 1 / 2; } .pad .note { display: none; }
+.pad .name { grid-area: 2 / 1 / 3 / 3; align-self: end; line-height: 1.2; max-height: 3.6em; overflow: hidden; font-size: .9rem; }
+.pad.latch { box-shadow: inset 0 0 0 1px var(--dim); }
+[data-mode=colour] .pad .n::after { content: ""; display: inline-block; width: .55rem; height: .55rem; border-radius: var(--r-s); background: var(--c); margin-left: .8ch; box-shadow: 0 0 6px var(--c); }
+.pad.on, .pad:active { background: var(--hi); color: var(--on); text-shadow: none; box-shadow: 0 0 30px var(--glow); transition: none; transform: scale(.95); }
+.pad.on .n, .pad.on .flags, .pad:active .n, .pad:active .flags { color: var(--on); }
+[data-slot=padPages] { display: inline-flex; background: var(--faint); border-radius: var(--r); padding: 2px; } [data-slot=padPages] button { padding: 0 1.1ch; min-height: 1.5rem; border-radius: var(--r); color: var(--dim); position: relative; }
+[data-slot=padPages] button.on { background: var(--acc); color: var(--on); text-shadow: none; } [data-slot=padPages] button.lit::after { content: ""; position: absolute; top: 0; right: 0; width: .45rem; height: .45rem; border-radius: var(--r-s); background: var(--hot); }
+.partcard { grid-area: parts; } .side { grid-area: side; }
+.fades { display: flex; gap: .3rem 2ch; flex-wrap: wrap; color: var(--dim); padding: .6rem 1ch; } .fades b { font-weight: normal; color: var(--ink); }
+.partfoot { display: grid; grid-template-columns: 1fr 1.5fr; gap: .8ch; } .partfoot .b { min-height: 3.2rem; font: 1.9rem/1 "VT323"; letter-spacing: .05em; }
+.partfoot .b.go2 { background: var(--line); color: var(--hi); } .partfoot .b.go2:hover { background: var(--acc); color: var(--on); text-shadow: none; }
+.segm { display: inline-flex; background: var(--faint); border-radius: var(--r); padding: 2px; } .segm button { padding: 0 1.3ch; min-height: 1.6rem; border-radius: var(--r); color: var(--dim); transition: background .12s, color .12s; }
+.segm button:hover { color: var(--hi); } .segm button.on { background: var(--acc); color: var(--on); text-shadow: none; }
+.side [data-side] { display: none; flex-direction: column; min-height: 0; flex: 1; }
+html:not(.is-library) .side [data-side=channels], .is-library .side [data-side=library] { display: flex; }
+.selhead { display: flex; gap: .6ch; align-items: center; flex-wrap: wrap; margin-bottom: .7rem; } .selhead b { font-weight: normal; color: var(--hi); flex: 1 0 100%; }
+.chrow { display: grid; grid-template-columns: 7ch minmax(0, 1fr) 4ch 11ch; gap: 1.6ch; align-items: center; padding: .34rem 0; }
+.fx { border-radius: var(--r); min-height: 1.7rem; background: var(--faint); color: var(--dim); white-space: nowrap; transition: background .12s; } .fx:hover { background: var(--line); color: var(--hi); } .fx.on { color: var(--on); background: var(--acc); text-shadow: none; }
+.swatches { display: flex; gap: .8ch; margin-top: 1rem; } .swatches i { flex: 1; aspect-ratio: 1; max-height: 2rem; border-radius: var(--r-s); cursor: pointer; transition: transform .1s; } .swatches i:hover { transform: scale(1.2); }
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7ch; }
+.look { border-radius: 16px; padding: 4px 4px 0; display: grid; text-align: left; position: relative; background: var(--faint); transition: background .12s; }
+.look canvas { width: 100%; aspect-ratio: 16 / 10; background: #000; border-radius: 12px; position: relative; z-index: 5; display: block; }
+.look .name { font-size: .82rem; line-height: 1.25; padding: .25rem .4rem .3rem; height: 2.6em; overflow: hidden; } .look .slot { position: absolute; top: 7px; right: 10px; z-index: 6; font-size: .8rem; color: #fff; text-shadow: 0 0 3px #000; }
+.look:hover { background: var(--line); } .look.cur { background: var(--acc); color: var(--on); text-shadow: none; box-shadow: 0 0 16px var(--glow); } .look.dimmed { opacity: .3; }
+.chips { display: flex; gap: .6ch; flex-wrap: wrap; margin-bottom: .7rem; }
+
+.p-set { grid-template: minmax(0, 1fr) auto / minmax(20rem, .9fr) minmax(0, 1.6fr) minmax(14rem, 18rem); grid-template-areas: "songs tracks outs" "songs extras outs"; }
+.song { grid-template-columns: 1.5rem 2.5ch minmax(0, 1fr) 4ch 5ch 6ch; padding-block: .42rem; } .song .after, .song .bpm { text-align: right; }
+.track > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .track .sl { overflow: visible; }
+.track { display: grid; grid-template-columns: minmax(8ch, 1.1fr) minmax(8ch, 1fr) minmax(10ch, 1.4fr) minmax(5rem, 1.2fr) 11ch 8ch; gap: 1.8ch; align-items: center; padding: .5rem 1.3ch; border-radius: var(--r); }
+.track:not(.head):nth-child(odd) { background: color-mix(in srgb, var(--faint) 55%, transparent); }
+.track .role, .track .where, .track.head { color: var(--dim); } .track .sl.none { visibility: hidden; }
+.mute { border-radius: var(--r); min-height: 1.7rem; background: var(--faint); transition: background .12s; } .mute:hover { background: var(--line); }
+.mute.on { background: var(--bad); color: #000; text-shadow: none; box-shadow: 0 0 12px var(--bad); } .track.muted .name { color: var(--dim); }
+.extras { grid-area: extras; display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: .9rem; }
+.onoff { display: flex; gap: 1.6ch; align-items: center; margin-bottom: .5rem; } .onoff .sl { flex: 1; }
+.spads { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6ch; }
+.spad { border-radius: 16px; background: var(--faint); height: 2.9rem; padding: .2rem .7rem; text-align: left; font-size: .85rem; line-height: 1.25; overflow: hidden; transition: background .12s; }
+.spad .n { color: var(--dim); margin-right: .8ch; } .spad.empty { background: none; box-shadow: inset 0 0 0 1px var(--faint); color: var(--line); } .spad:hover { background: var(--line); } .spad.on, .spad:active { background: var(--hi); color: var(--on); text-shadow: none; }
+.meter { display: grid; grid-template-columns: 8ch minmax(0, 1fr) 4ch; gap: 1ch; align-items: center; padding: .34rem 0; }
+.meter .bar { height: .8rem; border-radius: var(--r); background: var(--faint); position: relative; overflow: hidden; }
+.meter .bar i { position: absolute; inset: 0 auto 0 0; width: calc(var(--l, 0) * 100%); border-radius: var(--r); background: var(--acc); }
+[data-mode=colour] .meter .bar i { background: linear-gradient(90deg, var(--ok) 0 75%, #ffe03a 75% 90%, var(--bad) 90%) 0 0 / calc(100% / max(var(--l, 0), .001)) 100%; }
+.meter .db { text-align: right; color: var(--dim); } .meter.limiting .db { color: var(--bad); }
+
+.p-timeline { grid-template-rows: auto minmax(0, 1fr); }
+.toolbar { display: flex; gap: .7ch; align-items: center; flex-wrap: wrap; } .toolbar .gap { width: 1.5ch; } .toolbar .barnow { font: 2.2rem/1 "VT323"; color: var(--hi); min-width: 6ch; }
+.tl { padding: .6rem; } .tl canvas { width: 100%; height: 100%; display: block; cursor: text; }
+
+.p-mixer { grid-template-rows: auto minmax(0, 1fr); }
+.mixrow { display: flex; gap: .8ch; align-items: center; flex-wrap: wrap; } .mixrow [data-slot] { display: inline-flex; background: var(--well); border-radius: var(--r); padding: 3px; gap: 2px; }
+.mixrow [data-slot] .b { background: none; min-height: 1.9rem; } .mixrow [data-slot] .b:hover { background: var(--faint); } .mixrow [data-slot] .b.on { background: var(--acc); }
+.strips { display: grid; grid-template-columns: repeat(16, minmax(4.6rem, 1fr)) minmax(7rem, 1.4fr); height: 100%; min-height: 20rem; } .stripwrap { display: contents; }
+.strip { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; gap: .45rem; padding: 0 .5ch; text-align: center; min-width: 0; --c: var(--dim); }
+[data-mode=mono] .strip { --c: var(--dim) !important; }
+.strip .chn { color: var(--dim); } .strip .chn::after { content: ""; display: block; width: .6rem; height: .6rem; border-radius: var(--r-s); background: var(--c); margin: .25rem auto 0; box-shadow: 0 0 6px var(--c); }
+.strip .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fwrap { display: grid; grid-template-columns: 1fr auto 1fr; gap: 5px; min-height: 0; justify-items: end; padding: .9rem 0; }
+.fader { grid-column: 2; position: relative; width: 1.2rem; border-radius: var(--r); background: var(--faint); cursor: ns-resize; touch-action: none; }
+.fader::before { content: ""; position: absolute; left: -.5rem; right: -.5rem; bottom: 75%; height: 1px; background: var(--dim); }
+.fader::after { content: ""; position: absolute; inset: auto 0 0 0; height: max(1.2rem, calc(var(--v) * 100%)); border-radius: var(--r); background: var(--acc); opacity: .55; }
+.fader i { position: absolute; left: 50%; bottom: calc(var(--v) * 100%); width: 2rem; height: 2rem; margin: 0 0 -1rem -1rem; border-radius: var(--r-s); background: var(--hi); box-shadow: 0 0 0 3px var(--well), 0 0 14px var(--glow); z-index: 1; transition: transform .1s; }
+.fader:hover i, .fader.drag i { transform: scale(1.15); }
+.lvl { grid-column: 1; width: 5px; border-radius: var(--r); background: var(--faint); position: relative; align-self: stretch; overflow: hidden; } .lvl i { position: absolute; inset: auto 0 0 0; height: calc(var(--l, 0) * 100%); border-radius: var(--r); background: var(--run); }
+.strip .db { color: var(--num); font-variant-numeric: tabular-nums; }
+.strip.muted .name, .strip.muted .db { color: var(--dim); } .strip.muted .fader i { background: var(--dim); box-shadow: 0 0 0 3px var(--well); } .strip.muted .fader::after { opacity: .2; }
+.pm { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; } .pm button { border-radius: var(--r); min-height: 1.6rem; background: var(--faint); } .pm button:hover { background: var(--line); } .pm button:active { background: var(--acc); color: var(--on); }
+.strip.master { margin-left: 1ch; padding-left: 1.5ch; box-shadow: -1px 0 0 var(--faint); --c: var(--hi) !important; }
+.conn { color: var(--dim); display: flex; gap: 1ch; align-items: center; }
+
+/* ---- the dock */
+.dock { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 1.4ch; padding: .5rem 2.2ch .5rem .6rem; border-radius: var(--r); white-space: nowrap;
+  background: color-mix(in srgb, var(--faint) 88%, transparent); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--line), 0 10px 30px rgba(0, 0, 0, .7), 0 0 24px color-mix(in srgb, var(--acc) 12%, transparent); }
+.playb { width: 3.5rem; height: 3.5rem; border-radius: var(--r-s); background: var(--acc); color: var(--on); display: grid; place-items: center; box-shadow: 0 0 18px var(--glow); transition: transform .08s, background .15s; }
+.playb:hover { transform: scale(1.06); } .playb:active { transform: scale(.94); }
+.playb i { border-left: 1.15rem solid currentColor; border-block: .75rem solid transparent; margin-left: .3rem; }
+.is-playing .playb { background: var(--run); box-shadow: 0 0 22px color-mix(in srgb, var(--run) 60%, transparent); } .is-playing .playb i { border: 0; width: 1.15rem; height: 1.15rem; border-radius: 4px; background: currentColor; margin: 0; }
+.kv { display: grid; line-height: 1.25; } .kv small { font-size: inherit; color: var(--dim); } .kv b { font-weight: normal; color: var(--num); }
+.beat { width: 1rem; height: 1rem; border-radius: var(--r-s); background: color-mix(in srgb, var(--acc) calc(12% + var(--beat, 0) * var(--beat, 0) * 88%), transparent); box-shadow: 0 0 calc(var(--beat, 0) * 16px) var(--acc); }
+.soon { place-self: center; max-width: 60ch; padding: 2rem; } .soon p { margin-top: .8rem; color: var(--dim); }
+
+/* corners: rounded rectangles all the way down, the smaller the thing the smaller the corner */
+.card, .band { border-radius: 16px; } .dock { border-radius: 18px; } .rail button, .playb { border-radius: var(--r-l); } .pad { border-radius: 12px; } .spad, .look { border-radius: 10px; }
+.stage canvas { border-radius: 11px; } .look canvas { border-radius: 7px; } .go { border-radius: 5px; }
+.sl, .sl i, .part .sw, .strip-parts li.part, .meter .bar, .meter .bar i, .fader, .fader::after { border-radius: 4px; }
+.sl::after { width: .7rem; height: 1.5rem; margin: -.75rem -.35rem; border-radius: 3px; }
+.strip-parts::after { width: .45rem; height: 1.6rem; margin: -.8rem -.225rem; border-radius: 3px; }
+.fader i { width: 2.1rem; height: 1rem; margin: 0 0 -.5rem -1.05rem; border-radius: 4px; }
+.segm button, [data-slot=padPages] button, .mixrow [data-slot] .b { border-radius: 5px; }
+/* shapes: a thing is an exact square or a clearly long rectangle, never something in between */
+.b { min-width: 3.4rem; }
+.pads { grid-template-columns: repeat(8, minmax(0, 6.2rem)); justify-content: space-between; } .pad { height: auto; aspect-ratio: 1; padding: .45rem .55rem; } .pad .name { font-size: .82rem; line-height: 1.15; max-height: 3.45em; }
+.swatches i { flex: none; width: 1.9rem; height: 1.9rem; max-height: none; aspect-ratio: auto; }
+.looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.look { grid-template-columns: 4.6rem minmax(0, 1fr); align-items: center; padding: 4px; column-gap: .9ch; }
+.look .name { height: auto; max-height: 2.5em; padding: 0; font-size: .86rem; } .look .slot { top: 5px; right: auto; left: 9px; }
+.pm { grid-template-columns: 1.7rem 1.7rem; justify-content: center; } .pm button { height: 1.7rem; min-height: 0; padding: 0; border-radius: 5px; }
+.strip-parts { height: .5rem; } .strip-parts li.part { position: relative; border-radius: 3px; } .strip-parts li.part::before { content: ""; position: absolute; inset: -.5rem 0; }
+.strip-parts::after { height: 1.3rem; margin: -.65rem -.225rem; }
+@media (max-width: 1500px) { .util .at, .util .hint { display: none; } }
+@media (max-width: 1150px) {
+  body { overflow: auto; } html, body, .tube { height: auto; min-height: 100%; } .screen { height: auto; grid-template: auto auto auto auto / 1fr; grid-template-areas: "util" "rail" "band" "main"; }
+  .util { flex-wrap: wrap; row-gap: .5rem; } .rail { flex-direction: row; justify-content: center; flex-wrap: wrap; } .rail svg { display: none; } .rail button { width: 3.4rem; height: 3.4rem; }
+  .band { grid-template-columns: 1fr; gap: .8rem; } .lightbox { justify-items: start; } .clock { font-size: 3.2rem; }
+  .page { height: auto; padding-bottom: 6rem; } .dock { position: fixed; bottom: 1rem; }
+  .p-show { grid-template: auto / 1fr 1fr; grid-template-areas: "chips chips" "stage stage" "pads pads" "parts side"; } .stage canvas { height: 46vw; } .pads { grid-template-columns: repeat(4, 1fr); }
+  .p-set { grid-template: auto / 1fr; grid-template-areas: "songs" "tracks" "extras" "outs"; } .extras { grid-template-columns: 1fr; } .scroll { overflow: visible; }
+  .p-timeline .tl canvas { height: 70vh; } .strips { overflow-x: auto; display: flex; } .strip { flex: 0 0 5rem; height: 26rem; }
+}
+@media (max-width: 700px) { .p-show { grid-template: auto / 1fr; grid-template-areas: "chips" "stage" "pads" "parts" "side"; } .track { grid-template-columns: 1fr 1fr 8ch; } .track .role, .track .where { display: none; } .dock .kv { display: none; } }
+@media (prefers-reduced-motion: reduce) { .page.bloom > * { animation: none; } }
+</style>
+</head>
+<body>
+<div class="tube"><div class="screen">
+
+<nav class="rail">
+  <svg viewBox="0 0 24 24"><path d="M12 1 22 9 12 23 2 9zM2 9h20M12 1 8 9l4 14 4-14z"/></svg>
+  <button data-act="tab:set" data-if="tab=set"><small>F1</small><span>Set</span></button><button data-act="tab:show" data-if="tab=show"><small>F2</small><span>Show</span></button>
+  <button data-act="tab:timeline" data-if="tab=timeline"><small>F3</small><span>Time</span></button><button data-act="tab:lights" data-if="tab=lights"><small>F4</small><span>Lights</span></button>
+  <button data-act="tab:mixer" data-if="tab=mixer"><small>F5</small><span>Mixer</span></button><button data-act="tab:help" data-if="tab=help"><small>F6</small><span>Help</span></button>
+</nav>
+
+<header class="util">
+  <span class="name">HEDRON</span>
+  <button class="b sm" title="New set, Open, Save, Save as..."><span data-bind="setName"></span> *</button>
+  <button class="b sm ghost">Save set</button><button class="b sm ghost">Undo</button>
+  <button class="b sm at" title="Where are we playing?"><span class="dimmed">at</span> <span data-bind="place"></span></button>
+  <span class="grow"></span><span class="note hint">Space: play / stop &nbsp; 1 to 8: flash pads</span>
+  <span data-slot="display"></span>
+  <button class="b sm" data-act="toggle:crt" data-if="crt" title="The CRT effect, on or off">CRT</button>
+  <button class="b sm" title="Everything is ready"><span class="dot"></span>Gig check</button>
+  <button class="b sm" title="Stage mode: big buttons for the gig (F12)">Stage</button>
+</header>
+
+<section class="band">
+  <div class="clock"><span data-bind="time"></span><small>bar <b data-bind="bar"></b> &nbsp; <b data-bind="bpm"></b> BPM</small></div>
+  <div class="title">
+    <h1><span data-bind="song" data-fresh></span></h1>
+    <div class="line"><span class="tag now" data-bind="part" data-fresh></span><span class="dimmed">then</span><span class="tag then" data-bind="next"></span><span class="dimmed">in <span data-bind="nextin"></span></span><span class="grow"></span><span class="dimmed" data-bind="left"></span></div>
+    <ul class="strip-parts" data-slot="parts"></ul>
+  </div>
+  <div class="lightbox">
+    <div class="row" data-row title="How bright the lights are, all together. Not the sound."><span class="dot lt"></span><span>Lights <span class="hi" data-bind="lights" data-fresh></span></span><div class="sl" data-slider="brightness"><i></i></div><span class="val" data-val></span></div>
+    <button class="b blackout" data-act="toggle:blackout" data-if="blackout" title="Everything dark, right now">BLACKOUT</button>
+  </div>
+</section>
+
+<main>
+  <div class="page p-set" data-page="set" hidden>
+    <section class="card" style="grid-area:songs;--i:0"><h2>Songs <span class="note" data-bind="total"></span><span class="r"><button class="b sm">+ Song</button></span></h2><div class="scroll"><ul class="rows" data-slot="songs"></ul></div></section>
+    <section class="card" style="grid-area:tracks;--i:1"><h2>Tracks of <span class="hi" data-bind="song"></span><span class="r"><button class="b sm" data-act="toggle:editTracks" data-if="editTracks">Edit tracks</button><button class="b sm ghost">Setup</button></span></h2>
+      <div class="scroll"><div class="track head"><span>Track</span><span>What is it?</span><span>Where it goes</span><span>Volume</span><span></span><span></span></div><div data-slot="tracks"></div></div></section>
+    <div class="extras" style="--i:2">
+      <section class="card"><h2>Metronome<span class="r"><button class="b sm ghost">Edit</button></span></h2><div class="onoff" data-row><button class="b sm" data-act="toggle:metro" data-if="metro">On</button><div class="sl" data-slider="metroVol"><i></i></div><span class="val" data-val style="width:5ch"></span></div><p class="note">Click, every beat.</p></section>
+      <section class="card"><h2>Spoken cues<span class="r"><button class="b sm ghost">Edit</button></span></h2><div class="onoff" data-row><button class="b sm" data-act="toggle:cues" data-if="cues">On</button><div class="sl" data-slider="cueVol"><i></i></div><span class="val" data-val style="width:5ch"></span></div><p class="note">Song names, count-in.</p></section>
+      <section class="card"><h2>Sample pads<span class="r"><button class="b sm ghost">Hide</button></span></h2><div class="spads" data-slot="samples"></div></section>
+    </div>
+    <section class="card" style="grid-area:outs;--i:3"><h2>Outputs<span class="r"><button class="b sm" data-act="toggle:limiter" data-if="limiter" title="Keeps every output under -1 dB">Limiter</button></span></h2>
+      <div class="onoff" data-row><span class="note">All</span><div class="sl" data-slider="allvol"><i></i></div><span class="val" data-val style="width:5ch"></span></div>
+      <div class="scroll" data-slot="outputs"></div></section>
+  </div>
+
+  <div class="page p-show" data-page="show">
+    <div class="chipsrow" style="--i:0"><ul data-slot="songs"></ul><button class="b sm ghost" data-act="tab:set" title="The songs and their order: Set tab">Edit setlist</button></div>
+    <section class="card stage" style="--i:1"><h2>Stage <span class="hi" data-bind="look"></span></h2><span class="sel" data-slot="selection"></span><canvas class="true" data-stage></canvas></section>
+    <section class="card padcard" style="--i:2"><h2>Flash pads <span class="note">hold to flash</span><span class="r" data-slot="padPages"></span></h2><div class="pads" data-slot="pads"></div></section>
+    <section class="card partcard" style="--i:3"><h2>Parts <span class="note" data-bind="partn"></span></h2>
+      <div class="scroll"><ul class="rows" data-slot="parts"></ul></div>
+      <div class="fades"><span>Fade in <b>Look's own</b></span><span>Fade out <b>Cut</b></span><span>Ramp <b>None</b></span></div>
+      <div class="partfoot"><button class="b" data-act="stepPart:-1">PREV</button><button class="b go2" data-act="stepPart:1">NEXT &gt;&gt;</button></div></section>
+    <section class="card side" style="--i:4">
+      <h2><span class="segm"><button data-act="set:library=0" data-if="library=false">Channels</button><button data-act="set:library=1" data-if="library=true">Library</button></span></h2>
+      <div data-side="channels">
+        <div class="selhead"><b data-slot="selection"></b><button class="b sm" data-act="fixAll">All</button><button class="b sm" data-act="fixGroup:front">Front</button><button class="b sm" data-act="fixGroup:back">Back</button><button class="b sm" data-act="fixGroup:head">Heads</button></div>
+        <div class="scroll"><div data-slot="channels"></div>
+          <div class="swatches true"><i style="background:#ff2a1f"></i><i style="background:#ff7a1a"></i><i style="background:#ffd21a"></i><i style="background:#30e050"></i><i style="background:#19d3ff"></i><i style="background:#2a5cff"></i><i style="background:#9a3cff"></i><i style="background:#fff"></i></div>
+          <p class="note" style="margin-top:1rem">Click a light in the stage view, Shift-click to add.</p></div>
+      </div>
+      <div data-side="library">
+        <div class="chips"><span class="segm"><button data-act="set:libPage=starter" data-if="libPage=starter">Starter</button><button data-act="set:libPage=factory" data-if="libPage=factory">Factory</button><button data-act="set:libPage=mine" data-if="libPage=mine">My looks</button></span></div>
+        <div class="chips"><button class="b sm" data-act="set:mood=all" data-if="mood=all">All</button><button class="b sm" data-act="set:mood=calm" data-if="mood=calm">Calm</button><button class="b sm" data-act="set:mood=colour" data-if="mood=colour">Colour</button><button class="b sm" data-act="set:mood=hits" data-if="mood=hits">Hits</button><button class="b sm" data-act="set:mood=strobe" data-if="mood=strobe">Strobe</button></div>
+        <div class="scroll"><div class="looks" data-slot="library"></div></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="page p-timeline" data-page="timeline" hidden>
+    <div class="toolbar" style="--i:0">
+      <span class="barnow" data-bind="bar"></span><button class="b" data-act="toggle:follow" data-if="follow">Follow</button><button class="b">Grid <span class="num" data-bind="grid"></span></button><span class="gap"></span>
+      <span class="segm"><button data-act="set:tool=select" data-if="tool=select">Select</button><button data-act="set:tool=draw" data-if="tool=draw">Draw</button><button data-act="set:tool=paint" data-if="tool=paint">Paint</button><button data-act="set:tool=erase" data-if="tool=erase">Erase</button></span><span class="gap"></span>
+      <button class="b">Link</button><button class="b">Record</button><button class="b">Mark</button><button class="b">Song</button><button class="b ghost">Undo</button><button class="b ghost">Redo</button>
+      <span class="grow"></span><span class="segm"><button data-act="set:tlMode=lights" data-if="tlMode=lights">Lights</button><button data-act="set:tlMode=show" data-if="tlMode=show">Show</button></span><button class="b">View</button>
+    </div>
+    <section class="card tl" style="--i:1"><canvas data-timeline></canvas></section>
+  </div>
+
+  <div class="page p-mixer" data-page="mixer" hidden>
+    <div class="mixrow" style="--i:0"><span data-slot="mixes"></span>
+      <span class="segm" style="margin-left:1.5ch"><button data-act="set:mixPage=0" data-if="mixPage=0">Ch 1-16</button><button data-act="set:mixPage=1" data-if="mixPage=1">17-32</button><button data-act="set:mixPage=2" data-if="mixPage=2">Aux / FX</button></span>
+      <span class="grow"></span><span class="conn"><span class="dot"></span>X32 Compact, 192.168.1.20</span><button class="b">Mixer settings</button></div>
+    <section class="card" style="--i:1"><h2>What <span class="hi" data-bind="mix"></span> hears</h2>
+      <div class="strips"><div class="stripwrap" data-slot="strips"></div>
+        <div class="strip master" data-row><span class="chn" data-bind="mixKind"></span><span class="name hi" data-bind="mix"></span><div class="fwrap"><span class="lvl" data-meter="0"><i></i></span><div class="fader" data-slider="master" data-dir="v"><i></i></div></div><span class="db" data-val></span><button class="mute">Mute</button><span class="pm"><button>&minus;</button><button>+</button></span></div>
+      </div></section>
+  </div>
+
+  <div class="page" data-page="lights" hidden><section class="card soon"><h2>Lights</h2>Patch, Layout, Calibrate and MIDI follow the design that is chosen.<p>This prototype covers Set, Show, Timeline and Mixer.</p></section></div>
+  <div class="page" data-page="help" hidden><section class="card soon"><h2>Help</h2>The manual follows the design that is chosen.<p>This prototype covers Set, Show, Timeline and Mixer.</p></section></div>
+
+  <div class="dock">
+    <button class="b sm" data-act="stepSong:-1" title="Page Up">&lt;&lt; Song</button>
+    <button class="playb" data-act="play" title="Play / stop (Space)" aria-label="Play or stop"><i></i></button>
+    <button class="b sm" data-act="stepSong:1" title="Page Down">Song &gt;&gt;</button>
+    <span class="beat"></span><span class="kv"><small>bar</small><b data-bind="bar"></b></span><span class="kv"><small>BPM</small><b data-bind="bpm"></b></span>
+  </div>
+</main>
+
+</div></div>
+<script src="core.js"></script>
+<script>
+H.themeExtra = { tl: { font: '13px "Departure Mono", monospace', gutter: 170, rowH: 26 } };
+H.hooks.page = el => { el.classList.remove('bloom'); void el.offsetWidth; el.classList.add('bloom'); };
+document.fonts.ready.then(() => H.start());
+</script>
+</body>
+</html>

@@ -1,0 +1,92 @@
+/* Hedron UI prototypes: what the three Phosphor designs share. The tube, and its colours.
+
+   A design never names a colour itself; it uses these roles:
+     --bg     the dark glass            --well   a recessed surface (tracks, fields)
+     --faint  the dimmest fill          --line   outlines, rules
+     --dim    labels, headings          --ink    names and text
+     --hi     the brightest             --num    numbers, what something is set to
+     --acc    selected / on (a fill)    --on     text on a fill
+     --run    playing                   --hot    the part that is on now
+     --ok     fine                      --bad    faults, mute, blackout
+     --info   secondary information
+
+   Mono: one phosphor (--base). Every role is that one colour at another brightness, as a one-colour tube has
+   only brightness and inverse video; red is kept for faults and blackout alone.
+   Colour: a full colour tube. Roles get colours of their own, and the glass gets a shadow mask.
+   --contrast (1 to 0): at 1 the glass is as good as black; lower lifts the glass and the fills towards the text.
+   --scan (0 to 1): how strong the scanlines are. They come from the one pass over the whole tube and from
+   nowhere else: no pixel fonts, no striped or stepped controls. */
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url(fonts/IBMPlexMono-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url(fonts/IBMPlexMono-500.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url(fonts/IBMPlexMono-600.woff2) format("woff2"); }
+@font-face { font-family: "Departure Mono"; src: url(fonts/DepartureMono-Regular.woff2) format("woff2"); }
+@font-face { font-family: "VT323"; src: url(fonts/VT323-Regular.ttf) format("truetype"); }
+
+:root {
+  /* corners: everything is a rounded rectangle, nothing is a circle or a pill */
+  --r-s: 3px; --r: 7px; --r-l: 14px;
+  --base: #ffb000; --contrast: 1; --scan: .5;
+  --lift: calc((1 - var(--contrast)) * 16%);
+  --ink: var(--base);
+  --hi: color-mix(in oklab, var(--base) 50%, white);
+  --dim: color-mix(in oklab, var(--base) calc(70% + var(--lift) * .4), black);
+  --line: color-mix(in oklab, var(--base) calc(40% + var(--lift) * .8), black);
+  --faint: color-mix(in oklab, var(--base) calc(15% + var(--lift)), black);
+  --well: color-mix(in oklab, var(--base) calc(6% + var(--lift)), black);
+  --bg: color-mix(in oklab, var(--base) calc(1.5% + var(--lift)), black);
+  --acc: var(--ink); --num: var(--ink); --on: var(--bg); --info: var(--dim);
+  --run: var(--hi); --hot: var(--hi); --ok: var(--ink); --bad: #ff4a36;
+  --glow: color-mix(in srgb, var(--acc) 45%, transparent);
+  font: 13px/1.5 "Departure Mono", ui-monospace, monospace; font-size: clamp(11px, 0.55vw + 5.5px, 15px);
+  color: var(--ink); background: #000; color-scheme: dark;
+}
+:root[data-mode=colour] {
+  --k: calc((1 - var(--contrast)) * 100%);
+  --bg: color-mix(in oklab, #1c2431 var(--k), #020203); --well: color-mix(in oklab, #242e3d var(--k), #07090d);
+  --faint: color-mix(in oklab, #303c4e var(--k), #141a23); --line: color-mix(in oklab, #53657c var(--k), #36465a);
+  --dim: color-mix(in oklab, #a3b4c6 var(--k), #93a6ba); --ink: #f4f1e8; --hi: #ffffff;
+  --acc: #ffb000; --num: #ffc54a; --on: #07090c; --info: #4fd4ff;
+  --run: #5dff8f; --hot: #ff7a2a; --ok: #5dff8f; --bad: #ff4d4d;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: #000; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+ul { list-style: none; padding: 0; }
+:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+
+/* ---- the tube */
+.tube { position: relative; height: 100%; background: var(--bg); overflow: hidden; }
+.screen { height: 100%; text-shadow: 0 0 1px currentColor, 0 0 9px color-mix(in srgb, currentColor 40%, transparent); animation: warm .7s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes warm { 0%, 45% { transform: scale(1, .004); filter: brightness(6); } 100% { transform: none; filter: none; } }
+.tube::before, .tube::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.tube::before { /* the one CRT pass: scanlines over everything, at one pitch whatever is under them, and a slow hum bar */
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, calc(var(--scan) * .7)) 2px 3px),
+    linear-gradient(to bottom, transparent, color-mix(in srgb, var(--acc) 3%, transparent) 50%, transparent) 0 0 / 100% 30% no-repeat;
+  animation: hum 9s linear infinite; }
+[data-mode=colour] .tube::after { /* a colour tube: the shadow mask's three stripes. They only take light away, so black stays black */
+  background: repeating-linear-gradient(90deg, #fff0ee 0 1px, #eefff0 1px 2px, #eef0ff 2px 3px); mix-blend-mode: multiply; }
+[data-mode=colour] .screen { text-shadow: -.5px 0 rgba(255, 60, 40, .3), .5px 0 rgba(60, 140, 255, .3), 0 0 8px color-mix(in srgb, currentColor 35%, transparent); }
+@keyframes hum { from { background-position: 0 0, 0 -40%; } to { background-position: 0 0, 0 140%; } }
+.crt-off .tube::before, .crt-off .tube::after { display: none; } .crt-off .screen { text-shadow: none !important; }
+/* true colours (the stage view, looks, swatches) sit above the glass, so the tube doesn't tint what is being programmed */
+.true { position: relative; z-index: 5; text-shadow: none; }
+
+/* a value that just changed: it flares and decays, as phosphor does */
+.fresh { animation: decay .7s ease-out; }
+@keyframes decay { from { color: #fff; text-shadow: 0 0 2px #fff, 0 0 18px var(--acc); } }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* the display's own settings, in every design's header */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); padding: 2px; }
+.seg button { padding: 0 1.1ch; min-height: 1.7rem; border-radius: 5px; color: var(--dim); transition: background .12s, color .12s; }
+.seg button:hover { color: var(--hi); } .seg button.on { background: var(--acc); color: var(--on); text-shadow: none; }
+.phs { display: inline-flex; gap: .7ch; align-items: center; margin-left: 1ch; }
+[data-mode=colour] .phs { display: none; }
+.ph { flex: none; width: 16px; height: 16px; padding: 0; border-radius: var(--r-s); background: var(--sw); opacity: .55; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px transparent; transition: opacity .12s, box-shadow .12s, transform .12s; position: relative; z-index: 5; }
+.ph:hover { opacity: 1; transform: scale(1.15); } .ph.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--sw), 0 0 12px var(--sw); }
+
+.still *, .still *::before, .still *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .tube::before, .screen, .fresh { animation: none !important; } }

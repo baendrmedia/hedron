@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedron UI: the tube</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #tube { position: fixed; left: 0; top: 0; cursor: none; touch-action: none; }
+</style>
+</head>
+<body>
+<!-- The whole interface is drawn into this one canvas, pixel by pixel: see fb.js (the display), ui.js (the interface). -->
+<canvas id="tube" aria-label="Hedron"></canvas>
+<script src="font.js"></script>
+<script src="fb.js"></script>
+<script src="model.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
