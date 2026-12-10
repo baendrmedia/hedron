@@ -21,15 +21,26 @@ rule, not a look put on afterwards:
 - **The grid is 6 pixels.** A text row is 12 high, a button 18, a big button 30. Lines are 1 pixel. Corners are
   steps: 2 pixels on controls, 4 on panes. A control is an exact square or at least twice as long as high.
 - **Brightness comes in a few levels** of the one phosphor; anything in between is a pattern. The stage light is
-  ordered dither in the lights' own colours.
+  ordered dither in the lights' own colors.
 - **Emphasis is brightness, or a half-bright bar under the brightest writing** (the current song, the part that
   plays, a switch that is on). Thin dark writing on a full-bright field does not survive a tube, so only the big
   type (STOP) is in true inverse video.
+- **A button is a sign and a word, the sign first.** The sign is a 9 x 9 picture of what the button does, or a
+  lamp where it switches something (hollow: off, filled: on). Where only a square fits (the mixer's - and +, Mute
+  on a narrow strip), the sign stands alone. Buttons are 18 high; the one big button is PLAY / STOP. The states
+  are the same everywhere, selected rows and tabs included: idle is a frame, the pointer over it fills it faintly,
+  on is a half-bright bar, on with the pointer over it a brighter bar, pressed is full bright.
 - **The mouse pointer is drawn by the tube** too, and what a control does is shown in the bottom line while the
   pointer is over it.
-- **The CRT effect is one shader over the finished picture** (scan lines with a Gaussian beam, a little blend
-  along the line, glow, an aperture grille on the colour tube; Timothy Lottes' public domain shader without the
-  curvature). Off shows the very same pixels, flat.
+- **The picture tube is one shader over the finished picture** (scan lines with a Gaussian beam, a little blend
+  along the line, glow, an aperture grille on the color monitor; after Timothy Lottes' public domain shader,
+  without the curvature). Off shows the very same pixels, flat.
+
+**Settings (F7)** has two groups. *Monitor*: Monochrome (one phosphor in a few brightness levels) or Color (white
+writing; color says what something is), and Contrast. *Picture tube*: the simulation's switch, and under it, as
+its children, Scanlines, Glow and Glow size; they go dim and stop reacting when the simulation is off. The
+thirteen colors (and one of your own) are the phosphor of the monochrome monitor and the theme of the color one:
+there the chosen color is the accent (what is selected, numbers, titles) and tints the screen.
 
 Pages: **Set, Show, Timeline, Mixer, Settings**, with the header and the transport. Lights and Help are
 placeholders. The layout follows the window: columns narrow, labels shorten, low screens drop explanations and
@@ -38,13 +49,12 @@ let lists scroll. Smallest window tried: 1280 x 720 (a 640 x 360 tube).
 What works: Space (play/stop), F1 to F7 or Ctrl+1 to 7 (pages), Page Up/Down (song), Alt+Left/Right (part),
 1 to 8 (flash pads, hold; pads marked L latch). Click songs, parts, the part strip, the timeline. Sliders and
 faders: drag (Shift: ten times finer), wheel, double-click for the default, click the track to jump. Click lights
-in the stage view (Shift adds). Library, BLACKOUT, mutes, mixes, the Settings page (one colour or full colour,
-thirteen phosphors and one of your own, CRT effect, scanlines, glow, contrast).
+in the stage view (Shift adds). Library, BLACKOUT, mutes, mixes, and everything on the Settings page.
 
-A link can open a state: `tube/index.html#tab=mixer&play=1&pos=150&mode=colour&phosphor=green&crt=0&library=1`
-(`still=1` stops the animation).
+A link can open a state: `tube/index.html#tab=mixer&play=1&pos=150&mode=color&phosphor=green&crt=0&library=1`
+(`mode=mono|color`, `glow`, `glowSize`, `scan`, `contrast` from 0 to 1; `still=1` stops the animation).
 
-**Checked** in headless Chromium on Linux (software GL): 61 mouse and keyboard actions against the state they
+**Checked** in headless Chromium on Linux (software GL): 64 mouse and keyboard actions against the state they
 should produce; every page at 2560 x 1340, 1920 x 1000, 1440 x 900 and 1280 x 720, at 150% and 200% scaling, for
 controls outside the screen, overlapping controls and shapes that are neither square nor twice as long as high;
 no script errors. Drawing a frame takes about 3 ms of script (960 x 500 tube).
@@ -66,7 +76,8 @@ The app stays native JUCE, and this design maps onto it directly:
   drawing set sits behind ordinary `Component`s whose bounds are in tube pixels.
 - The image goes to the window through the fragment shader in `fb.js` (`juce::OpenGLContext`), or, with the CRT
   effect off or without OpenGL, as a nearest-neighbour 2x blit.
-- Phosphor, CRT effect, scanlines, glow and contrast become settings next to Terminal / Plain.
+- Monitor type, color, contrast and the picture tube's switch, scanlines, glow and glow size become settings
+  next to Terminal / Plain. The signs are the 9 x 9 bit rows in `ui.js`.
 
 ---
 

@@ -11,7 +11,7 @@ const LOOKS = [
   ['Dark intro', 'dark', '#2a4cff', '#000000', 0.25, 'calm'], ['Silhouette', 'sil', '#ffffff', '#000000', 0.6, 'calm'],
   ['Calm blue', 'solid', '#2a5cff', '#2a5cff', 0.45, 'calm'], ['Calm purple', 'solid', '#8a3cff', '#8a3cff', 0.45, 'calm'],
   ['Verse blue', 'two', '#1f6bff', '#19d3ff', 0.65, 'colour'], ['Verse red', 'two', '#ff2a1f', '#ff7a1a', 0.65, 'colour'],
-  ['Two colours', 'two', '#ff2a6a', '#2a7bff', 0.75, 'colour'], ['Breathing', 'breathe', '#19d3ff', '#2a5cff', 0.7, 'calm'],
+  ['Two colors', 'two', '#ff2a6a', '#2a7bff', 0.75, 'colour'], ['Breathing', 'breathe', '#19d3ff', '#2a5cff', 0.7, 'calm'],
   ['Build-up', 'build', '#ff7a1a', '#ffd21a', 1, 'hits'], ['Chorus red', 'two', '#ff1a1a', '#ffffff', 0.95, 'hits'],
   ['Chorus hit', 'hit', '#ff3a1a', '#ffb01a', 1, 'hits'], ['Chase', 'chase', '#19ffb0', '#1a6bff', 1, 'hits'],
   ['Big chorus', 'hit', '#ffffff', '#ff1a4a', 1, 'hits'], ['Strobe peak', 'strobe', '#ffffff', '#ffffff', 1, 'strobe'],
@@ -21,7 +21,7 @@ const look = n => LOOKS.find(l => l.name === n);
 
 const SHAPE = [ // a song's parts: name, length in bars, look
   ['Count-in', 2, 'Blackout'], ['Intro', 8, 'Dark intro'], ['Verse 1', 16, 'Verse blue'], ['Build', 4, 'Build-up'],
-  ['Chorus 1', 8, 'Chorus red'], ['Verse 2', 16, 'Two colours'], ['Chorus 2', 8, 'Chorus hit'], ['Bridge', 8, 'Breathing'],
+  ['Chorus 1', 8, 'Chorus red'], ['Verse 2', 16, 'Two colors'], ['Chorus 2', 8, 'Chorus hit'], ['Bridge', 8, 'Breathing'],
   ['Breakdown', 8, 'Chase'], ['Blast', 4, 'Strobe peak'], ['Final chorus', 12, 'Big chorus'], ['Outro', 6, 'Silhouette'],
 ];
 const SONGS = [
@@ -53,7 +53,7 @@ const PADS = [
   ['Soft left', 'F', ['head', 'bar'], '#ffd9a0'], ['Soft right', 'F', ['head', 'bar'], '#ffd9a0'], ['Soft front', 'F', ['front'], '#ffd9a0'],
   ['Soft back', 'F', ['back'], '#ffd9a0'], ['Heads cross', 'P', ['head'], '#ffffff'], ['Heads red', 'C', ['head'], '#ff2010'],
   ['Gobo star', 'G', ['head'], '#ffffff'], ['White front', '', ['front'], '#ffffff'],
-  ['White back', '', ['back'], '#ffffff'], ['Colour hit', '', null, '#ff2a1f'], ['Accent hit', '', null, '#2a7bff'], ['Orange hit', '', null, '#ff7a1a'],
+  ['White back', '', ['back'], '#ffffff'], ['Color hit', '', null, '#ff2a1f'], ['Accent hit', '', null, '#2a7bff'], ['Orange hit', '', null, '#ff7a1a'],
   ['Purple hit', '', null, '#9a3cff'], ['Teal hit', '', null, '#19d3b0'], ['Blinder', '', ['blind', 'back'], '#fff0d0'], ['Strobe 1/16', 'L', null, '#ffffff'],
 ].map((p, i) => ({ id: i, name: p[0], flags: p[1], groups: p[2], colour: p[3] }));
 
@@ -103,7 +103,7 @@ SONGS.forEach((song, si) => { // the flashes drawn on the timeline, made up from
 });
 
 /* ---- state */
-const DEFAULTS = { mode: 'mono', phosphor: 'amber', crt: true, contrast: 1, scan: 0.5, glow: 0.5, hue: 0.08, sat: 0.8 };
+const DEFAULTS = { mode: 'mono', phosphor: 'amber', crt: true, contrast: 1, scan: 0.5, glow: 0.5, glowSize: 0.5, hue: 0.08, sat: 0.8 };
 const S = M.S = Object.assign({
   tab: 'show', song: 0, playing: false, pos: 0, blackout: false, brightness: 0.8, still: false,
   library: false, libPage: 'starter', mood: 'all', selLook: -1, padPage: 0, fix: [12, 13, 14, 15], held: {},
@@ -118,6 +118,7 @@ M.load = () => {
   try { Object.assign(S, JSON.parse(localStorage.getItem('hedron-tube') || '{}')); } catch (e) { }
   // #tab=mixer&play=1&pos=120&library=1 opens the prototype in that state (for screenshots and links)
   new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k === 'play') S.playing = v === '1'; else if (k === 'pad') S.held[v] = 1; else if (k === 'still' || k === 'library' || k === 'crt') S[k] = v === '1'; else S[k] = isNaN(+v) ? v : +v; });
+  if (S.mode === 'color') S.mode = 'colour';
 };
 
 const song = M.song = () => SONGS[S.song];

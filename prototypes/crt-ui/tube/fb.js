@@ -85,6 +85,7 @@ uniform float hardScan;  // how tight the beam is across a line
 uniform float hardPix;   // how tight it is along the line
 uniform float scanMix;   // 0: no scan lines, 1: full
 uniform float bloomAmount;
+uniform float bloomSize;  // its Gaussian's sigma, in tube pixels
 uniform float mask;      // 0: one-colour tube, 1: colour tube (aperture grille)
 uniform float phase;     // puts a scan line's middle on a screen pixel
 uniform float time;
@@ -103,11 +104,6 @@ vec3 Horz3(vec2 pos, float off, float h) {
   float dst = Dist(pos).x, wb = Gaus(dst - 1., h), wc = Gaus(dst, h), wd = Gaus(dst + 1., h);
   return (b * wb + c * wc + d * wd) / (wb + wc + wd);
 }
-vec3 Horz5(vec2 pos, float off, float h) {
-  vec3 a = Fetch(pos, vec2(-2., off)), b = Fetch(pos, vec2(-1., off)), c = Fetch(pos, vec2(0., off)), d = Fetch(pos, vec2(1., off)), e = Fetch(pos, vec2(2., off));
-  float dst = Dist(pos).x, wa = Gaus(dst - 2., h), wb = Gaus(dst - 1., h), wc = Gaus(dst, h), wd = Gaus(dst + 1., h), we = Gaus(dst + 2., h);
-  return (a * wa + b * wb + c * wc + d * wd + e * we) / (wa + wb + wc + wd + we);
-}
 float Scan(vec2 pos, float off, float h) { return Gaus(Dist(pos).y + off, h); }
 vec3 Tri(vec2 pos) { // the three nearest scan lines light this point
   vec3 a = Horz3(pos, -1., hardPix), b = Horz3(pos, 0., hardPix), c = Horz3(pos, 1., hardPix);
@@ -115,10 +111,14 @@ vec3 Tri(vec2 pos) { // the three nearest scan lines light this point
   vec3 lines = a * wa + b * wb + c * wc;
   return mix(lines / (wa + wb + wc), lines, scanMix);
 }
-vec3 Bloom(vec2 pos) { // light spreading in the glass
-  vec3 a = Horz5(pos, -2., -1.5), b = Horz5(pos, -1., -1.5), c = Horz5(pos, 0., -1.5), d = Horz5(pos, 1., -1.5), e = Horz5(pos, 2., -1.5);
-  float wa = Scan(pos, -2., -2.), wb = Scan(pos, -1., -2.), wc = Scan(pos, 0., -2.), wd = Scan(pos, 1., -2.), we = Scan(pos, 2., -2.);
-  return (a * wa + b * wb + c * wc + d * wd + e * we) / (wa + wb + wc + wd + we);
+vec3 Bloom(vec2 pos) { // light spreading in the glass: a Gaussian of the picture, bloomSize tube pixels wide
+  vec2 d = Dist(pos); vec3 sum = vec3(0.); float all = 0.;
+  for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) {
+    vec2 o = vec2(float(i), float(j)), q = d + o; float w = exp(-dot(q, q) / (2. * bloomSize * bloomSize));
+    if (w < .004) continue; // a small glow needs only the taps near the middle
+    sum += Fetch(pos, o) * w; all += w;
+  }
+  return sum / all;
 }
 vec3 Mask(vec2 p) {
   vec3 m = vec3(.72); float x = fract(p.x / 3.);
@@ -149,7 +149,7 @@ T.init = canvas => {
   const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FRAG)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); gl.useProgram(p);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  ['res', 'plain', 'hardScan', 'hardPix', 'scanMix', 'bloomAmount', 'mask', 'phase', 'time', 'hum'].forEach(n => U[n] = gl.getUniformLocation(p, n));
+  ['res', 'plain', 'hardScan', 'hardPix', 'scanMix', 'bloomAmount', 'bloomSize', 'mask', 'phase', 'time', 'hum'].forEach(n => U[n] = gl.getUniformLocation(p, n));
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST));
   [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
@@ -172,7 +172,7 @@ T.present = o => {
   else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, T.u8);
   gl.uniform2f(U.res, W, H); gl.uniform1f(U.plain, o.crt ? 0 : 1);
   gl.uniform1f(U.hardScan, -8 - Math.max(0, o.scan - 0.5) * 16); gl.uniform1f(U.hardPix, -12);
-  gl.uniform1f(U.scanMix, Math.min(1, o.scan * 2)); gl.uniform1f(U.bloomAmount, o.glow * 0.2);
+  gl.uniform1f(U.scanMix, Math.min(1, o.scan * 2)); gl.uniform1f(U.bloomAmount, o.glow * 0.4); gl.uniform1f(U.bloomSize, 0.4 + 2.2 * (o.glowSize === undefined ? 0.5 : o.glowSize) ** 2);
   gl.uniform1f(U.mask, o.colour ? 1 : 0); gl.uniform1f(U.phase, T.scale === 2 ? 0.25 : 0);
   gl.uniform1f(U.time, o.still ? 0 : o.time); gl.uniform1f(U.hum, o.still ? 0 : 1);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
