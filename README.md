@@ -20,7 +20,9 @@ Hedron is free software: you can redistribute it and/or modify it under the term
 License, version 3** ([LICENSE](LICENSE)). Anyone who passes on Hedron or a changed version of it, built or as source,
 has to pass on its source code under the same licence. It comes with no warranty.
 
-Third-party code, fonts and data and their licences: [THIRD_PARTY.md](THIRD_PARTY.md).
+Third-party code, fonts and data and their licences: [THIRD_PARTY.md](THIRD_PARTY.md). The demo's two songs belong to
+the bands Post Void and Banshee and are not under the AGPLv3 (all rights reserved, lent to the demo only:
+[Resources/demo/NOTICE.txt](Resources/demo/NOTICE.txt)).
 ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 
 ## Install the plugin

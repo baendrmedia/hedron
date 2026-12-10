@@ -162,6 +162,66 @@ juce::String fadeDescription (float fadeMs, float fadeBeats)
     return fadeMs <= 0.0f ? juce::String ("no fade") : juce::String (juce::roundToInt (fadeMs)) + " ms";
 }
 
+juce::String partFadeDescription (const SongPart& part, const Preset* look)
+{
+    if (part.ownFade)
+        return part.fadeBeats <= 0.0f && part.fadeMs <= 0.0f ? juce::String ("cut") : fadeDescription (part.fadeMs, part.fadeBeats);
+    if (look == nullptr) return "look's own";
+    return "look's own (" + (look->fadeBeats <= 0.0f && look->fadeMs <= 0.0f ? juce::String ("cut") : fadeDescription (look->fadeMs, look->fadeBeats)) + ")";
+}
+
+juce::String curveName (DimmerCurve c)
+{
+    switch (c)
+    {
+        case DimmerCurve::Led:    return "led";
+        case DimmerCurve::SCurve: return "s-curve";
+        case DimmerCurve::Linear:
+        case DimmerCurve::NumCurves:
+        default:                  return "linear";
+    }
+}
+
+juce::String curveLabel (DimmerCurve c)
+{
+    switch (c)
+    {
+        case DimmerCurve::Led:    return "LED (square law)";
+        case DimmerCurve::SCurve: return "S-curve";
+        case DimmerCurve::Linear:
+        case DimmerCurve::NumCurves:
+        default:                  return "Linear";
+    }
+}
+
+DimmerCurve curveFromName (const juce::String& name)
+{
+    for (int i = 0; i < (int) DimmerCurve::NumCurves; ++i)
+        if (curveName ((DimmerCurve) i).equalsIgnoreCase (name.trim())) return (DimmerCurve) i;
+    return DimmerCurve::Linear;
+}
+
+float applyCurve (DimmerCurve c, float v)
+{
+    v = juce::jlimit (0.0f, 1.0f, v);
+    switch (c)
+    {
+        case DimmerCurve::Led:    return v * v;
+        case DimmerCurve::SCurve: return v * v * (3.0f - 2.0f * v);
+        case DimmerCurve::Linear:
+        case DimmerCurve::NumCurves:
+        default:                  return v;
+    }
+}
+
+DimmerCurve defaultCurveFor (const FixtureType& t)
+{
+    for (auto k : t.channels)
+        if (k == ChannelKind::Red || k == ChannelKind::Green || k == ChannelKind::Blue || k == ChannelKind::White || k == ChannelKind::Amber)
+            return DimmerCurve::Led;
+    return DimmerCurve::Linear;
+}
+
 juce::String fxRateName (float beats)
 {
     if (beats >= 1.0f)
@@ -336,7 +396,25 @@ std::vector<FixtureType> Show::builtinTypes()
         // 6 = preset colour from ch 4), 4 colour select, 5 unknown, 6-8 static colour RGB, 9-11 unknown
         { "LED pixel bar (11ch)",          S::Bar,        { K::Dimmer, K::Strobe, K::Program, K::Generic, K::Generic,
                                                             K::Red, K::Green, K::Blue, K::Generic, K::Generic, K::Generic } },
+
+        // more channel modes of cheap LED pars, as their manuals list them ("Mode": the program / auto / sound
+        // channel, 0 = DMX control). At the end: a light's type is its place in this list in shows saved before.
+        { "Dim RGBW Par (5ch)",                     S::Par, { K::Dimmer, K::Red, K::Green, K::Blue, K::White } },
+        { "RGBWA UV Par (6ch)",                     S::Par, { K::Red, K::Green, K::Blue, K::White, K::Amber, K::UV } },
+        { "Dim RGB Strobe Mode Par (6ch)",          S::Par, { K::Dimmer, K::Red, K::Green, K::Blue, K::Strobe, K::Program } },
+        { "Dim RGBW Strobe Mode Par (7ch)",         S::Par, { K::Dimmer, K::Red, K::Green, K::Blue, K::White, K::Strobe, K::Program } },
+        { "Dim RGBW Strobe Mode Speed Par (8ch)",   S::Par, { K::Dimmer, K::Red, K::Green, K::Blue, K::White, K::Strobe, K::Program, K::Speed } },
+        { "Dim RGBWA UV Strobe Mode Speed Par (10ch)", S::Par, { K::Dimmer, K::Red, K::Green, K::Blue, K::White, K::Amber, K::UV,
+                                                                  K::Strobe, K::Program, K::Speed } },
     };
+}
+
+juce::StringArray Show::commonParTypes()
+{
+    return { "RGB Par (3ch)", "Dim RGB Par (4ch)", "RGBW Par (4ch)", "Dim RGB Strobe Par (5ch)", "Dim RGBW Par (5ch)",
+             "RGBWA UV Par (6ch)", "Dim RGB Strobe Mode Par (6ch)", "Dim RGBW Strobe Par (6ch)", "RGB Par (7ch)",
+             "Dim RGBW Strobe Mode Par (7ch)", "Dim RGBW Strobe Mode Speed Par (8ch)", "Dim RGBWA UV Strobe Par (8ch)",
+             "Dim RGBWA UV Strobe Mode Speed Par (10ch)" };
 }
 
 Show Show::demoRig()
@@ -476,6 +554,7 @@ void Corrections::apply (DmxFrame& f) const
     for (size_t c = 0; c < (size_t) kChannels; ++c)
     {
         float v = (float) f[c];
+        if (curve[c] != DimmerCurve::Linear) v = 255.0f * applyCurve (curve[c], v / 255.0f);
         if (gain[c] != 1.0f) v *= gain[c];
         if (invert[c]) v = 255.0f - v;
         v += (float) offset[c];
@@ -489,12 +568,20 @@ Corrections Show::buildCorrections() const
     for (auto& f : fixtures)
     {
         auto* t = typeOf (f);
-        if (t == nullptr || f.cal.isDefault()) continue;
+        if (t == nullptr || (f.cal.isDefault() && f.curve == DimmerCurve::Linear)) continue;
+        const bool hasDimmer = t->indexOfKind (ChannelKind::Dimmer) >= 0;
         for (int i = 0; i < t->numChannels(); ++i)
         {
             const int ch = f.firstChannel() + i;
             if (! juce::isPositiveAndBelow (ch, kChannels)) continue;
             const auto k = t->channels[(size_t) i];
+            // the curve on its brightness: the dimmer, or the colours of a light without one (as the master scales them)
+            if (f.curve != DimmerCurve::Linear && (k == ChannelKind::Dimmer || (! hasDimmer && isColourKind (k))))
+            {
+                c.curve[(size_t) ch] = f.curve;
+                c.any = true;
+            }
+            if (f.cal.isDefault()) continue;
             c.gain[(size_t) ch] = juce::jlimit (0.0f, 1.0f, f.cal.gainFor (k));
             if (k == ChannelKind::Pan || k == ChannelKind::PanFine)   c.invert[(size_t) ch] = f.cal.panInvert;
             if (k == ChannelKind::Tilt || k == ChannelKind::TiltFine) c.invert[(size_t) ch] = f.cal.tiltInvert;
@@ -653,19 +740,238 @@ char fixtureSide (const Fixture& f)
     return f.x < 0.45f ? 'L' : f.x > 0.55f ? 'R' : 'C';
 }
 
+//==============================================================================
+// brightness trims per kind of light
+
+juce::var trimsToVar (const Trims& t)
+{
+    auto o = std::make_unique<juce::DynamicObject>();
+    for (auto role : kTrimRoles)
+        if (const float v = t[(size_t) role]; std::abs (v - 1.0f) > 1.0e-4f)
+            o->setProperty (roleName (role), (double) juce::roundToInt (v * 100.0f) / 100.0);
+    return juce::var (o.release());
+}
+
+Trims trimsFromVar (const juce::var& v)
+{
+    auto t = neutralTrims();
+    if (auto* o = v.getDynamicObject())
+        for (auto role : kTrimRoles)
+            if (o->hasProperty (roleName (role)))
+                t[(size_t) role] = juce::jlimit (0.0f, kMaxTrim, (float) (double) o->getProperty (roleName (role)));
+    return t;
+}
+
+void applyTrim (const FixtureType& type, float trim, float* ch)
+{
+    if (std::abs (trim - 1.0f) < 1.0e-4f) return;
+    const int n = type.numChannels();
+    if (const int d = type.indexOfKind (ChannelKind::Dimmer); d >= 0)
+    {
+        ch[d] *= trim;
+        return;
+    }
+    // no dimmer: the colour carries the brightness. Up: only until the brightest colour is at full, so a mix keeps
+    // its colour (a dim orange gets brighter, a full one stays orange)
+    float factor = trim, peak = 0.0f;
+    for (int i = 0; i < n; ++i)
+        if (isColourKind (type.channels[(size_t) i])) peak = juce::jmax (peak, ch[i]);
+    if (trim > 1.0f) factor = peak > 0.0f ? juce::jmin (trim, juce::jmax (1.0f, 255.0f / peak)) : 1.0f;
+    for (int i = 0; i < n; ++i)
+        if (isColourKind (type.channels[(size_t) i])) ch[i] *= factor;
+}
+
+//==============================================================================
+// head positions
+
+juce::StringArray defaultHeadPositions()
+{
+    return { "Singer", "Drummer", "Guitar L", "Guitar R", "Audience", "Floor", "Up" };
+}
+
+Fixture::Aim headPositionGuess (const juce::String& position, char side)
+{
+    // the looks' numbers: pan 128 faces the audience, tilt 128 is straight up (or down, hung), above 128 the head leans
+    // forward, below backwards. A head on the left reaches the middle with pan below 128 (as "heads audience" does).
+    const auto n = position.toLowerCase();
+    auto bySide = [side] (int l, int c, int r) { return side == 'L' ? l : side == 'R' ? r : c; };
+    if (n.contains ("sing") || n.contains ("vocal") || n.contains ("vox")) return { bySide (116, 128, 140), 165 };
+    if (n.contains ("drum")) return { bySide (140, 128, 116), 95 };   // behind: leaning back turns the side round
+    if (n.contains ("guitar") || n.contains ("bass") || n.contains ("keys"))
+    {
+        const bool right = n.endsWith (" r") || n.contains ("right") || n.contains ("bass");
+        return right ? Fixture::Aim { bySide (104, 116, 124), 165 } : Fixture::Aim { bySide (132, 140, 152), 165 };
+    }
+    if (n.contains ("audience") || n.contains ("crowd")) return { bySide (120, 128, 136), 185 };
+    if (n.contains ("floor")) return { bySide (124, 128, 132), 145 };
+    if (n.contains ("up") || n.contains ("sky")) return { 128, 128 };
+    return { 128, 150 };
+}
+
+Fixture::Aim Show::aimFor (int fixture, const juce::String& position) const
+{
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return {};
+    const auto& f = fixtures[(size_t) fixture];
+    if (const auto it = f.aims.find (position); it != f.aims.end()) return it->second;
+    return headPositionGuess (position, fixtureSide (f));
+}
+
+juce::StringArray Show::aimedPositions() const
+{
+    juce::StringArray out;
+    for (const auto& name : headPositions)
+        for (const auto& f : fixtures)
+            if (f.aims.count (name) > 0) { out.add (name); break; }
+    return out;
+}
+
+juce::String Show::headPosition (const juce::String& anyCase) const
+{
+    for (const auto& name : headPositions)
+        if (name.equalsIgnoreCase (anyCase.trim())) return name;
+    return {};
+}
+
+namespace
+{
+    template <typename Fn> void forEachPositionOp (Show& s, Fn&& fn)
+    {
+        for (auto& spec : s.lookSpecs) for (auto& op : spec.ops) if (op.type == LookOp::Type::Position) fn (op);
+        for (auto& h : s.handLooks) for (auto& op : h.spec.ops) if (op.type == LookOp::Type::Position) fn (op);
+    }
+}
+
+bool Show::renameHeadPosition (const juce::String& from, const juce::String& wanted)
+{
+    const auto to = wanted.trim();
+    if (to.isEmpty() || from == to || ! headPositions.contains (from)) return false;
+    if (headPosition (to).isNotEmpty() && ! headPosition (to).equalsIgnoreCase (from)) return false;
+    headPositions.set (headPositions.indexOf (from), to);
+    auto renameIn = [&] (std::vector<Fixture>& list)
+    {
+        for (auto& f : list)
+            if (const auto it = f.aims.find (from); it != f.aims.end())
+            {
+                const auto aim = it->second;
+                f.aims.erase (it);
+                f.aims[to] = aim;
+            }
+    };
+    renameIn (fixtures);
+    for (auto& r : rigs) renameIn (r.fixtures);
+    forEachPositionOp (*this, [&] (LookOp& op) { if (op.colour == from) op.colour = to; });
+    // the position pads Calibrate made, and their looks, are named for it
+    for (auto& h : handLooks)
+        if (h.made.name == "Heads at " + from && juce::isPositiveAndBelow (h.spec.index, (int) presets.size()))
+        {
+            h.spec.name = h.made.name = h.shown.name = "Heads at " + to;
+            presets[(size_t) h.spec.index].name = h.made.name;
+        }
+    for (auto& fl : flashes)
+        if (fl.name == "Heads: " + from) fl.name = "Heads: " + to;
+    return true;
+}
+
+void Show::removeHeadPosition (const juce::String& name)
+{
+    headPositions.removeString (name);
+    for (auto& f : fixtures) f.aims.erase (name);
+    for (auto& r : rigs) for (auto& f : r.fixtures) f.aims.erase (name);
+    rebuildFactoryLooks();
+}
+
+void Show::setAim (int fixture, const juce::String& position, Fixture::Aim aim)
+{
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return;
+    aim.pan = juce::jlimit (0, 255, aim.pan);
+    aim.tilt = juce::jlimit (0, 255, aim.tilt);
+    fixtures[(size_t) fixture].aims[position] = aim;
+    rebuildFactoryLooks();   // the looks that aim at it (factory ones and My looks) point there now
+}
+
+int Show::addPositionPad (const juce::String& position)
+{
+    auto spec = positionLook (position);
+    // its look: the one of My looks that has it already, else an empty slot
+    int slot = -1;
+    for (int i = kNumPresets; i < kAllPresets && slot < 0; ++i)
+        if (const auto* h = handLook (i); h != nullptr && presets[(size_t) i].name == spec.name
+            && std::any_of (h->spec.ops.begin(), h->spec.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Position; }))
+            slot = i;
+    for (int i = kNumPresets; i < kAllPresets && slot < 0; ++i)
+        if (presets[(size_t) i].isEmpty() && handLook (i) == nullptr) slot = i;
+    if (slot < 0) return -1;
+
+    int pad = -1;
+    for (int i = 0; i < (int) flashes.size() && pad < 0; ++i)
+        if (flashes[(size_t) i].preset == slot) pad = i;
+    for (int i = 0; i < (int) flashes.size() && pad < 0; ++i)
+        if (flashes[(size_t) i].isEmpty()) pad = i;
+    if (pad < 0) return -1;
+
+    spec.index = slot;
+    HandLook h;
+    h.spec = spec;
+    h.follows = true;
+    h.rig = rigName();
+    h.rigKey = rigKey();
+    h.made = renderSpec (spec);
+    h.made.name = spec.name;
+    h.made.fadeBeats = spec.fadeBeats;
+    h.shown = h.made;
+    h.hasShown = true;
+    presets[(size_t) slot] = h.made;
+    if (auto* old = handLook (slot)) *old = h;
+    else handLooks.push_back (h);
+
+    auto& fl = flashes[(size_t) pad];
+    if (fl.preset != slot)
+    {
+        fl = Flash {};
+        fl.name = "Heads: " + position;
+        fl.preset = slot;
+        fl.part = FlashPart::Position;
+        for (int i = 0; i < (int) fixtures.size(); ++i)
+            if (const auto* t = typeOf (fixtures[(size_t) i]); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0)
+                fl.fixtures.push_back (i);
+    }
+    return pad;
+}
+
+LookSpec Show::positionLook (const juce::String& position)
+{
+    LookSpec spec;
+    spec.name = "Heads at " + position;
+    spec.fadeBeats = 1.0f;
+    for (char side : { 'L', 'R', 'C' })
+    {
+        LookOp op;
+        op.type = LookOp::Type::Position;
+        op.role = FixtureRole::Head;
+        op.side = side;
+        op.colour = position;
+        spec.ops.push_back (op);
+    }
+    return spec;
+}
+
 static juce::var specToVar (const LookSpec& spec)
 {
     juce::Array<juce::var> ops;
     for (auto& op : spec.ops)
     {
         auto o = std::make_unique<juce::DynamicObject>();
-        o->setProperty ("op", op.type == LookOp::Type::Colour ? "colour" : op.type == LookOp::Type::Fx ? "fx" : "set");
+        o->setProperty ("op", op.type == LookOp::Type::Colour ? "colour" : op.type == LookOp::Type::Fx ? "fx"
+                              : op.type == LookOp::Type::Position ? "position" : "set");
         o->setProperty ("role", roleName (op.role));
         o->setProperty ("side", juce::String::charToString ((juce::juce_wchar) op.side));
-        if (op.type == LookOp::Type::Colour)
+        if (op.type == LookOp::Type::Position)
+            o->setProperty ("position", op.colour);
+        else if (op.type == LookOp::Type::Colour)
         {
             o->setProperty ("colour", op.colour);
             o->setProperty ("level", op.level);
+            if (op.slot.isNotEmpty()) o->setProperty ("slot", op.slot);
         }
         else
         {
@@ -697,11 +1003,12 @@ static LookSpec specFromVar (int index, const Preset& preset, const juce::Array<
     {
         LookOp op;
         const auto type = v.getProperty ("op", "set").toString();
-        op.type = type == "colour" ? LookOp::Type::Colour : type == "fx" ? LookOp::Type::Fx : LookOp::Type::Set;
+        op.type = type == "colour" ? LookOp::Type::Colour : type == "fx" ? LookOp::Type::Fx
+                : type == "position" ? LookOp::Type::Position : LookOp::Type::Set;
         op.role = roleFromName (v.getProperty ("role", "front").toString());
         if (op.role == FixtureRole::Auto) op.role = FixtureRole::Front;
         op.side = (char) v.getProperty ("side", "C").toString()[0];
-        op.colour = v.getProperty ("colour", "").toString();
+        op.colour = v.getProperty (op.type == LookOp::Type::Position ? "position" : "colour", "").toString();
         op.level = juce::jlimit (0, 255, (int) v.getProperty ("level", 255));
         op.kind = kindFromName (v.getProperty ("kind", "Dimmer").toString());
         op.value = juce::jlimit (0, 255, (int) v.getProperty ("value", 0));
@@ -714,6 +1021,7 @@ static LookSpec specFromVar (int index, const Preset& preset, const juce::Array<
         op.phase = op.stagePhase ? 0.0f : juce::jlimit (0.0f, 1.0f, (float) (double) ph);
         op.base = v.hasProperty ("base") ? juce::jlimit (0, 255, (int) v.getProperty ("base", 0)) : -1;
         op.forType = v.getProperty ("for", {}).toString();
+        if (op.type == LookOp::Type::Colour) op.slot = v.getProperty ("slot", {}).toString();
         spec.ops.push_back (op);
     }
     return spec;
@@ -889,7 +1197,7 @@ std::vector<float> Show::stagePhases (int spread) const
     return out;
 }
 
-Preset Show::renderSpec (const LookSpec& spec) const
+Preset Show::renderSpec (const LookSpec& spec, const SongPalette* palette) const
 {
     Preset p;
     p.name = spec.name;
@@ -915,17 +1223,32 @@ Preset Show::renderSpec (const LookSpec& spec) const
             // a slot or a channel that only means something on one type: other lights are left as they are (open)
             if (op.type != LookOp::Type::Colour && op.forType.isNotEmpty() && op.forType != t->name) continue;
 
-            if (op.type == LookOp::Type::Colour)
+            if (op.type == LookOp::Type::Position)
             {
-                const bool exact = op.colour.startsWithChar ('#');
+                // where this head was aimed for the position (lights that don't move are left as they are)
+                if (chOf (ChannelKind::Pan) < 0 && chOf (ChannelKind::Tilt) < 0) continue;
+                const auto aim = aimFor (fi, op.colour);
+                put (ChannelKind::Pan, aim.pan);
+                put (ChannelKind::Tilt, aim.tilt);
+                put (ChannelKind::PanFine, 0);
+                put (ChannelKind::TiltFine, 0);
+                for (auto k : { ChannelKind::Pan, ChannelKind::Tilt, ChannelKind::PanFine, ChannelKind::TiltFine })
+                    if (const int c = chOf (k); juce::isPositiveAndBelow (c, kChannels)) p.fx[(size_t) c] = {};
+            }
+            else if (op.type == LookOp::Type::Colour)
+            {
+                // a step that takes a song colour: the palette's, when there is one
+                const auto songColour = palette != nullptr && op.slot.isNotEmpty() ? palette->colourFor (op.slot) : juce::String();
+                const auto& colour = songColour.isNotEmpty() ? songColour : op.colour;
+                const bool exact = colour.startsWithChar ('#');
                 std::array<int, 4> rgbw { 255, 255, 255, 255 };
-                lookColourRgbw (op.colour, rgbw);
+                lookColourRgbw (colour, rgbw);
                 const bool hasDimmer = t->indexOfKind (ChannelKind::Dimmer) >= 0;
                 put (ChannelKind::Dimmer, op.level);
                 if (t->indexOfKind (ChannelKind::ColorWheel) >= 0)
                 {
                     // a wheel: the colour's slot (the type's own map); an exact colour: the nearest named slot; else open/white
-                    const auto w = t->wheel.find (op.colour);
+                    const auto w = t->wheel.find (colour);
                     const int nearest = exact && w == t->wheel.end() ? nearestWheelSlot (*t, rgbw) : -1;
                     put (ChannelKind::ColorWheel, w != t->wheel.end() ? w->second : nearest >= 0 ? nearest : (t->wheel.count ("white") ? t->wheel.at ("white") : 0));
                     put (ChannelKind::Pan, 128);
@@ -963,10 +1286,13 @@ Preset Show::renderSpec (const LookSpec& spec) const
                 {
                     const int c = chOf (k);
                     if (! juce::isPositiveAndBelow (c, kChannels)) continue;
-                    const int colour = p.values[(size_t) c];
+                    // (the light may get this step more than once: a rig without bars or drum lights lights its front
+                    // pars for them too. The colour is then the one the effect already rises to, not the value it was
+                    // brought down to, or the look gets darker with every step: 255, 30, 4, 0)
+                    auto& fx = p.fx[(size_t) c];
+                    const int colour = fx.shape != FxShape::None ? (int) fx.high : (int) p.values[(size_t) c];
                     if (colour == 0) continue;
                     if (op.base >= 0) p.values[(size_t) c] = (uint8_t) juce::roundToInt (colour * op.base / 255.0f);
-                    auto& fx = p.fx[(size_t) c];
                     fx.shape = op.shape;
                     fx.high = (uint8_t) juce::roundToInt (colour * op.high / 255.0f);
                     fx.rate = op.rate;
@@ -1024,10 +1350,12 @@ void Show::rebuildFactoryLooks()
     rebuildFactoryLibrary();
     rebuildHandLooks();   // My looks that follow the rig (and those made on another rig)
     placeHandPads();      // pads set up by hand, on a rig where nobody set their lights
+    buildPaletteLooks();  // the looks that take a song's colours, in each song's palette
 }
 
 void Show::rebuildFactoryLibrary()
 {
+    ++factoryVersion;
     if (lookSpecs.empty()) return;
     // a factory look edited by hand ("Edit factory") is kept as it is and no longer follows the rig
     lookSpecs.erase (std::remove_if (lookSpecs.begin(), lookSpecs.end(), [this] (const LookSpec& spec)
@@ -1070,7 +1398,8 @@ void Show::rebuildFactoryLibrary()
                     const bool copy = std::any_of (flashes.begin(), flashes.end(), [&] (const Flash& o)
                     {
                         return &o != &fl && o.preset == fl.preset && o.fixtures == moved && o.bump == fl.bump && o.latch == fl.latch
-                            && std::abs (o.releaseBeats - fl.releaseBeats) < 1.0e-3f && o.part == fl.part;
+                            && std::abs (o.releaseBeats - fl.releaseBeats) < 1.0e-3f && std::abs (o.attackBeats - fl.attackBeats) < 1.0e-3f
+                            && o.part == fl.part;
                     });
                     if (copy) continue;
                     fx = moved;
@@ -1195,6 +1524,7 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
         if (f.houseLight) o->setProperty ("houseLight", true);
         o->setProperty ("behindDrums", f.behindDrums);
         if (f.role != FixtureRole::Auto) o->setProperty ("role", roleName (f.role));
+        if (f.curve != DimmerCurve::Linear) o->setProperty ("curve", curveName (f.curve));
         if (! f.cal.isDefault())
         {
             auto c = std::make_unique<juce::DynamicObject>();
@@ -1209,6 +1539,13 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
             c->setProperty ("tiltMin", k.tiltMin); c->setProperty ("tiltMax", k.tiltMax);
             c->setProperty ("panOffset", k.panOffset); c->setProperty ("tiltOffset", k.tiltOffset);
             o->setProperty ("calibration", c.release());
+        }
+        if (! f.aims.empty())
+        {
+            auto a = std::make_unique<juce::DynamicObject>();
+            for (const auto& [name, aim] : f.aims)
+                a->setProperty (juce::Identifier (name), juce::Array<juce::var> { aim.pan, aim.tilt });
+            o->setProperty ("aims", a.release());
         }
         fixArr.add (o.release());
     }
@@ -1295,11 +1632,34 @@ juce::var Show::toVar() const
             po->setProperty ("preset", part.preset);
             if (part.seconds >= 0.0) po->setProperty ("seconds", part.seconds);
             if (part.keep) po->setProperty ("keep", true);
+            if (part.ownColours) po->setProperty ("ownColours", true);
+            // musical fades: only what's set (a part without them is saved as before)
+            if (part.ownFade)
+            {
+                po->setProperty ("fadeBeats", part.fadeBeats);
+                po->setProperty ("fadeMs", part.fadeMs);
+            }
+            if (part.fadeByHand) po->setProperty ("fadeByHand", true);
+            if (part.fadeOutBeats > 0.0f) po->setProperty ("fadeOutBeats", part.fadeOutBeats);
+            if (part.ramps())
+            {
+                po->setProperty ("rampFrom", part.rampFrom);
+                po->setProperty ("rampTo", part.rampTo);
+            }
             partArr.add (po.release());
         }
         so->setProperty ("parts", partArr);
         if (song.region >= 0) so->setProperty ("region", song.region);
         if (song.region >= 0 && song.regionName.isNotEmpty()) so->setProperty ("regionName", song.regionName);
+        if (song.palette.isSet())
+        {
+            auto po = std::make_unique<juce::DynamicObject>();
+            po->setProperty ("name", song.palette.name);
+            po->setProperty ("main", song.palette.main);
+            po->setProperty ("accent", song.palette.accent);
+            po->setProperty ("neutral", song.palette.neutral);
+            so->setProperty ("palette", po.release());
+        }
         songArr.add (so.release());
     }
     root->setProperty ("songs", songArr);
@@ -1346,6 +1706,9 @@ juce::var Show::toVar() const
             fo->setProperty ("handRigs", handArr);
         }
         if (fl.releaseBeats > 0.0f) fo->setProperty ("releaseBeats", fl.releaseBeats);
+        if (fl.attackBeats > 0.0f) fo->setProperty ("attackBeats", fl.attackBeats);
+        if (fl.toDownbeat) fo->setProperty ("toDownbeat", true);
+        if (fl.paletteSlot.isNotEmpty()) fo->setProperty ("palette", fl.paletteSlot);
         juce::Array<juce::var> fixArr;
         for (int f : fl.fixtures) fixArr.add (f);
         fo->setProperty ("fixtures", fixArr);
@@ -1456,6 +1819,14 @@ juce::var Show::toVar() const
         root->setProperty ("rigs", arr);
     }
 
+    if (! isNeutral (trims)) root->setProperty ("trims", trimsToVar (trims));
+    if (headPositions != defaultHeadPositions())
+    {
+        juce::Array<juce::var> names;
+        for (const auto& n : headPositions) names.add (n);
+        root->setProperty ("headPositions", names);
+    }
+
     return juce::var (root.release());
 }
 
@@ -1508,6 +1879,7 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
             fx.houseLight = (bool) f.getProperty ("houseLight", false);
             fx.behindDrums = getOr (f, "behindDrums", false);
             fx.role = roleFromName (getOr<juce::String> (f, "role", "auto"));
+            fx.curve = curveFromName (getOr<juce::String> (f, "curve", "linear"));   // missing: linear, as before curves
             auto cv = f.getProperty ("calibration", {});
             if (cv.isObject())
             {
@@ -1529,6 +1901,10 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
                 k.panOffset = juce::jlimit (-255, 255, getOr (cv, "panOffset", 0));
                 k.tiltOffset = juce::jlimit (-255, 255, getOr (cv, "tiltOffset", 0));
             }
+            if (auto* aims = f.getProperty ("aims", {}).getDynamicObject())
+                for (const auto& a : aims->getProperties())
+                    if (auto* pt = a.value.getArray(); pt != nullptr && pt->size() >= 2 && a.name.toString().trim().isNotEmpty())
+                        fx.aims[a.name.toString()] = { juce::jlimit (0, 255, (int) (*pt)[0]), juce::jlimit (0, 255, (int) (*pt)[1]) };
             fixtures.push_back (fx);
         }
     return fixtures;
@@ -1548,6 +1924,14 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
 
     s.types = typesFromVar (root.getProperty ("types", {}));
     s.fixtures = fixturesFromVar (root.getProperty ("fixtures", {}), (int) s.types.size());
+    s.trims = trimsFromVar (root.getProperty ("trims", {}));
+    if (auto* names = root.getProperty ("headPositions", {}).getArray())
+    {
+        s.headPositions.clear();
+        for (const auto& n : *names)
+            if (const auto name = n.toString().trim(); name.isNotEmpty() && s.headPositions.size() < kMaxHeadPositions)
+                s.headPositions.addIfNotAlreadyThere (name);
+    }
 
     if (auto* arr = root.getProperty ("presets", {}).getArray())
         for (auto& p : *arr)
@@ -1679,6 +2063,9 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
             fl.factoryName = getOr<juce::String> (fv, "factoryName", {});
             fl.part = flashPartFromName (getOr<juce::String> (fv, "only", {}));
             fl.releaseBeats = juce::jlimit (0.0f, 64.0f, getOr (fv, "releaseBeats", 0.0f));
+            fl.attackBeats = juce::jlimit (0.0f, 64.0f, getOr (fv, "attackBeats", 0.0f));
+            fl.toDownbeat = getOr (fv, "toDownbeat", false);
+            fl.paletteSlot = fv.getProperty ("palette", {}).toString();
             if (auto* fixArr = fv.getProperty ("fixtures", {}).getArray())
                 for (auto& f : *fixArr)
                     if ((int) f >= 0) fl.fixtures.push_back ((int) f);
@@ -1719,10 +2106,26 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
                     part.preset = juce::jlimit (0, kAllPresets - 1, getOr (pv, "preset", 0));
                     part.seconds = getOr (pv, "seconds", -1.0);
                     part.keep = (bool) pv.getProperty ("keep", false);
+                    part.ownColours = (bool) pv.getProperty ("ownColours", false);
+                    // musical fades: missing = the look's own fade, no fade out, no ramp (as before)
+                    part.ownFade = pv.hasProperty ("fadeBeats") || pv.hasProperty ("fadeMs");
+                    part.fadeBeats = juce::jlimit (0.0f, 64.0f, getOr (pv, "fadeBeats", 0.0f));
+                    part.fadeMs = juce::jlimit (0.0f, 60000.0f, getOr (pv, "fadeMs", 0.0f));
+                    part.fadeByHand = (bool) pv.getProperty ("fadeByHand", false);
+                    part.fadeOutBeats = juce::jlimit (0.0f, 64.0f, getOr (pv, "fadeOutBeats", 0.0f));
+                    part.rampFrom = juce::jlimit (0.0f, 1.0f, getOr (pv, "rampFrom", 1.0f));
+                    part.rampTo = juce::jlimit (0.0f, 1.0f, getOr (pv, "rampTo", 1.0f));
                     song.parts.push_back (part);
                 }
             song.region = getOr (sv, "region", -1);
             song.regionName = sv.getProperty ("regionName", {}).toString();
+            if (const auto pv = sv.getProperty ("palette", {}); pv.isObject())
+            {
+                song.palette.name = pv.getProperty ("name", {}).toString();
+                song.palette.main = pv.getProperty ("main", {}).toString();
+                song.palette.accent = pv.getProperty ("accent", {}).toString();
+                song.palette.neutral = pv.getProperty ("neutral", {}).toString();
+            }
             s.songs.push_back (std::move (song));
         }
 
@@ -1882,6 +2285,396 @@ juce::String noteNameMap (const Show& s)
         if (c.cc >= 0 && c.cc <= 127)
             lines.add ("CC" + juce::String (c.cc) + " " + c.name);
     return lines.joinIntoString ("\n") + "\n";
+}
+
+//==============================================================================
+// Song colour palettes
+
+namespace
+{
+    // colours the palettes use that looks don't name: (R, G, B, W) as "#RRGGBB" or "#RRGGBBWW", and what people call them
+    struct NamedColour { const char* hex; const char* name; };
+    const NamedColour namedPaletteColours[] = {
+        { "#FF0018", "crimson" }, { "#FF7A00", "amber" }, { "#1000FF", "deep blue" }, { "#00B4FF", "cyan" },
+        { "#FF00B4", "magenta" }, { "#5000FF", "UV" }, { "#6496FFC8", "cold white" },
+    };
+    juce::String hexOf (const char* name)
+    {
+        for (const auto& c : namedPaletteColours) if (juce::String (c.name).equalsIgnoreCase (name)) return c.hex;
+        return name;   // a look colour's own name ("red", "warm")
+    }
+
+    struct PaletteDef { const char* key; const char* name; const char* main; const char* accent; const char* neutral; };
+    const PaletteDef paletteDefs[] = {
+        { "crimson-amber",  "Crimson & amber",   "crimson",    "amber",   "warm" },
+        { "deep-blue-cyan", "Deep blue & cyan",  "deep blue",  "cyan",    "cold white" },
+        { "teal-amber",     "Teal & amber",      "teal",       "amber",   "warm" },
+        { "purple-magenta", "Purple & magenta",  "purple",     "magenta", "warm" },
+        { "cold-white",     "Cold white & blue", "cold white", "blue",    "white" },
+        { "warm-rock",      "Warm rock",         "amber",      "red",     "warm" },
+        { "mono-red",       "Monochrome red",    "red",        "sunset",  "warm" },
+        { "uv-magenta",     "UV & magenta",      "UV",         "magenta", "cold white" },
+        { "red-blue",       "Red & blue",        "red",        "blue",    "warm" },
+        { "orange-teal",    "Orange & teal",     "orange",     "teal",    "warm" },
+        { "purple-orange",  "Purple & orange",   "purple",     "orange",  "warm" },
+    };
+
+    /** A palette's name or key as one lower-case word: "Crimson & amber" -> "crimsonamber". */
+    juce::String paletteWord (const juce::String& s)
+    {
+        auto t = (" " + s.toLowerCase() + " ").replace (" and ", " ");
+        return t.removeCharacters (" &-_/+,").trim();
+    }
+
+    bool sameOp (const LookOp& a, const LookOp& b)
+    {
+        return a.type == b.type && a.role == b.role && a.side == b.side && a.colour == b.colour && a.level == b.level
+            && a.kind == b.kind && a.value == b.value && a.shape == b.shape && a.high == b.high
+            && std::abs (a.rate - b.rate) < 1.0e-4f && std::abs (a.phase - b.phase) < 1.0e-4f && a.stagePhase == b.stagePhase
+            && a.spread == b.spread && a.base == b.base && a.forType == b.forType;
+    }
+}
+
+juce::String SongPalette::colourFor (const juce::String& slot) const
+{
+    if (! isSet()) return {};
+    if (slot == "main") return main;
+    if (slot == "accent") return accent.isNotEmpty() ? accent : main;
+    if (slot == "neutral") return neutral.isNotEmpty() ? neutral : juce::String ("warm");
+    return {};
+}
+
+const std::vector<SongPalette>& palettePresets()
+{
+    static const std::vector<SongPalette> list = []
+    {
+        std::vector<SongPalette> out;
+        for (const auto& d : paletteDefs) out.push_back ({ d.name, hexOf (d.main), hexOf (d.accent), hexOf (d.neutral) });
+        return out;
+    }();
+    return list;
+}
+
+const SongPalette* findPalette (const juce::String& nameOrWord)
+{
+    const auto w = paletteWord (nameOrWord);
+    if (w.isEmpty()) return nullptr;
+    const auto& list = palettePresets();
+    for (size_t i = 0; i < list.size(); ++i)
+        if (paletteWord (list[i].name) == w || paletteWord (paletteDefs[i].key) == w) return &list[i];
+    // one word: the first palette whose key starts with it ("crimson", "uv", "mono", "deep")
+    for (size_t i = 0; i < list.size(); ++i)
+        if (juce::String (paletteDefs[i].key).upToFirstOccurrenceOf ("-", false, false) == w) return &list[i];
+    // the start of a name ("deep blue", "monochrome")
+    if (w.length() >= 3)
+        for (size_t i = 0; i < list.size(); ++i)
+            if (paletteWord (list[i].name).startsWith (w)) return &list[i];
+    return nullptr;
+}
+
+const SongPalette* paletteForColour (const juce::String& colourWord)
+{
+    static const std::map<juce::String, const char*> start {
+        { "red", "crimson-amber" }, { "orange", "warm-rock" }, { "warm", "warm-rock" }, { "blue", "deep-blue-cyan" },
+        { "purple", "purple-magenta" }, { "teal", "teal-amber" }, { "white", "cold-white" },
+    };
+    const auto it = start.find (colourWord.toLowerCase().trim());
+    return it != start.end() ? findPalette (it->second) : nullptr;
+}
+
+juce::String colourLabel (const juce::String& colour)
+{
+    for (const auto& c : namedPaletteColours) if (colour.equalsIgnoreCase (c.hex)) return c.name;
+    return colour;
+}
+
+Preset Show::recolouredLook (const Preset& look, const SongPalette& pal) const
+{
+    Preset out = look;
+    std::array<int, 4> mainRgbw {}, accentRgbw {};
+    if (! lookColourRgbw (pal.colourFor ("main"), mainRgbw)) return out;
+    if (! lookColourRgbw (pal.colourFor ("accent"), accentRgbw)) accentRgbw = mainRgbw;
+
+    // what colour each light has (the brighter of the look's value and its effect's top), as light
+    struct Lit { const Fixture* fix; const FixtureType* t; float hue; float weight; bool wheel; };
+    std::vector<Lit> lit;
+    const auto colourKinds = { ChannelKind::Red, ChannelKind::Green, ChannelKind::Blue, ChannelKind::White, ChannelKind::Amber, ChannelKind::UV };
+    auto at = [&] (const Fixture& f, const FixtureType& t, ChannelKind k, bool high) -> float
+    {
+        const int i = t.indexOfKind (k);
+        const int c = i < 0 ? -1 : f.firstChannel() + i;
+        if (! juce::isPositiveAndBelow (c, kChannels)) return 0.0f;
+        const auto& fx = look.fx[(size_t) c];
+        return high && fx.shape != FxShape::None ? (float) fx.high : (float) look.values[(size_t) c];
+    };
+    auto asLight = [&] (const Fixture& f, const FixtureType& t, bool high)
+    {
+        const float r = at (f, t, ChannelKind::Red, high), g = at (f, t, ChannelKind::Green, high), b = at (f, t, ChannelKind::Blue, high);
+        const float w = at (f, t, ChannelKind::White, high), a = at (f, t, ChannelKind::Amber, high), u = at (f, t, ChannelKind::UV, high);
+        return std::array<float, 3> { r + w + a + u * 0.35f, g + w + a * 0.63f, b + w + u };
+    };
+    auto hueSat = [] (const std::array<float, 3>& c, float& hue, float& sat, float& top)
+    {
+        top = juce::jmax (c[0], c[1], c[2]);
+        const float low = juce::jmin (c[0], c[1], c[2]);
+        sat = top > 0.0f ? (top - low) / top : 0.0f;
+        hue = top > 0.0f ? juce::Colour::fromFloatRGBA (c[0] / top, c[1] / top, c[2] / top, 1.0f).getHue() : 0.0f;
+    };
+    // a wheel slot's colour by its value (the slot it's in)
+    auto wheelColour = [] (const FixtureType& t, int value, std::array<int, 3>& rgb)
+    {
+        const juce::String* name = nullptr;
+        int best = -1;
+        for (const auto& [n, v] : t.wheel)
+            if (v <= value && v > best) { best = v; name = &n; }
+        if (name == nullptr) return false;
+        std::array<int, 4> rgbw {};
+        if (! lookColourRgbw (*name, rgbw)) return false;
+        rgb = { juce::jmin (255, rgbw[0] + rgbw[3]), juce::jmin (255, rgbw[1] + rgbw[3]), juce::jmin (255, rgbw[2] + rgbw[3]) };
+        return true;
+    };
+
+    for (const auto& f : fixtures)
+    {
+        const auto* t = typeOf (f);
+        if (t == nullptr) continue;
+        float hue = 0.0f, sat = 0.0f, top = 0.0f;
+        bool wheel = false;
+        if (const int wi = t->indexOfKind (ChannelKind::ColorWheel); wi >= 0)
+        {
+            const int c = f.firstChannel() + wi;
+            std::array<int, 3> rgb {};
+            if (! juce::isPositiveAndBelow (c, kChannels) || ! wheelColour (*t, look.values[(size_t) c], rgb)) continue;
+            hueSat ({ (float) rgb[0], (float) rgb[1], (float) rgb[2] }, hue, sat, top);
+            wheel = true;
+        }
+        else
+        {
+            const auto base = asLight (f, *t, false), high = asLight (f, *t, true);
+            hueSat (juce::jmax (base[0], base[1], base[2]) >= juce::jmax (high[0], high[1], high[2]) ? base : high, hue, sat, top);
+        }
+        if (top < 8.0f || sat < 0.35f) continue;   // dark or white-ish: stays as it is
+        float level = 1.0f;
+        if (const int di = t->indexOfKind (ChannelKind::Dimmer); di >= 0)
+            if (const int c = f.firstChannel() + di; juce::isPositiveAndBelow (c, kChannels))
+                level = juce::jmax ((float) look.values[(size_t) c], look.fx[(size_t) c].shape != FxShape::None ? (float) look.fx[(size_t) c].high : 0.0f) / 255.0f;
+        lit.push_back ({ &f, t, hue, top * level + 1.0f, wheel });
+    }
+    if (lit.empty()) return out;
+
+    // the look's main colour: the hue with the most light near it; a colour clearly away from it is the accent
+    auto apart = [] (float a, float b) { const float d = std::abs (a - b); return juce::jmin (d, 1.0f - d); };
+    float mainHue = lit.front().hue, most = -1.0f;
+    for (const auto& l : lit)
+    {
+        float near = 0.0f;
+        for (const auto& o : lit) if (apart (l.hue, o.hue) < 0.085f) near += o.weight;
+        if (near > most) { most = near; mainHue = l.hue; }
+    }
+
+    for (const auto& l : lit)
+    {
+        const bool accent = apart (l.hue, mainHue) > 0.11f;
+        const auto& rgbwIn = accent ? accentRgbw : mainRgbw;
+        const auto& f = *l.fix;
+        const auto& t = *l.t;
+        if (l.wheel)
+        {
+            const auto name = pal.colourFor (accent ? "accent" : "main");
+            const auto it = t.wheel.find (name);
+            const int slot = it != t.wheel.end() ? it->second : nearestWheelSlot (t, rgbwIn);
+            if (slot >= 0)
+                out.values[(size_t) (f.firstChannel() + t.indexOfKind (ChannelKind::ColorWheel))] = (uint8_t) slot;
+            continue;
+        }
+        // the palette colour at the light's own brightness (its base and its effect's top each), white mixed into
+        // R, G and B where the light has no white channel; amber and UV off (they'd tint it back)
+        auto rgbw = rgbwIn;
+        const bool hasWhite = t.indexOfKind (ChannelKind::White) >= 0;
+        if (! hasWhite && rgbw[3] > 0) { for (size_t i = 0; i < 3; ++i) rgbw[i] = juce::jmin (255, rgbw[i] + rgbw[3]); rgbw[3] = 0; }
+        const float colTop = (float) juce::jmax (1, juce::jmax (rgbw[0], rgbw[1], rgbw[2], rgbw[3]));
+        float baseTop = 0.0f, highTop = 0.0f;
+        const ChannelFx* fxTemplate = nullptr;
+        for (auto k : colourKinds)
+        {
+            const int i = t.indexOfKind (k);
+            const int c = i < 0 ? -1 : f.firstChannel() + i;
+            if (! juce::isPositiveAndBelow (c, kChannels)) continue;
+            baseTop = juce::jmax (baseTop, (float) look.values[(size_t) c]);
+            const auto& fx = look.fx[(size_t) c];
+            highTop = juce::jmax (highTop, fx.shape != FxShape::None ? (float) fx.high : (float) look.values[(size_t) c]);
+            if (fx.shape != FxShape::None && fxTemplate == nullptr) fxTemplate = &fx;
+        }
+        const std::array<std::pair<ChannelKind, int>, 6> to { { { ChannelKind::Red, rgbw[0] }, { ChannelKind::Green, rgbw[1] }, { ChannelKind::Blue, rgbw[2] },
+                                                               { ChannelKind::White, rgbw[3] }, { ChannelKind::Amber, 0 }, { ChannelKind::UV, 0 } } };
+        for (const auto& [k, v] : to)
+        {
+            const int i = t.indexOfKind (k);
+            const int c = i < 0 ? -1 : f.firstChannel() + i;
+            if (! juce::isPositiveAndBelow (c, kChannels)) continue;
+            out.values[(size_t) c] = (uint8_t) juce::jlimit (0, 255, juce::roundToInt ((float) v * baseTop / colTop));
+            if (fxTemplate != nullptr)
+            {
+                out.fx[(size_t) c] = *fxTemplate;
+                out.fx[(size_t) c].high = (uint8_t) juce::jlimit (0, 255, juce::roundToInt ((float) v * highTop / colTop));
+            }
+        }
+    }
+    return out;
+}
+
+void Show::buildPaletteLooks()
+{
+    // the palettes the songs use, once each
+    std::vector<SongPalette> used;
+    std::vector<int> bySong (songs.size(), -1);
+    for (size_t i = 0; i < songs.size(); ++i)
+    {
+        const auto& pal = songs[i].palette;
+        if (! pal.isSet()) continue;
+        auto it = std::find_if (used.begin(), used.end(), [&pal] (const SongPalette& u) { return u.sameColours (pal); });
+        if (it == used.end()) { used.push_back (pal); it = used.end() - 1; }
+        bySong[i] = (int) (it - used.begin());
+    }
+
+    // a factory look that's as Hedron made it (not changed by hand) can be made in a palette
+    auto specFor = [this] (int index) -> const LookSpec*
+    {
+        for (const auto& spec : lookSpecs)
+            if (spec.index == index && juce::isPositiveAndBelow (index, (int) presets.size())
+                && (! spec.hasRendered || samePreset (presets[(size_t) index], spec.rendered)))
+                return &spec;
+        return nullptr;
+    };
+    auto takesSongColour = [] (const LookSpec& spec)
+    {
+        return std::any_of (spec.ops.begin(), spec.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Colour && op.slot.isNotEmpty(); });
+    };
+
+    // what they're made from, as a key: nothing is made again while it's the same (every edit calls this)
+    juce::String key;
+    key << factoryVersion << "|" << (int) fixtures.size();
+    std::vector<const LookSpec*> looks;
+    if (! used.empty())
+    {
+        for (const auto& spec : lookSpecs)
+            if (takesSongColour (spec) && specFor (spec.index) == &spec) { looks.push_back (&spec); key << " l" << spec.index; }
+        for (size_t i = 0; i < flashes.size(); ++i)
+            if (flashes[i].paletteSlot.isNotEmpty() && specFor (flashes[i].preset) != nullptr)
+                key << " p" << (int) i << ":" << flashes[i].preset << flashes[i].paletteSlot;
+        for (const auto& u : used) key << " " << u.main << "," << u.accent << "," << u.neutral;
+        // every other look is recoloured from what it is: a change to any of them makes them again
+        uint64_t h = 1469598103934665603ull;
+        auto mix = [&h] (uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+        for (const auto& p : presets)
+            for (int c = 0; c < kChannels; ++c)
+            {
+                mix (p.values[(size_t) c]);
+                const auto& fx = p.fx[(size_t) c];
+                if (fx.shape != FxShape::None) { mix ((uint64_t) fx.shape + 7); mix (fx.high); mix ((uint64_t) (fx.rate * 1000.0f)); mix ((uint64_t) (fx.phase * 1000.0f)); }
+            }
+        for (const auto& f : fixtures)
+        {
+            mix ((uint64_t) (f.firstChannel() + 1));
+            if (const auto* t = typeOf (f)) mix ((uint64_t) t->name.hashCode64() ^ (uint64_t) t->channels.size());
+        }
+        key << " h" << juce::String::toHexString ((juce::int64) h);
+    }
+    songPaletteLooks = bySong;
+    if (key == paletteKey && paletteLooks.size() == used.size()) return;
+    paletteKey = key;
+
+    paletteLooks.clear();
+    for (const auto& pal : used)
+    {
+        PaletteLooks pl;
+        pl.palette = pal;
+        pl.lookAt.assign ((size_t) kAllPresets, -1);
+        pl.padAt.assign ((size_t) kNumFlashes, -1);
+        for (const auto* spec : looks)
+        {
+            // only where the look is the plain intent here (a look fitted to this rig some other way stays as it is)
+            if (spec->hasRendered && ! samePreset (renderSpec (*spec), spec->rendered)) continue;
+            pl.lookAt[(size_t) spec->index] = (int) pl.looks.size();
+            pl.looks.push_back (renderSpec (*spec, &pal));
+        }
+        // every other look (My looks, a band's own, factory looks about one colour) recoloured by what's on its lights
+        for (int i = 0; i < (int) presets.size() && i < kAllPresets; ++i)
+        {
+            if (pl.lookAt[(size_t) i] >= 0 || presets[(size_t) i].isEmpty()) continue;
+            auto rec = recolouredLook (presets[(size_t) i], pal);
+            if (samePreset (rec, presets[(size_t) i])) continue;
+            pl.lookAt[(size_t) i] = (int) pl.looks.size();
+            pl.looks.push_back (std::move (rec));
+        }
+        for (size_t i = 0; i < flashes.size() && i < (size_t) kNumFlashes; ++i)
+        {
+            const auto& fl = flashes[i];
+            const auto* spec = fl.paletteSlot.isNotEmpty() ? specFor (fl.preset) : nullptr;
+            if (spec == nullptr || (spec->hasRendered && ! samePreset (renderSpec (*spec), spec->rendered))) continue;
+            // the pad's look with every colour in the pad's palette colour
+            auto inColour = *spec;
+            for (auto& op : inColour.ops) if (op.type == LookOp::Type::Colour) op.slot = fl.paletteSlot;
+            pl.padAt[i] = (int) pl.looks.size();
+            pl.looks.push_back (renderSpec (inColour, &pal));
+        }
+        paletteLooks.push_back (std::move (pl));
+    }
+}
+
+const Preset& Show::lookToPlay (int preset, int song) const
+{
+    const int k = paletteLooksFor (song);
+    if (juce::isPositiveAndBelow (k, (int) paletteLooks.size()))
+    {
+        const auto& pl = paletteLooks[(size_t) k];
+        if (juce::isPositiveAndBelow (preset, (int) pl.lookAt.size()))
+            if (const int at = pl.lookAt[(size_t) preset]; juce::isPositiveAndBelow (at, (int) pl.looks.size())) return pl.looks[(size_t) at];
+    }
+    return presets[(size_t) juce::jlimit (0, (int) presets.size() - 1, preset)];
+}
+
+const Preset& Show::padLookToPlay (int pad, int song) const
+{
+    const int k = paletteLooksFor (song);
+    if (juce::isPositiveAndBelow (k, (int) paletteLooks.size()))
+    {
+        const auto& pl = paletteLooks[(size_t) k];
+        if (juce::isPositiveAndBelow (pad, (int) pl.padAt.size()))
+            if (const int at = pl.padAt[(size_t) pad]; juce::isPositiveAndBelow (at, (int) pl.looks.size())) return pl.looks[(size_t) at];
+    }
+    return lookToPlay (flashes[(size_t) pad].preset, song);
+}
+
+bool Show::adoptPaletteSlots (const Show& library)
+{
+    bool any = false;
+    for (auto& spec : lookSpecs)
+    {
+        if (std::any_of (spec.ops.begin(), spec.ops.end(), [] (const LookOp& op) { return op.slot.isNotEmpty(); })) continue;
+        for (const auto& lib : library.lookSpecs)
+        {
+            if (lib.index != spec.index || lib.name != spec.name || lib.ops.size() != spec.ops.size()) continue;
+            if (std::none_of (lib.ops.begin(), lib.ops.end(), [] (const LookOp& op) { return op.slot.isNotEmpty(); })) break;
+            bool same = true;
+            for (size_t i = 0; i < spec.ops.size() && same; ++i) same = sameOp (spec.ops[i], lib.ops[i]);
+            if (! same) break;
+            for (size_t i = 0; i < spec.ops.size(); ++i) spec.ops[i].slot = lib.ops[i].slot;
+            any = true;
+            break;
+        }
+    }
+    for (size_t i = 0; i < flashes.size() && i < library.flashes.size(); ++i)
+    {
+        auto& fl = flashes[i];
+        const auto& lib = library.flashes[i];
+        if (fl.paletteSlot.isEmpty() && lib.paletteSlot.isNotEmpty() && ! fl.selectors.empty() && fl.name == lib.name && fl.preset == lib.preset)
+        {
+            fl.paletteSlot = lib.paletteSlot;
+            any = true;
+        }
+    }
+    return any;
 }
 
 } // namespace sl

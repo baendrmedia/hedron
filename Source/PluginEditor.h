@@ -10,16 +10,42 @@
 #include "StageMode.h"
 #include "FixtureLibrary.h"
 
-/** The tabs. In Glass the tab bar starts where the header starts, so the two line up. */
+/** The tabs. The app's one top bar: the tabs span the bar too (the pages start under it), and their buttons sit in
+    barArea, between the logo and the bar's right-hand group, a little narrower than the look makes them on their own. */
 class HedronTabs : public juce::TabbedComponent
 {
 public:
     HedronTabs() : juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop) {}
+    /** Where the tab buttons go (in the tabs' own coordinates; its height is their depth). Empty: along the top. */
+    juce::Rectangle<int> barArea;
+    /** Taken off each tab's width in the one top bar (the look's own padding is roomy). */
+    int trim = 0;
+    /** How wide the tab buttons are together at this depth. */
+    int tabsWidth (int depth)
+    {
+        int w = 0;
+        for (int i = 0; i < getNumTabs(); ++i)
+            if (auto* b = getTabbedButtonBar().getTabButton (i)) w += b->getBestTabLength (depth);
+        return w;
+    }
     void resized() override
     {
         juce::TabbedComponent::resized();
-        if (sl::ui::isGlass())
-            getTabbedButtonBar().setBounds (getTabbedButtonBar().getBounds().withTrimmedLeft (10));
+        if (! barArea.isEmpty())
+            getTabbedButtonBar().setBounds (barArea);
+    }
+
+protected:
+    juce::TabBarButton* createTabButton (const juce::String& name, int index) override
+    {
+        struct Tab : juce::TabBarButton
+        {
+            Tab (const juce::String& n, juce::TabbedButtonBar& b, HedronTabs& t) : juce::TabBarButton (n, b), tabs (t) {}
+            int getBestTabLength (int depth) override { return juce::TabBarButton::getBestTabLength (depth) - tabs.trim; }
+            HedronTabs& tabs;
+        };
+        juce::ignoreUnused (index);
+        return new Tab (name, getTabbedButtonBar(), *this);
     }
 };
 
@@ -59,7 +85,8 @@ public:
     sl::ui::PatchPage& getPatchPage() { return patchPage; }
     sl::ui::HelpPage& getHelpPage() { return helpPage; }
     void setStage (bool on) { showStage (on); }
-    /** The Full button and F11 (the editor moves this into a window of its own over the whole screen). */
+    /** The Full button and F11 (the editor moves this into a window of its own over the whole screen; the app's
+        window goes full screen itself, AppHooks::toggleFullScreen). */
     std::function<void()> onToggleFullScreen;
     void setFullScreenState (bool on);
 
@@ -75,28 +102,23 @@ private:
     void outputChanged();
     void saveShow();
     void loadShow();
-    void paintGlassBackground (juce::Graphics&);
+    void paintStatusDot (juce::Graphics&);
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     juce::SharedResourcePointer<sl::Updater> updater;
     juce::TextButton updateButton { "Update" };
     juce::TextButton stageButton { "Stage" };
-    juce::TextButton fullButton { "Full" };
+    sl::ui::FullScreenButton fullButton { "Full" };   // drawn as an icon; its text says Full / Back for scripts and screen readers
     bool fullScreen = false;
+    bool windowFullScreen = false;   // the app's window is full screen (AppHooks::isFullScreen)
     std::unique_ptr<sl::ui::StageMode> stageMode;
     std::unique_ptr<juce::Component> appStage;   // the Hedron app's own Stage mode (AppHooks::createStage), in its place
     bool stageUp() const { return stageMode != nullptr || appStage != nullptr; }
+    /** The CRT overlay belongs on screen: Terminal, the show's CRT tick on, no Stage mode up. */
+    bool crtWanted() const;
     void showStage (bool on);
     void setHeaderForStage (bool reduced);        // the app's Stage mode: Master and BLACKOUT only
-    void updateGlow (const sl::DmxFrame&);
 
-    // Glass: the lights' colours glowing behind the window, smoothed so flashes pulse instead of flicker
-    struct Glow { float x = 0.5f, y = 0.5f, level = 0.0f; juce::Colour colour; };
-    std::vector<Glow> glows;
-    juce::Image glowImage;      // rendered small, drawn stretched: soft and cheap
-    int glowTick = 0;
-    juce::Rectangle<int> glowStage;
-    double glowTime = 0.0;
 
     HedronProcessor& lights;
     sl::ui::UiState state;
@@ -108,6 +130,7 @@ private:
     juce::TextButton tapButton { "TAP" };
     sl::ui::FineSlider master;
     juce::TextButton blackout { "BLACKOUT" };
+    juce::Label blackoutBanner;   // while BLACKOUT is on: across the lights' state, so nobody wonders why it's dark
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> masterAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> blackoutAttachment;
 
@@ -117,6 +140,14 @@ private:
     // and tabs.)
     bool headerReduced = false;   // Stage mode is up, the header shows Master and Blackout only
     bool compactHeader() const;   // the app's header (the plugin's has the output boxes, Tap, Save and Load)
+    /** The app: one bar along the top, the logo and the tabs on the left, the lights (their state and brightness),
+        GIG CHECK, Stage, BLACKOUT on its own and Full on the right. The plugin keeps its header over a tab row: it has
+        the lights' output boxes, the tempo, Tap and the show file in it, which the app has on its Lights tab. */
+    static constexpr int barHeight = 44;
+    void layoutOneBar (juce::Rectangle<int> bar);
+    bool logoWords = true;                      // the one bar: HEDRON next to the gem (not when the window is narrow)
+    juce::Component::SafePointer<juce::Component> gigCheck;   // the Set tab's GIG CHECK button, in the bar
+    juce::Rectangle<int> lightsArea;            // the lights' state and brightness in the header (BLACKOUT's banner goes over it)
     void addTabs();
     std::vector<int> shownTabs;                 // the tabs on screen as EditorTab values, the app's Set tab as -1
     std::unique_ptr<LightsTab> lightsTab;       // the app only
@@ -162,6 +193,8 @@ public:
     /** The Hedron app: Stage mode takes the whole screen by itself (as the Full button and F11 do), and gives it back. */
     void showFullScreen (bool on) { setFullScreen (on); }
     bool isFullScreen() const { return fullWindow != nullptr; }
+    /** The Hedron app's View menu: a key as the editor hears it (F12: Stage mode, F11: full screen). */
+    bool pressKey (const juce::KeyPress& k) { return content != nullptr && content->keyPressed (k); }
     ~HedronEditor() override;
 
     void resized() override;

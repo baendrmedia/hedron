@@ -32,7 +32,8 @@ void FlashPad::paint (juce::Graphics& g)
             if (fl.part == FlashPart::Position) tags.add ("P");
             if (fl.part == FlashPart::Look) tags.add ("C");
             if (fl.part == FlashPart::Beam) tags.add ("G");
-            if (fl.releaseBeats > 0.0f) tags.add ("F");
+            if (fl.releaseBeats > 0.0f || fl.attackBeats > 0.0f) tags.add ("F");
+            if (fl.toDownbeat) tags.add ("D");
             in.tags = tags.joinIntoString (" ");
         }
         return in;
@@ -65,8 +66,13 @@ void FlashPad::paint (juce::Graphics& g)
     auto bottom = inner.removeFromBottom (14.0f);
     g.setFont (fonts::mono (12.0f));
     g.setColour (dimCol);
-    g.drawText (info.lights, bottom, juce::Justification::centredLeft);
+    // the tags on the right; the light count in what's left of the line ("6 lights" never runs into "B")
+    const float tagsWidth = info.tags.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), info.tags) + 5.0f;
     g.drawText (info.tags, bottom, juce::Justification::centredRight);
+    auto lights = info.lights;
+    if (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), lights) > bottom.getWidth() - tagsWidth)
+        lights = lights.upToFirstOccurrenceOf (" ", false, false);   // ("6 lights" as "6" on a narrow pad)
+    g.drawText (lights, bottom.withTrimmedRight (tagsWidth), juce::Justification::centredLeft, true);
 
     // as big as fits: one or two lines across the pad
     float size = juce::jlimit (14.0f, 26.0f, inner.getHeight() * 0.42f);
@@ -92,7 +98,14 @@ juce::String FlashPad::getTooltip()
         if (fl.part == FlashPart::Position) parts.add ("P = only where moving heads point (layers under colour and gobo pads)");
         if (fl.part == FlashPart::Look) parts.add ("C = colour, brightness and gobo, not where they point");
         if (fl.part == FlashPart::Beam) parts.add ("G = only gobo and prism");
-        if (fl.releaseBeats > 0.0f) parts.add ("F = fades out over " + juce::String (fl.releaseBeats) + " beats after you let go");
+        auto beats = [] (float b) { return juce::String (b) + (b == 1.0f ? " beat" : " beats"); };
+        if (fl.attackBeats > 0.0f && fl.releaseBeats > 0.0f)
+            parts.add ("F = fades in over " + beats (fl.attackBeats) + " and out over " + beats (fl.releaseBeats) + " after you let go");
+        else if (fl.attackBeats > 0.0f)
+            parts.add ("F = fades in over " + beats (fl.attackBeats));
+        else if (fl.releaseBeats > 0.0f)
+            parts.add ("F = fades out over " + beats (fl.releaseBeats) + " after you let go");
+        if (fl.toDownbeat) parts.add ("D = on the Timeline a hit lasts until the next downbeat (the 1 of the next bar)");
         return parts.joinIntoString (". ") + ".";
     });
 }
@@ -142,10 +155,10 @@ void FlashPad::itemDropped (const SourceDetails& d)
 
 void FlashPad::showMenu()
 {
-    const auto [empty, latch, bump, release, numSelected, part] = processor.readShow ([this] (const Show& s)
+    const auto [empty, latch, bump, release, numSelected, part, downbeat, attack] = processor.readShow ([this] (const Show& s)
     {
         auto& fl = s.flashes[(size_t) index];
-        return std::tuple (fl.isEmpty(), fl.latch, fl.bump, fl.releaseBeats, (int) state.selection.size(), fl.part);
+        return std::tuple (fl.isEmpty(), fl.latch, fl.bump, fl.releaseBeats, (int) state.selection.size(), fl.part, fl.toDownbeat, fl.attackBeats);
     });
 
     juce::PopupMenu m;
@@ -161,7 +174,13 @@ void FlashPad::showMenu()
     for (int i = 0; i < 7; ++i)
         fade.addItem (100 + i, fades[i] <= 0.0f ? juce::String ("Off (cut)") : juce::String (fades[i]) + (fades[i] == 1.0f ? " beat" : " beats"),
                       true, std::abs (release - fades[i]) < 0.001f);
+    juce::PopupMenu fadeIn;
+    for (int i = 0; i < 7; ++i)
+        fadeIn.addItem (120 + i, fades[i] <= 0.0f ? juce::String ("Off (cut in)") : juce::String (fades[i]) + (fades[i] == 1.0f ? " beat" : " beats"),
+                        true, std::abs (attack - fades[i]) < 0.001f);
+    m.addSubMenu ("Fade in when pressed", fadeIn, ! empty);
     m.addSubMenu ("Fade out after release", fade, ! empty);
+    m.addItem (8, "Until the next downbeat (a hit on the Timeline lasts to the 1 of the next bar)", ! empty, downbeat);
     juce::PopupMenu takes;
     takes.addItem (200, "Everything", true, part == FlashPart::All);
     takes.addItem (201, "Only where moving heads point (pan/tilt)", true, part == FlashPart::Position);
@@ -194,6 +213,13 @@ void FlashPad::showMenu()
                 processor.editShow ([&] (Show& s) { s.flashes[(size_t) index].releaseBeats = f; });
                 break;
             }
+            case 120: case 121: case 122: case 123: case 124: case 125: case 126:
+            {
+                static const float fades[] = { 0.0f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };
+                const float f = fades[r - 120];
+                processor.editShow ([&] (Show& s) { s.flashes[(size_t) index].attackBeats = f; });
+                break;
+            }
             case 200: case 201: case 202: case 203:
             {
                 static const FlashPart kinds[] = { FlashPart::All, FlashPart::Position, FlashPart::Look, FlashPart::Beam };
@@ -202,6 +228,7 @@ void FlashPad::showMenu()
                 break;
             }
             case 7: processor.editShow ([&] (Show& s) { auto& fl = s.flashes[(size_t) index]; fl.bump = ! fl.bump; }); break;
+            case 8: processor.editShow ([&] (Show& s) { auto& fl = s.flashes[(size_t) index]; fl.toDownbeat = ! fl.toDownbeat; }); break;
             case 5: rename(); break;
             case 6: processor.getEngine().setFlash (index, false);
                     processor.editShow ([&] (Show& s) { s.flashes[(size_t) index] = Flash {}; }); break;

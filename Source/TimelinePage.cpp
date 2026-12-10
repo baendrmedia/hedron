@@ -2,6 +2,8 @@
 #include "HostText.h"
 #include "AppHost.h"
 #include "DrumHits.h"
+#include "PartFades.h"
+#include "SongSections.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,11 +17,10 @@ namespace sl::ui
     the app remembers (the window's settings are shared with the app in use). */
 static bool keepsTimelineMode() { return juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SETTINGS", {}).isEmpty(); }
 
-/** Grid and band lines: Terminal's outline colour at this strength; in Glass (where the outline is a faint white)
-    white scaled down a lot, so the grid stays in the background. */
+/** Grid and band lines: the outline colour at this strength, so the grid stays in the background. */
 static juce::Colour gridColour (float strength)
 {
-    return isGlass() ? juce::Colours::white.withAlpha (strength * 0.2f) : colours::outline.withAlpha (strength);
+    return colours::outline.withAlpha (strength);
 }
 
 //==============================================================================
@@ -297,6 +298,51 @@ void TimelineView::paint (juce::Graphics& g)
             g.fillRect (r);
             g.setColour (c.withAlpha (0.9f));
             g.fillRect (r.withWidth (3.0f));
+            {
+                // its musical fades, as a DAW draws a clip's: the fade in up from the left edge, the fade out down to
+                // the next part, the ramp a line across (how bright the part is from its start to its end)
+                const bool dragging = gesture == Gesture::PartFade && (int) i == partFadeBlock;
+                const float fx = timeToX (dragging ? fadeInEnd (b, partFadeBeats, 0.0) : fadeInEnd (b, b.fadeBeats, b.fadeMs));
+                const float top = r.getY() + 1.0f, bottom = r.getBottom() - 1.0f;
+                if (fx > r.getX() + 1.0f)
+                {
+                    juce::Path p;
+                    p.startNewSubPath (r.getX(), bottom);
+                    p.lineTo (juce::jmin (fx, r.getRight()), top);
+                    p.lineTo (r.getX(), top);
+                    p.closeSubPath();
+                    g.setColour (juce::Colours::black.withAlpha (0.35f));
+                    g.fillPath (p);
+                    g.setColour (colours::cream.withAlpha (b.ownFade || dragging ? 0.85f : 0.45f));
+                    g.drawLine (r.getX(), bottom, juce::jmin (fx, r.getRight()), top, 1.2f);
+                }
+                if (b.fadeOutBeats > 0.0f)
+                {
+                    const float ox = juce::jmax (r.getX(), timeToX (fadeOutStart (b)));
+                    juce::Path p;
+                    p.startNewSubPath (ox, top);
+                    p.lineTo (r.getRight(), bottom);
+                    p.lineTo (r.getRight(), top);
+                    p.closeSubPath();
+                    g.setColour (juce::Colours::black.withAlpha (0.35f));
+                    g.fillPath (p);
+                    g.setColour (colours::cream.withAlpha (0.85f));
+                    g.drawLine (ox, top, r.getRight(), bottom, 1.2f);
+                }
+                if (b.rampFrom < 0.999f || b.rampTo < 0.999f)
+                {
+                    const float h = bottom - top;
+                    g.setColour (colours::cream.withAlpha (0.7f));
+                    const float dashes[] = { 4.0f, 3.0f };
+                    g.drawDashedLine ({ r.getX(), bottom - h * b.rampFrom, r.getRight(), bottom - h * b.rampTo }, dashes, 2, 1.2f);
+                }
+                if (! showMode && b.song >= 0 && b.part >= 0 && r.getWidth() > 24.0f)
+                {
+                    const auto hr = fadeHandle (b);
+                    g.setColour (dragging || hr.contains (mousePos) ? colours::hot : colours::cream.withAlpha (0.8f));
+                    g.fillRect (hr);
+                }
+            }
             const bool picked = isPartSelected (b);
             if (picked)
             {
@@ -320,7 +366,7 @@ void TimelineView::paint (juce::Graphics& g)
             const auto number = juce::String (b.part + 1);
             const bool numbered = b.part < 0 || b.label.startsWith (number + " ") || b.label == number;
             if (text.getWidth() > 12)
-                g.drawText ((numbered ? b.label : number + " " + b.label) + (b.keep ? " (kept)" : "")
+                g.drawText ((numbered ? b.label : number + " " + b.label) + (b.keep ? " (kept)" : "") + (b.ownColours ? " (own colours)" : "")
                                 + (speedLabel (speedForVelocity (b.velocity)).isEmpty() ? juce::String() : "  " + speedLabel (speedForVelocity (b.velocity))),
                             text.toNearestInt(), juce::Justification::centredLeft, true);
         }
@@ -420,7 +466,7 @@ void TimelineView::paint (juce::Graphics& g)
             // its own effect speed, when it has one
             if (const auto sp = speedLabel (speedForVelocity (it->velocity)); sp.isNotEmpty())
             {
-                g.setFont (fonts::mono (10.0f));
+                g.setFont (fonts::mono (11.0f));
                 const float tw = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), sp) + 3.0f;
                 const auto box = juce::Rectangle<float> (rect->getX(), rect->getY(), std::max (rect->getWidth(), tw), rect->getHeight());
                 g.setColour (colours::bg.withAlpha (0.75f));
@@ -485,7 +531,7 @@ void TimelineView::paint (juce::Graphics& g)
     g.setFont (fonts::mono (13.0f));
     g.setColour (colours::dim);
     // (the app says the bar in the bar along the bottom)
-    if (! runningAsApp()) g.drawText ((isGlass() ? "Bar " : "BAR ") + barBeatText (data.grid, playhead), 10, 3, 100, 17, juce::Justification::centredLeft);
+    if (! runningAsApp()) g.drawText ("BAR " + barBeatText (data.grid, playhead), 10, 3, 100, 17, juce::Justification::centredLeft);
     g.drawHorizontalLine (partsBottom(), 0.0f, (float) w);
     g.setColour (colours::text);
     g.drawText ("PARTS", 10, rulerHeight, labelWidth - 16, partsHeight, juce::Justification::centredLeft);
@@ -499,7 +545,7 @@ void TimelineView::paint (juce::Graphics& g)
             if (y + headerHeight < top || y > h) continue;
             g.setColour (colours::bright);
             g.setFont (fonts::mono (12.0f));
-            g.drawText (isGlass() ? name : name.toUpperCase(), 8, y, labelWidth - 12, headerHeight, juce::Justification::centredLeft, true);
+            g.drawText (name.toUpperCase(), 8, y, labelWidth - 12, headerHeight, juce::Justification::centredLeft, true);
             g.setFont (fonts::mono (12.5f));
         }
         for (size_t r = 0; r < rows.size(); ++r)
@@ -551,6 +597,15 @@ void TimelineView::paint (juce::Graphics& g)
             g.setColour (colours::dim.withAlpha (0.8f));
             g.drawVerticalLine ((int) timeToX (editCursor), 0.0f, (float) h);
         }
+        if (gesture == Gesture::PartFade && juce::isPositiveAndBelow (partFadeBlock, (int) lanes.parts.size()))
+        {
+            const auto& b = lanes.parts[(size_t) partFadeBlock];
+            const float fx = timeToX (fadeInEnd (b, partFadeBeats, 0.0));
+            g.setColour (colours::hot);
+            g.setFont (fonts::mono (12.0f));
+            g.drawText ("Fade in: " + (partFadeBeats <= 0.0 ? juce::String ("cut") : fadeDescription (0.0f, (float) partFadeBeats)),
+                        juce::Rectangle<float> (fx + 6.0f, (float) rulerHeight + 2.0f, 220.0f, 14.0f).toNearestInt(), juce::Justification::centredLeft, false);
+        }
         if (gesture == Gesture::PartMove)
         {
             // where the part change goes
@@ -561,7 +616,7 @@ void TimelineView::paint (juce::Graphics& g)
             g.drawText ("bar " + barBeatText (data.grid, partMoveTo), (int) mx + 4, rulerHeight + 2, 90, 14, juce::Justification::centredLeft);
         }
         const float px = timeToX (playhead);
-        g.setColour (colours::hot);
+        g.setColour (colours::running);   // the playhead: the playing colour, never a fault's or a selection's
         g.fillRect (px - 0.75f, 0.0f, 1.5f, (float) h);
         juce::Path tri;
         tri.addTriangle (px - 6, 0, px + 6, 0, px, 8);
@@ -736,6 +791,7 @@ void TimelineView::updateCursor (juce::Point<float> p, juce::ModifierKeys mods)
 {
     auto cursor = juce::MouseCursor::NormalCursor;
     if (gesture == Gesture::Pan) cursor = juce::MouseCursor::DraggingHandCursor;
+    else if (gesture == Gesture::PartFade || (! showMode && fadeHandleAt (p) >= 0)) cursor = juce::MouseCursor::LeftRightResizeCursor;
     else if (gesture == Gesture::PartMove || (! showMode && partBoundaryAt (p) >= 0)) cursor = juce::MouseCursor::LeftRightResizeCursor;
     else if (gesture == Gesture::MidiMove) cursor = juce::MouseCursor::DraggingHandCursor;
     else if (gesture == Gesture::CountResize) cursor = juce::MouseCursor::LeftRightResizeCursor;
@@ -876,6 +932,16 @@ void TimelineView::mouseDown (const juce::MouseEvent& e)
             showEmptyPartsMenu (snapNearest (downTime, free));
             return;
         }
+        if (const int fb = fadeHandleAt (e.position); fb >= 0 && e.mods.isLeftButtonDown() && ! e.mods.isShiftDown())
+        {
+            // the fade handle: drag it to set the part's fade in
+            gesture = Gesture::PartFade;
+            partFadeBlock = fb;
+            const auto& b = lanes.parts[(size_t) fb];
+            partFadeBeats = std::max (0.0, timeToQN (data.grid, fadeInEnd (b, b.fadeBeats, b.fadeMs)) - timeToQN (data.grid, b.start));
+            repaint();
+            return;
+        }
         if (const int edge = partBoundaryAt (e.position); edge >= 0 && e.mods.isLeftButtonDown() && ! e.mods.isShiftDown())
         {
             gesture = Gesture::PartMove;
@@ -947,6 +1013,7 @@ void TimelineView::mouseDown (const juce::MouseEvent& e)
                               ? patternStroke (data.grid, patterns[(size_t) paintPattern], downTime, downTime, flash0 + pad, lanes.hits, pad)
                               : paintStroke (data.grid, free ? 0.0625 : effectiveGrid(), downTime, downTime, flash0 + pad, lanes.hits, pad);
         for (const auto& a : stroke) ghostAdd.push_back ({ a.start, a.end, pad });
+        holdToDownbeats (ghostAdd, data.grid, padDownbeat);
         previewPad (pad);
         repaint();
         return;
@@ -995,6 +1062,7 @@ void TimelineView::mouseDown (const juce::MouseEvent& e)
     const double start = snapDown (downTime, free);
     const double end = free ? start + 0.1 : nextGridLine (data.grid, effectiveGrid(), start);
     ghostAdd = { { start, end, pad } };
+    holdToDownbeats (ghostAdd, data.grid, padDownbeat);   // a pad that holds to the next downbeat
     previewPad (pad);
     repaint();
 }
@@ -1042,6 +1110,19 @@ void TimelineView::mouseDrag (const juce::MouseEvent& e)
             }
             break;
 
+        case Gesture::PartFade:
+            if (juce::isPositiveAndBelow (partFadeBlock, (int) lanes.parts.size()))
+            {
+                // in beats from the part's start, on the grid (Alt: free, to a 1/16), at most 4 bars and the part
+                const auto& b = lanes.parts[(size_t) partFadeBlock];
+                const double q0 = timeToQN (data.grid, b.start);
+                double beats = timeToQN (data.grid, free ? t : snapNearest (t, false)) - q0;
+                beats = free ? std::round (beats * 4.0) / 4.0 : beats;
+                partFadeBeats = juce::jlimit (0.0, std::min (16.0, timeToQN (data.grid, b.end) - q0), beats < 0.125 ? 0.0 : beats);
+                repaint();
+            }
+            break;
+
         case Gesture::PartMove:
             if (juce::isPositiveAndBelow (partMoveBlock, (int) lanes.parts.size()))
             {
@@ -1063,6 +1144,7 @@ void TimelineView::mouseDrag (const juce::MouseEvent& e)
                                   ? patternStroke (data.grid, patterns[(size_t) paintPattern], downTime, t, flash0 + pad, lanes.hits, pad)
                                   : paintStroke (data.grid, free ? 0.0625 : effectiveGrid(), downTime, t, flash0 + pad, lanes.hits, pad);
             for (const auto& a : stroke) ghostAdd.push_back ({ a.start, a.end, pad });
+            holdToDownbeats (ghostAdd, data.grid, padDownbeat);
             break;
         }
 
@@ -1084,6 +1166,7 @@ void TimelineView::mouseDrag (const juce::MouseEvent& e)
                 auto& a = ghostAdd.front();
                 const double end = free ? t : nextGridLine (data.grid, effectiveGrid(), snapDown (t, false));
                 a.end = std::max (end, free ? a.start + 0.02 : nextGridLine (data.grid, effectiveGrid(), a.start));
+                holdToDownbeats (ghostAdd, data.grid, padDownbeat);
             }
             break;
 
@@ -1224,6 +1307,27 @@ void TimelineView::mouseUp (const juce::MouseEvent& e)
                 onMessage (juce::String ((int) partSelection.size()) + " part changes picked: X removes them (Esc lets go).");
             break;
 
+        case Gesture::PartFade:
+            if (juce::isPositiveAndBelow (partFadeBlock, (int) lanes.parts.size()) && dragged)
+            {
+                const auto b = lanes.parts[(size_t) partFadeBlock];
+                SongPart fades;
+                lights.readShow ([&] (const Show& s)
+                {
+                    if (juce::isPositiveAndBelow (b.song, (int) s.songs.size()) && juce::isPositiveAndBelow (b.part, (int) s.songs[(size_t) b.song].parts.size()))
+                        fades = s.songs[(size_t) b.song].parts[(size_t) b.part];
+                });
+                fades.ownFade = true;
+                fades.fadeBeats = (float) (std::round (partFadeBeats * 16.0) / 16.0);
+                fades.fadeMs = 0.0f;
+                fades.fadeByHand = true;
+                setPartFades (b.song, b.part, fades, "part fade in");
+                if (onMessage) onMessage (b.label + ": fade in " + (fades.fadeBeats <= 0.0f ? juce::String ("cut") : fadeDescription (0.0f, fades.fadeBeats))
+                                          + " (every time it comes in the song).");
+            }
+            partFadeBlock = -1;
+            break;
+
         case Gesture::PartMove:
             if (juce::isPositiveAndBelow (partMoveBlock, (int) lanes.parts.size()))
             {
@@ -1349,6 +1453,64 @@ int TimelineView::partBoundaryAt (juce::Point<float> p) const
     return -1;
 }
 
+double TimelineView::fadeInEnd (const PartBlock& b, double beats, double ms) const
+{
+    const double end = beats > 0.0 ? qnToTime (data.grid, timeToQN (data.grid, b.start) + beats) : b.start + ms / 1000.0;
+    return juce::jlimit (b.start, b.end, end);
+}
+
+double TimelineView::fadeOutStart (const PartBlock& b) const
+{
+    return juce::jlimit (b.start, b.end, qnToTime (data.grid, timeToQN (data.grid, b.end) - (double) b.fadeOutBeats));
+}
+
+juce::Rectangle<float> TimelineView::fadeHandle (const PartBlock& b) const
+{
+    const float x0 = timeToX (b.start), x1 = timeToX (b.end);
+    const float fx = juce::jlimit (x0 + 7.0f, juce::jmax (x0 + 7.0f, x1 - 4.0f), timeToX (fadeInEnd (b, b.fadeBeats, b.fadeMs)));
+    return { fx - 4.0f, (float) rulerHeight + 3.0f, 8.0f, 8.0f };
+}
+
+int TimelineView::fadeHandleAt (juce::Point<float> p) const
+{
+    if (p.y < rulerHeight || p.y >= partsBottom() || p.x < labelWidth) return -1;
+    for (int i = 0; i < (int) lanes.parts.size(); ++i)
+    {
+        const auto& b = lanes.parts[(size_t) i];
+        if (b.song < 0 || b.part < 0 || timeToX (b.end) - timeToX (b.start) <= 24.0f) continue;
+        if (fadeHandle (b).expanded (3.0f, 3.0f).contains (p)) return i;
+    }
+    return -1;
+}
+
+void TimelineView::setPartFades (int song, int part, SongPart fades, const juce::String& what)
+{
+    SongPart before;
+    bool found = false;
+    lights.readShow ([&] (const Show& s)
+    {
+        if (juce::isPositiveAndBelow (song, (int) s.songs.size()) && juce::isPositiveAndBelow (part, (int) s.songs[(size_t) song].parts.size()))
+        {
+            before = s.songs[(size_t) song].parts[(size_t) part];
+            found = true;
+        }
+    });
+    if (! found) return;
+    auto set = [this, song, part] (SongPart f)
+    {
+        lights.editShow ([=] (Show& s)
+        {
+            if (juce::isPositiveAndBelow (song, (int) s.songs.size()) && juce::isPositiveAndBelow (part, (int) s.songs[(size_t) song].parts.size()))
+                s.songs[(size_t) song].parts[(size_t) part].copyFades (f);
+        });
+    };
+    set (fades);
+    EditPlan none;
+    none.name = "Hedron: " + what;
+    lights.getReaper().applyEdit (none, channel, nullptr, [set, before] { set (before); }, [set, fades] { set (fades); });
+    if (onEdited) onEdited();
+}
+
 void TimelineView::setPartLook (int song, int part, int preset)
 {
     int old = -1;
@@ -1391,15 +1553,17 @@ PartRequest TimelineView::requestForPart (const PartBlock& b, juce::StringArray&
     if (text.isEmpty()) text = b.label;
     auto req = parsePartMarker (text);
 
-    // what the marker doesn't say comes from the look it has now
+    // what the marker doesn't say comes from the look it has now (its colours: the song's palette, when it has one)
     colours = req.colours;
     energy = req.energy;
     lights.readShow ([&] (const Show& s)
     {
         if (! juce::isPositiveAndBelow (b.preset, (int) s.presets.size())) return;
         const auto tags = tagLook (s, s.presets[(size_t) b.preset]);
-        if (colours.isEmpty()) for (int i = 0; i < tags.colours.size() && i < 2; ++i) colours.add (tags.colours[i]);
         if (energy <= 0) energy = tags.energy;
+        if (colours.isEmpty() && juce::isPositiveAndBelow (b.song, (int) s.songs.size()) && s.songs[(size_t) b.song].palette.isSet())
+            colours = paletteColours (s.songs[(size_t) b.song].palette, energy);
+        if (colours.isEmpty()) for (int i = 0; i < tags.colours.size() && i < 2; ++i) colours.add (tags.colours[i]);
     });
     if (colours.isEmpty()) colours = songPalette ("");
     if (energy <= 0) energy = 3;
@@ -1475,6 +1639,26 @@ void TimelineView::anotherLook (int blockIndex)
     if (onEdited) onEdited();
 }
 
+void TimelineView::setPartOwnColours (int song, int part, bool own)
+{
+    // every part of the song with the same name (the part comes back: its colours with it)
+    auto set = [this, song, part] (bool o)
+    {
+        lights.editShow ([=] (Show& s)
+        {
+            if (! juce::isPositiveAndBelow (song, (int) s.songs.size())) return;
+            auto& parts = s.songs[(size_t) song].parts;
+            if (! juce::isPositiveAndBelow (part, (int) parts.size())) return;
+            parts[(size_t) part].ownColours = o;
+        });
+        if (onEdited) onEdited();   // the block says it at once
+    };
+    set (own);
+    EditPlan none;
+    none.name = own ? "Hedron: part in its look's own colours" : "Hedron: part in the song's colours";
+    lights.getReaper().applyEdit (none, channel, nullptr, [set, own] { set (! own); }, [set, own] { set (own); });
+}
+
 void TimelineView::setPartKeep (int song, int part, bool keep)
 {
     auto set = [this, song, part] (bool k)
@@ -1484,6 +1668,7 @@ void TimelineView::setPartKeep (int song, int part, bool keep)
             if (juce::isPositiveAndBelow (song, (int) s.songs.size()) && juce::isPositiveAndBelow (part, (int) s.songs[(size_t) song].parts.size()))
                 s.songs[(size_t) song].parts[(size_t) part].keep = k;
         });
+        if (onEdited) onEdited();
     };
     set (keep);
     EditPlan none;
@@ -1584,6 +1769,8 @@ void TimelineView::showPartMenu (int blockIndex, double t)
     // what the song and the library hold
     std::vector<std::pair<juce::String, int>> parts;      // label, look
     std::vector<std::pair<juce::String, int>> myLooks, factoryLooks;
+    SongPart cur;
+    Preset curLook;
     int firstNote = 0, flashFirst = 96, songCC = 23;
     juce::String songName;
     lights.readShow ([&] (const Show& s)
@@ -1595,7 +1782,9 @@ void TimelineView::showPartMenu (int blockIndex, double t)
         {
             songName = s.songs[(size_t) b.song].name;
             for (const auto& p : s.songs[(size_t) b.song].parts) parts.push_back ({ p.label, p.preset });
+            if (juce::isPositiveAndBelow (b.part, (int) s.songs[(size_t) b.song].parts.size())) cur = s.songs[(size_t) b.song].parts[(size_t) b.part];
         }
+        if (juce::isPositiveAndBelow (b.preset, (int) s.presets.size())) curLook = s.presets[(size_t) b.preset];
         for (int i = 0; i < (int) s.presets.size(); ++i)
             if (! s.presets[(size_t) i].isEmpty())
                 (isUserPreset (i) ? myLooks : factoryLooks).push_back ({ s.presets[(size_t) i].name, i });
@@ -1623,6 +1812,22 @@ void TimelineView::showPartMenu (int blockIndex, double t)
         m.addSubMenu ("Look (every \"" + b.label + "\" in the song)", looks);
         m.addItem (6, "Another look (next best for its words)");
         m.addItem (7, "Keep this look when building from markers", true, b.keep);
+        {
+            const bool palette = lights.readShow ([sg = b.song] (const Show& s) { return juce::isPositiveAndBelow (sg, (int) s.songs.size()) && s.songs[(size_t) sg].palette.isSet(); });
+            m.addItem (10, palette ? "Keep the look's own colours (not the song's)" : "Keep the look's own colours (the song has no palette)", true, b.ownColours);
+        }
+
+        // its musical fades (every time it comes in the song)
+        juce::PopupMenu fadeIn, fadeOut, ramp;
+        for (int i = 0; i < (int) partFadeInChoices().size(); ++i)
+            fadeIn.addItem (6000 + i, partFadeInChoices()[(size_t) i].name, true, i == partFadeInChoice (cur));
+        for (int i = 0; i < (int) partFadeOutChoices().size(); ++i)
+            fadeOut.addItem (6100 + i, partFadeOutChoices()[(size_t) i].second, true, i == partFadeOutChoice (cur));
+        for (int i = 0; i < (int) partRampChoices().size(); ++i)
+            ramp.addItem (6200 + i, partRampChoices()[(size_t) i].name, true, i == partRampChoice (cur));
+        m.addSubMenu ("Fade in: " + partFadeDescription (cur, juce::isPositiveAndBelow (b.preset, kAllPresets) ? &curLook : nullptr), fadeIn);
+        m.addSubMenu ("Fade out before the next part: " + (cur.fadeOutBeats > 0.0f ? fadeDescription (0.0f, cur.fadeOutBeats) : juce::String ("none")), fadeOut);
+        m.addSubMenu ("Ramp over the part: " + partRampDescription (cur), ramp);
 
         juce::PopupMenu other;
         for (int i = 0; i < (int) parts.size(); ++i)
@@ -1654,10 +1859,24 @@ void TimelineView::showPartMenu (int blockIndex, double t)
     juce::Component::SafePointer<TimelineView> safe (this);
     const int song = b.song, part = b.part;
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
-                     [safe, b, item, t, song, part, parts, firstNote, blockIndex] (int r)
+                     [safe, b, item, t, song, part, parts, firstNote, blockIndex, cur] (int r)
     {
         if (safe == nullptr || r == 0) return;
         auto& v = *safe;
+        if (r >= 6000 && r < 6300)
+        {
+            auto f = cur;
+            f.fadeByHand = true;
+            juce::String what;
+            if (r < 6100) { setPartFadeIn (f, partFadeInChoices()[(size_t) (r - 6000)]); what = "part fade in"; }
+            else if (r < 6200) { f.fadeOutBeats = partFadeOutChoices()[(size_t) (r - 6100)].first; what = "part fade out"; }
+            else { f.rampFrom = partRampChoices()[(size_t) (r - 6200)].from; f.rampTo = partRampChoices()[(size_t) (r - 6200)].to; what = "part ramp"; }
+            v.setPartFades (song, part, f, what);
+            if (v.onMessage) v.onMessage (b.label + ": fade in " + partFadeDescription (f) + ", fade out "
+                                          + (f.fadeOutBeats > 0.0f ? fadeDescription (0.0f, f.fadeOutBeats) : juce::String ("none"))
+                                          + ", ramp " + partRampDescription (f) + " (every time it comes in the song).");
+            return;
+        }
         if (r >= 1000 && r < 2000) { v.setPartLook (song, part, r - 1000); return; }
         if (r >= 5000 && r < 5100)
         {
@@ -1686,6 +1905,7 @@ void TimelineView::showPartMenu (int blockIndex, double t)
         if (r == 3) { v.renamePart (song, part); return; }
         if (r == 6) { v.anotherLook (blockIndex); return; }
         if (r == 7) { v.setPartKeep (song, part, ! b.keep); return; }
+        if (r == 10) { v.setPartOwnColours (song, part, ! b.ownColours); return; }
         if (r == 5) { v.partSelection = { partKey (b) }; v.removeSelectedParts(); return; }
         if (r == 8) { v.removeSelectedParts(); return; }
         if (r == 4)
@@ -2592,6 +2812,8 @@ TimelinePage::TimelinePage (HedronProcessor& p, UiState& s) : lights (p), view (
     styleHeading (title, "Timeline");
     addAndMakeVisible (title);
     addAndMakeVisible (view);
+    // the app's + Song asks for a starter light show here
+    appStarterShow() = [safe = juce::Component::SafePointer<TimelinePage> (this)] (double t) { if (safe != nullptr) safe->makeStarterShow (t, StarterFrom::NewSong); };
 
     // --- the app: Lights or Show
     lightsModeButton.setTooltip ("Lights: the light show (parts and flash pads).");
@@ -2841,6 +3063,8 @@ void TimelinePage::showSongMenu()
     m.addSeparator();
     m.addItem (4, "Flashes from the drums...");
     m.addItem (5, "Flashes from the drums again (H)", lastDrums.used);
+    m.addSeparator();
+    m.addItem (6, "Make a starter light show");
     juce::Component::SafePointer<TimelinePage> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&songButton), [safe] (int r)
     {
@@ -2850,6 +3074,7 @@ void TimelinePage::showSongMenu()
         if (r == 3) safe->nameTheMarks();
         if (r == 4) safe->showDrumFlashes();
         if (r == 5) safe->drumFlashesAgain();
+        if (r == 6) safe->makeStarterShow();
     });
 }
 
@@ -3479,6 +3704,8 @@ void TimelinePage::showStageMenu()
 
 TimelinePage::~TimelinePage()
 {
+    alive->store (false);
+    appStarterShow() = nullptr;
     lights.getReaper().onHostUndo = nullptr;
     if (view.recording)
     {
@@ -3858,7 +4085,7 @@ void TimelinePage::nameTheMarks()
     namePanel->focusFirst();
 }
 
-void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMarker> extra)
+void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMarker> extra, const StarterParts* starter)
 {
     auto& reaper = lights.getReaper();
     if (! reaper.isConnected()) { showMessage (reaper.problem()); return; }
@@ -3915,18 +4142,23 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
     // its markers (REAPER's action markers, "!...", aren't parts)
     struct Mark { double time; juce::String text; };
     std::vector<Mark> marks;
+    // (a starter light show: they make way for its own)
+    EditPlan markerEdits;
     for (const auto& m : data.markers)
         if (! m.region && m.time >= start - 1.0e-3 && m.time < end && ! m.name.startsWith ("!") && m.name.trim().isNotEmpty())
-            marks.push_back ({ m.time, m.name });
+        {
+            if (starter != nullptr) markerEdits.removeMarkers.push_back (m);
+            else marks.push_back ({ m.time, m.name });
+        }
     // markers to put in first (a part added by hand): one already at that time gets the new words
-    EditPlan markerEdits;
     {
         int number = 0;
         for (const auto& m : data.markers) if (! m.region) number = std::max (number, m.number);
         for (auto e : extra)
         {
-            const auto there = std::find_if (data.markers.begin(), data.markers.end(), [&] (const TimelineMarker& m)
-                                             { return ! m.region && ! m.name.startsWith ("!") && std::abs (m.time - e.time) < 0.05; });
+            const auto there = starter != nullptr ? data.markers.end()
+                                                  : std::find_if (data.markers.begin(), data.markers.end(), [&] (const TimelineMarker& m)
+                                                                  { return ! m.region && ! m.name.startsWith ("!") && std::abs (m.time - e.time) < 0.05; });
             if (there != data.markers.end())
             {
                 if (there->name != e.name) markerEdits.markers.push_back (renameMarker (*there, e.name));
@@ -3962,6 +4194,8 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
     int song = -1, firstNote = 0, flash0 = 96, songCC = 23, channel = 0;
     juce::String songName = regionName;
     std::vector<AutoPart> plan;
+    SongPalette palette;          // the song's colours: as set, or as the markers name them
+    bool paletteFromWords = false;
     std::vector<Song> oldSongs;
     lights.readShow ([&] (const Show& s)
     {
@@ -3975,7 +4209,17 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
         if (song < 0 && itemIndex >= 0) song = songOfItem (data.items[(size_t) itemIndex], s);
         if (song >= 0) songName = s.songs[(size_t) song].name;
         if (songName.isEmpty()) songName = "New song";
-        plan = planParts (s, distinct, songName);
+        std::vector<int> times (distinct.size(), 0);   // how often each part comes (the strobe budget)
+        for (int i : partOf) ++times[(size_t) i];
+        // "palette <name>" in a marker sets it; a colour word on the first part does when the song has none yet
+        if (song >= 0) palette = s.songs[(size_t) song].palette;
+        const bool named = std::any_of (distinct.begin(), distinct.end(), [] (const PartRequest& r) { return r.palette.isNotEmpty(); });
+        if (const auto* fromWords = paletteFromMarkers (distinct); fromWords != nullptr && (named || ! palette.isSet()))
+        {
+            paletteFromWords = ! palette.sameColours (*fromWords);
+            palette = *fromWords;
+        }
+        plan = planParts (s, distinct, songName, times, palette.isSet() ? &palette : nullptr);
         oldSongs = s.songs;
     });
     if (flash0 >= 0 && firstNote + (int) distinct.size() > flash0)
@@ -3988,7 +4232,18 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
     juce::StringArray labels;
     for (int i = 0; i < (int) plan.size(); ++i)
     {
-        auto label = plan[(size_t) i].request.name.isNotEmpty() ? plan[(size_t) i].request.name : "Part " + juce::String (i + 1);
+        // the marker's name words; a marker of only light words ("Build 3") is called by them, without the energy
+        auto label = plan[(size_t) i].request.name;
+        if (label.isEmpty())
+        {
+            juce::StringArray words;
+            for (const auto& w : juce::StringArray::fromTokens (plan[(size_t) i].request.text, " ,;/+", ""))
+                if (w.isNotEmpty() && ! w.containsOnly ("0123456789")) words.add (w);
+            label = words.joinIntoString (" ");
+            if (label.isNotEmpty()) label = label.substring (0, 1).toUpperCase() + label.substring (1);
+            if (label.length() > 24) label = {};
+        }
+        if (label.isEmpty()) label = "Part " + juce::String (i + 1);
         auto unique = label;
         for (int n = 2; labels.contains (unique); ++n) unique = label + " " + juce::String (n);
         labels.add (unique);
@@ -4008,8 +4263,12 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
         for (const auto& p : plan) if (p.preset >= 0) inUse.insert (p.preset);
         // parts kept from before (by name) keep their look
         std::map<juce::String, int> kept;
+        std::map<juce::String, SongPart> fadesByHand;   // parts whose fades were set by hand keep them
         for (const auto& old : s.songs[(size_t) songIndex].parts)
+        {
             if (old.keep) { kept[old.label.toLowerCase()] = old.preset; inUse.insert (old.preset); }
+            if (old.fadeByHand) fadesByHand[old.label.toLowerCase()] = old;
+        }
 
         std::vector<SongPart> parts;
         for (int i = 0; i < (int) plan.size(); ++i)
@@ -4038,10 +4297,16 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
             part.label = labels[i];
             part.preset = look;
             part.keep = keptIt != kept.end();
+            // its fade in, fade out and ramp: as set by hand before, else from its words and energy
+            if (const auto byHand = fadesByHand.find (labels[i].toLowerCase()); byHand != fadesByHand.end())
+                part.copyFades (byHand->second);
+            else
+                defaultPartFades (p.request, p.energy, part);
             for (size_t m = 0; m < marks.size(); ++m) if (partOf[m] == i) { part.seconds = marks[m].time; break; }
             parts.push_back (part);
         }
         s.songs[(size_t) songIndex].parts = parts;
+        if (palette.isSet()) s.songs[(size_t) songIndex].palette = palette;
     });
     std::vector<Song> newSongs;
     std::map<int, Preset> newPresets;
@@ -4082,6 +4347,13 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
         edit.addEvents.insert (edit.addEvents.end(), add.addEvents.begin(), add.addEvents.end());
     }
 
+    if (starter != nullptr)
+    {
+        edit.name = "Hedron: starter light show (" + songName + ")";
+        edit.add.insert (edit.add.end(), starter->flashes.add.begin(), starter->flashes.add.end());
+        edit.remove.insert (edit.remove.end(), starter->flashes.remove.begin(), starter->flashes.remove.end());
+    }
+
     auto setShow = [this] (std::vector<Song> songs, std::map<int, Preset> presets)
     {
         lights.editShow ([songs, presets] (Show& s)
@@ -4099,13 +4371,225 @@ void TimelinePage::buildPartsFromMarkers (double atTime, std::vector<TimelineMar
             if (marks[m].time <= at + 1.0e-6 && (m + 1 == marks.size() || marks[m + 1].time > at)) lights.goToPart (songIndex, partOf[m]);
 
     juce::String msg;
+    if (starter != nullptr)
+    {
+        // what it found, what it made of it
+        msg << songName << ": found " << starter->sections.size() << (starter->sections.size() == 1 ? " section: " : " sections: ")
+            << starter->sections.joinIntoString (", ") << ". " << (int) distinct.size() << (distinct.size() == 1 ? " part" : " parts")
+            << " with their looks";
+        if (starter->snares + starter->bigHits > 0)
+            msg << ", " << starter->snares << " snare and " << starter->bigHits << " big-hit flashes from the drums";
+        else if (starter->drumTrack && starter->padsMissing)
+            msg << " (no Snare or Big hit flash pad for the drums)";
+        else if (! starter->drumTrack)
+            msg << " (no drum track: no flashes)";
+        msg << ". Double-click a part to change its look; Z takes it all back.";
+        if (full) msg << " My looks is full: some parts got look A1 (free some My looks).";
+        showMessage (msg);
+        return;
+    }
     msg << songName << ": " << (int) distinct.size() << (distinct.size() == 1 ? " part" : " parts") << " from " << (int) marks.size()
         << " markers, " << (int) (distinct.size() - (size_t) madeCount - (size_t) keptCount) << " looks from the library, " << madeCount << " made to order"
         << (keptCount > 0 ? ", " + juce::String (keptCount) + " kept." : juce::String ("."));
+    if (paletteFromWords) msg << " Colours: " << palette.name << " (from the markers).";
+    else if (palette.isSet()) msg << " In its colours: " << palette.name << ".";
     if (recycled > 0) msg << " (" << recycled << " unused automatic looks made room.)";
     if (full) msg << " My looks is full: some parts got look A1 (free some My looks).";
     msg << " Double-click a part to change its look.";
     showMessage (msg);
+}
+
+namespace
+{
+    /** Does a track's (or clip's) name say it's drums: "Drums", "drum stem", "Kick (drum stem)", "OH L", "Schlagzeug". */
+    bool saysDrums (const juce::String& name)
+    {
+        for (auto w : juce::StringArray::fromTokens (name.toLowerCase(), " _-.()[],;:/+0123456789", ""))
+        {
+            if (w.startsWith ("drum") || w.startsWith ("schlagzeug")) return true;
+            for (auto* x : { "kick", "snare", "toms", "tom", "overhead", "overheads", "oh", "hihat", "cymbals", "kit" })
+                if (w == x) return true;
+        }
+        return false;
+    }
+
+    /** The flash pad called like this (the factory pads: "Snare", "Big hit"); -1 when the show has none. */
+    int padCalled (const Show& s, const juce::String& name)
+    {
+        for (int i = 0; i < kNumFlashes && i < (int) s.flashes.size(); ++i)
+            if (! s.flashes[(size_t) i].isEmpty() && s.flashes[(size_t) i].name.trim().equalsIgnoreCase (name)) return i;
+        for (int i = 0; i < kNumFlashes && i < (int) s.flashes.size(); ++i)
+        {
+            const auto n = s.flashes[(size_t) i].name.toLowerCase();
+            if (! s.flashes[(size_t) i].isEmpty() && n.contains (name.toLowerCase()) && ! n.contains ("fade")) return i;
+        }
+        return -1;
+    }
+}
+
+void TimelinePage::makeStarterShow (double atTime, StarterFrom from)
+{
+    auto& reaper = lights.getReaper();
+    if (! reaper.isConnected()) { showMessage (reaper.problem()); return; }
+    if (starterBusy) { showMessage ("Still listening to the song: a moment..."); return; }
+    reload();
+    const auto transport = reaper.transport();
+    const double at = atTime >= 0.0 ? atTime : (transport.playing ? transport.playPosition : transport.editCursor);
+    double start = 0.0, end = 0.0;
+    if (! songSpan (at, start, end)) { showMessage ("Put REAPER's cursor in a song (its region, or its item on the Hedron track) first."); return; }
+    const auto& data = view.getData();
+    juce::String songName = "the song";
+    for (const auto& m : data.markers) if (m.region && std::abs (m.time - start) < 1.0e-3) songName = m.name;
+
+    // what the song has already: parts, part markers. Replaced only when the user says so
+    int partMarks = 0, parts = 0;
+    for (const auto& m : data.markers)
+        if (! m.region && m.time >= start - 1.0e-3 && m.time < end && ! m.name.startsWith ("!") && m.name.trim().isNotEmpty()) ++partMarks;
+    lights.readShow ([&] (const Show& s)
+    {
+        for (const auto& sg : s.songs) if (sg.name.equalsIgnoreCase (songName.trim())) parts = std::max (parts, (int) sg.parts.size());
+        for (const auto& it : data.items)
+            if (it.start < end - 0.05 && it.end > start + 0.05)
+                if (const int song = songOfItem (it, s); juce::isPositiveAndBelow (song, (int) s.songs.size())) parts = std::max (parts, (int) s.songs[(size_t) song].parts.size());
+    });
+    const bool replacing = parts > 0 || partMarks > 0;
+    if (replacing && from == StarterFrom::NewSong) return;
+    if (replacing && from == StarterFrom::Menu)
+    {
+        juce::String what;
+        if (parts > 0) what << parts << (parts == 1 ? " part" : " parts");
+        if (partMarks > 0) what << (what.isEmpty() ? "" : " and ") << partMarks << (partMarks == 1 ? " marker" : " markers");
+        auto* w = new juce::AlertWindow ("Replace the light show?",
+                                         songName + " has " + what + " already. A starter light show replaces its markers and parts with the ones "
+                                         "Hedron finds in the audio (and its snare and big-hit flashes). Z takes it back.",
+                                         juce::MessageBoxIconType::QuestionIcon, this);
+        w->addButton ("Replace", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<TimelinePage> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, at] (int result)
+        {
+            if (safe != nullptr && result == 1) safe->makeStarterShow (at, StarterFrom::Confirmed);
+        }), true);
+        return;
+    }
+
+    // the song's audio: its original if it has one, else the backing tracks (and the drums with them); the drums
+    // on their own as well, from tracks (or, in the app, files) that say they're drums. Not the click, cues, samples
+    std::vector<int> mixTracks, originalTracks, drumTracks;
+    auto* app = reaper.appHost();
+    for (const auto& t : reaper.audioTracks())
+    {
+        if (t.audioItems == 0) continue;
+        auto role = app::guessRole (t.name);
+        auto words = t.name;
+        if (app != nullptr)
+        {
+            const auto& set = app->document().get();
+            if (! juce::isPositiveAndBelow (t.index, (int) set.tracks.size())) continue;
+            const auto& st = set.tracks[(size_t) t.index];
+            role = st.role;
+            bool inSong = false;
+            for (const auto& c : st.clips)
+                if (! c.muted && c.position < end && c.position + c.length > start)
+                {
+                    inSong = true;
+                    words << " " << c.name << " " << juce::File (set.resolve (c.file)).getFileNameWithoutExtension();   // (not its folders)
+                }
+            if (! inSong) continue;
+        }
+        if (role == Role::Click || role == Role::Cues || role == Role::Samples) continue;
+        if (saysDrums (words)) drumTracks.push_back (t.index);
+        else if (role == Role::Original) originalTracks.push_back (t.index);
+        else mixTracks.push_back (t.index);
+    }
+    if (originalTracks.empty()) mixTracks.insert (mixTracks.end(), drumTracks.begin(), drumTracks.end());
+    else mixTracks = originalTracks;
+    if (mixTracks.empty()) { showMessage ("No audio in " + songName + " to listen to: put the song (its backing track or the original) on a track first."); return; }
+
+    constexpr int sr = 22050;
+    auto in = std::make_shared<SectionAudio>();
+    in->sampleRate = sr;
+    auto readInto = [&] (const std::vector<int>& tracks, std::vector<float>& sum)
+    {
+        std::vector<float> audio;
+        for (int t : tracks)
+        {
+            if (! reaper.readTrackAudio (t, start, end, sr, audio)) continue;
+            if (sum.size() < audio.size()) sum.resize (audio.size(), 0.0f);
+            for (size_t i = 0; i < audio.size(); ++i) sum[i] += audio[i];
+        }
+    };
+    readInto (mixTracks, in->mix);
+    readInto (drumTracks, in->drums);
+    // the song's bars (seconds from its start), the last one up to its end
+    {
+        std::vector<GridLine> lines;
+        for (const auto& l : data.grid) if (l.time >= start - 1.0e-6 && l.time < end) lines.push_back (l);
+        int beats = 0;
+        for (const auto& l : lines) { if (l.beat == 0 && beats > 0) break; if (l.beat == 0 || beats > 0) ++beats; }
+        in->beatsPerBar = std::max (1, beats);
+        for (const auto& l : lines) if (l.beat == 0) in->bars.push_back (l.time - start);
+        // past the grid REAPER gave (it covers the items): bars of the last bar's length
+        const double barLen = in->bars.size() >= 2 ? in->bars.back() - in->bars[in->bars.size() - 2] : 0.0;
+        if (barLen > 0.1) while (in->bars.back() + barLen < end - start + 1.0e-6) in->bars.push_back (in->bars.back() + barLen);
+        if (! in->bars.empty() && in->bars.back() < end - start - 1.0e-3) in->bars.push_back (end - start);
+    }
+    if (in->bars.size() < 9) { showMessage (songName + " is too short for a starter light show: it needs 8 bars of music or more."); return; }
+
+    starterBusy = true;
+    showMessage ("Listening to " + songName + "...");
+    juce::Component::SafePointer<TimelinePage> safe (this);
+    const bool drumTrack = ! drumTracks.empty();
+    juce::Thread::launch ([in, aliveFlag = alive, safe, at, start, end, from, drumTrack, songName]
+    {
+        auto found = std::make_shared<SectionAnalysis> (findSongSections (*in, [aliveFlag] { return ! aliveFlag->load(); }));
+        auto picks = std::make_shared<std::vector<DrumPick>>();
+        if (drumTrack && ! found->cancelled) *picks = starterDrumPicks (*found, *in);
+        juce::MessageManager::callAsync ([in, found, picks, safe, at, start, end, from, drumTrack, songName]
+        {
+            if (safe == nullptr) return;
+            auto& page = *safe;
+            page.starterBusy = false;
+            if (found->cancelled) return;
+            if (found->firstSoundBar < 0 || found->lastSoundBar - found->firstSoundBar + 1 < 8)
+            {
+                page.showMessage (songName + " is too short (or too quiet) for a starter light show: it needs 8 bars of music or more.");
+                return;
+            }
+            page.reload();
+            // the markers, on the song's bars
+            std::vector<TimelineMarker> markers;
+            StarterParts starter;
+            starter.drumTrack = drumTrack;
+            for (const auto& [bar, words] : starterMarkers (*found))
+            {
+                TimelineMarker m;
+                m.time = m.end = start + in->bars[(size_t) bar];
+                m.name = words;
+                markers.push_back (m);
+                if (words != "End dark") starter.sections.add (words.upToFirstOccurrenceOf (" ", false, false));
+            }
+            // the flashes: snares and big hits, on the show's Snare and Big hit pads
+            int snarePad = -1, bigPad = -1, flash0 = 96;
+            page.lights.readShow ([&] (const Show& s) { snarePad = padCalled (s, "Snare"); bigPad = padCalled (s, "Big hit"); flash0 = s.midiIn.flashFirstNote; });
+            starter.padsMissing = snarePad < 0 && bigPad < 0;
+            if (! picks->empty() && ! starter.padsMissing && flash0 >= 0)
+            {
+                DrumFlashSettings fs;
+                fs.pads[(size_t) DrumKind::Snare] = snarePad;
+                fs.pads[(size_t) DrumKind::Crash] = bigPad;
+                starter.flashes.add = drumPicksToNotes (*picks, page.view.getData().grid, fs, flash0, start, end);
+                for (const auto& n : starter.flashes.add) (n.pitch == flash0 + snarePad ? starter.snares : starter.bigHits) += 1;
+                // the song's old hits on those pads make way
+                for (const auto& h : page.view.getLanes().hits)
+                    if (h.start >= start - 1.0e-3 && h.start < end && (h.pad == snarePad || h.pad == bigPad))
+                        starter.flashes.remove.push_back ({ h.start, h.end, flash0 + h.pad, h.velocity });
+            }
+            page.buildPartsFromMarkers (at, markers, &starter);
+            // right after + Song: show what was made
+            if (from == StarterFrom::NewSong && page.onShowMe) page.onShowMe();
+        });
+    });
 }
 
 void TimelinePage::startRecording()
@@ -4151,7 +4635,8 @@ void TimelinePage::stopRecording()
     if (loopChanged) reaper.setLoop (oldLoopStart, oldLoopEnd, oldRepeat);
     loopChanged = false;
 
-    const auto hits = takeToHits (take, view.getData().grid, view.recordGrid(), quantizeRec, view.getLanes().hits, recordFrom);
+    auto hits = takeToHits (take, view.getData().grid, view.recordGrid(), quantizeRec, view.getLanes().hits, recordFrom);
+    holdToDownbeats (hits, view.getData().grid, view.getPadDownbeats());
     view.setTakeGhost ({});
     take.clear();
     if (hits.empty()) { showMessage ("Nothing recorded."); return; }
@@ -4236,7 +4721,7 @@ void TimelinePage::reload()
     std::vector<juce::Colour> partColours;
     std::array<juce::String, kNumFlashes> names;
     std::array<juce::Colour, kNumFlashes> padColours;
-    std::array<bool, kNumFlashes> defined {}, bump {}, latch {};
+    std::array<bool, kNumFlashes> defined {}, bump {}, latch {}, downbeat {};
     int flash0 = 96, channel = 0;
     lights.readShow ([&] (const Show& s)
     {
@@ -4252,6 +4737,7 @@ void TimelinePage::reload()
             defined[(size_t) i] = ! f.isEmpty();
             bump[(size_t) i] = f.bump;
             latch[(size_t) i] = f.latch;
+            downbeat[(size_t) i] = f.toDownbeat && ! f.isEmpty();
             if (f.isEmpty()) padColours[(size_t) i] = juce::Colours::transparentBlack;
             else if (f.part == FlashPart::Position || f.part == FlashPart::Beam) padColours[(size_t) i] = colours::accent;
             else padColours[(size_t) i] = lookColour (s, f.preset, f.fixtures);
@@ -4263,6 +4749,7 @@ void TimelinePage::reload()
     updatePadFilterBox();
     view.setPadInfo (names, padColours, defined, bump);
     view.setNoteInfo (flash0, channel, latch);
+    view.setPadDownbeats (downbeat);
     view.setData (std::move (data), std::move (lanes), std::move (partColours));
 
     // the app's Show lanes: a lane per MIDI track, and the count-ins
@@ -4337,7 +4824,7 @@ void TimelinePage::updateTitle()
         lights.readShow ([&] (const Show& s) { if (juce::isPositiveAndBelow (song, (int) s.songs.size())) songName = s.songs[(size_t) song].name; });
         text << ": " << (songName.isNotEmpty() ? songName : view.getData().items[(size_t) item].name);
     }
-    if (title.getText() != (isGlass() ? text : "> " + text.toUpperCase()))
+    if (title.getText() != ("> " + text.toUpperCase()))
         styleHeading (title, text);
 }
 
@@ -4367,7 +4854,9 @@ void TimelinePage::tick (const DmxFrame& frame)
         lights.popLivePresses (take);
         auto sorted = take;
         std::stable_sort (sorted.begin(), sorted.end(), [] (const LivePress& a, const LivePress& b) { return a.time < b.time; });
-        view.setTakeGhost (takeToHits (sorted, view.getData().grid, view.recordGrid(), quantizeRec, view.getLanes().hits, recordFrom));
+        auto ghost = takeToHits (sorted, view.getData().grid, view.recordGrid(), quantizeRec, view.getLanes().hits, recordFrom);
+        holdToDownbeats (ghost, view.getData().grid, view.getPadDownbeats());
+        view.setTakeGhost (ghost);
         if (t.playing) wasPlaying = true;
         else if (wasPlaying) stopRecording();
     }

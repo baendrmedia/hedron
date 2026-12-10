@@ -82,7 +82,7 @@ FixtureLibrary::FixtureLibrary()
 
     search.setTextToShowWhenEmpty ("Search: maker or model, e.g. \"stairville par\" or \"moving head\"", colours::dim);
     search.onTextChange = [this] { filter(); };
-    list.setRowHeight (26);
+    list.setRowHeight (28);
     mode.onChange = [this] { showMode(); };
     useButton.setEnabled (false);
     useButton.onClick = [this]

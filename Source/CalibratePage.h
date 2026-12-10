@@ -21,6 +21,9 @@ public:
     void startAlign (int fixture);
     void setStep (int step);
     std::vector<int> movingHeads() const;
+    /** Aims the moving heads at a head position (every head where it's aimed, the first one picked to move); "" stops
+        (also used by the snapshot tool). */
+    void startAiming (const juce::String& position);
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -67,6 +70,31 @@ private:
     juce::TextButton turnRound { "Turn round 180" }, sameSide { "Yes, same side" }, otherSide { "No, the other side" };
     juce::TextButton backStep { "Back" }, nextStep { "Next" }, alignHelp { "Help" };
     int alignFixture = -1, alignStep = 0;   // step 0 = not aligning
+
+    // brightness per kind of light (the show's trims; the app keeps them per place)
+    juce::Label trimTitle, trimHint;
+    struct TrimRow { FixtureRole role = FixtureRole::Front; juce::Label label, lights; FineSlider slider; };
+    juce::OwnedArray<TrimRow> trimRows;
+    juce::String trimRowsKey;                 // the kinds of light and their lights the rows were made for
+    void rebuildTrimRows();
+    void showTrims();                         // the sliders as the show has them (a place picked, a show loaded)
+    void setTrim (FixtureRole, float);
+
+    // head positions: where the moving heads point, by name, aimed per head
+    juce::Label posTitle, posHint, aimTitle, aimText, aimReadout, aimTiltLbl, aimPanLbl;
+    struct PosRow { juce::String name; juce::Label label, status; juce::TextButton aim { "Aim" }, pad { "Pad" }, remove { "x" }; };
+    juce::OwnedArray<PosRow> posRows;
+    juce::TextButton addPosition { "Add position" }, aimDone { "Done" }, posHelp { "Help" };
+    juce::OwnedArray<juce::TextButton> aimHeadButtons, aimTiltNudges, aimPanNudges;
+    juce::String aimingAt, positionsKey;      // the position being aimed ("": none); what the rows were made for
+    int aimHead = -1;                         // the head the buttons move
+    void rebuildPositionRows();
+    juce::String currentPositionsKey() const;
+    void aimTest();                           // every head at its aim for the position, lit white
+    void nudgeAim (bool pan, int amount);
+    void pickAimHead (int fixture);
+    void makePositionPad (const juce::String& position);
+    void removePosition (const juce::String& position);
     int shownHeadsVersion = -1;
     double sweepPhase = 0.0;
 };

@@ -53,6 +53,8 @@ std::unique_ptr<Sheet> makeSetupSheet (AppSession&, int step);
 std::unique_ptr<Sheet> makeNewSongSheet (AppSession&, const AppSession::SongRequest&);
 /** A song's settings: name, tempo and time signature at its start, tempo changes inside it, count-in, its tracks. */
 std::unique_ptr<Sheet> makeSongSheet (AppSession&, int song);
+/** A song's own level per track, and Match loudness (SongLevels.h). */
+std::unique_ptr<Sheet> makeSongLevelsSheet (AppSession&, int song);
 /** What came over from REAPER, with each track's role to confirm. */
 std::unique_ptr<Sheet> makeReportSheet (AppSession&);
 /** Set > Save as a REAPER project...: the place whose outputs, what doesn't go over, where; then the report. */

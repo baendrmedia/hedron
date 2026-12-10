@@ -499,10 +499,11 @@ struct Prepared
     int64 end = 0;                           // the set's end: playing stops here (0: an empty set, plays on)
     std::vector<int64> waits;                // song starts where playing stops and waits for PLAY (the song before
                                              // doesn't go on into them), sorted
+    std::vector<SongEnd> waitEnds;           // for each of those, what the lights do after the song before (atEnd)
     // songs left out tonight (SongOptions::notTonight): playing that arrives at `from` (where such a song would be
     // announced) goes on at `to`, the next song that is played (-1: there is none, the set ends here); `stop`: the
     // song before waits for PLAY, so it stops there. Sorted by `from`.
-    struct Skip { int64 from = 0, to = -1; bool stop = false; };
+    struct Skip { int64 from = 0, to = -1; bool stop = false; SongEnd end = SongEnd::Between; };
     std::vector<Skip> skips;
     std::vector<int64> regionStarts;         // every song's (region's) start, sorted
     int64 songSnap = 0;                      // what starts this close before a song's start is that song's
@@ -685,6 +686,7 @@ struct AppPlayer::Impl
     std::atomic<int> padCmd[kMaxPads];
     std::atomic<bool> resendAsked { false };  // HELIX AGAIN: the MIDI devices' state at the position, once more
     std::atomic<int> waitStops { 0 };         // how often playing stopped by itself at a song that waits for PLAY
+    std::atomic<int> waitEnd { (int) SongEnd::Between };   // the last of those: what the lights do (the song's atEnd)
     std::atomic<bool> chased { false };       // the last process() sent the lights their part again (not a played note)
     std::atomic<double> loopStartPub { 0.0 }, playStartPub { 0.0 };
     std::atomic<bool> loopOnPub { false };
@@ -996,6 +998,7 @@ struct AppPlayer::Impl
                     Prepared::Skip skip;
                     skip.from = toS (at);
                     skip.stop = ! goesOn;
+                    skip.end = o != nullptr ? o->atEnd : SongEnd::Between;
                     for (size_t n = r + 1; n < byTime.size(); ++n)
                     {
                         const auto* next = s.findOptions (byTime[n]->number);
@@ -1008,6 +1011,7 @@ struct AppPlayer::Impl
                 }
                 if (goesOn) continue;
                 P.waits.push_back (toS (at));
+                P.waitEnds.push_back (o != nullptr ? o->atEnd : SongEnd::Between);
             }
             std::stable_sort (P.skips.begin(), P.skips.end(), [] (const Prepared::Skip& a, const Prepared::Skip& b) { return a.from < b.from; });
         }
@@ -1749,6 +1753,14 @@ struct AppPlayer::Impl
                 // (in this order: whoever sees that it stopped also sees where, and that it was a wait; AppHost::settle)
                 // A song jump made while this block ran (it is carried out with the next block): the set stands at
                 // the jump's target, not at the wait. The jump stored the position itself; it isn't overwritten.
+                {
+                    // what the lights do now: what the song that is over says
+                    SongEnd end = SongEnd::Between;
+                    if (skip != nullptr) end = skip->end;
+                    else if (auto w = std::lower_bound (P.waits.begin(), P.waits.end(), waitAt); w != P.waits.end() && *w == waitAt)
+                        end = P.waitEnds[(size_t) (w - P.waits.begin())];
+                    waitEnd.store ((int) end);
+                }
                 if (owner.onWaitStopForTest) owner.onWaitStopForTest();
                 double jumpTo = -1.0;
                 if (cmdLock.tryEnter()) { if (pending.hasSeek) jumpTo = pending.seekTo; cmdLock.exit(); }
@@ -2059,6 +2071,7 @@ void AppPlayer::setLoop (double start, double end, bool on)
 
 void AppPlayer::resendMidi() { impl->resendAsked.store (true); }
 int AppPlayer::waitStops() const { return impl->waitStops.load(); }
+SongEnd AppPlayer::lastWaitEnd() const { return (SongEnd) impl->waitEnd.load(); }
 bool AppPlayer::chasedInLastBlock() const { return impl->chased.load (std::memory_order_relaxed); }
 
 void AppPlayer::triggerSample (int pad) { if (juce::isPositiveAndBelow (pad, kMaxPads)) impl->padCmd[pad].fetch_or (1); }

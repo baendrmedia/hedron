@@ -183,6 +183,24 @@ void runSetIoTests (int& failures)
         APP_CHECK (saveSet (r, f2, err));
         APP_CHECK (f2.loadFileAsString() == text);
 
+        // the lights after a song (SongOptions::atEnd) and before the first one: kept; the defaults write nothing
+        {
+            auto o = r;
+            APP_CHECK (! text.contains ("atEnd") && ! text.contains ("darkBeforeFirstSong") && ! o.darkBeforeFirstSong);
+            o.optionsFor (1).atEnd = SongEnd::Hold;
+            o.optionsFor (2).atEnd = SongEnd::Blackout;
+            o.optionsFor (3).goOn = true;
+            o.darkBeforeFirstSong = true;
+            auto f3 = dir.getChildFile ("ends.hedronset");
+            APP_CHECK (saveSet (o, f3, err));
+            ShowSet back;
+            APP_CHECK (loadSet (f3, back, err));
+            APP_CHECK (back.darkBeforeFirstSong);
+            APP_CHECK (back.findOptions (1) != nullptr && back.findOptions (1)->atEnd == SongEnd::Hold);
+            APP_CHECK (back.findOptions (2) != nullptr && back.findOptions (2)->atEnd == SongEnd::Blackout);
+            APP_CHECK (back.findOptions (3) != nullptr && back.findOptions (3)->atEnd == SongEnd::Between && back.findOptions (3)->goOn);
+        }
+
         // a show that isn't JSON survives as a string
         s.show = "not { json";
         APP_CHECK (saveSet (s, f, err));

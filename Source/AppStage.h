@@ -39,20 +39,21 @@ private:
     class Songs;
     class Mixes;
     struct Dot { juce::String name; int state = 0; bool lit = false; };   // 0 fine, 1 trouble, 2 not in use
-    struct Banner { juce::String text, more; int kind = 0; bool operator== (const Banner& o) const { return text == o.text && more == o.more && kind == o.kind; } };   // kind: 0 none, 1 no sound, 2 warning, 3 good news
+    struct Banner { juce::String text, more; int kind = 0; bool operator== (const Banner& o) const { return text == o.text && more == o.more && kind == o.kind; } };   // kind: 0 none, 1 trouble (no sound, a device gone), 2 warning, 3 good news
 
     void timerCallback() override;
     void refresh();
     void rebuildPads();
     void setLocked (bool);
     void leave();
+    void pickLimit();
     Banner bannerNow();
     std::vector<Dot> dotsNow();
     float scale() const;
 
     AppSession& session;
     HedronProcessor& processor;
-    std::unique_ptr<Button> prevSong, play, stop, nextSong, prevPart, nextPart, helix, rec, panic, rehearsal, lock, exit;
+    std::unique_ptr<Button> prevSong, play, stop, nextSong, prevPart, nextPart, helix, rec, panic, rehearsal, lock, exit, workLight, limit;
     std::vector<std::unique_ptr<Button>> pads;
     std::vector<int> padIndex;
     std::unique_ptr<Songs> songs;

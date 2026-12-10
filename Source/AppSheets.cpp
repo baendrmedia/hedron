@@ -3,6 +3,7 @@
 #include "NetDmx.h"
 #include "AudioOverview.h"
 #include "RppExport.h"
+#include "SongLevels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,7 +26,6 @@ Sheet::Sheet (const juce::String& t, int w, int h) : wantW (w), wantH (h)
 void Sheet::paint (juce::Graphics& g)
 {
     g.fillAll (colours::bg.withAlpha (0.86f));
-    if (isGlass()) { g.setColour (colours::panel); g.fillRoundedRectangle (panel.toFloat(), 22.0f); }
     paintPanel (g, panel);
 }
 
@@ -440,6 +440,7 @@ public:
             load();
         };
         addAndMakeVisible (deleteButton);
+        styleDestructive (deleteButton);
 
         for (int r = 0; r < kRoles; ++r)
         {
@@ -526,9 +527,10 @@ public:
         top = r.removeFromTop (30);
         auto left = top.removeFromLeft (r.getWidth() / 2).withTrimmedRight (10);
         where.setBounds (left);
-        deleteButton.setBounds (top.removeFromRight (74));
-        top.removeFromRight (6);
+        // + New place at the end, Delete apart from it
         newButton.setBounds (top.removeFromRight (120));
+        top.removeFromRight (16);
+        deleteButton.setBounds (top.removeFromRight (74));
         top.removeFromRight (6);
         name.setBounds (top);
         r.removeFromTop (12);
@@ -1166,17 +1168,19 @@ public:
     explicit StepSet (AppSession& s) : session (s), report (s)
     {
         styleBody (intro, "The set is what you play: the songs in order, each with its audio files, MIDI changes and light show. "
-                          "If your set is a REAPER project, open it here: Hedron reads the songs (the regions), the tracks and files, the tempo, "
-                          "the MIDI for the Helix units and the light show. Your REAPER project isn't changed.");
+                          "New to Hedron? Try the demo: two songs with their light show, nothing of your own needed. Your own songs: "
+                          "from their audio files, a Hedron set, or a REAPER project (read as it is, never changed).");
         addAndMakeVisible (intro);
+        demo.onClick = [this] { session.openDemo(); };
+        demo.setTooltip ("Opens the demo set: two songs with their light show on their band's rig. Press PLAY and watch the Show tab.");
         reaper.onClick = [this] { session.openReaperProject(); };
         open.onClick = [this] { session.openSet(); };
         fresh.onClick = [this] { session.newSet(); };
         addSong.onClick = [this] { session.addSongFromFiles(); };
         addSong.setTooltip ("Pick the song's audio files (backing track, click, guide...). Hedron asks what each one is, the song's name and its tempo.");
-        reaper.setColour (juce::TextButton::buttonColourId, colours::accent);
-        reaper.setColour (juce::TextButton::textColourOffId, colours::ink);
-        for (auto* b : { &reaper, &open, &fresh, &addSong }) addAndMakeVisible (*b);
+        demo.setColour (juce::TextButton::buttonColourId, colours::accent);
+        demo.setColour (juce::TextButton::textColourOffId, colours::ink);
+        for (auto* b : { &demo, &reaper, &open, &fresh, &addSong }) addAndMakeVisible (*b);
         addAndMakeVisible (report);
     }
 
@@ -1187,10 +1191,11 @@ public:
         auto r = getLocalBounds();
         intro.setBounds (r.removeFromTop (64));
         auto buttons = r.removeFromTop (40);
-        const int w = buttons.getWidth() / 4;
-        reaper.setBounds (buttons.removeFromLeft (w).withTrimmedRight (8));
-        addSong.setBounds (buttons.removeFromLeft (w + 30).withTrimmedRight (8));
-        open.setBounds (buttons.removeFromLeft (w - 10).withTrimmedRight (8));
+        const int w = buttons.getWidth();
+        demo.setBounds (buttons.removeFromLeft (w * 16 / 100).withTrimmedRight (8));
+        addSong.setBounds (buttons.removeFromLeft (w * 26 / 100).withTrimmedRight (8));
+        open.setBounds (buttons.removeFromLeft (w * 20 / 100).withTrimmedRight (8));
+        reaper.setBounds (buttons.removeFromLeft (w * 22 / 100).withTrimmedRight (8));
         fresh.setBounds (buttons);
         r.removeFromTop (10);
         report.setBounds (r);
@@ -1199,7 +1204,8 @@ public:
 private:
     AppSession& session;
     juce::Label intro;
-    juce::TextButton reaper { "Open your REAPER set..." }, open { "Open a Hedron set..." }, fresh { "Start an empty set" }, addSong { "New song from audio files..." };
+    juce::TextButton demo { "Try the demo" }, reaper { "Open a REAPER project..." }, open { "Open a Hedron set..." }, fresh { "Start an empty set" },
+                     addSong { "New song from audio files..." };
     ImportReport report;
 };
 
@@ -1617,6 +1623,7 @@ public:
         }
         hear.setText (text, juce::dontSendNotification);
         play.setEnabled (! songs.empty());
+        if (! session.isPlaying()) play.setButtonText ("Play the first 10 seconds");   // (before the first tick: never a blank button)
         const int problems = gigProblems (session.gigCheck());
         status.setText (problems == 0 ? juce::String ("Nothing in the way.") : juce::String (problems) + (problems == 1 ? " thing won't work yet: Done shows it, with its fix." : " things won't work yet: Done shows them, each with its fix."),
                         juce::dontSendNotification);
@@ -1783,9 +1790,19 @@ struct GigSheet final : Sheet, private juce::Timer
         void paint (juce::Graphics& g) override
         {
             int y = 0;
-            for (const auto& item : items)
+            for (size_t index = 0; index < items.size(); ++index)
             {
+                const auto& item = items[index];
                 const int top = y;
+                y += afterGroup (index) ? 12 : 0;
+                if (headed (index))
+                {
+                    // a song's light show lines under its name
+                    g.setFont (fonts::mono (14.0f).boldened());
+                    g.setColour (colours::text);
+                    g.drawText ("\"" + item.group + "\"", 30, y + 4, getWidth() - 36, headingHeight - 6, juce::Justification::bottomLeft, true);
+                    y += headingHeight;
+                }
                 const auto colour = item.level == GigItem::Level::Ok ? colours::ok : item.level == GigItem::Level::Advice ? adviceColour() : colours::bad;
                 // the mark says it without the colour too: ! a problem, i worth knowing, a tick fine
                 const juce::Rectangle<float> dot (3.0f, (float) y + 3.0f, 18.0f, 18.0f);
@@ -1820,25 +1837,38 @@ struct GigSheet final : Sheet, private juce::Timer
                     g.drawFittedText (item.fix, 30, y, getWidth() - 36 - room, fh, juce::Justification::topLeft, 4, 1.0f);
                     y += fh;
                 }
-                y = top + heightOf (item);
+                y = top + heightOf (index);
             }
         }
+        /** A line that starts a song's group gets the song's name over it. */
+        bool headed (size_t index) const
+        {
+            return items[index].group.isNotEmpty() && (index == 0 || items[index - 1].group != items[index].group);
+        }
+        /** A line without a song right after a song's lines: a little room, so it doesn't read as the song's. */
+        bool afterGroup (size_t index) const
+        {
+            return index > 0 && items[index].group.isEmpty() && items[index - 1].group.isNotEmpty();
+        }
+        int topRoom (size_t index) const { return headed (index) ? headingHeight : afterGroup (index) ? 12 : 0; }
+        static constexpr int headingHeight = 24;
         int heightOf (const juce::String& text, float size, int room) const
         {
             const float w = juce::GlyphArrangement::getStringWidth (fonts::mono (size), text);
             const int lines = juce::jmax (1, (int) std::ceil (w / (float) juce::jmax (50, getWidth() - 44 - room)));
             return lines * juce::roundToInt (size * 1.25f);
         }
-        int heightOf (const GigItem& item) const
+        int heightOf (size_t index) const
         {
+            const auto& item = items[index];
             const int room = item.pick != GigItem::Pick::None ? pickWidth + 10 : 0;
             const int h = heightOf (item.text, 15.0f, room) + 2 + (item.fix.isNotEmpty() ? heightOf (item.fix, 14.0f, room) : 0);
-            return juce::jmax (h, room > 0 ? 30 : 0) + 8;
+            return juce::jmax (h, room > 0 ? 30 : 0) + 8 + topRoom (index);
         }
         int totalHeight() const
         {
             int y = 0;
-            for (const auto& item : items) y += heightOf (item);
+            for (size_t i = 0; i < items.size(); ++i) y += heightOf (i);
             return y + (fine.isVisible() ? 34 : 0);
         }
 
@@ -1895,7 +1925,7 @@ struct GigSheet final : Sheet, private juce::Timer
         {
             std::vector<int> tops;
             int y = 0;
-            for (const auto& item : items) { tops.push_back (y); y += heightOf (item); }
+            for (size_t i = 0; i < items.size(); ++i) { tops.push_back (y + topRoom (i)); y += heightOf (i); }
             for (auto& b : picks)
             {
                 const int line = b->getProperties()["line"];
@@ -2033,6 +2063,7 @@ struct PadSheet final : Sheet, private juce::Timer
         };
         gain.setSliderStyle (juce::Slider::LinearBar);
         gain.setRange (0.0, 2.0, 0.01);
+        makeFader (gain, 1.0);
         gain.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         gain.onDragStart = [this] { firstDrag = true; };
         gain.onValueChange = [this]
@@ -2052,6 +2083,7 @@ struct PadSheet final : Sheet, private juce::Timer
         {
             if (const auto* p = get(); p != nullptr && p->file.isNotEmpty()) session.previewFile (session.set().resolve (p->file), Role::Samples);
         };
+        styleDestructive (remove);
         remove.onClick = [this]
         {
             change ("Clear the pad", [] (SamplePad& p) { p = SamplePad {}; });
@@ -2259,6 +2291,7 @@ struct MidiSheet final : Sheet, private juce::ListBoxModel
         list.setOutlineThickness (1);
         add.onClick = [this] { addFromFields (false); };
         replace.onClick = [this] { addFromFields (true); };
+        styleDestructive (remove);
         remove.onClick = [this]
         {
             if (! juce::isPositiveAndBelow (selected, (int) changes.size())) return;
@@ -2355,7 +2388,7 @@ struct MidiSheet final : Sheet, private juce::ListBoxModel
         value.setVisible (kind < kPreset);          // (the Helix's words need one box only)
         valueLabel.setVisible (kind < kPreset);
         numberLabel.setText (midiNumberCaption (kind, model), juce::dontSendNotification);
-        if (! isGlass()) for (auto* l : { &numberLabel, &valueLabel }) l->setText (l->getText().toUpperCase(), juce::dontSendNotification);
+        for (auto* l : { &numberLabel, &valueLabel }) l->setText (l->getText().toUpperCase(), juce::dontSendNotification);
         updateHint();
     }
 
@@ -2424,7 +2457,7 @@ struct MidiSheet final : Sheet, private juce::ListBoxModel
         const auto& c = changes[(size_t) row];
         g.setFont (fonts::mono (15.0f));
         g.setColour (colours::dim);
-        g.drawText (barBeatText (session.set().tempo, songs[(size_t) song].start, c.time), 10, 0, 210, h, juce::Justification::centredLeft);
+        g.drawText (barBeatText (session.set().tempo, songs[(size_t) song].start, c.time), 10, 0, 120, h, juce::Justification::centredRight);   // numbers right-aligned
         g.setColour (colours::bright);
         g.drawText (midiChangeText (c, model), 230, 0, w - 240, h, juce::Justification::centredLeft);
     }
@@ -2496,11 +2529,12 @@ struct MidiSheet final : Sheet, private juce::ListBoxModel
         place (kindLabel, kindBox, 200);
         place (numberLabel, number, 250);
         place (valueLabel, value, 120);
+        // Delete the selected on its own at the left; Add and Change, then Send now at the right
+        remove.setBounds (buttons.removeFromLeft (170));
+        buttons.removeFromLeft (24);
         add.setBounds (buttons.removeFromLeft (100));
         buttons.removeFromLeft (8);
         replace.setBounds (buttons.removeFromLeft (190));
-        buttons.removeFromLeft (8);
-        remove.setBounds (buttons.removeFromLeft (170));
         sendNow.setBounds (buttons.removeFromRight (130));
     }
 
@@ -2671,6 +2705,11 @@ struct NewSongSheet final : Sheet
                 safe->measureClick (false);
                 safe->measureSilence();
             });
+            starterShow.setToggleState (true, juce::dontSendNotification);
+            starterShow.setTooltip ("Hedron listens to the song and makes its first light show by itself: a part where the music changes "
+                                    "(Intro, Verse, Chorus...) with a look for each, and flashes on the snare and the big hits when one of "
+                                    "the files is the drums. Change anything afterwards on the Timeline tab; Z takes it back.");
+            addAndMakeVisible (starterShow);
             styleSmall (silenceNote, {});
             keepSilence.setTooltip ("Keep the files as they are: the count-in then leads up to the silence, and the music comes later.");
             keepSilence.onClick = [this] { updateSilenceNote(); };
@@ -2747,7 +2786,7 @@ struct NewSongSheet final : Sheet
             f.roleGiven = true;   // what the boxes say is what the user saw
             f.skip = keepSilence.getToggleState() ? 0.0 : skip;
         }
-        session.addNewSong (name.getText().trim(), request.files, how);
+        session.addNewSong (name.getText().trim(), request.files, how, starterShow.getToggleState());
         act ("done");
     }
 
@@ -2762,6 +2801,7 @@ struct NewSongSheet final : Sheet
         intro.setBounds (r.removeFromTop (48));
         auto bottom = r.removeFromBottom (36);
         add.setBounds (bottom.removeFromRight (190));
+        if (! adding) starterShow.setBounds (bottom.removeFromRight (250).withTrimmedRight (12));
         status.setBounds (bottom.withTrimmedRight (12));
         r.removeFromBottom (8);
         if (! adding)
@@ -2830,6 +2870,7 @@ struct NewSongSheet final : Sheet
     juce::TextButton tapButton { "Tap" }, sameButton { "Same as the last song" }, clickButton { "From the click track" }, add;
     juce::Label silenceNote;
     juce::ToggleButton keepSilence { "Keep the silence at the start" };
+    juce::ToggleButton starterShow { "Make a starter light show" };
     double skip = 0.0;                 // file seconds left out at the start of every file
 };
 
@@ -2838,7 +2879,7 @@ struct NewSongSheet final : Sheet
     it, and which tracks it has. */
 struct SongSheet final : Sheet, private juce::ListBoxModel
 {
-    SongSheet (AppSession& s, int songIndex) : Sheet ("Song", 880, 620), session (s)
+    SongSheet (AppSession& s, int songIndex) : Sheet ("Song", 880, 660), session (s)
     {
         const auto songs = songsOf (session.set());
         if (juce::isPositiveAndBelow (songIndex, (int) songs.size())) region = session.set().markers[(size_t) songs[(size_t) songIndex].marker].number;
@@ -2855,6 +2896,17 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
         styleSectionLabel (newTempoLabel, "Tempo");
         styleSectionLabel (newSigLabel, "Time signature (empty: stays)");
         styleSmall (nameHint, "the spoken cue says this name");
+        styleSectionLabel (coloursLabel, "Light colours");
+        styleSmall (coloursHint, "main, accent, neutral: the song's looks keep to them");
+        colours.onChange = [this] (const SongPalette& p)
+        {
+            const int at = index();
+            if (at < 0) return;
+            if (! session.setSongColours (at, p)) { say ("This song has no light show yet.", true); return; }
+            say (p.isSet() ? "The song's lights in " + p.name + ". Parts from markers picks looks in them; Undo (Cmd/Ctrl+Z) takes it back."
+                           : "The song's looks in their own colours.");
+        };
+        for (auto* c : std::initializer_list<juce::Component*> { &coloursLabel, &coloursHint, &colours }) addAndMakeVisible (*c);
         styleSmall (bpmUnit, "BPM");
         styleSmall (slash, "/");
         styleSmall (slash2, "/");
@@ -2893,13 +2945,35 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
             else say ("Hedron found no steady click in \"" + file.getFileName() + "\".");
         };
         apply.onClick = [this] { applyHead(); };
+        levelsButton.setTooltip ("This song's level on each of its tracks, and Match loudness.");
+        levelsButton.onClick = [this] { if (index() >= 0) act ("levels:" + juce::String (index())); };
+        addAndMakeVisible (levelsButton);
         apply.setTooltip ("Sets the name, the tempo, the time signature and the count-in. One step for Undo.");
+        styleSectionLabel (endLabel, "At the end");
+        styleSmall (endHint, {});
+        atEnd.setTitle ("At the end");
+        atEnd.addItem ("Fade to the between-songs look", 1);
+        atEnd.addItem ("Hold the last look", 2);
+        atEnd.addItem ("Blackout", 3);
+        atEnd.setTooltip ("What the lights do when the song is over and the set waits for PLAY: a warm front light to talk to the crowd "
+                          "(it fades in over 2 to 3 seconds), the song's last look as it is, or dark. PLAY brings the next song's lights.");
+        atEnd.onChange = [this]
+        {
+            const int at = index();
+            const int id = atEnd.getSelectedId();
+            if (at < 0 || id < 1) return;
+            session.setSongEnd (at, id == 2 ? SongEnd::Hold : id == 3 ? SongEnd::Blackout : SongEnd::Between);
+        };
+        addAndMakeVisible (endLabel);
+        addAndMakeVisible (atEnd);
+        addAndMakeVisible (endHint);
         list.setModel (this);
-        list.setRowHeight (26);
+        list.setRowHeight (28);
         list.setColour (juce::ListBox::backgroundColourId, colours::bg);
         list.setOutlineThickness (1);
         addChange.setTooltip ("From this bar on (counted in the song, the count-in included) the song has this tempo. A change that's at that bar already is replaced.");
         addChange.onClick = [this] { addTempoChange(); };
+        styleDestructive (removeChange);
         removeChange.onClick = [this] { removeTempoChange(); };
         for (juce::Component* c : std::initializer_list<juce::Component*> { &nameLabel, &tempoLabel, &sigLabel, &countLabel, &changesLabel, &tracksLabel, &barLabel, &newTempoLabel, &newSigLabel,
                                                                               &nameHint, &bpmUnit, &slash, &slash2, &countHint, &status, &tracksText, &name, &tempo, &num, &den, &countIn,
@@ -2984,7 +3058,18 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
             edited = false;
             markApply();
         }
+        {
+            // the lights after the song; one that goes on into the next has no pause for them
+            const auto* o = set.findOptions (region);
+            const bool goesOn = o != nullptr && o->goOn;
+            const auto end = o != nullptr ? o->atEnd : SongEnd::Between;
+            atEnd.setSelectedId (end == SongEnd::Hold ? 2 : end == SongEnd::Blackout ? 3 : 1, juce::dontSendNotification);
+            atEnd.setEnabled (! goesOn);
+            endHint.setText (goesOn ? "it goes on into the next song: no pause, the lights go on with it"
+                                    : "the lights while the set waits for PLAY", juce::dontSendNotification);
+        }
         clickButton.setVisible (clickFile() != juce::File());
+        if (! colours.box.isPopupActive()) colours.setPalette (session.songColours (at));
         list.updateContent();
         list.repaint();
         removeChange.setEnabled (juce::isPositiveAndBelow (list.getSelectedRow(), (int) now.changes.size()));
@@ -3117,9 +3202,12 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
         const bool onBar = std::abs (c.beat - 1.0) < 0.005;
         g.setFont (fonts::mono (15.0f));
         g.setColour (colours::dim);
-        g.drawText ("Bar " + juce::String (c.bar) + (onBar ? juce::String() : ", beat " + juce::String (c.beat, 2)), 10, 0, 200, h, juce::Justification::centredLeft);
+        // the numbers right-aligned in their columns: bar (and beat), then the tempo
+        g.drawText ("Bar", 10, 0, 40, h, juce::Justification::centredLeft);
+        g.drawText (juce::String (c.bar) + (onBar ? juce::String() : "." + (std::abs (c.beat - std::round (c.beat)) < 0.005 ? juce::String (juce::roundToInt (c.beat)) : juce::String (c.beat, 2))), 50, 0, 80, h, juce::Justification::centredRight);
         g.setColour (colours::bright);
-        g.drawText (bpmText (c.bpm) + " BPM" + (c.num > 0 ? ",  " + juce::String (c.num) + " / " + juce::String (c.den) : juce::String())
+        g.drawText (bpmText (c.bpm), 140, 0, 76, h, juce::Justification::centredRight);
+        g.drawText (" BPM" + (c.num > 0 ? ",  " + juce::String (c.num) + " / " + juce::String (c.den) : juce::String())
                         + (c.linear ? "   (glides to the next tempo)" : ""), 220, 0, w - 230, h, juce::Justification::centredLeft);
     }
     void selectedRowsChanged (int row) override
@@ -3167,6 +3255,14 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
         c.removeFromLeft (10);
         apply.setBounds (c.removeFromRight (110));
         countHint.setBounds (c.withTrimmedRight (8));
+        auto e = row (endLabel);
+        atEnd.setBounds (e.removeFromLeft (290));
+        e.removeFromLeft (10);
+        endHint.setBounds (e);
+        auto lc = row (coloursLabel);
+        colours.setBounds (lc.removeFromLeft (330));
+        lc.removeFromLeft (10);
+        coloursHint.setBounds (lc);
 
         auto bottom = r.removeFromBottom (22);
         status.setBounds (bottom);
@@ -3176,7 +3272,12 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
             startSound.setBounds (line.removeFromRight (230).reduced (0, 2));
             soundText.setBounds (line);
         }
-        tracksText.setBounds (r.removeFromBottom (40));
+        {
+            auto line = r.removeFromBottom (40);
+            levelsButton.setBounds (line.removeFromRight (120).withHeight (30));
+            line.removeFromRight (10);
+            tracksText.setBounds (line);
+        }
         tracksLabel.setBounds (r.removeFromBottom (20));
         r.removeFromBottom (6);
         auto fields = r.removeFromBottom (30);
@@ -3192,9 +3293,10 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
         newNum.setBounds (fields.removeFromLeft (46));
         slash2.setBounds (fields.removeFromLeft (18));
         newDen.setBounds (fields.removeFromLeft (46));
-        removeChange.setBounds (fields.removeFromRight (180));
-        fields.removeFromRight (8);
+        // Add the change at the end, Delete the selected apart from it
         addChange.setBounds (fields.removeFromRight (150));
+        fields.removeFromRight (16);
+        removeChange.setBounds (fields.removeFromRight (180));
     }
 
     AppSession& session;
@@ -3203,13 +3305,16 @@ struct SongSheet final : Sheet, private juce::ListBoxModel
     SongTempo now;
     Taps taps;
     juce::Label intro, nameLabel, tempoLabel, sigLabel, countLabel, changesLabel, tracksLabel, barLabel, newTempoLabel, newSigLabel, nameHint, bpmUnit, slash, slash2, countHint, status,
-                tracksText;
+                tracksText, endLabel, endHint;
     juce::TextEditor name, tempo, num, den, bar, newTempo, newNum, newDen;
-    juce::ComboBox countIn;
+    juce::TextButton levelsButton { "Levels..." };
+    juce::ComboBox countIn, atEnd;
     juce::ListBox list;
     juce::TextButton tapButton { "Tap" }, clickButton { "From the click track" }, apply { "Apply" }, addChange { "Add the change" }, removeChange { "Delete the selected" };
     juce::Label soundText;
     juce::TextButton startSound { "Start at the first sound" };
+    juce::Label coloursLabel, coloursHint;
+    PalettePicker colours;          // the light show's colours for the song
     std::vector<ClipKey> soundKeys;
     std::vector<double> soundFirst;
 };
@@ -3413,7 +3518,7 @@ struct RecordSheet final : Sheet, private juce::Timer, private juce::ListBoxMode
                           "Flashes from the drums reads each drum from its own track.");
         drums.onClick = [this] { if (const auto f = selectedTake(); f.isDirectory()) { drumTake = f; showPage ("drums"); } };
         takeList.setModel (this);
-        takeList.setRowHeight (26);
+        takeList.setRowHeight (28);
         takeList.setTitle ("Recordings");
         info.setMultiLine (true);
         info.setReadOnly (true);
@@ -3787,8 +3892,163 @@ std::unique_ptr<Sheet> makePadSheet (AppSession& s, int pad) { return std::make_
 std::unique_ptr<Sheet> makeMidiSheet (AppSession& s, int track, int song) { return std::make_unique<MidiSheet> (s, track, song); }
 std::unique_ptr<Sheet> makeTextSheet (const juce::String& title, const juce::String& text) { return std::make_unique<TextSheet> (title, text); }
 std::unique_ptr<Sheet> makeRecordSheet (AppSession& s, const juce::String& page) { return std::make_unique<RecordSheet> (s, page); }
+//==============================================================================
+/** A song's own levels: a fader per track it has sound on (its clips' gain), and Match loudness. */
+struct SongLevelsSheet final : Sheet
+{
+    SongLevelsSheet (AppSession& s, int songIndex) : Sheet ("Levels", 760, 520), session (s)
+    {
+        const auto songs = songsOf (session.set());
+        if (juce::isPositiveAndBelow (songIndex, (int) songs.size())) region = session.set().markers[(size_t) songs[(size_t) songIndex].marker].number;
+        styleBody (intro, "This song's level on each of its tracks, for this song only: a demo next to a mastered song, a backing track "
+                          "that's too hot. The track's own volume on the Set tab stays the same for every song. Match loudness measures the song "
+                          "and brings it to the loudness of the set's other songs (the click and the cues keep their level).");
+        addAndMakeVisible (intro);
+        match.setTitle ("Match loudness");
+        match.setTooltip ("Measures how loud this song and the set's other songs are (LUFS), then sets this song's tracks so it's as loud as the others. One step for Undo.");
+        match.onClick = [this] { measure(); };
+        addAndMakeVisible (match);
+        styleSmall (status, {});
+        addAndMakeVisible (status);
+        load();
+    }
+
+    struct Row
+    {
+        juce::Label name, value;
+        juce::Slider fader;
+        int track = -1;
+        bool first = false, dragging = false;
+    };
+
+    int index() const
+    {
+        const auto songs = songsOf (session.set());
+        for (size_t i = 0; i < songs.size(); ++i)
+            if (session.set().markers[(size_t) songs[i].marker].number == region) return (int) i;
+        return -1;
+    }
+
+    void say (const juce::String& text, bool bad = false)
+    {
+        status.setText (text, juce::dontSendNotification);
+        status.setColour (juce::Label::textColourId, bad ? colours::bad : colours::dim);
+    }
+
+    void load()
+    {
+        const int at = index();
+        if (at < 0) { close(); return; }
+        const auto& set = session.set();
+        styleHeading (title, "Levels: " + songsOf (set)[(size_t) at].name);
+        const auto levels = songTrackLevels (set, at);
+        bool same = levels.size() == rows.size();
+        for (size_t i = 0; same && i < levels.size(); ++i) same = rows[i]->track == levels[i].track;
+        if (! same)
+        {
+            rows.clear();
+            for (const auto& l : levels)
+            {
+                auto row = std::make_unique<Row>();
+                auto* r = row.get();
+                r->track = l.track;
+                const auto& tr = set.tracks[(size_t) l.track];
+                const auto kind = trackKindLabel (tr);
+                styleSectionLabel (r->name, tr.name.equalsIgnoreCase (kind) ? tr.name : tr.name + "  (" + kind + ")");
+                styleSmall (r->value, {});
+                r->value.setJustificationType (juce::Justification::centredRight);
+                r->fader.setSliderStyle (juce::Slider::LinearBar);
+                r->fader.setRange (0.0, (double) kMaxSongGain, 0.001);
+                r->fader.setSkewFactorFromMidPoint (1.0);
+                r->fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                r->fader.setDoubleClickReturnValue (true, 1.0);
+                makeFader (r->fader, 1.0);   // 0 dB marked: the song as its files are
+                r->fader.setTitle ("Level of " + tr.name);
+                r->fader.setTooltip ("This song's level on " + tr.name + ". Double-click: 0 dB (as the files are).");
+                r->fader.onDragStart = [r] { r->first = true; r->dragging = true; };
+                r->fader.onDragEnd = [r] { r->dragging = false; };
+                r->fader.onValueChange = [this, r]
+                {
+                    const int song = index();
+                    if (song < 0) return;
+                    const auto v = (float) r->fader.getValue();
+                    session.setSongLevel (song, r->track, v, r->first || ! r->dragging);   // (one drag: one step for Undo)
+                    r->first = false;
+                    r->value.setText (gainText (v), juce::dontSendNotification);
+                };
+                for (juce::Component* c : std::initializer_list<juce::Component*> { &r->name, &r->fader, &r->value }) addAndMakeVisible (*c);
+                rows.push_back (std::move (row));
+            }
+            resized();
+        }
+        for (size_t i = 0; i < levels.size(); ++i)
+        {
+            auto& r = *rows[i];
+            if (! r.dragging) r.fader.setValue (levels[i].gain, juce::dontSendNotification);
+            r.value.setText (gainText (levels[i].gain), juce::dontSendNotification);
+        }
+        match.setEnabled (! levels.empty() && ! measuring);
+        if (levels.empty()) say ("This song has no audio yet.");
+        seen = session.doc.changeCount();
+    }
+
+    void measure()
+    {
+        const int at = index();
+        if (at < 0 || measuring) return;
+        measuring = true;
+        match.setEnabled (false);
+        say ("Measuring this song and the set's other songs...");
+        session.measureLoudness (at, [safe = juce::Component::SafePointer<SongLevelsSheet> (this), at] (double mine, double target)
+        {
+            if (safe == nullptr) return;
+            safe->measuring = false;
+            if (! std::isfinite (mine)) { safe->say ("Hedron couldn't measure this song (no sound it can read).", true); safe->load(); return; }
+            const double made = safe->session.matchLoudness (at, mine, target);
+            const double wanted = loudnessChange (mine, target);
+            juce::String line = "This song: " + juce::String (mine, 1) + " LUFS, the set's songs: " + juce::String (target, 1) + " LUFS. ";
+            if (std::abs (made) < 0.05) line << "It's as loud as they are already.";
+            else line << (made > 0.0 ? "Up " : "Down ") << juce::String (std::abs (made), 1) << " dB"
+                      << (std::abs (made - wanted) > 0.05 ? " (as far as it goes: +12 dB)." : ".") << " Undo takes it back.";
+            safe->say (line);
+            safe->load();
+        });
+    }
+
+    void sessionChanged() override
+    {
+        if (session.doc.changeCount() != seen) load();
+    }
+
+    void layout (juce::Rectangle<int> r) override
+    {
+        intro.setBounds (r.removeFromTop (78));
+        auto bottom = r.removeFromBottom (34);
+        match.setBounds (bottom.removeFromLeft (190).reduced (0, 2));
+        bottom.removeFromLeft (12);
+        status.setBounds (bottom);
+        r.removeFromBottom (8);
+        for (auto& row : rows)
+        {
+            auto line = r.removeFromTop (40).withTrimmedBottom (8);
+            row->name.setBounds (line.removeFromLeft (230));
+            row->value.setBounds (line.removeFromRight (80));
+            line.removeFromRight (10);
+            row->fader.setBounds (line);
+        }
+    }
+
+    AppSession& session;
+    int region = -1, seen = -1;
+    bool measuring = false;
+    juce::Label intro, status;
+    juce::TextButton match { "Match loudness" };
+    std::vector<std::unique_ptr<Row>> rows;
+};
+
 std::unique_ptr<Sheet> makeNewSongSheet (AppSession& s, const AppSession::SongRequest& r) { return std::make_unique<NewSongSheet> (s, r); }
 std::unique_ptr<Sheet> makeSongSheet (AppSession& s, int song) { return std::make_unique<SongSheet> (s, song); }
+std::unique_ptr<Sheet> makeSongLevelsSheet (AppSession& s, int song) { return std::make_unique<SongLevelsSheet> (s, song); }
 std::unique_ptr<Sheet> makeReportSheet (AppSession& s) { return std::make_unique<ReportSheet> (s); }
 std::unique_ptr<Sheet> makeRppExportSheet (AppSession& s) { return std::make_unique<RppExportSheet> (s); }
 void askForDeviceTrack (AppSession& s, std::function<void (int)> then) { StepDevices::askForDeviceTrack (s, std::move (then)); }

@@ -5,7 +5,10 @@
 #include "../Source/RppImport.h"
 #include "../Source/GlowCache.h"
 #include "../Source/AppControl.h"
+#include "../Source/SongLevels.h"
 #include "../Source/ReleaseNotes.h"
+#include "../Source/DemoSet.h"
+#include "DemoData.h"
 
 #include <cmath>
 
@@ -14,8 +17,12 @@ using namespace sl::app;
 
 static bool nearly (double a, double b, double tol = 1.0e-6) { return std::abs (a - b) < tol; }
 
+static void runSongLevelTests (int& failures);
+
 void runAppShellTests (int& failures)
 {
+    runSongLevelTests (failures);
+
     {   // output names: plain, named pairs, split pairs
         OutputNames n;
         APP_CHECK (plainOutputName (2, false) == "Outputs 3/4");
@@ -414,6 +421,26 @@ void runAppShellTests (int& failures)
         in.exists = all;
         auto items = gigCheck (set, layouts[0], {}, in);
         APP_CHECK (gigAllGood (items) && gigProblems (items) == 0 && gigFingerprint (items).isEmpty());
+        {   // the light show's health: worth knowing, each line with its fix, never a problem; the set's line first,
+            // then each song's lines under its name
+            auto health = in;
+            health.health.set.push_back ({ HealthLine::Kind::FewLooks, "6 of 8 songs play only the same 3 looks", "Give each song its own colours" });
+            health.health.songs.push_back ({ "Blutmond", { { HealthLine::Kind::NoContrast, "Full on all the way", "Try dimmer verses" },
+                                                           { HealthLine::Kind::Strobe, "A lot of strobe: 24 s in 3 places.", "Keep it for one big moment" } } });
+            health.health.songs.push_back ({ "MAGA Quark", { { HealthLine::Kind::Faces, "The front lights are red", "Warm white or amber" } } });
+            const auto again = gigCheck (set, layouts[0], {}, health);
+            APP_CHECK (gigProblems (again) == 0 && ! gigAllGood (again) && gigFingerprint (again).isEmpty());
+            std::vector<GigItem> lines;
+            for (const auto& g : gigSorted (again)) if (g.level == GigItem::Level::Advice) lines.push_back (g);
+            APP_CHECK (lines.size() == 4);
+            if (lines.size() == 4)
+            {
+                APP_CHECK (lines[0].group.isEmpty() && lines[0].text.contains ("same 3 looks") && lines[0].fix.contains ("own colours"));
+                APP_CHECK (lines[1].group == "Blutmond" && lines[1].text == "Full on all the way" && lines[1].fix == "Try dimmer verses");
+                APP_CHECK (lines[2].group == "Blutmond" && lines[2].text.contains ("24 s in 3 places") && lines[2].fix.contains ("one big moment"));
+                APP_CHECK (lines[3].group == "MAGA Quark" && lines[3].fix.contains ("amber") && lines[3].pick == GigItem::Pick::None);
+            }
+        }
         {   // the original song goes nowhere in the rehearsal room: that's what it's for, not worth a line
             auto withOriginal = set;
             SetTrack orig;
@@ -1434,6 +1461,17 @@ void runAppShellTests (int& failures)
         const auto back = layoutsFromVar (layoutsToVar (layouts));
         APP_CHECK (back.size() == 3 && back[1].deviceName == "Scarlett 2i2" && back[1].deviceType == "CoreAudio" && back[0].deviceName.isEmpty());
         APP_CHECK (placeForInterface (back, "Scarlett 2i2") == 1);
+        {   // a place's brightness trims: kept with it, only where set
+            auto withTrims = layouts;
+            withTrims[2].trims[(size_t) FixtureRole::Front] = 0.7f;
+            withTrims[2].trims[(size_t) FixtureRole::Back] = 1.2f;
+            withTrims[2].hasTrims = true;
+            const auto t = layoutsFromVar (juce::JSON::parse (juce::JSON::toString (layoutsToVar (withTrims))));
+            APP_CHECK (t.size() == 3 && ! t[0].hasTrims && t[2].hasTrims);
+            APP_CHECK (std::abs (t[2].trims[(size_t) FixtureRole::Front] - 0.7f) < 1.0e-4f && std::abs (t[2].trims[(size_t) FixtureRole::Back] - 1.2f) < 1.0e-4f
+                       && t[2].trims[(size_t) FixtureRole::Head] == 1.0f);
+            APP_CHECK (! juce::JSON::toString (layoutsToVar (layouts)).contains ("trims"));
+        }
         APP_CHECK (back[0].outputs[(size_t) Role::Song].size() == 1 && back[0].outputs[(size_t) Role::Song][0].channel == 4);   // saved under "Song", as before
         APP_CHECK (juce::JSON::toString (layoutsToVar (layouts), true).contains ("\"Song\"") && ! juce::JSON::toString (layoutsToVar (layouts), true).contains ("Backing"));
         APP_CHECK (layoutLine (layouts[0], {}, 32, false) == "click > Output 3    cues > Output 4    song + samples > Outputs 5/6");
@@ -1671,6 +1709,44 @@ void runAppShellTests (int& failures)
                        && ! news.contains ("Commit") && ! news.contains ("<img"));
             APP_CHECK (releasenotes::getItUrl ("- Fixes\nCommit: abc") .isEmpty() && releasenotes::getItUrl ("Get it: ftp://x").isEmpty());
         }
+        // the demo (Try the demo): the set built into Hedron, its two songs and their light show; its audio comes
+        // from where the app hands it over (setDemoMedia), and a demo the user saved isn't written over
+        {
+            ShowSet demo;
+            juce::String error;
+            APP_CHECK (demoSetText().isNotEmpty() && setFromText (demoSetText(), juce::File ("/demo/Hedron demo.hedronset"), demo, error));
+            const auto songs = songsOf (demo);
+            APP_CHECK (songs.size() == 2 && songs[0].name == "Whispers in the Void" && songs[1].name == "MAGA Quark");
+            bool relative = true;
+            int clips = 0;
+            for (const auto& t : demo.tracks) for (const auto& c : t.clips) { relative = relative && c.file.startsWith ("Media/"); ++clips; }
+            APP_CHECK (relative && clips == 2 && demo.show.contains ("Whispers in the Void") && demo.show.contains ("MAGA Quark"));
+            bool noDevices = true;
+            for (const auto& t : demo.tracks) noDevices = noDevices && t.kind != SetTrack::Kind::Midi;
+            APP_CHECK (noDevices);
+
+            const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Hedron demo test");
+            folder.deleteRecursively();
+            setDemoMedia ({});
+            APP_CHECK (prepareDemo (folder, error) == juce::File() && error.contains ("isn't in this build"));
+            setDemoMedia ([] (const juce::String& name, juce::MemoryBlock& data)
+            {
+                for (int i = 0; i < DemoData::namedResourceListSize; ++i)
+                    if (name == DemoData::originalFilenames[i])
+                    {
+                        int size = 0;
+                        if (const auto* bytes = DemoData::getNamedResource (DemoData::namedResourceList[i], size)) { data.replaceAll (bytes, (size_t) size); return true; }
+                    }
+                return false;
+            });
+            error.clear();
+            const auto file = prepareDemo (folder, error);
+            APP_CHECK (file.existsAsFile() && error.isEmpty() && folder.getChildFile ("Media/MAGA Quark.mp3").getSize() > 1000000
+                       && folder.getChildFile ("Media/Whispers in the Void.mp3").getSize() > 1000000);
+            file.replaceWithText ("changed");
+            APP_CHECK (prepareDemo (folder, error) == file && file.loadFileAsString() == "changed");
+            folder.deleteRecursively();
+        }
         // the About box: the build, and Steinberg's ASIO notice word for word (its licence asks for it)
         APP_CHECK (aboutText (34).startsWith ("Build 34") && aboutText (0).startsWith ("A build made on this computer"));
         APP_CHECK (aboutText (34).contains ("GNU Affero General Public License") && aboutText (34).contains (kSourceUrl));
@@ -1715,4 +1791,85 @@ void runAppShellTests (int& failures)
         // a text that comes back after a long time is simply made again
         APP_CHECK (cache.halo ("0:00", font, box, juce::Justification::centred, juce::Colours::orange, 1, 4).isValid());
     }
+}
+
+
+// Each song's own level per track, and Match loudness: a quiet demo next to a mastered song
+static void runSongLevelTests (int& failures)
+{
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Hedron song levels test");
+    dir.deleteRecursively();
+    dir.createDirectory();
+    // a stereo 1 kHz sine: BS.1770 reads it as its level in dBFS (0 dBFS on both channels = 0 LUFS)
+    auto tone = [&dir] (const juce::String& name, float amplitude, double seconds)
+    {
+        const auto f = dir.getChildFile (name);
+        const int n = (int) (seconds * 48000.0);
+        std::vector<float> d ((size_t) n);
+        for (int i = 0; i < n; ++i) d[(size_t) i] = amplitude * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 1000.0 * i / 48000.0);
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> os (f.createOutputStream().release());
+        if (auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24)))
+        {
+            const float* ch[] = { d.data(), d.data() };
+            w->writeFromFloatArrays (ch, 2, n);
+        }
+        return f;
+    };
+    auto set = emptySet();
+    set.file = dir.getChildFile ("Set.hedronset");
+    SetTrack backing, click;
+    backing.name = "Backing track"; backing.role = Role::Song;
+    click.name = "Click"; click.role = Role::Click;
+    const auto demo = tone ("Demo.wav", 0.1f, 6.0), master = tone ("Master.wav", 0.5f, 6.0), tick = tone ("Click.wav", 0.3f, 6.0);
+    const double starts[] = { 0.0, 10.0 };
+    const juce::File files[] = { demo, master };
+    for (int i = 0; i < 2; ++i)
+    {
+        TimelineMarker r;
+        r.region = true; r.number = i + 1; r.time = starts[i]; r.end = starts[i] + 8.0; r.name = i == 0 ? "Demo" : "Master";
+        set.markers.push_back (r);
+        AudioClip c;
+        c.file = files[i].getFileName(); c.position = starts[i] + 1.0; c.length = 6.0;
+        backing.clips.push_back (c);
+        AudioClip k = c;
+        k.file = "Click.wav";
+        click.clips.push_back (k);
+    }
+    // a second clip of the demo on the backing track, set apart (half as loud)
+    AudioClip extra;
+    extra.file = "Demo.wav"; extra.position = 4.0; extra.length = 1.0; extra.gain = 0.5f;
+    backing.clips.insert (backing.clips.begin() + 1, extra);
+    set.tracks.push_back (backing);
+    set.tracks.push_back (click);
+    (void) tick;
+
+    const auto levels = songTrackLevels (set, 0);
+    APP_CHECK (levels.size() == 2 && levels[0].track == 1 && levels[0].clips == 2 && std::abs (levels[0].gain - 1.0f) < 1.0e-6f && levels[1].track == 2);
+    // the measured loudness: about the sine's level
+    const double quiet = songLoudness (set, 0), loud = songLoudness (set, 1);
+    APP_CHECK (std::abs (quiet - (-20.0)) < 0.7 && std::abs (loud - (-6.0)) < 0.7);
+    if (std::abs (quiet - (-20.0)) >= 0.7 || std::abs (loud - (-6.0)) >= 0.7) std::printf ("  song loudness: %.2f and %.2f LUFS\n", quiet, loud);
+    // a song's level on a track: its clips there together (the one set apart stays apart), nothing of the other song
+    {
+        auto s = set;
+        APP_CHECK (setSongTrackLevel (s, 0, 1, 2.0f));
+        APP_CHECK (std::abs (s.tracks[1].clips[0].gain - 2.0f) < 1.0e-5f && std::abs (s.tracks[1].clips[1].gain - 1.0f) < 1.0e-5f
+                   && std::abs (s.tracks[1].clips[2].gain - 1.0f) < 1.0e-6f);
+        APP_CHECK (std::abs (songLoudness (s, 0) - (quiet + 6.02)) < 0.3);
+        APP_CHECK (! setSongTrackLevel (s, 0, 0, 1.0f));   // Hedron's track: no clips
+    }
+    // Match loudness: the demo comes up to the master, at most +12 dB; the click keeps its level
+    APP_CHECK (std::abs (targetLoudness ({ loud }) - loud) < 1.0e-9 && std::abs (targetLoudness ({}) - (-14.0)) < 1.0e-9);
+    APP_CHECK (std::abs (targetLoudness ({ -10.0, -std::numeric_limits<double>::infinity(), -14.0, -12.0 }) - (-12.0)) < 1.0e-9);
+    {
+        auto s = set;
+        const double made = changeSongLoudness (s, 0, loudnessChange (quiet, loud));
+        APP_CHECK (std::abs (made - 12.0) < 0.05 && std::abs (s.tracks[1].clips[0].gain - kMaxSongGain) < 1.0e-3f);
+        APP_CHECK (std::abs (s.tracks[2].clips[0].gain - 1.0f) < 1.0e-6f && std::abs (s.tracks[1].clips[2].gain - 1.0f) < 1.0e-6f);
+        auto t = set;
+        APP_CHECK (std::abs (changeSongLoudness (t, 1, -6.0) - (-6.0)) < 1.0e-9 && std::abs (songLoudness (t, 1) - (loud - 6.0)) < 0.3);
+    }
+    APP_CHECK (loudnessChange (-std::numeric_limits<double>::infinity(), -14.0) == 0.0);
+    dir.deleteRecursively();
 }

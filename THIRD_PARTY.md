@@ -10,6 +10,14 @@ Built into it, or used to build it:
 | Steinberg ASIO SDK 2.3.4 (Windows only) | GPL-3.0-only (Steinberg's GPL option) | `third_party/ASIOSDK/LICENSE.txt` |
 | VT323 and Share Tech Mono (fonts) | SIL Open Font License 1.1 | `Resources/fonts/*-OFL.txt` |
 | Open Fixture Library (the built-in fixture list) | MIT | `LICENSE.txt` inside `Resources/fixture-library.zip` |
+| The demo's two songs: "Whispers in the Void" by Post Void, "MAGA Quark" by Banshee (`Resources/demo/*.mp3`) | All rights reserved by the bands | `Resources/demo/NOTICE.txt` |
+
+The demo songs (`Resources/demo`: "Whispers in the Void" by Post Void, "MAGA Quark" by Banshee) are the bands' own,
+all rights reserved, included only as Hedron's demo; they are not under the AGPLv3 (`Resources/demo/README.md`).
+
+The demo's songs are not part of Hedron's code and not under the AGPLv3 or any open licence: the bands lend them to
+Hedron's demo only. They may be played in Hedron's demo and passed on with Hedron unchanged, nothing else (no other use,
+no copies or changes on their own).
 
 GPLv3 code may be combined with AGPLv3 code (section 13 of both licences); the combined app is distributed under the
 AGPLv3.

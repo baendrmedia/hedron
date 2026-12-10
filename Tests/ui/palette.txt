@@ -1,0 +1,54 @@
+# Song colours (a palette per song): picked in the song's settings on the Set tab and on the Show tab, one step for
+# Undo. A factory look that takes a song's colour (Dark intro: the song's main colour, dim) plays in the palette of the
+# song that's on; a look that's about its colour (Red) stays as it is; no palette: as before palettes. The demo rig's
+# Par 1 is Dimmer, Red, Green, Blue, White. Nothing goes to real lights (the show's output is off).
+demo
+click "Close setup"
+rig demo
+
+# the song's settings: Light colours
+mouse rclick "Songs list" 60,20
+menu "Song settings"
+expect sheet contains SONG: BLUTMOND
+expect text "Song colours" = Own colours (no palette)
+select "Song colours" = "Crimson & amber"
+expect text "Song colours" = Crimson & amber
+snapshot palette-song-settings
+click "Close"
+
+# the Show tab shows the song's colours; Dark intro plays in its main colour (crimson: red with a little blue)
+key "F2"
+expect tab contains SHOW
+expect text "Song colours" = Crimson & amber
+click "Library"
+click "Factory"
+click "G"
+click "Dark intro"
+expect light "Par 1" = 35 255 0 24 0
+snapshot palette-crimson
+
+# another palette, picked on the Show tab: the same look in deep blue
+select "Song colours" = "Deep blue & cyan"
+expect light "Par 1" = 35 16 0 255 0
+snapshot palette-deep-blue
+
+# every other look turns to the song's colours too: Red in deep blue, at its own brightness
+click "A"
+click "Red"
+expect light "Par 1" = 255 16 0 255 0
+
+# no palette: Dark intro as it always was (blue)
+click "G"
+click "Dark intro"
+select "Song colours" = "Own colours (no palette)"
+expect text "Song colours" = Own colours (no palette)
+expect light "Par 1" = 35 0 0 255 0
+
+# Undo brings the colours back, Redo takes them away again
+key "cmd + z"
+expect text "Song colours" = Deep blue & cyan
+expect light "Par 1" = 35 16 0 255 0
+key "cmd + shift + z"
+expect text "Song colours" = Own colours (no palette)
+expect light "Par 1" = 35 0 0 255 0
+

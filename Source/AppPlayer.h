@@ -83,6 +83,9 @@ public:
         (SongOptions::goOn off, the default): the set waits for PLAY. Not inside a loop that is running. */
     /** How often playing stopped at a song that waits for PLAY. */
     int waitStops() const;
+    /** What the song before the last of those says the lights do while the set waits (SongOptions::atEnd). Read it
+        after waitStops() went up. */
+    SongEnd lastWaitEnd() const;
     /** For tests: called on the audio thread the moment a wait stops the set (a jump made right then). Empty in use. */
     std::function<void()> onWaitStopForTest;
 

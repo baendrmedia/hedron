@@ -29,4 +29,8 @@ inline juce::String forHost (const juce::String& text)
 /** The app's own "add a song" (from audio files, on the Set tab): the Show tab's + Song opens it in the app. */
 inline std::function<void()>& appAddSong() { static std::function<void()> f; return f; }
 
+/** The app: a starter light show for the song at this time (the set's seconds), right after + Song. The Timeline tab
+    makes it (TimelinePage::makeStarterShow). */
+inline std::function<void (double)>& appStarterShow() { static std::function<void (double)> f; return f; }
+
 } // namespace sl

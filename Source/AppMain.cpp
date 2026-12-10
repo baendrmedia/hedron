@@ -13,6 +13,9 @@
 #include "ChartReader.h"
 #include "AppLogic.h"
 #include "Updater.h"
+#include "DemoSet.h"
+#include "DemoData.h"
+#include "KeyText.h"
 
 #include <juce_audio_plugin_client/detail/juce_CreatePluginFilter.h>
 
@@ -61,6 +64,26 @@ private:
     TransportBar transport;
 };
 
+/** Windows 10 and 11 draw a native title bar light, whatever the app looks like: Hedron's dark one asks for the dark
+    one (DWMWA_USE_IMMERSIVE_DARK_MODE: 20 since Windows 10 20H1, 19 before). dwmapi.dll is looked up when it's
+    needed, so nothing changes where it isn't there. Nothing elsewhere. */
+inline void useDarkTitleBar (juce::Component& window)
+{
+   #if JUCE_WINDOWS
+    auto* peer = window.getPeer();
+    if (peer == nullptr || peer->getNativeHandle() == nullptr) return;
+    static juce::DynamicLibrary dwm ("dwmapi.dll");
+    using SetAttribute = long (__stdcall*) (void*, unsigned long, const void*, unsigned long);
+    if (auto set = (SetAttribute) dwm.getFunction ("DwmSetWindowAttribute"))
+    {
+        const int on = 1;   // (a BOOL)
+        if (set (peer->getNativeHandle(), 20, &on, sizeof (on)) < 0) set (peer->getNativeHandle(), 19, &on, sizeof (on));
+    }
+   #else
+    juce::ignoreUnused (window);
+   #endif
+}
+
 /** About Hedron: the build, and Steinberg's ASIO Compatible logo with its notices (the ASIO licence asks for them in the
     About box). */
 class AboutBox : public juce::Component
@@ -101,24 +124,34 @@ private:
 class MainWindow : public juce::DocumentWindow, public juce::MenuBarModel, private juce::ChangeListener
 {
 public:
+    /** The smallest window (inside its title bar): what the Set tab and the header need at 100 %. */
+    static constexpr int minWidth = 1180, minHeight = 660 + TransportBar::height + 30;
+    /** View > UI size: everything bigger or smaller (Desktop::setGlobalScaleFactor), kept in the app's settings. */
+    static constexpr int uiSizes[] = { 90, 100, 115, 130 };
+
     MainWindow (AppSession& s, juce::AudioProcessorEditor& editor)
         : juce::DocumentWindow ("Hedron", colours::bg, juce::DocumentWindow::allButtons), session (s), shell (s, editor)
     {
         setUsingNativeTitleBar (true);
         setContentNonOwned (&shell, true);
         setResizable (true, false);
-        setResizeLimits (1180, 660 + TransportBar::height + 30, 4000, 3000);
+        setResizeLimits (minWidth, minHeight, 4000, 3000);
+        registerKeys();
        #if JUCE_MAC
-        juce::PopupMenu appleMenu;   // the Hedron menu's own items, above Settings and Quit
+        juce::PopupMenu appleMenu;   // the Hedron menu's own items, above Services, Hide and Quit
         appleMenu.addItem (50, "About Hedron");
+        appleMenu.addSeparator();
+        addItem (appleMenu, cmdSettings, "Settings...");
         juce::MenuBarModel::setMacMainMenu (this, &appleMenu);
        #else
         setMenuBar (this);
        #endif
         const auto state = session.settings.windowState();
         if (state.isEmpty() || ! restoreWindowStateFromString (state)) centreWithSize (getWidth(), getHeight());
+        fitToScreen();
         session.addChangeListener (this);
         changeListenerCallback (nullptr);
+        useDarkTitleBar (*this);
         setVisible (true);
     }
 
@@ -148,7 +181,7 @@ public:
     bool keyPressed (const juce::KeyPress& k) override { return shell.keyPressed (k); }
 
     // the menu
-    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "Set" }; }
+    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "Set", "View" }; }
 
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
@@ -159,12 +192,12 @@ public:
             const auto recents = session.settings.recentSets();
             for (int i = 0; i < recents.size(); ++i)
                 recent.addItem (100 + i, juce::File (recents[i]).getFileNameWithoutExtension(), juce::File (recents[i]).existsAsFile());
-            menu.addItem (1, "New set");
-            menu.addItem (2, "Open set...");
+            addItem (menu, 1, "New set");
+            addItem (menu, 2, "Open set...");
             menu.addSubMenu ("Open recent", recent, ! recents.isEmpty());
             menu.addSeparator();
-            menu.addItem (3, "Save");
-            menu.addItem (4, "Save as...", ! session.collecting());               // a folder with the set and its files
+            addItem (menu, 3, "Save");
+            addItem (menu, 4, "Save as...", ! session.collecting());               // a folder with the set and its files
             menu.addItem (12, "Save the set file only...");                     // the .hedronset alone
             menu.addItem (13, "Save as a zip to share...", ! session.collecting() && ! session.stageUp);
             if (session.collecting()) menu.addItem (14, "Stop saving (" + session.collectLine() + ")");
@@ -181,6 +214,9 @@ public:
             lightShow.addItem (11, "Import...", hooks != nullptr && hooks->importLightShow != nullptr && ! session.stageUp);
             menu.addSubMenu ("Light show alone (.hedron)", lightShow);
            #if ! JUCE_MAC
+            // (the Mac has Settings and About in the Hedron menu)
+            menu.addSeparator();
+            addItem (menu, cmdSettings, "Settings...", ! session.stageUp);
             menu.addSeparator();
             menu.addItem (50, "About Hedron...");
             menu.addItem (9, "Quit");
@@ -191,14 +227,14 @@ public:
             const auto undo = session.doc.undoName(), redo = session.doc.redoName();
             // one history with the Timeline tab's steps, some of which only change the light show
             auto& timeline = session.processor.getReaper();
-            menu.addItem (20, undo.isEmpty() ? juce::String ("Undo") : "Undo " + undo, undo.isNotEmpty() || timeline.canUndoEdit());
-            menu.addItem (21, redo.isEmpty() ? juce::String ("Redo") : "Redo " + redo, redo.isNotEmpty() || timeline.canRedoEdit());
+            addItem (menu, 20, undo.isEmpty() ? juce::String ("Undo") : "Undo " + undo, undo.isNotEmpty() || timeline.canUndoEdit());
+            addItem (menu, 21, redo.isEmpty() ? juce::String ("Redo") : "Redo " + redo, redo.isNotEmpty() || timeline.canRedoEdit());
         }
-        else
+        else if (index == 2)
         {
-            menu.addItem (30, session.isPlaying() ? "Stop" : "Play");
-            menu.addItem (31, "Previous song");
-            menu.addItem (32, "Next song");
+            addItem (menu, 30, session.isPlaying() ? "Stop" : "Play");
+            addItem (menu, 31, "Previous song");
+            addItem (menu, 32, "Next song");
             menu.addSeparator();
             menu.addItem (36, "Send the sounds again (Helix again)");
             menu.addSeparator();
@@ -212,13 +248,42 @@ public:
             menu.addItem (34, "Setup...");
             menu.addItem (35, "Foot switch...");
             menu.addSeparator();
+            {
+                // the lights while the doors are open, before the first song (after a song: each song's settings)
+                juce::PopupMenu doors;
+                const bool dark = session.darkBeforeFirstSong();
+                doors.addItem (42, "The between-songs look (a warm front light)", true, ! dark);
+                doors.addItem (43, "Dark", true, dark);
+                menu.addSubMenu ("Lights before the first song", doors);
+            }
             menu.addItem (37, "Stage mode takes the whole screen", true, stageFullScreen && stageFullScreen());
+        }
+        else
+        {
+            // View: the tabs and Stage mode by their keys (the F keys and the Cmd / Ctrl ones), the window
+            const auto names = tabNames ? tabNames() : juce::StringArray();
+            for (int i = 0; i < names.size() && i < 9; ++i)
+                addItem (menu, cmdTab + i + 1, names[i] + " tab", ! session.stageUp);
+            menu.addSeparator();
+            addItem (menu, cmdStage, session.stageUp ? "Leave Stage mode" : "Stage mode");
+            menu.addSeparator();
+            juce::PopupMenu sizes;
+            for (const int pc : uiSizes)
+                sizes.addItem (cmdUiSize + pc, juce::String (pc) + " %", true, pc == uiSize());
+            menu.addSubMenu ("UI size", sizes);
+            addItem (menu, cmdFullScreen, fullScreenNow() ? "Exit Full Screen" : "Enter Full Screen");
         }
         return menu;
     }
 
     void menuItemSelected (int id, int) override
     {
+        // A question or a dialog is up: the menus wait for it (as its keys do). The Mac's menu answers its keys
+        // (Cmd+S...) when nothing in the window took them, and that is the case under a question.
+        // A name being typed into (a label's editor is modal in JUCE) is no question: it's kept, then the menu runs.
+        if (auto* typing = dynamic_cast<juce::Label*> (juce::Component::getCurrentlyModalComponent()))
+            typing->hideEditor (false);
+        if (juce::Component::getCurrentlyModalComponent() != nullptr) return;
         const auto recents = session.settings.recentSets();
         switch (id)
         {
@@ -243,8 +308,9 @@ public:
             case 31: session.stepSong (-1); break;
             case 32: session.stepSong (+1); break;
             // (not under Stage mode: a sheet would open behind it)
-            case 33: if (session.onShowGigCheck && ! session.stageUp) session.onShowGigCheck (false); break;
-            case 34: if (session.onShowSetup && ! session.stageUp) session.onShowSetup(); break;
+            // (the Set tab first: from another tab its sheet would open out of sight)
+            case 33: if (session.onShowGigCheck && ! session.stageUp) { if (onTab) onTab (0); session.onShowGigCheck (false); } break;
+            case 34: case cmdSettings: if (session.onShowSetup && ! session.stageUp) { if (onTab) onTab (0); session.onShowSetup(); } break;
             case 35: if (onShowFoot) onShowFoot(); break;
             case 36: session.helixAgain(); break;
             case 37: if (setStageFullScreen && stageFullScreen) setStageFullScreen (! stageFullScreen()); break;
@@ -252,9 +318,15 @@ public:
             case 39: if (session.onShowRecord && ! session.stageUp) session.onShowRecord ("record"); break;
             case 40: session.settings.setRecordWhole (! session.settings.recordWhole()); break;
             case 41: if (session.onShowRecord && ! session.stageUp) session.onShowRecord ("takes"); break;
+            case 42: session.setDarkBeforeFirstSong (false); break;
+            case 43: session.setDarkBeforeFirstSong (true); break;
             case 50: showAbout(); break;
+            case cmdStage: if (onStageKey) onStageKey(); break;
+            case cmdFullScreen: toggleFullScreen(); break;
             default:
-                if (id >= 100 && id - 100 < recents.size())
+                if (id > cmdTab && id <= cmdTab + 9) { if (onTab && ! session.stageUp) onTab (id - cmdTab - 1); }
+                else if (id > cmdUiSize && id <= cmdUiSize + 200) setUiSize (id - cmdUiSize);
+                else if (id >= 100 && id - 100 < recents.size())
                 {
                     const juce::File f (recents[id - 100]);
                     session.askToSave ([this, f] { session.openSetFile (f); });
@@ -267,6 +339,9 @@ public:
     std::function<void()> onShowFoot;
     std::function<bool()> stageFullScreen;            // Stage mode goes full screen by itself (the Set menu's tick)
     std::function<void (bool)> setStageFullScreen;
+    std::function<juce::StringArray()> tabNames;     // the View menu's tabs ("Set", "Show"...)
+    std::function<void (int)> onTab;                 // a tab by its place (0: Set)
+    std::function<void()> onStageKey;                // Stage mode up or away, as F12
 
     void showAbout()
     {
@@ -277,7 +352,120 @@ public:
         o.dialogBackgroundColour = colours::bg;
         o.useNativeTitleBar = true;
         o.resizable = false;
-        o.launchAsync();
+        if (auto* box = o.launchAsync()) useDarkTitleBar (*box);
+    }
+
+    /** Full screen. The Mac: the window's own (as its green button and Ctrl+Cmd+F), in a space of its own. Windows:
+        as it was, Hedron's editor in a window of its own over the screen (JUCE's full screen there is only a
+        maximised window); the editor says (editorFullScreen, toggleEditorFullScreen). */
+    void toggleFullScreen()
+    {
+       #if JUCE_MAC
+        // (a click-through run doesn't take the screen from whoever sits at the computer: it only notes it, unless
+        // HEDRON_APP_REAL_FULLSCREEN is set)
+        if (pretendFullScreen) { getProperties().set ("scriptedFullScreen", ! (bool) getProperties()["scriptedFullScreen"]); return; }
+        setFullScreen (! isFullScreen());
+       #else
+        if (toggleEditorFullScreen) toggleEditorFullScreen();
+       #endif
+    }
+    bool fullScreenNow() const
+    {
+       #if JUCE_MAC
+        if (pretendFullScreen) return (bool) getProperties()["scriptedFullScreen"];
+        return isFullScreen();
+       #else
+        return editorFullScreen && editorFullScreen();
+       #endif
+    }
+    std::function<void()> toggleEditorFullScreen;
+    std::function<bool()> editorFullScreen;
+    const bool pretendFullScreen = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isNotEmpty()
+                                && juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_REAL_FULLSCREEN", {}).isEmpty();
+
+    /** View > UI size, in percent (100: as made). */
+    int uiSize() const { return juce::roundToInt (juce::Desktop::getInstance().getGlobalScaleFactor() * 100.0f); }
+    void setUiSize (int percent)
+    {
+        if (std::find (std::begin (uiSizes), std::end (uiSizes), percent) == std::end (uiSizes) || percent == uiSize()) return;
+        session.settings.setUiScale (percent / 100.0);
+        juce::Desktop::getInstance().setGlobalScaleFactor ((float) percent / 100.0f);
+        // the window stays as many points big, which is more or less of the screen now: it has to fit on it
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (this)] { if (safe != nullptr) safe->fitToScreen(); });
+    }
+
+    /** The window fits the screen it's on: no smaller than the layout needs (a smaller screen than that: the screen),
+        no bigger than the screen. (At the first start on a small screen the UI size is 90 % already, see
+        HedronApp::initialise.) */
+    void fitToScreen()
+    {
+        if (isFullScreen() || isMinimised()) return;
+        const auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds());
+        if (display == nullptr) display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        if (display == nullptr) return;
+        const int titleBar = getPeer() != nullptr ? getPeer()->getFrameSize().getTop() : 0;
+        auto area = display->userArea.withTrimmedTop (titleBar);
+        setResizeLimits (juce::jmin (minWidth, area.getWidth()), juce::jmin (minHeight, area.getHeight()), 4000, 3000);
+        auto r = getBounds();
+        r.setSize (juce::jlimit (getConstrainer()->getMinimumWidth(), area.getWidth(), r.getWidth()),
+                   juce::jlimit (getConstrainer()->getMinimumHeight(), area.getHeight(), r.getHeight()));
+        r = r.constrainedWithin (area);
+        if (r != getBounds()) setBounds (r);
+    }
+
+private:
+    // The menus' keys: the Mac shows a command's key next to it (from an ApplicationCommandManager, its only
+    // way), Windows the text each item carries. The keys themselves are the window's (AppSession::keyPressed, the
+    // editor's keyPressed); the Mac's menu only answers the ones nothing in the window took.
+    enum { cmdSettings = 60, cmdStage = 61, cmdFullScreen = 62, cmdTab = 70, cmdUiSize = 1000 };
+    juce::ApplicationCommandManager commands;
+    std::map<int, juce::KeyPress> menuKeys;
+
+    void registerKeys()
+    {
+        const auto cmd = juce::ModifierKeys::commandModifier, shift = juce::ModifierKeys::shiftModifier;
+        auto key = [this] (int id, const juce::String& name, juce::KeyPress k)
+        {
+            menuKeys[id] = k;
+            juce::ApplicationCommandInfo info (id);
+            info.setInfo (name, {}, "Hedron", 0);
+            info.addDefaultKeypress (k.getKeyCode(), k.getModifiers());
+            commands.registerCommand (info);
+        };
+        key (1, "New set", { 'n', cmd, 0 });
+        key (2, "Open set", { 'o', cmd, 0 });
+        key (3, "Save", { 's', cmd, 0 });
+        key (4, "Save as", { 's', cmd | shift, 0 });
+        key (20, "Undo", { 'z', cmd, 0 });
+        key (21, "Redo", { 'z', cmd | shift, 0 });
+        key (30, "Play / stop", { juce::KeyPress::spaceKey, 0, 0 });
+        key (31, "Previous song", { juce::KeyPress::pageUpKey, 0, 0 });
+        key (32, "Next song", { juce::KeyPress::pageDownKey, 0, 0 });
+        key (cmdSettings, "Settings", { ',', cmd, 0 });
+        key (cmdStage, "Stage mode", { juce::KeyPress::returnKey, cmd, 0 });
+        for (int i = 1; i <= 9; ++i) key (cmdTab + i, "Tab " + juce::String (i), { '0' + i, cmd, 0 });
+       #if JUCE_MAC
+        key (cmdFullScreen, "Full screen", { 'f', cmd | juce::ModifierKeys::ctrlModifier, 0 });
+       #else
+        key (cmdFullScreen, "Full screen", { juce::KeyPress::F11Key, 0, 0 });
+       #endif
+    }
+
+    /** A menu item with its key shown, if it has one. Its text stays the item's own (the scripts pick by it). */
+    void addItem (juce::PopupMenu& menu, int id, const juce::String& text, bool enabled = true, bool ticked = false)
+    {
+        juce::PopupMenu::Item item (text);
+        item.itemID = id;
+        item.isEnabled = enabled;
+        item.isTicked = ticked;
+        if (const auto k = menuKeys.find (id); k != menuKeys.end())
+        {
+           #if JUCE_MAC
+            item.commandManager = &commands;
+           #endif
+            item.shortcutKeyDescription = keys::describe (k->second);
+        }
+        menu.addItem (std::move (item));
     }
 
 private:
@@ -308,6 +496,17 @@ public:
     void initialise (const juce::String&) override
     {
         sl::runningAsApp() = true;   // before any of Hedron's window is made: its texts say "the cursor", not "REAPER's cursor"
+        // the demo's songs are in the app (Try the demo): by their file's name
+        setDemoMedia ([] (const juce::String& fileName, juce::MemoryBlock& data)
+        {
+            for (int i = 0; i < DemoData::namedResourceListSize; ++i)
+                if (fileName == DemoData::originalFilenames[i])
+                {
+                    int size = 0;
+                    if (const auto* bytes = DemoData::getNamedResource (DemoData::namedResourceList[i], size)) { data.replaceAll (bytes, (size_t) size); return true; }
+                }
+            return false;
+        });
         // developer aid, the scripted click-through (HEDRON_APP_SCRIPT, see below): the focus without being in front,
         // from the first thing the message loop does (before the Set tab opens the setup steps and asks for it)
         if (juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isNotEmpty())
@@ -350,6 +549,8 @@ public:
             // Stage mode has the keys while it's up, wherever the keyboard focus is (F11 and F12 are the window's)
             if (stage != nullptr) return stage->keyPressed (k);
             if (setPage != nullptr && setPage->sheetTitle().isNotEmpty()) return setPage->keyToSheet (k);
+            // Cmd+, (Ctrl+,): Setup, the Mac's Settings key (the Mac's menu has it too; Windows' menu bar has no keys)
+            if (keys::isSettingsKey (k)) { if (! session->stageUp && session->onShowSetup) { showSetTab(); session->onShowSetup(); } return true; }
             return session->keyPressed (k);
         };
         // Stage mode in the app: its own screen; play, stop and the song jumps by the session's one set of rules
@@ -361,7 +562,8 @@ public:
             // it goes; a window that was full screen already stays so
             auto* full = dynamic_cast<HedronEditor*> (editor.get());
             if (full == nullptr || quitting) return;
-            const bool make = up && stageFullScreen() && ! full->isFullScreen(), back = ! up && stageMadeFull;
+            const bool windowFull = window != nullptr && window->fullScreenNow();
+            const bool make = up && stageFullScreen() && ! full->isFullScreen() && ! windowFull, back = ! up && stageMadeFull;
             if (! make && ! back) return;
             stageMadeFull = make;
             // (after this click or key has finished: the content moves to another window)
@@ -400,14 +602,16 @@ public:
         hooks.placeName = [this] { return session->placeChosen() ? session->layout().name : juce::String(); };
         hooks.useRigHere = [this] (const juce::String& rig) { session->setPlaceRig (rig); };
         hooks.removeLeftoverSong = [this] (int song) { return session->removeLeftoverSong (song); };
+        hooks.setSongColours = [this] (int song, const SongPalette& p) { session->setShowSongColours (song, p); };
         hooks.rigRenamed = [this] (const juce::String& from, const juce::String& to) { session->placesRigRenamed (from, to); };
         hooks.placeRigMissing = [this] { return session->placeRigMissing(); };
+        hooks.trimsHere = [this] (const sl::Trims& t) { session->setPlaceTrims (t); };
         hooks.lightsDevice = [this] { return session->engine.lightsDevice(); };
         hooks.setLightsDevice = [this] (const juce::String& d) { session->engine.setLightsDevice (d); };
         // (the header's More button is gone: the light show's setup is the Lights tab. What it had saved goes.)
         session->settings.file().removeValue ("showMore");
         hooks.lightsConnected = [this] { return session->engine.connectedOutput (session->engine.lightsDevice()).isNotEmpty(); };
-        hooks.showDevices = [this] { if (setPage != nullptr) { if (session->onShowSetup) session->onShowSetup(); setPage->openSheet ("setup", 3); } };
+        hooks.showDevices = [this] { if (setPage != nullptr) { showSetTab(); if (session->onShowSetup) session->onShowSetup(); setPage->openSheet ("setup", 3); } };
         processor->appHooks = &hooks;
 
         session->start();
@@ -417,6 +621,7 @@ public:
         const auto themeWas = uiSettings().getValue ("theme");
         const bool glassRun = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_THEME", {}) == "glass";
         if (glassRun) uiSettings().setValue ("theme", "glass");
+        applyUiSize();
         editor.reset (processor->createEditorAndMakeActive());
         if (glassRun) uiSettings().setValue ("theme", themeWas);
         editor->setResizable (true, false);   // the window resizes it; no corner grip inside
@@ -424,10 +629,33 @@ public:
         window->getShell().appKeys = hooks.keyPressed;
         window->stageFullScreen = [this] { return stageFullScreen(); };
         window->setStageFullScreen = [this] (bool on) { session->settings.setStageFullScreen (on); };
+        // the View menu: the tabs, Stage mode and full screen as their keys do them
+        auto tabsNow = [this] { return appTabs(); };
+        window->tabNames = [tabsNow]
+        {
+            juce::StringArray names;
+            if (auto* tabs = tabsNow())
+                for (int i = 0; i < tabs->getNumTabs(); ++i)
+                    if (auto* b = tabs->getTabbedButtonBar().getTabButton (i))
+                    {
+                        const auto name = b->getTitle().fromFirstOccurrenceOf (" ", false, false);   // "F1 SET": Set
+                        names.add (name.substring (0, 1) + name.substring (1).toLowerCase());
+                    }
+            return names;
+        };
+        window->onTab = [tabsNow] (int i) { if (auto* tabs = tabsNow(); tabs != nullptr && i < tabs->getNumTabs()) tabs->setCurrentTabIndex (i); };
+        window->onStageKey = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F12Key)); };
+        window->toggleEditorFullScreen = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F11Key)); };
+        window->editorFullScreen = [this] { auto* e = dynamic_cast<HedronEditor*> (editor.get()); return e != nullptr && e->isFullScreen(); };
+       #if JUCE_MAC
+        // the Full button and F11: the window's own full screen on the Mac (Windows keeps the editor's, see MainWindow)
+        hooks.toggleFullScreen = [this] { if (window != nullptr) window->toggleFullScreen(); };
+        hooks.isFullScreen = [this] { return window != nullptr && window->fullScreenNow(); };
+       #endif
         window->onShowFoot = [this]
         {
             if (setPage == nullptr || session->stageUp) return;
-            if (auto* tabs = setPage->findParentComponentOfClass<juce::TabbedComponent>()) tabs->setCurrentTabIndex (0);
+            showSetTab();
             setPage->openSheet ("foot");
         };
         // stopping while the Timeline tab is in front is editing: back to where PLAY started
@@ -818,7 +1046,7 @@ private:
                 if (window == nullptr) return;
                 auto& shell = window->getShell();
                 const auto image = shell.createComponentSnapshot (shell.getLocalBounds(), true, 1.0f);
-                juce::FileOutputStream out (dir.getChildFile (shot.name + (isGlass() ? "-glass" : "") + ".png"));
+                juce::FileOutputStream out (dir.getChildFile (shot.name + (isPlain() ? "-plain" : "") + ".png"));
                 if (out.openedOk())
                 {
                     out.setPosition (0);
@@ -849,7 +1077,7 @@ private:
                 finished();
                 return;
             }
-            sl::ui::applyTheme (k == 0 ? sl::ui::Theme::Terminal : sl::ui::Theme::Glass);
+            sl::ui::applyTheme (k == 0 ? sl::ui::Theme::Terminal : sl::ui::Theme::Plain);
             lnf->lnf.applyColours();
             auto reader = std::make_shared<sl::ui::ChartReader> (chart);
             auto poll = std::make_shared<std::function<void (int)>>();
@@ -981,6 +1209,42 @@ private:
     std::unique_ptr<AppScript> script;
     bool quitting = false;
     bool stageMadeFull = false;                    // Stage mode made the window full screen: back when it goes
+
+    /** The app's tabs. (Not the Set page's parent: a tab's page is out of the window while another tab is in front.) */
+    juce::TabbedComponent* appTabs() const
+    {
+        if (setPage == nullptr) return nullptr;
+        if (auto* t = setPage->findParentComponentOfClass<juce::TabbedComponent>()) return t;
+        std::function<juce::TabbedComponent* (juce::Component&)> find = [&] (juce::Component& c) -> juce::TabbedComponent*
+        {
+            if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c))
+                for (int i = 0; i < t->getNumTabs(); ++i)
+                    if (t->getTabContentComponent (i) == setPage.getComponent()) return t;
+            for (auto* child : c.getChildren()) if (auto* t = find (*child)) return t;
+            return nullptr;
+        };
+        for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
+            if (auto* top = juce::Desktop::getInstance().getComponent (i))
+                if (auto* t = find (*top)) return t;
+        return nullptr;
+    }
+    void showSetTab() { if (auto* t = appTabs()) t->setCurrentTabIndex (0); }
+
+    /** View > UI size from the settings, before the window is made. At the first start on a screen that can't hold
+        the window at 100 % (1280 x 720 points: a 1920 x 1080 laptop at 150 %, less the taskbar), 90 %. (Not in a
+        scripted run: those start the same on every screen.) */
+    void applyUiSize()
+    {
+        auto& settings = session->settings;
+        if (! settings.uiScaleKept() && settings.windowState().isEmpty()
+            && juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isEmpty())
+            if (const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            {
+                const auto area = d->userArea.toFloat() * (1.0f / juce::Desktop::getInstance().getGlobalScaleFactor());
+                if (area.getWidth() < (float) MainWindow::minWidth || area.getHeight() < (float) MainWindow::minHeight + 32.0f) settings.setUiScale (0.9);
+            }
+        juce::Desktop::getInstance().setGlobalScaleFactor ((float) settings.uiScale());
+    }
     /** Stage mode takes the whole screen: the user's choice (Set menu), on until they say otherwise. A run that
         clicks through the app by itself (a script, the snapshots, a play test) leaves the window as it is unless
         the choice was made in that run's own settings. */

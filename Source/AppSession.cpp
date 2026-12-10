@@ -3,7 +3,11 @@
 #include "RppExport.h"
 #include "HostText.h"
 #include "LineUp.h"
+#include "Timeline.h"
 #include "SetCollect.h"
+#include "SongLevels.h"
+#include <thread>
+#include "DemoSet.h"
 
 namespace sl::app
 {
@@ -292,6 +296,7 @@ void AppSession::start()
     player.setLayout (layout());
     followMixer();
     followRig();
+    followTrims (true);
 
     juce::File last;
     for (const auto& path : settings.recentSets())
@@ -335,6 +340,7 @@ void AppSession::start()
     readVoices();   // (on a thread: the Voice... menu has them when it's asked for)
     makeRoleVoices();   // "click", "cues", "song", "samples" for the places' Test buttons
     startTimer (1000);
+    processor.brightnessLimit.store (layout().lightLimit);
     refreshAway();
     if (placeAway().isNotEmpty()) followTimer.startTimer (250);   // the place's interface isn't the open one: when it comes
     updateInputs();
@@ -502,6 +508,7 @@ void AppSession::setPlace (const juce::String& name)
     followFailed.clear();
     followTries = 0;
     settings.setLayoutName (name);
+    processor.brightnessLimit.store (layout().lightLimit);   // the place's own brightness limit
     applyPlaceInterface();
     player.setLayout (layout());
     updateInputs();
@@ -510,6 +517,7 @@ void AppSession::setPlace (const juce::String& name)
     if (placeAway().isNotEmpty()) followTimer.startTimer (250);
     followMixer();
     followRig();
+    followTrims (false);   // the place's brightness trims (100 % where it has none)
     sendChangeMessage();
 }
 
@@ -642,6 +650,8 @@ juce::String AppSession::newPlace()
     copy.deviceType.clear();
     copy.deviceName.clear();
     copy.mixer = {};   // (another room: its own mixer, if any)
+    copy.trims = neutralTrims();   // (and its own brightness trims, once set there)
+    copy.hasTrims = false;
     all.push_back (copy);
     settings.setLayouts (all);
     return n;
@@ -665,10 +675,44 @@ void AppSession::saveLayouts (const std::vector<OutputLayout>& edited, const juc
     refreshAway();
     followMixer();
     followRig();
+    followTrims (false);
     sendChangeMessage();
 }
 
 void AppSession::followMixer() { mixer.use (layout().mixer); }
+
+void AppSession::followTrims (bool adopt)
+{
+    auto all = layouts();
+    const int at = layoutIndex();
+    const auto showTrims = processor.readShow ([] (const Show& sh) { return sh.trims; });
+    if (! juce::isPositiveAndBelow (at, (int) all.size()))
+        return;
+    auto& place = all[(size_t) at];
+    if (! place.hasTrims && adopt && ! isNeutral (showTrims))
+    {
+        // a set (or a plugin show) brought trims to a place that has none of its own yet: they are its own now
+        place.trims = showTrims;
+        place.hasTrims = true;
+        settings.setLayouts (all);
+        return;
+    }
+    const auto wanted = place.hasTrims ? place.trims : neutralTrims();
+    if (wanted != showTrims)
+        processor.editShow ([wanted] (Show& sh) { sh.trims = wanted; });
+}
+
+void AppSession::setPlaceTrims (const Trims& t)
+{
+    auto all = layouts();
+    const int at = layoutIndex();
+    if (! juce::isPositiveAndBelow (at, (int) all.size())) return;
+    if (all[(size_t) at].hasTrims && all[(size_t) at].trims == t) return;
+    all[(size_t) at].trims = t;
+    all[(size_t) at].hasTrims = true;
+    settings.setLayouts (all);
+    if (! placeChosen()) settings.setLayoutName (all[(size_t) at].name);
+}
 
 void AppSession::followRig()
 {
@@ -851,7 +895,10 @@ void AppSession::replaceSet (ShowSet s, bool loadShow)
     }
     player.setFirstPadNote (processor.readShow ([] (const Show& sh) { return sh.midiIn.flashFirstNote; }));
     followRig();                  // (the place's own light rig, before the "saved" state is taken)
+    followTrims (true);           // (and its trims: the set's own, for a place that has none yet)
     processor.getReaper().seek (0.0);
+    // before the first song (the doors are open): the between-songs look, or dark, as the set says
+    processor.standStill.set (set().darkBeforeFirstSong ? StandStill::Mode::Dark : StandStill::Mode::Between);
     showBaselinePending = true;   // taken in a moment, once the setlist has followed the set's songs
     ticks = 0;
     loadingTicks = 2;             // a new set: "still reading" shows at once (after an edit only if it takes a while)
@@ -1505,11 +1552,14 @@ void AppSession::offerFiles (const juce::Array<juce::File>& files, int toSong)
     if (onShowSong) onShowSong (request);
 }
 
-void AppSession::addNewSong (const juce::String& name, const std::vector<NewFile>& files, const NewSong& how)
+void AppSession::addNewSong (const juce::String& name, const std::vector<NewFile>& files, const NewSong& how, bool starterShow)
 {
     double at = 0.0;
     edit ("Add song", [&] (ShowSet& s) { at = addSong (s, name.isEmpty() ? juce::String ("Song") : name, files, 4.0, &how); });
     seek (at);
+    // its first light show, from its audio (once the timeline has the new song)
+    if (starterShow)
+        juce::MessageManager::callAsync ([at] { if (auto& f = sl::appStarterShow()) f (at + 1.0e-3); });
 }
 
 bool AppSession::applySongSettings (int song, const juce::String& name, const SongTempo& tempo, int countInBars)
@@ -1610,7 +1660,7 @@ bool sameSetlist (const std::vector<Song>& a, const std::vector<Song>& b)
     {
         return x.name == y.name && x.region == y.region && x.regionName == y.regionName && x.parts.size() == y.parts.size()
                && std::equal (x.parts.begin(), x.parts.end(), y.parts.begin(), [] (const SongPart& p, const SongPart& q)
-                              { return p.label == q.label && p.preset == q.preset && p.seconds == q.seconds && p.keep == q.keep; });
+                              { return p.label == q.label && p.preset == q.preset && p.seconds == q.seconds && p.keep == q.keep && p.ownColours == q.ownColours && p.sameFades (q); });
     });
 }
 }
@@ -1705,6 +1755,25 @@ bool AppSession::changeSongs (const juce::String& name, const std::function<bool
     return true;
 }
 
+juce::File AppSession::demoFolder() const
+{
+    // a test run writes nothing into the user's own folders
+    if (const auto tmp = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT_TMP", {}); tmp.isNotEmpty())
+        return juce::File (tmp).getChildFile ("Hedron demo");
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Hedron demo");
+}
+
+void AppSession::openDemo()
+{
+    askToSave ([this]
+    {
+        juce::String error;
+        const auto file = prepareDemo (demoFolder(), error);
+        if (file == juce::File()) { tell ("Couldn't open the demo", error, true); return; }
+        openSetFile (file);
+    });
+}
+
 bool AppSession::isLeftoverSong (int showSong) const
 {
     const int region = processor.readShow ([showSong] (const Show& sh)
@@ -1730,6 +1799,34 @@ bool AppSession::removeLeftoverSong (int showSong)
         remapSongSelects (s, sh.midiIn.songCC, map);
         return true;
     });
+}
+
+void AppSession::setSongLevel (int song, int track, float gain, bool first)
+{
+    dragEdit (first, "Song level", [song, track, gain] (ShowSet& s) { setSongTrackLevel (s, song, track, gain); });
+}
+
+void AppSession::measureLoudness (int song, std::function<void (double, double)> done)
+{
+    // the files are read away from the window (a set of mp3s takes a while)
+    std::thread ([copy = set(), song, done = std::move (done), safe = juce::WeakReference<AppSession> (this)]
+    {
+        const double mine = songLoudness (copy, song);
+        std::vector<double> others;
+        const int n = (int) songsOf (copy).size();
+        for (int k = 0; k < n; ++k) if (k != song) others.push_back (songLoudness (copy, k));
+        const double target = targetLoudness (others);
+        juce::MessageManager::callAsync ([safe, done, mine, target] { if (safe != nullptr && done) done (mine, target); });
+    }).detach();
+}
+
+double AppSession::matchLoudness (int song, double songLufs, double target)
+{
+    const double db = loudnessChange (songLufs, target);
+    if (std::abs (db) < 0.05) return 0.0;
+    double made = 0.0;
+    edit ("Match loudness", [&] (ShowSet& s) { made = changeSongLoudness (s, song, db); });
+    return made;
 }
 
 bool AppSession::takeSongOut (int song)
@@ -2095,6 +2192,38 @@ void AppSession::stop()
     // editing on the Timeline tab: back to where PLAY started (the bridge's stop did that)
     if (! stageUp && editingTimeline && editingTimeline()) return;
     seek (stopTarget (set(), at));
+    processor.standStill.set (StandStill::Mode::Between);   // the set waits at a song's start: the lights between songs
+}
+
+bool AppSession::setSongColours (int setSong, const SongPalette& palette)
+{
+    processor.editShow ([this] (Show& sh) { followRegions (sh.songs, set().markers); });   // every song of the set has its light show song
+    return setShowSongColours (showSong (setSong), palette);
+}
+
+bool AppSession::setShowSongColours (int at, const SongPalette& palette)
+{
+    if (at < 0 || at >= processor.readShow ([] (const Show& sh) { return (int) sh.songs.size(); })) return false;
+    const auto before = processor.readShow ([at] (const Show& sh) { return sh.songs[(size_t) at].palette; });
+    if (before.sameColours (palette) && before.name == palette.name) return true;
+    auto put = [this, at] (const SongPalette& p)
+    {
+        processor.editShow ([&p, at] (Show& sh) { if (juce::isPositiveAndBelow (at, (int) sh.songs.size())) sh.songs[(size_t) at].palette = p; });
+        sendChangeMessage();
+    };
+    put (palette);
+    // a change to the light show only: a step of its own in the set's history
+    EditPlan step;
+    step.name = "Song colours";
+    processor.getReaper().applyEdit (step, 0, nullptr, [put, before] { put (before); }, [put, palette] { put (palette); });
+    return true;
+}
+
+SongPalette AppSession::songColours (int setSong)
+{
+    const int at = showSong (setSong);
+    if (at < 0) return {};
+    return processor.readShow ([at] (const Show& sh) { return sh.songs[(size_t) at].palette; });
 }
 
 int AppSession::showSong (int setSong)
@@ -2163,6 +2292,51 @@ void AppSession::setRehearsalLights (bool on)
     settings.file().setValue ("rehearsalLights", on);
 }
 
+float AppSession::brightnessLimit()
+{
+    return layout().lightLimit;
+}
+
+void AppSession::setBrightnessLimit (float limit)
+{
+    limit = juce::jlimit (0.1f, 1.0f, limit);
+    processor.brightnessLimit.store (limit);
+    auto all = layouts();
+    if (const int at = layoutIndex(); juce::isPositiveAndBelow (at, (int) all.size()) && all[(size_t) at].lightLimit != limit)
+    {
+        all[(size_t) at].lightLimit = limit;
+        settings.setLayouts (all);
+    }
+    sendChangeMessage();
+}
+
+SongEnd AppSession::songEnd (int song)
+{
+    const auto songs = songsOf (set());
+    if (! juce::isPositiveAndBelow (song, (int) songs.size())) return SongEnd::Between;
+    const auto* o = set().findOptions (set().markers[(size_t) songs[(size_t) song].marker].number);
+    return o != nullptr ? o->atEnd : SongEnd::Between;
+}
+
+void AppSession::setSongEnd (int song, SongEnd end)
+{
+    const auto songs = songsOf (set());
+    if (! juce::isPositiveAndBelow (song, (int) songs.size()) || songEnd (song) == end) return;
+    const int number = set().markers[(size_t) songs[(size_t) song].marker].number;
+    edit ("The lights after the song", [number, end] (ShowSet& s) { s.optionsFor (number).atEnd = end; });
+}
+
+void AppSession::setDarkBeforeFirstSong (bool dark)
+{
+    if (darkBeforeFirstSong() == dark) return;
+    edit (dark ? "Dark before the first song" : "The between-songs look before the first song", [dark] (ShowSet& s) { s.darkBeforeFirstSong = dark; });
+    // standing before the first song (nothing played yet): the lights show it now
+    const auto songs = songsOf (set());
+    if (! isPlaying() && processor.standStill.wanted() != StandStill::Mode::Show
+        && (songs.empty() || position() <= set().songEntry (songs[0].start, -1.0e18) + 0.01))
+        processor.standStill.set (dark ? StandStill::Mode::Dark : StandStill::Mode::Between);
+}
+
 void AppSession::panic()
 {
     stop();
@@ -2223,7 +2397,7 @@ void AppSession::goToSong (int song, bool andPlay)
     seek (set().songEntry (songs[(size_t) song].start, song > 0 ? songs[(size_t) song - 1].start : -1.0e18));   // (with its spoken cue)
     // standing still the lights go to the song too (playing, the song's own song select and part notes take them)
     if (! isPlaying())
-        if (const int inShow = showSong (song); inShow >= 0 && inShow != processor.getCurrentSong()) processor.goToSong (inShow);
+        if (const int inShow = showSong (song); inShow >= 0 && inShow != processor.getCurrentSong()) processor.goToSongStandingStill (inShow);
     if (andPlay && ! isPlaying())
     {
         // (asked for by name: also a song that's left out tonight)
@@ -2381,7 +2555,16 @@ std::vector<GigItem> AppSession::gigCheck()
     in.placeChosen = placeChosen();
     in.placeInterface = layout().deviceName;
     in.placeRigMissing = placeRigMissing();
-    processor.readShow ([&in] (const Show& sh)
+    TimelineData data;   // the Hedron track, for the strobe in each song
+    if (const int t = set().hedronTrack(); t >= 0) data.items = set().tracks[(size_t) t].midiItems;
+    std::sort (data.items.begin(), data.items.end(), [] (const TimelineItem& a, const TimelineItem& b) { return a.start < b.start; });
+    // the set's songs, for the light show's health (each with the show's song it is, for its strobe)
+    std::vector<HealthSong> healthSongs;
+    const auto songInfos = songsOf (set());
+    for (const auto& sg : songInfos)
+        healthSongs.push_back ({ sg.name, sg.start, sg.end, -1, notTonight (set(), sg) });
+    const auto& marks = set().markers;
+    processor.readShow ([&in, &data, &healthSongs, &songInfos, &marks] (const Show& sh)
     {
         in.rigs = (int) sh.rigs.size();
         in.rigName = sh.rigName();
@@ -2391,6 +2574,17 @@ std::vector<GigItem> AppSession::gigCheck()
             in.looksForOtherRigs.add (name + " (" + look.rig + ")");
             if (look.dark) in.looksDarkHere.add (name);
         }
+        // the light show's health (the Hedron track's parts and pad hits, measured on the rig in use)
+        for (size_t i = 0; i < healthSongs.size(); ++i)
+        {
+            const auto& info = songInfos[i];
+            const int region = juce::isPositiveAndBelow (info.marker, (int) marks.size()) ? marks[(size_t) info.marker].number : -1;
+            for (int k = 0; k < (int) sh.songs.size() && healthSongs[i].showSong < 0; ++k)
+                if (region >= 0 && sh.songs[(size_t) k].region == region) healthSongs[i].showSong = k;
+            for (int k = 0; k < (int) sh.songs.size() && healthSongs[i].showSong < 0; ++k)
+                if (sh.songs[(size_t) k].name.equalsIgnoreCase (info.name)) healthSongs[i].showSong = k;
+        }
+        in.health = showHealth (buildLanes (data, sh), sh, healthSongs);
         return 0;
     });
     return app::gigCheck (set(), layout(), outputNames(), in);

@@ -1,4 +1,5 @@
 #include "AppStage.h"
+#include "KeyText.h"
 
 namespace sl::app
 {
@@ -20,6 +21,14 @@ float fitSize (const juce::String& text, float most, float least, float width)
 const juce::Colour stageAmber { 0xffffb000 }, stageHot { 0xffff6a1a }, stageInk { 0xff0a0704 };
 
 bool mentionsHelix (const juce::String& s) { return s.containsIgnoreCase ("helix") || s.containsIgnoreCase ("hx "); }
+
+/** A place's brightness limit in words: "Rehearsal 35 %", "Club 70 %", "full" (another one: "60 %"). */
+juce::String limitName (float l)
+{
+    if (l >= 0.999f) return "full";
+    const int pc = juce::roundToInt (l * 100.0f);
+    return pc == 35 ? "Rehearsal 35 %" : pc == 70 ? "Club 70 %" : juce::String (pc) + " %";
+}
 }
 
 //==============================================================================
@@ -58,8 +67,13 @@ public:
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
         auto r = getLocalBounds().toFloat().reduced (1.5f);
+        if (! isEnabled())
+        {
+            paintDisabled (g, r);
+            return;
+        }
         const bool blocked = locked && ! evenLocked;
-        const float alpha = ! isEnabled() ? 0.38f : blocked ? 0.55f : 1.0f;
+        const float alpha = blocked ? 0.55f : 1.0f;
         juce::Colour fill = colours::panelHi, line = colours::outline, ink = colours::text;
         switch (look)
         {
@@ -97,6 +111,26 @@ public:
         g.setFont (fonts::display (size));
         drawGlowText (g, getButtonText(), text, juce::Justification::centred, ink.withMultipliedAlpha (alpha), 1,
                       isEnabled() && ! blocked && ink != stageInk && size >= 24.0f, 1.2f);
+    }
+
+    /** Can't be pressed now (STOP while the set stands still, < PART without parts): no fill, a dashed frame, the
+        name still readable (3.8:1), so a player looking for STOP finds STOP and sees it isn't needed. */
+    void paintDisabled (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        drawDashedRect (g, r, colours::outline, 1.5f, 0.0f);
+        auto text = r.reduced (8.0f * scale, 5.0f * scale);
+        const auto ink = disabledInk();
+        if (sub.isNotEmpty())
+        {
+            auto line2 = text.removeFromBottom (juce::jmax (17.0f, juce::jmin (22.0f * scale, text.getHeight() * 0.3f)));
+            g.setFont (fonts::mono (juce::jmax (15.0f, 15.0f * scale)));
+            g.setColour (ink);
+            g.drawFittedText (sub, line2.toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        }
+        const float size = fitSize (getButtonText(), juce::jlimit (18.0f, 76.0f * scale, text.getHeight() * 0.62f), 15.0f, text.getWidth());
+        g.setFont (fonts::display (size));
+        g.setColour (ink);
+        g.drawFittedText (getButtonText(), text.toNearestInt(), juce::Justification::centred, 1, 0.85f);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -367,7 +401,7 @@ public:
             const auto m = session.placeMixer();
             g.setFont (fonts::display (40.0f * s));
             g.setColour (link.state() == MixerLink::State::Lost ? colours::bad : colours::text);
-            g.drawFittedText (link.state() == MixerLink::State::Lost ? m.name.toUpperCase() + " ISN'T ANSWERING" : "LOOKING FOR " + m.name.toUpperCase() + "...",
+            g.drawFittedText (link.state() == MixerLink::State::Lost ? m.name + " isn't answering" : "Looking for " + m.name + "...",
                               rowsArea, juce::Justification::centred, 2);
             return;
         }
@@ -418,7 +452,7 @@ public:
         g.setFont (fonts::mono (juce::jmax (14.0f, 15.0f * s)));
         g.setColour (colours::dim);
         g.drawFittedText ((owner.isNotEmpty() ? owner + "'s own channels, the click" : juce::String ("The click"))
-                              + " and the cues first, then the rest in the desk's order. All channels: Mixer tab (F5).",
+                              + " and the cues first, then the rest in the desk's order. All channels: Mixer tab (F5 or " + keys::tab (5) + ").",
                           foot.removeFromTop (foot.getHeight() / 2), juce::Justification::centredLeft, 1, 0.7f);
         g.drawFittedText ("Keys: Up/Down pick a row, Left/Right 1 dB, Tab the next mix. Changes go to the desk at once.", foot,
                           juce::Justification::centredLeft, 1, 0.7f);
@@ -631,6 +665,8 @@ AppStage::AppStage (AppSession& s, HedronProcessor& p) : session (s), processor 
     make (rec, "REC", Look::Plain);
     make (panic, "STOP + BLACKOUT", Look::Danger);
     make (rehearsal, "Rehearsal lights", Look::Plain);
+    make (workLight, "WORK LIGHT", Look::Plain);
+    make (limit, "Brightness: full", Look::Plain);
     make (mixesButton, "MIXES", Look::Plain);
     make (lock, "Lock the mouse", Look::Plain, true);
     make (exit, "Exit stage mode", Look::Plain);
@@ -645,6 +681,8 @@ AppStage::AppStage (AppSession& s, HedronProcessor& p) : session (s), processor 
     rec->onPress = [this] { session.toggleRecord(); };
     panic->onPress = [this] { if (session.blackout()) session.setBlackout (false); else session.panic(); };
     rehearsal->onPress = [this] { session.setRehearsalLights (! session.rehearsalLights()); refresh(); };
+    workLight->onPress = [this] { session.setWorkLight (! session.workLight()); refresh(); };
+    limit->onPress = [this] { pickLimit(); };
     mixesButton->onPress = [this] { showMixes (! mixesUp()); };
     mixesButton->setTooltip ("The in-ear mixes, big: each player's own channels, the click and the cues, - / + and M. The set keeps playing. M does the same.");
     lock->onPress = [this] { setLocked (! locked); };
@@ -652,6 +690,12 @@ AppStage::AppStage (AppSession& s, HedronProcessor& p) : session (s), processor 
     for (auto* b : { prevSong.get(), play.get(), stop.get(), nextSong.get(), prevPart.get(), nextPart.get(), helix.get(), rec.get(), panic.get(), rehearsal.get(), lock.get(), exit.get() })
         b->setTitle (b->getButtonText());
     rec->setTitle ("Stage REC");
+    workLight->setTitle ("Work light");
+    workLight->setTooltip ("Work light: every light a clean white, for a broken string or a tuning break, playing or not. Press it again "
+                           "and the lights are back to what they were (the show, or the lights between songs). Shift + W does the same.");
+    limit->setTitle ("Brightness limit");
+    limit->setTooltip ("How bright the lights get here, at most: Rehearsal 35 %, Club 70 %, Full 100 %. Every light is scaled by it, "
+                       "so the show keeps its contrast. Kept in the place (each place has its own).");
     rec->setTooltip ("REC: press it to switch it on (PLAY records; while the set plays it records at once). While it records: hold it for a second "
                      "to end the take (the set plays on). R does the same at once.");
     rehearsal->setTooltip ("Rehearsal lights: while the set is stopped every light shows a warm white and the Ignition a pure white, "
@@ -684,6 +728,15 @@ AppStage::~AppStage()
 }
 
 float AppStage::scale() const { return juce::jlimit (0.85f, 1.9f, (float) getHeight() / 690.0f); }
+
+void AppStage::pickLimit()
+{
+    juce::PopupMenu m;
+    const float now = session.brightnessLimit();
+    for (const float l : { 0.35f, 0.7f, 1.0f })
+        m.addItem (limitName (l), true, std::abs (now - l) < 0.01f, [this, l] { session.setBrightnessLimit (l); refresh(); });
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (limit.get()));
+}
 
 void AppStage::leave()
 {
@@ -722,6 +775,7 @@ bool AppStage::keyPressed (const juce::KeyPress& k)
 {
     const int code = k.getKeyCode();
     if (code == juce::KeyPress::F11Key || code == juce::KeyPress::F12Key) return false;   // the window's
+    if (keys::isStageKey (k) || keys::isFullScreenKey (k)) return false;                // (their second keys, KeyText.h)
     // the keys work whether the mouse is locked or not: a keyboard isn't brushed like a trackpad
     if (mixes != nullptr && ! k.getModifiers().isCommandDown() && ! k.getModifiers().isAltDown() && ! k.getModifiers().isCtrlDown())
     {
@@ -743,6 +797,7 @@ bool AppStage::keyPressed (const juce::KeyPress& k)
     else if (c == 'h')                                                                 session.helixAgain();
     else if (c == 'b')                                                                 session.setBlackout (! session.blackout());
     else if (c == 'l')                                                                 setLocked (! locked);
+    else if (c == 'w' && mods.isShiftDown())                                           session.setWorkLight (! session.workLight());
     else if (c == 'w')                                                                 session.setRehearsalLights (! session.rehearsalLights());
     else if (c == 'r')                                                                 session.toggleRecord();
     else if (c == 'm')                                                                 showMixes (true);
@@ -774,30 +829,30 @@ AppStage::Banner AppStage::bannerNow()
     if (name.isNotEmpty()) soundWas = name;
 
     if (! sound)
-        return wanted.isNotEmpty() ? Banner { "NO SOUND: \"" + wanted.toUpperCase() + "\" ISN'T THERE", "Plug it back in: Hedron goes on by itself. The lights keep running.", 1 }
-                                   : Banner { "NO SOUND: NO AUDIO INTERFACE IS OPEN", "Stop, leave Stage mode and open Setup on the Set tab. The lights keep running.", 1 };
+        return wanted.isNotEmpty() ? Banner { "No sound: \"" + wanted + "\" isn't there", "Plug it back in: Hedron goes on by itself. The lights keep running.", 1 }
+                                   : Banner { "No sound: no audio interface is open", "Stop, leave Stage mode and open Setup on the Set tab. The lights keep running.", 1 };
     if (! right)
-        return { "SOUND IS ON \"" + e.deviceName().toUpperCase() + "\": \"" + wanted.toUpperCase() + "\" ISN'T THERE", "Plug it back in: Hedron goes back by itself.", 1 };
+        return { "Sound is on \"" + e.deviceName() + "\": \"" + wanted + "\" isn't there", "Plug it back in: Hedron goes back by itself.", 1 };
     if (backSince > 0.0 && now - backSince < 3000.0)
-        return { "\"" + soundWas.toUpperCase() + "\" IS BACK.", {}, 3 };
+        return { "\"" + soundWas + "\" is back.", {}, 3 };
 
     // a device a MIDI track sends to that isn't there
     juce::StringArray gone, tracks;
     for (const auto& t : session.set().tracks)
         if (t.kind == SetTrack::Kind::Midi && ! t.muted && t.midiDevice.isNotEmpty() && e.connectedOutput (t.midiDevice).isEmpty())
         {
-            gone.addIfNotAlreadyThere ("\"" + t.midiDevice.toUpperCase() + "\"");
+            gone.addIfNotAlreadyThere ("\"" + t.midiDevice + "\"");
             tracks.add (t.name);
         }
     if (! gone.isEmpty())
-        return { gone.joinIntoString (", ") + (gone.size() == 1 ? " ISN'T CONNECTED" : " AREN'T CONNECTED"),
-                 tracks.joinIntoString (", ") + (tracks.size() == 1 ? " gets nothing. " : " get nothing. ") + "The set plays on.", 2 };
+        return { gone.joinIntoString (", ") + (gone.size() == 1 ? " isn't connected" : " aren't connected"),
+                 tracks.joinIntoString (", ") + (tracks.size() == 1 ? " gets nothing. " : " get nothing. ") + "The set plays on.", 1 };
     if (const auto notice = session.stageNotice(); notice.isNotEmpty()) return { notice, {}, 2 };
     if (const auto warning = processor.getStageWarning(); warning.isNotEmpty()) return { warning, {}, 2 };
     // the place's own interface isn't the one that plays (it wasn't there when the place was picked): said last,
     // it can stay for a whole evening and mustn't hide what is said for a moment
     if (session.placeAway().isNotEmpty())
-        return { "\"" + session.layout().deviceName.toUpperCase() + "\" ISN'T CONNECTED: PLAYING ON \"" + e.deviceName().toUpperCase() + "\" FOR NOW",
+        return { "\"" + session.layout().deviceName + "\" isn't connected: playing on \"" + e.deviceName() + "\" for now",
                  "Hedron switches when it's plugged in and the set stands still.", 2 };
     return {};
 }
@@ -882,7 +937,7 @@ void AppStage::refresh()
     if (ticks % 4 == 1 || shown.isEmpty())
     {
         const auto b = bannerNow();
-        if (! (b == banner)) { const bool had = banner.kind != 0; banner = b; if (had != (banner.kind != 0)) resized(); repaint(); }
+        if (! (b == banner)) { const int had = banner.kind; banner = b; if ((had == 1) != (banner.kind == 1) || (had != 0) != (banner.kind != 0)) resized(); repaint(); }
         auto d = dotsNow();
         const bool same = d.size() == dots.size() && std::equal (d.begin(), d.end(), dots.begin(), [] (const Dot& a, const Dot& c) { return a.name == c.name && a.state == c.state && a.lit == c.lit; });
         if (! same) { dots = std::move (d); repaint (statusArea); }
@@ -892,8 +947,9 @@ void AppStage::refresh()
     const bool hasSong = view.song >= 0;
     const double into = hasSong ? session.position() - all[(size_t) view.song].start : 0.0;
     const int before = hasSong ? songTonight (session.set(), all, view.song - 1, -1) : -1;   // (songs left out tonight are passed over)
-    prevSong->set ("<< SONG", ! hasSong ? juce::String() : into > 1.0 || before < 0 ? juce::String ("start of this song") : all[(size_t) before].name,
-                   Look::Plain, hasSong && (before >= 0 || into > 1.0), false);
+    const bool canBack = hasSong && (before >= 0 || into > 1.0);
+    prevSong->set ("<< SONG", ! hasSong ? juce::String() : ! canBack ? juce::String ("at the first song") : into > 1.0 || before < 0 ? juce::String ("start of this song") : all[(size_t) before].name,
+                   Look::Plain, canBack, false);
     nextSong->set ("SONG >>", view.next >= 0 ? view.nextName : juce::String ("the last song"), Look::Plain, view.next >= 0, false);
     if (! playing && view.notTonight)
         // the set stands in a song that's left out tonight: PLAY is the next one that is played
@@ -906,14 +962,14 @@ void AppStage::refresh()
     else
         play->set ("PLAYING", {}, Look::Plain, false, false);
     const bool foot = session.engine.controlInputNow().isNotEmpty();
-    stop->set ("STOP", playing ? juce::String ("hold 1 s  /  space") + (foot ? "  /  foot switch" : "") : juce::String(), playing ? Look::Hot : Look::Plain, playing, true);
+    stop->set ("STOP", playing ? juce::String ("hold 1 s  /  space") + (foot ? "  /  foot switch" : "") : juce::String ("the set is stopped"), playing ? Look::Hot : Look::Plain, playing, true);
     const int parts = processor.readShow ([&] (const Show& sh)
     {
         const int at = session.showSong (view.song);
         return juce::isPositiveAndBelow (at, (int) sh.songs.size()) ? (int) sh.songs[(size_t) at].parts.size() : 0;
     });
-    prevPart->set ("< PART", {}, Look::Plain, parts > 0, false);
-    nextPart->set ("PART >", {}, Look::Plain, parts > 0, false);
+    prevPart->set ("< PART", parts > 0 ? juce::String() : juce::String ("no light parts"), Look::Plain, parts > 0, false);
+    nextPart->set ("PART >", parts > 0 ? juce::String() : juce::String ("no light parts"), Look::Plain, parts > 0, false);
     bool anyMidi = false, anyHelix = false;
     for (const auto& t : session.set().tracks)
         if (t.kind == SetTrack::Kind::Midi) { anyMidi = true; anyHelix = anyHelix || mentionsHelix (t.name + " ") || mentionsHelix (t.midiDevice + " "); }
@@ -946,8 +1002,16 @@ void AppStage::refresh()
         const bool on = session.rehearsalLights();
         rehearsal->set (on ? "Rehearsal lights: on" : "Rehearsal lights: off", {}, on ? Look::Hot : Look::Plain, true, false, on);
     }
-    for (auto* b : { prevSong.get(), play.get(), stop.get(), nextSong.get(), prevPart.get(), nextPart.get(), helix.get(), rec.get(), panic.get(), rehearsal.get(), lock.get(), exit.get() }) b->scale = s;
+    {
+        const bool on = session.workLight();
+        workLight->set (on ? "WORK LIGHT: ON" : "WORK LIGHT", on ? (blackout ? juce::String ("the blackout is on") : juce::String ("again: off")) : juce::String ("Shift + W"),
+                        on ? Look::Hot : Look::Plain, true, false, on);
+        const float l = session.brightnessLimit();
+        limit->set ("Brightness: " + limitName (l), {}, l < 0.999f ? Look::Hot : Look::Plain, true, false);
+    }
+    for (auto* b : { prevSong.get(), play.get(), stop.get(), nextSong.get(), prevPart.get(), nextPart.get(), helix.get(), rec.get(), panic.get(), rehearsal.get(), lock.get(), exit.get(), workLight.get() }) b->scale = s;
     lock->scale = exit->scale = rehearsal->scale = mixesButton->scale = s * 0.6f;
+    limit->scale = s * 0.45f;
     if (mixes != nullptr && ! juce::exactlyEqual (mixes->scale, s)) { mixes->scale = s; mixes->resized(); }
     for (size_t i = 0; i < pads.size(); ++i)
     {
@@ -994,14 +1058,7 @@ void AppStage::refresh()
 void AppStage::paint (juce::Graphics& g)
 {
     // its own background: nothing of the editing tabs underneath may show through
-    if (isGlass())
-    {
-        juce::ColourGradient grad (juce::Colour (0xff0a0b10), 0.0f, 0.0f, juce::Colour (0xff06070a), 0.0f, (float) getHeight(), false);
-        g.setGradientFill (grad);
-        g.fillAll();
-    }
-    else
-        g.fillAll (colours::bg);
+    g.fillAll (colours::bg);
 
     const float s = scale();
     const bool playing = session.isPlaying();
@@ -1052,8 +1109,25 @@ void AppStage::paint (juce::Graphics& g)
         g.setColour (fill);
         g.fillRoundedRectangle (b, cornerRadius());
         b = b.reduced (14.0f * s, 2.0f);
+        if (banner.kind == 1)
+        {
+            // trouble (no sound, a device gone): a red frame round the whole screen too, and a warning sign, so it
+            // is seen from the drum riser and not only by its colour
+            g.setColour (colours::bad);
+            g.drawRect (getLocalBounds().toFloat(), 6.0f * s);
+            auto sign = b.removeFromLeft (b.getHeight() * 0.9f).reduced (0.0f, b.getHeight() * 0.12f);
+            juce::Path tri;
+            tri.addTriangle (sign.getCentreX(), sign.getY(), sign.getRight(), sign.getBottom(), sign.getX(), sign.getBottom());
+            g.setColour (stageInk);
+            g.fillPath (tri);
+            const float w = juce::jmax (3.0f, sign.getWidth() * 0.12f);
+            g.setColour (fill);
+            g.fillRect (juce::Rectangle<float> (sign.getCentreX() - w * 0.5f, sign.getY() + sign.getHeight() * 0.34f, w, sign.getHeight() * 0.34f));
+            g.fillRect (juce::Rectangle<float> (sign.getCentreX() - w * 0.5f, sign.getBottom() - sign.getHeight() * 0.2f, w, w));
+            b.removeFromLeft (14.0f * s);
+        }
         g.setColour (stageInk);
-        const float big = banner.kind == 1 ? 38.0f * s : 30.0f * s;
+        const float big = banner.kind == 1 ? 46.0f * s : 30.0f * s;
         const float size = fitSize (banner.text, big, 18.0f, b.getWidth() * (banner.more.isNotEmpty() ? 0.6f : 1.0f));
         g.setFont (fonts::display (size));
         const float w = juce::jmin (b.getWidth(), juce::GlyphArrangement::getStringWidth (fonts::display (size), banner.text) + 20.0f * s);
@@ -1069,8 +1143,8 @@ void AppStage::paint (juce::Graphics& g)
     paintPanel (g, songArea);
     if (playing)
     {
-        // playing is said by more than a colour: a thick frame
-        g.setColour (colours::ok);
+        // playing is said by more than a colour: a thick frame, in the playing colour
+        g.setColour (colours::running);
         g.drawRect (songArea.toFloat(), 3.0f);
     }
     {
@@ -1082,7 +1156,7 @@ void AppStage::paint (juce::Graphics& g)
         // right: playing or stopped, the time in the song, the time left
         {
             auto pill = right.removeFromTop (34.0f * s);
-            fillPad (g, pill, playing ? colours::ok.withAlpha (0.9f) : colours::panelHi);
+            fillPad (g, pill, playing ? colours::running.withAlpha (0.9f) : colours::panelHi);
             g.setColour (playing ? stageInk : colours::text);
             g.setFont (fonts::mono (juce::jmax (16.0f, 18.0f * s)));
             g.drawText ((playing ? "PLAYING  " : "STOPPED  ") + juce::String (session.set().tempo.bpmAt (session.position() + 0.001), 0) + " BPM", pill, juce::Justification::centred);
@@ -1150,24 +1224,35 @@ void AppStage::paint (juce::Graphics& g)
     // what comes then
     {
         auto t = thenArea.toFloat();
-        g.setFont (fonts::mono (juce::jmax (16.0f, 18.0f * s)));
+        g.setFont (fonts::mono (juce::jmax (16.0f, 20.0f * s)));
         g.setColour (colours::dim);
-        const float lead = 70.0f * s;
+        const float lead = 76.0f * s;
         g.drawText ("THEN:", t.removeFromLeft (lead), juce::Justification::centredLeft);
         juce::String what, how;
         juce::Colour howColour = stageHot;
+        bool byItself = false;
         if (view.next < 0) { what = view.songs > 0 ? "the end of the set" : ""; }
         else
         {
             what = juce::String (view.next + 1) + "   " + view.nextName;
             if (view.song < 0) how = "starts in " + clockText (view.nextIn);
             else if (view.nextWaits) how = "waits for PLAY";
-            else { how = "starts by itself in " + clockText (view.nextIn); if (! view.soundOver) howColour = colours::text; }
+            else { how = "starts by itself in " + clockText (view.nextIn); byItself = true; if (! view.soundOver) howColour = colours::text; }
         }
-        g.setFont (fonts::mono (juce::jmax (16.0f, 20.0f * s)));
-        const float howW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), how) + 10.0f;
+        // the next song starting by itself is a thing to know from a distance (a player still tuning): big, and
+        // in a frame of its own
+        auto howArea = t.removeFromRight (t.getWidth() * 0.55f);
+        const float howSize = fitSize (how, 34.0f * s, 18.0f, howArea.getWidth() - 24.0f * s);
+        g.setFont (fonts::display (howSize));
+        const float howW = juce::jmin (howArea.getWidth(), juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), how) + 24.0f * s);
+        auto box = howArea.removeFromRight (howW);
+        if (byItself)
+        {
+            g.setColour (howColour);
+            g.drawRect (box, 2.0f);
+        }
         g.setColour (howColour);
-        g.drawText (how, t.removeFromRight (juce::jmin (t.getWidth() * 0.6f, howW)), juce::Justification::centredRight);
+        g.drawText (how, box, juce::Justification::centred);
         g.setFont (fonts::display (fitSize (what, 32.0f * s, 16.0f, t.getWidth())));
         drawGlowText (g, what, t, juce::Justification::centredLeft, view.next >= 0 ? colours::bright : colours::dim, 1, view.next >= 0);
     }
@@ -1184,18 +1269,16 @@ void AppStage::paint (juce::Graphics& g)
         auto st = statusArea.toFloat();
         g.setFont (fonts::mono (juce::jmax (15.0f, 16.0f * s)));
         const auto keys = mixes != nullptr ? juce::String ("Space play/stop   Up/Down row   Left/Right 1 dB   Tab next mix   M or Esc close the mixes")
-                        : juce::String ("Space play/stop   Left/Right song   Up/Down part   H Helix   R rec   B blackout   L lock   W rehearsal lights")
+                        : juce::String ("Space play/stop   Left/Right song   Up/Down part   H Helix   R rec   B blackout   L lock   W rehearsal lights   Shift+W work light")
                               + (session.placeMixer().isSet() ? "   M mixes" : "") + "   Esc leave";
         float x = st.getX();
         const float dotSize = 12.0f * s;
         for (const auto& d : dots)
         {
-            const auto colour = d.state == 0 ? colours::ok : d.state == 1 ? colours::bad : colours::dim;
             auto dot = juce::Rectangle<float> (x, st.getCentreY() - dotSize * 0.5f, dotSize, dotSize);
             if (d.lit) { g.setColour (juce::Colours::white); g.fillEllipse (dot.expanded (3.0f * s)); }
-            g.setColour (colour);
-            if (d.state == 1) g.fillRect (dot);   // trouble is a square, not only another colour
-            else g.fillEllipse (dot);
+            // fine a filled dot, not in use a hollow one, trouble a warning triangle: not only another colour
+            drawStatusMark (g, dot, d.state == 0 ? StatusMark::ok : d.state == 1 ? StatusMark::trouble : StatusMark::off);
             const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), d.name);
             g.setColour (d.state == 1 ? colours::bad : d.state == 2 ? colours::dim : colours::text);
             g.drawText (d.name, juce::Rectangle<float> (x + dotSize + 6.0f * s, st.getY(), w + 4.0f, st.getHeight()), juce::Justification::centredLeft);
@@ -1229,20 +1312,23 @@ void AppStage::resized()
     r.removeFromTop (px (6.0f));
     if (banner.kind != 0)
     {
-        bannerArea = r.removeFromTop (px (58.0f));
+        // trouble is bigger than a notice: it has to be seen from across the stage
+        bannerArea = r.removeFromTop (px (banner.kind == 1 ? 78.0f : 58.0f));
         r.removeFromTop (px (8.0f));
     }
     else
         bannerArea = {};
 
     statusArea = r.removeFromBottom (px (30.0f));
+    limit->setBounds (statusArea.removeFromRight (px (220.0f)).reduced (0, 1));
+    statusArea.removeFromRight (px (10.0f));
     r.removeFromBottom (px (6.0f));
     songs->setBounds (r.removeFromRight (juce::jmax (px (300.0f), r.getWidth() * 34 / 100)));
     r.removeFromRight (px (14.0f));
 
     songArea = r.removeFromTop (juce::jlimit (px (170.0f), px (250.0f), r.getHeight() * 34 / 100));
     r.removeFromTop (px (4.0f));
-    thenArea = r.removeFromTop (px (40.0f));
+    thenArea = r.removeFromTop (px (48.0f));
     r.removeFromTop (px (4.0f));
     if (! pads.empty())
     {
@@ -1262,7 +1348,7 @@ void AppStage::resized()
     // PLAY and STOP apart: never the same button in the same place
     stop->setBounds (row1.removeFromRight (row1.getWidth() * 42 / 100).reduced (gap));
     play->setBounds (row1.reduced (gap));
-    const int w2 = row2.getWidth() / 5;
+    const int w2 = row2.getWidth() / 6;
     if (mixes != nullptr)
     {
         // over everything but the top row and the dots
@@ -1273,6 +1359,7 @@ void AppStage::resized()
     nextPart->setBounds (row2.removeFromLeft (w2).reduced (gap));
     helix->setBounds (row2.removeFromLeft (w2).reduced (gap));
     rec->setBounds (row2.removeFromLeft (w2).reduced (gap));
+    workLight->setBounds (row2.removeFromLeft (w2).reduced (gap));
     panic->setBounds (row2.reduced (gap));
 }
 
@@ -1464,10 +1551,8 @@ struct FootSheet final : Sheet, private juce::Timer
     void paint (juce::Graphics& g) override
     {
         Sheet::paint (g);
-        const auto colour = dotState == 2 ? colours::dim : dotState == 1 ? colours::bad : colours::ok;
         if (dotState == 3) { g.setColour (juce::Colours::white); g.fillEllipse (dot.toFloat().expanded (3.0f)); }
-        g.setColour (colour);
-        g.fillEllipse (dot.toFloat());
+        drawStatusMark (g, dot.toFloat(), dotState == 2 ? StatusMark::off : dotState == 1 ? StatusMark::trouble : StatusMark::ok);
     }
 
     void layout (juce::Rectangle<int> r) override

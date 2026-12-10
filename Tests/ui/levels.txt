@@ -1,0 +1,28 @@
+# A song's own levels (right-click a song > Levels...): a fader per track it has sound on, for this song only, and
+# Match loudness. The made-up five song set.
+demo
+click "Later"
+expect song "Blutmond" level "Backing track" = 0 dB
+mouse rclick "Songs list" 120,23
+menu "Levels..."
+expect sheet contains Blutmond
+expect visible "Level of Backing track" = yes
+expect visible "Level of Click" = yes
+
+# the backing track down for this song only: one step for Undo (the Edit menu: a sheet keeps the keys), the other songs as they were
+mouse drag "Level of Backing track" -60,8 to 40,8
+expect song "Blutmond" level "Backing track" contains -
+expect song "Banshee" level "Backing track" = 0 dB
+expect undo = Song level
+appmenu Edit > Undo
+expect song "Blutmond" level "Backing track" = 0 dB
+appmenu Edit > Redo
+expect song "Blutmond" level "Backing track" contains -
+
+# Match loudness: measured against the other songs, brought back up; the click keeps its level
+click "Match loudness"
+wait 3000
+expect undo = Match loudness
+expect song "Blutmond" level "Click" = 0 dB
+snapshot levels
+click "Close"

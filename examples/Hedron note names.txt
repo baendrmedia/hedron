@@ -28,30 +28,30 @@
 25 Part 26
 26 Part 27
 27 Part 28
-96 Flash 1 Blinder
-97 Flash 2 Strobe 1/16
-98 Flash 3 Kick
-99 Flash 4 Snare
-100 Flash 5 Big hit
-101 Flash 6 White front
-102 Flash 7 White back
+96 Flash 1 Kick
+97 Flash 2 Snare
+98 Flash 3 Big hit
+99 Flash 4 Big hit fade
+100 Flash 5 Swell
+101 Flash 6 Bars hit
+102 Flash 7 Blackout to the 1
 103 Flash 8 Blackout
-104 Flash 9 Heads flicker
-105 Flash 10 Heads hit
-106 Flash 11 Red hit
-107 Flash 12 Blue hit
-108 Flash 13 Orange hit
-109 Flash 14 Purple hit
-110 Flash 15 Teal hit
-111 Flash 16 Big hit fade
-112 Flash 17 Soft left
-113 Flash 18 Soft right
-114 Flash 19 Soft front
-115 Flash 20 Soft back
-116 Flash 21 Swell
-117 Flash 22 Heads swell
-118 Flash 23 Bars hit
-119 Flash 24
+104 Flash 9 Soft left
+105 Flash 10 Soft right
+106 Flash 11 Soft front
+107 Flash 12 Soft back
+108 Flash 13 Heads hit
+109 Flash 14 Heads swell
+110 Flash 15 Heads flicker
+111 Flash 16 White front
+112 Flash 17 White back
+113 Flash 18 Colour hit
+114 Flash 19 Accent hit
+115 Flash 20 Orange hit
+116 Flash 21 Purple hit
+117 Flash 22 Teal hit
+118 Flash 23 Blinder
+119 Flash 24 Strobe 1/16
 120 Flash 25
 121 Flash 26
 122 Flash 27

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UiCommon.h"
+#include "LookPreview.h"
 
 namespace sl::ui
 {
@@ -20,14 +21,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
-    struct Look
-    {
-        juce::Colour colour { juce::Colours::black };
-        float intensity = 0.0f;   // 0..1, after strobe
-        float angle = 0.0f;       // degrees, 0 = down
-        float reach = 1.0f;       // 0..1 beam length factor
-        bool hasBeam = true;
-    };
+    using Look = LightLook;   // (LookPreview.h)
 
     /** How a fixture looks for a given frame; also used for the little swatches elsewhere. */
     static Look lookFor (const FixtureType&, const Fixture&, const DmxFrame&, double timeSeconds);

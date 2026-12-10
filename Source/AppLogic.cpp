@@ -171,6 +171,8 @@ juce::var layoutsToVar (const std::vector<OutputLayout>& layouts)
             o->setProperty ("record", ins);
         }
         if (l.rig.isNotEmpty()) o->setProperty ("rig", l.rig);
+        if (l.hasTrims) o->setProperty ("trims", trimsToVar (l.trims));
+        if (l.lightLimit < 0.999f) o->setProperty ("lightLimit", l.lightLimit);
         if (l.mixer.isSet())
         {
             auto* m = new juce::DynamicObject();
@@ -202,6 +204,8 @@ std::vector<OutputLayout> layoutsFromVar (const juce::var& v)
                 for (const auto& in : *ins)
                     l.record.push_back ({ juce::jlimit (0, 255, (int) in.getProperty ("input", 0)), in.getProperty ("name", {}).toString(), (bool) in.getProperty ("on", false) });
             l.rig = e.getProperty ("rig", {}).toString();
+            if (e.hasProperty ("trims")) { l.trims = trimsFromVar (e.getProperty ("trims", {})); l.hasTrims = true; }
+            l.lightLimit = juce::jlimit (0.1f, 1.0f, (float) (double) e.getProperty ("lightLimit", 1.0));
             if (const auto m = e.getProperty ("mixer", {}); m.isObject())
             {
                 l.mixer.name = m.getProperty ("name", {}).toString();
@@ -3055,6 +3059,19 @@ std::vector<GigItem> gigCheck (const ShowSet& set, const OutputLayout& layout, c
     if (set.cues.on && in.voicesMissing > 0)
         out.push_back ({ L::Advice, juce::String (in.voicesMissing) + (in.voicesMissing == 1 ? " spoken cue hasn't" : " spoken cues haven't") + " been made yet.",
                          "Hedron makes them by itself in a moment (Spoken cues on the Set tab says how far it is)." });
+
+    // the light show's health, as a touring lighting designer would see it: worth knowing, never a reason not to
+    // play. Last, so the songs' groups end the list: the set's line first, then each song's lines under its name
+    // (one line per thing, the fix on it).
+    for (const auto& line : in.health.set)
+        out.push_back ({ L::Advice, line.text, line.fix });
+    for (const auto& song : in.health.songs)
+        for (const auto& line : song.lines)
+        {
+            GigItem item { L::Advice, line.text, line.fix };
+            item.group = song.song;
+            out.push_back (item);
+        }
     return out;
 }
 

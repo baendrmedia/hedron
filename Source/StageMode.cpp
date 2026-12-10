@@ -13,7 +13,7 @@ void BigButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 
     auto r = getLocalBounds().toFloat().reduced (10.0f, 6.0f);
     auto col = findColour (getToggleState() ? textColourOnId : textColourOffId);
-    if (! isEnabled()) col = col.withMultipliedAlpha (0.35f);
+    if (! isEnabled()) col = disabledInk();   // (readable: a player looking for STOP finds it)
 
     auto sub = subText.isNotEmpty() ? r.removeFromBottom (juce::jmin (22.0f, r.getHeight() * 0.25f)) : juce::Rectangle<float>();
     float size = juce::jlimit (16.0f, 54.0f, r.getHeight() * 0.55f);
@@ -184,14 +184,7 @@ int StageMode::songRowAt (juce::Point<int> p) const
 void StageMode::paint (juce::Graphics& g)
 {
     // its own background: nothing of the editing tabs underneath may show through
-    if (isGlass())
-    {
-        juce::ColourGradient grad (juce::Colour (0xff0a0b10), 0.0f, 0.0f, juce::Colour (0xff06070a), 0.0f, (float) getHeight(), false);
-        g.setGradientFill (grad);
-        g.fillAll();
-    }
-    else
-        g.fillAll (colours::bg);
+    g.fillAll (colours::bg);
 
     struct Info { juce::String song, part, nextPartText; int songNo = 0, parts = 0; std::vector<juce::String> setlist; };
     const int song = processor.getShownSong(), part = processor.getShownPart();   // with what you hear
@@ -217,11 +210,11 @@ void StageMode::paint (juce::Graphics& g)
     g.setFont (fonts::mono (16.0f));
     g.setColour (colours::dim);
     g.drawText ("SONG " + juce::String (info.songNo) + " OF " + juce::String ((int) info.setlist.size()), a.removeFromTop (22.0f), juce::Justification::centredLeft);
-    g.setFont (fonts::display (isGlass() ? 84.0f : 64.0f));
-    drawGlowText (g, info.song.isNotEmpty() ? info.song : juce::String ("(no song)"), a.removeFromTop (isGlass() ? 64.0f : 60.0f),
+    g.setFont (fonts::display (64.0f));
+    drawGlowText (g, info.song.isNotEmpty() ? info.song : juce::String ("(no song)"), a.removeFromTop (60.0f),
                   juce::Justification::centredLeft, colours::bright, 1, true, 1.5f);
     a.removeFromTop (6.0f);
-    g.setFont (fonts::display (isGlass() ? 46.0f : 38.0f));
+    g.setFont (fonts::display (38.0f));
     const auto partText = part >= 0 ? "Part " + juce::String (part + 1) + " / " + juce::String (info.parts) + ":  " + info.part
                                     : juce::String ("Library look (not a song part)");
     drawGlowText (g, partText, a.removeFromTop (40.0f), juce::Justification::centredLeft, colours::text, 1, true);
@@ -234,7 +227,7 @@ void StageMode::paint (juce::Graphics& g)
     {
         auto st = songArea.reduced (24, 18).removeFromTop (34).removeFromRight (220).toFloat();
         const bool playing = processor.isHostPlaying(), recording = processor.isHostRecording();
-        fillPad (g, st, recording ? colours::bad : playing ? colours::ok.withAlpha (0.9f) : colours::panelHi);
+        fillPad (g, st, recording ? colours::bad : playing ? colours::running.withAlpha (0.9f) : colours::panelHi);
         g.setColour (recording ? juce::Colours::white : playing ? colours::ink : colours::text);
         g.setFont (fonts::mono (18.0f));
         g.drawText ((recording ? "RECORDING  " : playing ? "PLAYING  " : "STOPPED  ") + juce::String (processor.getEngine().getBpm(), 1) + " BPM",

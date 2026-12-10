@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Timeline.h"
 
 using namespace sl;
 
@@ -12,6 +13,7 @@ HedronProcessor::HedronProcessor()
     masterParam   = params.getRawParameterValue (paramMaster);
     blackoutParam = params.getRawParameterValue (paramBlackout);
 
+    engine.setStandStill (&standStill);
     {
         const juce::ScopedLock sl (showLock);
         addFactoryLibraryLocked();   // a fresh Hedron starts with the factory looks and pads
@@ -88,6 +90,7 @@ void HedronProcessor::prepareToPlay (double sr, int)
 void HedronProcessor::rebuildMasksLocked()
 {
     show.buildMasks (intensityMask, patchedMask);
+    standStill.rebuild (show);   // the between-songs look for these lights
     corrections = show.buildCorrections();
     {
         const juce::SpinLock::ScopedLockType l (frameLock);
@@ -411,13 +414,23 @@ void HedronProcessor::tap()
     sendChangeMessage();
 }
 
+void HedronProcessor::restoreActiveLook (int preset, int song, int part)
+{
+    currentSong.store (song);
+    currentPart.store (part);
+    // on the part it was on: with the part (its ramp, fade out); else the look alone
+    const bool onPart = readShow ([&] (const Show& s) { return s.presetForPart (song, part) == preset; });
+    if (onPart) engine.requestPart (song, part, preset);
+    else engine.requestPreset (preset);
+}
+
 void HedronProcessor::goToPartLocked (int song, int part)
 {
     const int preset = show.presetForPart (song, part);
     if (preset < 0) return;
     currentSong.store (song);
     currentPart.store (part);
-    engine.requestPreset (preset);
+    engine.requestPart (song, part, preset);   // the part's own fade in, fade out and ramp come along
     engine.setLookSpeed (1.0f);   // a part change note sets its own speed right after
 }
 
@@ -432,8 +445,16 @@ void HedronProcessor::stepPartLocked (int delta)
     goToPartLocked (song, next);
 }
 
+void HedronProcessor::goToSongStandingStill (int song)
+{
+    const auto still = standStill.wanted();
+    goToPart (song, 0);
+    standStill.set (still);   // (the same mode: the fade under way goes on)
+}
+
 void HedronProcessor::goToPart (int song, int part)
 {
+    standStill.set (StandStill::Mode::Show);   // a part picked by hand: the show's lights
     {
         const juce::ScopedLock sl (showLock);
         if (! juce::isPositiveAndBelow (song, (int) show.songs.size())) return;
@@ -450,6 +471,7 @@ void HedronProcessor::goToPart (int song, int part)
 
 void HedronProcessor::stepPart (int delta)
 {
+    standStill.set (StandStill::Mode::Show);
     {
         const juce::ScopedLock wl (warnLock);   // a part step is a fresh action: old warnings go
         stageWarning.clear();
@@ -487,10 +509,32 @@ void HedronProcessor::computeFrame (double dt, std::optional<double> ppq, std::o
         clock.dtSeconds = dt + pendingDt;
         clock.hostPpq = ppq;
         clock.hostBpm = bpm;
+        clock.songSeconds = songSec;
         pendingDt = 0.0;
+        if (songSec >= 0.0 && ! partSpans.empty())
+        {
+            // the part playing: where it starts and ends in the song (the block of the part that's on)
+            auto it = std::upper_bound (partSpans.begin(), partSpans.end(), songSec + 1.0e-4,
+                                        [] (double t, const PartSpan& p) { return t < p.start; });
+            if (it != partSpans.begin())
+            {
+                const auto& b = *std::prev (it);
+                if (songSec < b.end + 0.05 && b.song == currentSong.load() && b.part == currentPart.load())
+                {
+                    clock.partStart = b.start;
+                    clock.partEnd = b.end;
+                }
+            }
+        }
 
+        engine.setSong (currentSong.load());   // the looks that take a song's colours play in its palette
         engine.compute (show, intensityMask, masterParam->load(), blackoutParam->load() >= 0.5f, clock, frame);
-        if (workLight.load (std::memory_order_relaxed) && blackoutParam->load() < 0.5f) applyWorkLight (show, frame);
+        if (blackoutParam->load() < 0.5f)
+        {
+            if (workLight.load (std::memory_order_relaxed)) applyWorkLight (show, frame, kWorkLightLevel);
+            else if (rehearsalShowing.load (std::memory_order_relaxed)) applyRehearsalLights (show, frame);
+        }
+        applyBrightnessLimit (intensityMask, brightnessLimit.load (std::memory_order_relaxed), frame);
         applyTestLocked (frame);
         preview = frame;
         corrections.apply (frame);   // calibration only changes what the lights get, not the preview
@@ -585,6 +629,9 @@ void HedronProcessor::applyTestLocked (DmxFrame& frame) const
         auto& f = show.fixtures[(size_t) fi];
         auto* t = show.typeOf (f);
         if (t == nullptr) continue;
+        const auto aimIt = testAims.find (fi);
+        const int pan = aimIt != testAims.end() ? aimIt->second.pan : testPan.load();
+        const int tilt = aimIt != testAims.end() ? aimIt->second.tilt : testTilt.load();
 
         for (int i = 0; i < t->numChannels(); ++i)
         {
@@ -606,8 +653,8 @@ void HedronProcessor::applyTestLocked (DmxFrame& frame) const
                 case ChannelKind::Prism:
                 case ChannelKind::Speed:  v = 0; break;
                 case ChannelKind::ColorWheel: v = 4; break;    // open white (0-9 on the band's heads)
-                case ChannelKind::Pan:    if (mode == TestMode::Position) v = (uint8_t) testPan.load(); break;
-                case ChannelKind::Tilt:   if (mode == TestMode::Position) v = (uint8_t) testTilt.load(); break;
+                case ChannelKind::Pan:    if (mode == TestMode::Position) v = (uint8_t) pan; break;
+                case ChannelKind::Tilt:   if (mode == TestMode::Position) v = (uint8_t) tilt; break;
                 case ChannelKind::PanFine:
                 case ChannelKind::TiltFine: if (mode == TestMode::Position) v = 0; break;
                 default: break;
@@ -620,6 +667,7 @@ void HedronProcessor::setTest (std::vector<int> fixtures, TestMode mode)
 {
     const juce::ScopedLock sl (showLock);
     testFixtures = std::move (fixtures);
+    testAims.clear();   // (setTestAims after this sets them again)
     testMode.store ((int) mode);
 }
 
@@ -718,7 +766,22 @@ void HedronProcessor::refreshSongRegions()
     // as before
     std::vector<sl::TimelineMarker> marks;
     if (reaper.isApp() || reaper.isConnected()) reaper.readMarkers (marks);
+    // the part blocks (the parts' fade outs and ramps follow them), read again only when the project changed
+    std::optional<TimelineData> timeline;
+    if ((reaper.isApp() || reaper.isConnected()) && reaper.changeCount() != partSpansChange)
+    {
+        TimelineData d;
+        if (reaper.read (d)) timeline = std::move (d);
+        partSpansChange = reaper.changeCount();
+    }
     const juce::ScopedLock sl (showLock);
+    if (timeline.has_value())
+    {
+        const auto lanes = buildLanes (*timeline, show);
+        partSpans.clear();
+        for (const auto& b : lanes.parts)
+            if (b.song >= 0 && b.part >= 0) partSpans.push_back ({ b.start, b.end, b.song, b.part });
+    }
     songRegions.assign (show.songs.size(), std::pair (-1.0, -1.0));
     for (size_t i = 0; i < show.songs.size(); ++i)
     {
@@ -735,8 +798,14 @@ void HedronProcessor::hiResTimerCallback()
     // once a second (the message thread reads them)
     if (const bool playing = hostPlaying.load(); playing && (! regionsWerePlaying || ++regionTicks >= 40))
     {
+        const bool starting = ! regionsWerePlaying;
         regionTicks = 0;
-        juce::MessageManager::callAsync ([weak = weakSelf] { if (weak != nullptr) weak->refreshSongRegions(); });
+        juce::MessageManager::callAsync ([weak = weakSelf, starting]
+        {
+            if (weak == nullptr) return;
+            if (starting) weak->partSpansChange = -1;   // the part blocks read again as it starts (the parts may have changed)
+            weak->refreshSongRegions();
+        });
     }
     regionsWerePlaying = hostPlaying.load();
 
@@ -900,6 +969,7 @@ void HedronProcessor::addFactoryLibraryLocked()
         return s;
     }();
     show.addFactoryLibraryIfMissing (library);
+    show.adoptPaletteSlots (library);   // a show from before song palettes: its factory looks and pads that take a song's colours
 }
 
 void HedronProcessor::replaceShow (Show newShow)
@@ -981,9 +1051,8 @@ bool HedronProcessor::loadShowFile (const juce::File& file, juce::String& error)
 
     // A show file moved between machines points at another machine's device; keep the mode, find the device again.
     replaceShow (std::move (s));
-    engine.requestPreset ((int) root.getProperty ("activePreset", 0));
-    currentSong.store ((int) root.getProperty ("currentSong", 0));
-    currentPart.store ((int) root.getProperty ("currentPart", -1));
+    restoreActiveLook ((int) root.getProperty ("activePreset", 0), (int) root.getProperty ("currentSong", 0),
+                       (int) root.getProperty ("currentPart", -1));
     return true;
 }
 
@@ -1015,9 +1084,8 @@ void HedronProcessor::setStateInformation (const void* data, int size)
         p->setValueNotifyingHost ((float) (double) root.getProperty ("master", 1.0));
     if (auto* p = params.getParameter (paramBlackout))
         p->setValueNotifyingHost ((bool) root.getProperty ("blackout", false) ? 1.0f : 0.0f);
-    engine.requestPreset ((int) root.getProperty ("activePreset", 0));
-    currentSong.store ((int) root.getProperty ("currentSong", 0));
-    currentPart.store ((int) root.getProperty ("currentPart", -1));
+    restoreActiveLook ((int) root.getProperty ("activePreset", 0), (int) root.getProperty ("currentSong", 0),
+                       (int) root.getProperty ("currentPart", -1));
 }
 
 juce::AudioProcessorEditor* HedronProcessor::createEditor()

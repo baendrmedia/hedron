@@ -60,7 +60,7 @@ public:
 
     /** Shows a section, e.g. "aligning-the-moving-heads" (the heading's id, as in the HTML manual). */
     void show (const juce::String& id);
-    /** Where the manual opens the first time the tab is shown (the app: its own section, not REAPER's first steps). */
+    /** Where the manual opens the first time the tab is shown (the plugin: its REAPER chapter; the app: the top). */
     juce::String startAt;
     void visibilityChanged() override;
     void resized() override;

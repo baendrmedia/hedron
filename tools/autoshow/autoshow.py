@@ -54,14 +54,18 @@ FIXED_LOOKS = {"count-in": ["A15"], "end": ["A15"], "build": ["G9"]}   # Blackou
 
 MAX_STROBE_BARS = 8          # a blast section longer than this gets the peak look instead of a strobe
 
-# flash pads in band-show.hedron (note = 96 + pad); make_library.py defines them
-FLASH_BLINDER, FLASH_STROBE, FLASH_BLACKOUT = 0, 1, 7
-PAD_KICK, PAD_SNARE, PAD_BIG, PAD_WHITE_FRONT, PAD_WHITE_BACK = 2, 3, 4, 5, 6
-PAD_HEADS_FLICKER, PAD_HEADS_HIT = 8, 9
-PAD_COLOUR_HIT = {"red": 10, "blue": 11, "orange": 12, "purple": 13, "teal": 14}
-PAD_BIG_FADE = 15
-PAD_SOFT_L, PAD_SOFT_R, PAD_SOFT_FRONT, PAD_SOFT_BACK, PAD_SWELL, PAD_HEADS_SWELL = 16, 17, 18, 19, 20, 21   # fade out after the hit
-PAD_BARS = 22
+# flash pads in band-show.hedron (note = 96 + pad); make_library.py defines them (page 1: the drum hits first,
+# the blinder and the strobe last, since 2026-12-09; before that pad 0 was the blinder and 2 the kick)
+PAD_KICK, PAD_SNARE, PAD_BIG, PAD_BIG_FADE, PAD_SWELL, PAD_BARS = 0, 1, 2, 3, 4, 5
+FLASH_BLACKOUT_TO_1, FLASH_BLACKOUT = 6, 7
+PAD_SOFT_L, PAD_SOFT_R, PAD_SOFT_FRONT, PAD_SOFT_BACK = 8, 9, 10, 11   # fade out after the hit
+PAD_HEADS_HIT, PAD_HEADS_SWELL, PAD_HEADS_FLICKER, PAD_WHITE_FRONT = 12, 13, 14, 15
+PAD_WHITE_BACK = 16
+PAD_COLOUR_HIT = {"red": 17, "blue": 18, "orange": 19, "purple": 20, "teal": 21}
+FLASH_BLINDER, FLASH_STROBE = 22, 23
+# the pad numbers before 2026-12-09, old -> new (for MIDI written with the old numbers)
+OLD_PADS = {0: 22, 1: 23, 2: 0, 3: 1, 4: 2, 5: 15, 6: 16, 7: 7, 8: 14, 9: 12, 10: 17, 11: 18, 12: 19, 13: 20, 14: 21,
+            15: 3, 16: 8, 17: 9, 18: 10, 19: 11, 20: 4, 21: 13, 22: 5}
 HIT_PADS = {PAD_KICK, PAD_SNARE, PAD_BIG, PAD_WHITE_FRONT, PAD_WHITE_BACK, PAD_HEADS_FLICKER, PAD_HEADS_HIT, *PAD_COLOUR_HIT.values(),
             PAD_BIG_FADE, PAD_SOFT_L, PAD_SOFT_R, PAD_SOFT_FRONT, PAD_SOFT_BACK, PAD_SWELL, PAD_HEADS_SWELL, PAD_BARS}
 FLASH_NOTE0 = 96
@@ -223,12 +227,16 @@ def look_code(style, colour):
 
 
 def pick_looks(secs, main, second):
+    """A look per section. Strobe budget (a lighting designer's rule): only the song's first short blast section
+    strobes (energy 5, once a song); later blasts, and long ones, get the peak look."""
     seen = {}
     names = json.loads(SHOW.read_text())["presets"]
+    strobed = False
     for s in secs:
         role = s["role"]
-        if role == "blast" and s["bars"] > MAX_STROBE_BARS:
+        if role == "blast" and (s["bars"] > MAX_STROBE_BARS or strobed):
             role = "peak"
+        strobed = strobed or role == "blast"
         k = seen.get(role, 0)
         seen[role] = k + 1
         if role in FIXED_LOOKS:
@@ -253,8 +261,7 @@ def find_flashes(a, secs):
         prev = secs[i - 1] if i else None
         if prev and not s["silent"] and s["role"] not in ("intro", "outro", "end", "breakdown") and s["db"] - prev["db"] >= ENTRY_JUMP_DB:
             out.append((s["start"] * bpb, 0.5, FLASH_BLINDER, f"entry: {s['label']}"))
-        if s["role"] == "build":
-            out.append((s["end"] * bpb - 2, 2.0, FLASH_STROBE, f"end of {s['label']}"))
+        # (no strobe at the end of a build any more: the song's one strobe moment is its blast, see pick_looks)
 
     # stops: whole beats inside loud sections where the band drops out
     beat_db = a["beat_db"]

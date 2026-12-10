@@ -63,8 +63,14 @@ private:
     juce::TextButton logoButton { "Kick logo..." };
     std::unique_ptr<juce::FileChooser> logoChooser;
     void chooseLogo();
-    juce::TextButton terminalTheme { "Terminal" }, glassTheme { "Glass" };
-    juce::ToggleButton lightsGlow { "Lights glow through the window" };
+    juce::TextButton terminalTheme { "Terminal" }, plainTheme { "Plain" };
+    /** Right-click on Terminal: the hidden menu (the old CRT on everything). */
+    struct ThemeClicks : juce::MouseListener
+    {
+        std::function<void()> onPopup;
+        bool popup = false;
+        void mouseDown (const juce::MouseEvent& e) override { popup = e.mods.isPopupMenu(); if (popup && onPopup) onPopup(); }
+    } themeClicks;
     juce::TextButton lineButton { "Line up" }, arcButton { "Arc" }, twoRowsButton { "Two rows" }, floorRowButton { "Put on floor" };
     // the panel on the right, in a view that scrolls when the page is too low for it
     juce::Component sideContent;

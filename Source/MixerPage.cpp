@@ -48,7 +48,7 @@ public:
             g.fillRect (juce::Rectangle<float> (t.getX() + 2.0f, y - 0.5f, db == 0.0f ? 9.0f : 6.0f, 1.0f));
         }
         const auto slot = juce::Rectangle<float> (cx - 3.0f, t.getY(), 6.0f, t.getHeight());
-        g.setColour (isGlass() ? juce::Colours::white.withAlpha (0.10f) : colours::panelHi);
+        g.setColour (colours::panelHi);
         g.fillRoundedRectangle (slot, 2.0f);
         const float y = yOf (value);
         g.setColour (muted ? colours::dim.withAlpha (0.45f) : colours::accent);
@@ -56,7 +56,7 @@ public:
         // the cap
         auto cap = juce::Rectangle<float> (cx - juce::jmin (22.0f, t.getWidth() * 0.36f), y - 7.0f, juce::jmin (44.0f, t.getWidth() * 0.72f), 14.0f);
         g.setColour (muted ? colours::dim : colours::bright);
-        g.fillRoundedRectangle (cap, isGlass() ? 4.0f : 1.0f);
+        g.fillRoundedRectangle (cap, 1.0f);
         g.setColour (colours::ink.withAlpha (0.85f));
         g.fillRect (cap.withSizeKeepingCentre (cap.getWidth() - 6.0f, 2.0f));
     }
@@ -165,15 +165,10 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto r = getLocalBounds().toFloat().reduced (1.0f);
-        if (isGlass())
-            drawGlass (g, r, 10.0f, { juce::Colours::white, own ? 0.09f : 0.05f, 0.0f, false });
-        else
-        {
-            g.setColour (colours::panel);
-            g.fillRect (r);
-            if (own) drawGlowRect (g, r, colours::text);
-            else { g.setColour (colours::outline); g.drawRect (r, 1.0f); }
-        }
+        g.setColour (colours::panel);
+        g.fillRect (r);
+        if (own) drawGlowRect (g, r, colours::text);
+        else { g.setColour (colours::outline); g.drawRect (r, 1.0f); }
         auto inner = r.reduced (4.0f, 4.0f);
         g.setColour (band);
         g.fillRect (inner.removeFromTop (5.0f));
@@ -239,7 +234,7 @@ MixerPage::MixerPage (AppSession& s) : session (s), link (s.mixer), mix (keptMix
     place.setTitle ("Mixer place");
     place.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (place);
-    hint.setText ("moves here move the desk, and the other way round", juce::dontSendNotification);
+    hint.setText ("These faders and the desk's move together.", juce::dontSendNotification);
     hint.setFont (fonts::mono (13.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::centredRight);
@@ -550,21 +545,14 @@ void MixerPage::refresh()
 
 void MixerPage::paint (juce::Graphics& g)
 {
-    if (isGlass())
-        drawGlass (g, topArea.toFloat(), 14.0f, { juce::Colours::white, 0.05f, 0.0f, false });
-    else
-    {
-        g.setColour (colours::panel);
-        g.fillRect (topArea);
-        g.setColour (colours::outline);
-        g.drawRect (topArea, 1);
-    }
+    g.setColour (colours::panel);
+    g.fillRect (topArea);
+    g.setColour (colours::outline);
+    g.drawRect (topArea, 1);
     // the dot: green connected, a red square not answering, dim looking or none
     const auto st = link.state();
     const auto dot = dotArea.toFloat().withSizeKeepingCentre (12.0f, 12.0f);
-    g.setColour (st == MixerLink::State::Connected ? colours::ok : st == MixerLink::State::Lost ? colours::bad : colours::dim.withAlpha (0.6f));
-    if (st == MixerLink::State::Lost) g.fillRect (dot);
-    else g.fillEllipse (dot);
+    drawStatusMark (g, dot, st == MixerLink::State::Connected ? StatusMark::ok : st == MixerLink::State::Lost ? StatusMark::trouble : StatusMark::off);
 
     if (noticeUp)
     {
@@ -575,14 +563,13 @@ void MixerPage::paint (juce::Graphics& g)
     const auto busName = link.busName (juce::jmax (1, mix));
     const auto owner = busOwner (busName);
     juce::String head = mix == 0 ? juce::String ("Main mix") : "Sends to " + busName;
-    if (! isGlass()) head = head.toUpperCase();
     const auto said = mix == 0 ? juce::String ("the PA") : owner.isNotEmpty() ? "what " + owner + " hears in the in-ears" : juce::String ("what goes into this mix");
     g.setFont (fonts::mono (14.0f));
     g.setColour (colours::text);
     g.drawText (head + ": " + said, captionArea, juce::Justification::centredLeft);
     g.setColour (colours::dim);
     g.setFont (fonts::mono (12.0f));
-    g.drawText (isGlass() ? "Its volume" : "ITS VOLUME", volumeCaptionArea, juce::Justification::centred);
+    g.drawText ("ITS VOLUME", volumeCaptionArea, juce::Justification::centred);
 }
 
 void MixerPage::resized()

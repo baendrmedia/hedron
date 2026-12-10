@@ -1,0 +1,24 @@
+click "Close setup"
+files <copy of Post Void Set.hedronset>
+appmenu File > Open set...
+wait 1500
+expect songs contains Whispers
+appmenu File > New set
+expect set = New set
+expect setlist = none
+expect light names contains Head L
+files <copy of Post Void Set.hedronset>
+click "Set:"
+menu "Songs from another set..."
+menu "Whispers"
+expect songs = Whispers
+files <copy of Banshee Set.hedronset>
+click "Set:"
+menu "Songs from another set..."
+menu "MAGA Quark"
+expect songs = Whispers, MAGA Quark
+expect setlist = Whispers in the Void, MAGA Quark
+files <scratch>/Hedron demo.hedronset
+appmenu File > Save the set file only...
+wait 1000
+expect file <scratch>/Hedron demo.hedronset = yes

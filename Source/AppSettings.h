@@ -94,6 +94,11 @@ public:
     bool setupDone() { return file().getBoolValue ("setupDone", false); }
     void setSetupDone (bool done) { file().setValue ("setupDone", done); }
 
+    /** View > UI size: 0.9, 1 (as made), 1.15 or 1.3. */
+    double uiScale() { return juce::jlimit (0.5, 2.0, file().getDoubleValue ("uiScale", 1.0)); }
+    bool uiScaleKept() { return file().containsKey ("uiScale"); }
+    void setUiScale (double s) { file().setValue ("uiScale", s); }
+
     juce::String windowState() { return file().getValue ("window"); }
     void setWindowState (const juce::String& s) { file().setValue ("window", s); }
 

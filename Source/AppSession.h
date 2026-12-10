@@ -86,6 +86,8 @@ public:
     void placesRigRenamed (const juce::String& from, const juce::String& to);
     /** The rig the place names that this set doesn't have ("" when there's nothing to say). */
     juce::String placeRigMissing();
+    /** The place in use keeps these brightness trims (Calibrate changed them; the show has them already). */
+    void setPlaceTrims (const Trims&);
     void setOutputNames (const OutputNames&);
 
     //==============================================================================
@@ -143,8 +145,9 @@ public:
     };
     void offerFiles (const juce::Array<juce::File>&, int toSong = -1);
     std::function<void (const SongRequest&)> onShowSong;
-    /** Adds the song (one undo step) and goes to it. */
-    void addNewSong (const juce::String& name, const std::vector<NewFile>&, const NewSong&);
+    /** Adds the song (one undo step) and goes to it. starterShow: then the Timeline tab makes its first light show from
+        its audio (Song > Make a starter light show; its own undo step). */
+    void addNewSong (const juce::String& name, const std::vector<NewFile>&, const NewSong&, bool starterShow = false);
     /** A song's settings from its sheet: name, how it starts, its tempo changes, the count-in (< 0: as it is). The
         light show's parts move along with the song's sound. One undo step. Not while the set plays (the songs'
         sounds would move under the play head): false then, and nothing is changed. */
@@ -161,6 +164,11 @@ public:
         tempo, the setlist and the Hedron track's song numbers follow. One undo step. Not while the set plays.
         False when it couldn't (playing, or nothing to move). */
     bool moveSong (int from, int to);
+    /** Opens the demo set (DemoSet.h): two short songs with their light show, in ~/Documents/Hedron demo (a test run:
+        in its own folder). Asks to save the open set first. */
+    void openDemo();
+    juce::File demoFolder() const;
+
     // A song on its own (app::songAlone): the shelf, song files, songs from another set. Each change is one undo
     // step (the set and the light show together); none while the set plays.
     /** Takes a song out of the set for good: everything that's its (app::takeOutSong), its song in the light show
@@ -189,6 +197,13 @@ public:
     bool isLeftoverSong (int showSong) const;
     /** Takes such a song out of the show's setlist; the set's part changes of the songs after it follow. */
     bool removeLeftoverSong (int showSong);
+    /** A song's level on one of its tracks (SongLevels.h). first: a new step for Undo (a fader's drag is one step). */
+    void setSongLevel (int song, int track, float gain, bool first);
+    /** Measures how loud the song is and the set's other songs are (LUFS), away from the window; done(song, target)
+        comes on the message thread. */
+    void measureLoudness (int song, std::function<void (double song, double target)> done);
+    /** Match loudness: the song's level change to the set's (one step for Undo). Returns the change made in dB. */
+    double matchLoudness (int song, double songLufs, double target);
     /** What the last put-back or import should tell the user (looks that found no free slot). */
     juce::StringArray songNotes;
 
@@ -261,12 +276,32 @@ public:
         the Ignition, so the band sees between songs; PLAY brings the show back. Kept per computer. */
     bool rehearsalLights() const { return processor.rehearsalLights.load(); }
     void setRehearsalLights (bool);
+    /** The Work light (Stage mode): a clean white over everything (80 %), playing or not, for a broken string or a
+        tuning break, until it's switched off again; then the lights are what they'd be without it. Blackout wins. */
+    bool workLight() const { return processor.workLight.load(); }
+    void setWorkLight (bool on) { processor.workLight.store (on); sendChangeMessage(); }
+    /** The place's brightness limit (Stage mode): 1 full, 0.7 a club, 0.35 a rehearsal room. Every light's brightness
+        is scaled by it, so the show keeps its contrast. Kept in the place (the app's settings). */
+    float brightnessLimit();
+    void setBrightnessLimit (float);
+    /** What the lights do after a song (Song settings), and before the first song (a set option). */
+    SongEnd songEnd (int song);
+    void setSongEnd (int song, SongEnd);
+    bool darkBeforeFirstSong() const { return set().darkBeforeFirstSong; }
+    void setDarkBeforeFirstSong (bool);
     /** A command from the foot switch (AppEngine::onControl), or from anything else that wants the same. */
     void control (Control);
     /** Where the set is, for Stage mode. */
     StageView stageView();
     /** The setlist's song (Show::songs) for a song of the set, -1 if it has none. */
     int showSong (int setSong);
+    /** The light show's colour palette for a song of the set (Song settings): one step for Undo. False when the song
+        isn't there. */
+    bool setSongColours (int setSong, const SongPalette&);
+    /** The same for a song of the light show (Show::songs). */
+    bool setShowSongColours (int showSong, const SongPalette&);
+    /** Its palette now (none set: an empty one). */
+    SongPalette songColours (int setSong);
     /** Stage mode is up (set by the window): PLAY never opens a sheet behind it. */
     bool stageUp = false;
     /** Is the Timeline tab in front (set by the window)? Stopping there is editing: back to where PLAY started. */
@@ -418,6 +453,9 @@ private:
     void applyPlaceInterface();
     void followMixer();                            // MixerLink talks to the mixer of the place in use
     void followRig();                              // the light show plays with the rig of the place in use
+    /** The light show plays with the place's brightness trims (100 % where it has none). adopt: a place without trims
+        of its own takes the show's (a set or show that brought some) instead. */
+    void followTrims (bool adopt);
     int rigPatchSeen = -1;                         // the light show's patch version followRig last looked at
     void updateInputs();                           // the inputs open when the place records or its setup is open
     void watchRecording();                         // the timer's: finished takes, the disk, the interface changed

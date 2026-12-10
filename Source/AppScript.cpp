@@ -2,9 +2,11 @@
 
 #include "AppScript.h"
 #include "MidiDmxEncoder.h"
+#include "SongLevels.h"
 #include "MidiGuard.h"
 #include "FilePick.h"
 #include "TimelinePage.h"
+#include "KeyText.h"
 
 #include <set>
 #if JUCE_MAC
@@ -255,7 +257,8 @@ struct AppScript::Run final : private juce::Timer
         {
             auto* fakeDesk = host.session.mixer.fake();
             const auto line = lines[at].trim().replace ("$TMP", tmp).replace ("$SCRIPTS", scripts)
-                                               .replace ("$DESK", fakeDesk != nullptr ? fakeDesk->address() : juce::String ("127.0.0.1:1"));
+                                               .replace ("$DESK", fakeDesk != nullptr ? fakeDesk->address() : juce::String ("127.0.0.1:1"))
+                                               .replace ("$CMD", keys::cmd());
             if (line.isEmpty() || line.startsWithChar ('#')) { ++at; continue; }
             const auto w = wordsOf (line);
             if (w[0] == "wait") { ++at; startTimer (juce::jmax (1, w[1].getIntValue())); return; }
@@ -394,6 +397,7 @@ struct AppScript::Run final : private juce::Timer
     {
         const auto& verb = w[0];
         int i = 1;
+        if (verb == "demo" && rest (w, 1) == "newcomer") { host.session.openDemo(); return {}; }   // the demo a user opens (Try the demo)
         if (verb == "demo") { host.loadDemo (juce::File (tmp)); return {}; }
         if (verb == "rig" && rest (w, 1) == "demo")   // the demo set has no lights: the demo rig's (Par 1-4, Head L/R ...)
         {
@@ -414,6 +418,7 @@ struct AppScript::Run final : private juce::Timer
                         Fixture f;
                         f.name = w[3];
                         f.typeIndex = t;
+                        f.curve = defaultCurveFor (sh.types[(size_t) t]);   // as Add fixtures adds one
                         f.address = sh.nextFreeAddress();
                         f.x = juce::jlimit (0.0f, 1.0f, (float) w[4].getDoubleValue());
                         sh.fixtures.push_back (f);
@@ -474,6 +479,14 @@ struct AppScript::Run final : private juce::Timer
                     }
             });
             return problem;
+        }
+        if (verb == "slider")
+        {
+            auto found = control (w, i, [] (Comp& c) { return dynamic_cast<juce::Slider*> (&c) != nullptr; });
+            if (found.comp == nullptr || found.problem.isNotEmpty()) return found.problem;
+            if (! found.comp->isEnabled()) return "it is greyed out";
+            dynamic_cast<juce::Slider*> (found.comp)->setValue (after (line, "=").getDoubleValue(), juce::sendNotificationSync);
+            return {};
         }
         if (verb == "import")
         {
@@ -680,6 +693,16 @@ struct AppScript::Run final : private juce::Timer
             if (safe != nullptr) sendMouse (c, (what == "drag" ? to : at).toFloat(), up);
             return {};
         }
+        if (verb == "window")
+        {
+            // "window 1180x742": the main window that big inside its title bar (as dragging its corner; the screen and
+            // the window's smallest size have the last word)
+            const auto size = juce::StringArray::fromTokens (rest (w, 1), "x", {});
+            auto* top = dynamic_cast<juce::ResizableWindow*> (host.shell.getTopLevelComponent());
+            if (top == nullptr || size.size() != 2) return "window <width>x<height>";
+            top->setBoundsConstrained (top->getBounds().withSize (size[0].trim().getIntValue(), size[1].trim().getIntValue()));
+            return {};
+        }
         if (verb == "appmenu")
         {
             // the menu bar (the Mac's own, so it can't be clicked here): "appmenu File > Save as..."
@@ -741,6 +764,77 @@ struct AppScript::Run final : private juce::Timer
                 if (auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (16)))
                     if (writer->writeFromAudioSampleBuffer (buffer, 0, n)) return {};
             return "couldn't write it";
+        }
+        if (verb == "music")
+        {
+            // a made-up song for the starter light show: "music <file> <bpm> [drums <file>]": 2 bars of silence, then
+            // intro (a quiet pad) 8 bars, verse (chords, kick and snare) 8, chorus (loud chords, kicks, snare, a crash
+            // every 4 bars) 8, verse 8, chorus 8, outro (the pad) 8, 2 bars of silence. drums: its drums alone too
+            const juce::File f (w[1]);
+            const double bpm = juce::jlimit (40.0, 240.0, w[2].getDoubleValue());
+            const juce::File drumFile (w[3] == "drums" ? w[4] : juce::String());
+            constexpr double sr = 48000.0, twoPi = 6.283185307179586;
+            const double bar = 4.0 * 60.0 / bpm, beat = 60.0 / bpm;
+            const int n = (int) (sr * bar * 52);
+            juce::AudioBuffer<float> mix (1, n), drums (1, n);
+            mix.clear();
+            drums.clear();
+            juce::Random rng (7);
+            auto chord = [&] (double t0, std::initializer_list<double> hz, float level, int harmonics)
+            {
+                for (int k = (int) (t0 * sr); k < (int) ((t0 + bar) * sr) && k < n; ++k)
+                {
+                    double v = 0.0;
+                    for (double h : hz) for (int o = 1; o <= harmonics; ++o) v += std::sin (twoPi * h * o * k / sr) / o;
+                    mix.addSample (0, k, (float) (v * level / (double) hz.size()));
+                }
+            };
+            std::function<void (double, int, float)> hit = [&] (double t, int kind, float level)   // 0 kick, 1 snare, 2 crash
+            {
+                float prev = 0.0f;
+                const double len = kind == 0 ? 0.12 : kind == 1 ? 0.15 : 0.6;
+                for (int k = (int) (t * sr); k < (int) ((t + len) * sr) && k < n; ++k)
+                {
+                    const double x = k / sr - t;
+                    float v = 0.0f;
+                    if (kind == 0) v = (float) (std::sin (twoPi * (55.0 + 60.0 * std::exp (-x * 30.0)) * x) * std::exp (-x * 25.0));
+                    if (kind == 1) v = (float) (((rng.nextFloat() * 2.0f - 1.0f) * 0.8 + std::sin (twoPi * 190.0 * x) * 0.5) * std::exp (-x * 30.0));
+                    if (kind == 2) { const float r = rng.nextFloat() * 2.0f - 1.0f; v = (float) ((r - prev) * 0.7 * std::exp (-x * 5.0)); prev = r; }
+                    drums.addSample (0, k, v * level);
+                    mix.addSample (0, k, v * level);
+                }
+                if (kind == 2) hit (t, 0, level);
+            };
+            const int kinds[] = { 0, 1, 2, 1, 2, 0 };
+            for (int sec = 0; sec < 6; ++sec)
+                for (int b = 0; b < 8; ++b)
+                {
+                    const double t0 = (2 + sec * 8 + b) * bar;
+                    if (kinds[sec] == 0) chord (t0, { 220.0, 330.0 }, 0.04f, 1);
+                    if (kinds[sec] == 1)
+                    {
+                        chord (t0, { 220.0, 277.2, 329.6 }, 0.10f, 2);
+                        for (int k = 0; k < 4; ++k) hit (t0 + k * beat, k % 2, 0.25f);
+                    }
+                    if (kinds[sec] == 2)
+                    {
+                        chord (t0, { 196.0, 246.9, 293.7, 392.0 }, 0.30f, 6);
+                        for (int k = 0; k < 8; ++k) hit (t0 + k * beat * 0.5, k == 0 && b % 4 == 0 ? 2 : k % 4 == 2 ? 1 : 0, 0.6f);
+                    }
+                }
+            auto write = [&] (const juce::File& file, const juce::AudioBuffer<float>& buffer)
+            {
+                file.getParentDirectory().createDirectory();
+                file.deleteFile();
+                juce::WavAudioFormat wav;
+                if (auto out = std::unique_ptr<juce::OutputStream> (file.createOutputStream()))
+                    if (auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (sr).withNumChannels (1).withBitsPerSample (16)))
+                        return writer->writeFromAudioSampleBuffer (buffer, 0, n);
+                return false;
+            };
+            if (! write (f, mix)) return "couldn't write it";
+            if (drumFile != juce::File() && ! write (drumFile, drums)) return "couldn't write the drums";
+            return {};
         }
         if (verb == "seek")
         {
@@ -874,6 +968,40 @@ struct AppScript::Run final : private juce::Timer
                 if (ask == "sound") return juce::String (songSoundStart (set, songs[i]) - songs[i].start, 2);
                 if (ask == "start") return juce::String (songs[i].start, 2);
                 if (ask == "length") return juce::String (songs[i].end - songs[i].start, 2);
+                // song "<name>" level "<track>": the song's own level on a track (Levels), "none" without a clip there
+                if (q.size() == 4 && q[2] == "level")
+                {
+                    for (const auto& l : songTrackLevels (set, (int) i))
+                        if (set.tracks[(size_t) l.track].name == q[3]) return gainText (l.gain);
+                    return "none";
+                }
+                // the light show: its parts (in the show's order), the part markers' words in the song (in time order),
+                // how many flash hits it has
+                if (ask == "parts")
+                    return s.processor.readShow ([&] (const Show& sh)
+                    {
+                        juce::StringArray labels;
+                        for (const auto& sg : sh.songs) if (sg.name == q[1]) for (const auto& p : sg.parts) labels.add (p.label);
+                        return labels.isEmpty() ? juce::String ("none") : labels.joinIntoString (", ");
+                    });
+                if (ask == "markers")
+                {
+                    juce::StringArray words;
+                    for (const auto& m : set.markers)
+                        if (! m.region && m.time >= songs[i].start - 1.0e-3 && m.time < songs[i].end && ! m.name.startsWith ("!") && m.name.isNotEmpty()) words.add (m.name);
+                    return words.isEmpty() ? juce::String ("none") : words.joinIntoString (", ");
+                }
+                if (ask == "flashes")
+                {
+                    const int flash0 = s.processor.readShow ([] (const Show& sh) { return sh.midiIn.flashFirstNote; });
+                    int count = 0;
+                    for (const auto& t : set.tracks)
+                        if (t.kind == SetTrack::Kind::Hedron)
+                            for (const auto& item : t.midiItems)
+                                for (const auto& note : item.notes)
+                                    if (flash0 >= 0 && note.pitch >= flash0 && note.start >= songs[i].start && note.start < songs[i].end) ++count;
+                    return juce::String (count);
+                }
                 if (ask == "tempo changes")
                 {
                     juce::StringArray c;
@@ -948,7 +1076,86 @@ struct AppScript::Run final : private juce::Timer
         if (all == "show part") return juce::String (s.processor.getCurrentPart() + 1);
         if (all == "blackout") return yesNo (s.blackout());
         if (all == "rehearsal lights") return yesNo (s.rehearsalLights());
+        // a head's aim for a head position: "116 165", or "guess 116 165" when it wasn't aimed there
+        if (what == "aim" && q.size() == 3)
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (int i = 0; i < (int) sh.fixtures.size(); ++i)
+                    if (sh.fixtures[(size_t) i].name == q[1])
+                    {
+                        const auto a = sh.aimFor (i, q[2]);
+                        return juce::String (sh.fixtures[(size_t) i].aims.count (q[2]) > 0 ? "" : "guess ") + juce::String (a.pan) + " " + juce::String (a.tilt);
+                    }
+                return juce::String ("no such light");
+            });
+        if (all == "head positions") return s.processor.readShow ([] (const Show& sh) { return sh.headPositions.joinIntoString (", "); });
+        // the lights between songs: what they go to (show, between, dark), how far ("1.00": there), the Work light, the
+        // place's brightness limit (percent), a song's "At the end" (between, hold, blackout), the set's doors option
+        if (all == "stand still")
+        {
+            const auto m = s.processor.standStill.wanted();
+            return juce::String (m == StandStill::Mode::Between ? "between" : m == StandStill::Mode::Dark ? "dark" : "show");
+        }
+        if (all == "stand still shown") return juce::String (s.processor.standStill.shownWeight(), 2);
+        if (all == "work light") return yesNo (s.workLight());
+        if (all == "brightness limit") return juce::String (juce::roundToInt (s.brightnessLimit() * 100.0f));
+        if (all.startsWith ("end of song ") && q.size() == 4)
+        {
+            const auto e = s.songEnd (q[3].getIntValue() - 1);
+            return juce::String (e == SongEnd::Hold ? "hold" : e == SongEnd::Blackout ? "blackout" : "between");
+        }
+        if (all == "dark before the first song") return yesNo (s.darkBeforeFirstSong());
         if (all == "light names") return s.processor.readShow ([&] (const Show& sh) { return names (sh.fixtures); });   // (the show's lights; "lights" is their output)
+        // a light's dimmer curve: "light "Par 1" curve" = linear | led | s-curve; what goes out to it (after the curve
+        // and calibration): "light "Par 1" out" = 64 255 0 0
+        if (what == "light" && q.size() == 3 && (q[2] == "curve" || q[2] == "out"))
+        {
+            DmxFrame frame {};
+            s.processor.getLatestFrame (frame);
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures)
+                {
+                    if (f.name != q[1]) continue;
+                    if (q[2] == "curve") return curveName (f.curve);
+                    const auto* type = sh.typeOf (f);
+                    if (type == nullptr || f.firstChannel() < 0) return juce::String ("-");
+                    juce::StringArray v;
+                    for (int i = 0; i < type->numChannels() && f.firstChannel() + i < kChannels; ++i) v.add (juce::String (frame[(size_t) (f.firstChannel() + i)]));
+                    return v.joinIntoString (" ");
+                }
+                return juce::String ("no such light");
+            });
+        }
+        // the part's brightness now (its ramp and fade out): "part level" = 100 (%)
+        if (all == "part level") return juce::String (juce::roundToInt (s.processor.getEngine().getPartLevel() * 100.0f));
+        // "part fades 1 2": part 2 of song 1's musical fades: "in 1 bar, out none, ramp none"
+        if (what == "part" && q[1] == "fades" && q.size() == 4)
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                const int song = q[2].getIntValue() - 1, part = q[3].getIntValue() - 1;
+                if (! juce::isPositiveAndBelow (song, (int) sh.songs.size()) || ! juce::isPositiveAndBelow (part, (int) sh.songs[(size_t) song].parts.size())) return juce::String ("(no such part)");
+                const auto& p = sh.songs[(size_t) song].parts[(size_t) part];
+                return "in " + partFadeDescription (p) + ", out " + (p.fadeOutBeats > 0.0f ? fadeDescription (0.0f, p.fadeOutBeats) : juce::String ("none"))
+                       + ", ramp " + (p.ramps() ? juce::String (juce::roundToInt (p.rampFrom * 100.0f)) + "-" + juce::String (juce::roundToInt (p.rampTo * 100.0f)) : juce::String ("none"));
+            });
+        // "part colours 1 2": part 2 of song 1 plays its look in "own" colours or in the "song's"
+        if (what == "part" && q[1] == "colours" && q.size() == 4)
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                const int song = q[2].getIntValue() - 1, part = q[3].getIntValue() - 1;
+                if (! juce::isPositiveAndBelow (song, (int) sh.songs.size()) || ! juce::isPositiveAndBelow (part, (int) sh.songs[(size_t) song].parts.size())) return juce::String ("(no such part)");
+                return juce::String (sh.songs[(size_t) song].parts[(size_t) part].ownColours ? "own" : "song's");
+            });
+        // the song's palette colours: "palette 1" = #1000FF #00FFFF #...
+        if (what == "palette" && q.size() == 2)
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                const int song = q[1].getIntValue() - 1;
+                if (! juce::isPositiveAndBelow (song, (int) sh.songs.size())) return juce::String ("(no such song)");
+                const auto& p = sh.songs[(size_t) song].palette;
+                return p.isSet() ? (p.main + " " + p.accent + " " + p.neutral).toUpperCase() : juce::String ("none");
+            });
         // a light's channels as the lights get them now (before calibration): "light "Ignition"" = 255 255 255 255 0 0
         if (what == "light" && q.size() == 2)
         {
@@ -994,7 +1201,9 @@ struct AppScript::Run final : private juce::Timer
         if (all == "stage lock offer") return yesNo (s.stageSays.lockOffered);
         if (all == "full screen")
         {
-            // is Hedron's content in a borderless window of its own over the screen?
+            // is Hedron's content in a borderless window of its own over the screen (Stage mode's, Windows' Full), or
+            // the window itself full screen (the Mac's Full, its green button)?
+            if (auto* main = dynamic_cast<juce::ResizableWindow*> (host.shell.getTopLevelComponent()); main != nullptr && (main->isFullScreen() || (bool) main->getProperties()["scriptedFullScreen"])) return "yes";
             for (int i = 0; i < juce::Desktop::getInstance().getNumComponents(); ++i)
                 if (auto* w = dynamic_cast<juce::DocumentWindow*> (juce::Desktop::getInstance().getComponent (i));
                     w != nullptr && w != host.shell.getTopLevelComponent() && w->getTitleBarHeight() == 0 && w->getName() == "Hedron") return "yes";
@@ -1134,13 +1343,37 @@ struct AppScript::Run final : private juce::Timer
 
         // the gig check, the place, the devices
         if (all == "problems") return juce::String (gigProblems (s.gigCheck()));
+        if (all == "gig ms")
+        {
+            // how long one gig check takes (the sheet and the Set tab run it every second), the best of five
+            double best = 1.0e9;
+            for (int i = 0; i < 5; ++i)
+            {
+                const double t0 = juce::Time::getMillisecondCounterHiRes();
+                (void) s.gigCheck();
+                best = std::min (best, juce::Time::getMillisecondCounterHiRes() - t0);
+            }
+            return juce::String (best, 1);
+        }
         if (all == "gig")
         {
             juce::StringArray lines;
-            for (const auto& item : s.gigCheck()) lines.add ((item.level == GigItem::Level::Problem ? "PROBLEM " : item.level == GigItem::Level::Advice ? "advice " : "ok ") + item.text);
+            for (const auto& item : s.gigCheck()) lines.add ((item.level == GigItem::Level::Problem ? "PROBLEM " : item.level == GigItem::Level::Advice ? "advice " : "ok ")
+                                                             + (item.group.isNotEmpty() ? "[" + item.group + "] " : juce::String()) + item.text);
             return lines.joinIntoString (" | ");
         }
         if (all == "place") return s.placeChosen() ? s.layout().name : juce::String ("none");
+        // brightness trims: the show's (what plays) and the place's ("front 70, back 120"; "none" when all are 100 %)
+        if (all == "trims" || all == "place trims")
+        {
+            const auto place = s.layout();
+            const auto t = all == "trims" ? s.processor.readShow ([] (const Show& sh) { return sh.trims; })
+                                          : place.hasTrims ? place.trims : neutralTrims();
+            juce::StringArray out;
+            for (auto role : kTrimRoles)
+                if (const int v = juce::roundToInt (t[(size_t) role] * 100.0f); v != 100) out.add (roleName (role) + " " + juce::String (v));
+            return out.isEmpty() ? juce::String ("none") : out.joinIntoString (", ");
+        }
         if (all == "places") return names (s.layouts());
         if (what == "place" && q[1] == "role")
         {
@@ -1236,12 +1469,28 @@ struct AppScript::Run final : private juce::Timer
                 for (auto* child : c.getChildren()) if (auto* t = tabsIn (*child)) return t;
                 return nullptr;
             };
-            if (auto* t = tabsIn (host.shell)) return t->getCurrentTabName();
+            // the tab by its F key ("F4 LIGHTS"), the same on the Mac (whose tab says "⌘4 LIGHTS") and on Windows
+            if (auto* t = tabsIn (host.shell))
+                if (auto* b = t->getTabbedButtonBar().getTabButton (t->getCurrentTabIndex())) return b->getTitle().isNotEmpty() ? b->getTitle() : t->getCurrentTabName();
             return {};
         }
         if (all == "tabs")
         {
-            // every tab's name, in order ("F1 SET, F2 SHOW, ...")
+            // every tab by its F key, in order ("F1 SET, F2 SHOW, ..."); "tab labels": what they say on screen
+            std::function<juce::TabbedComponent* (Comp&)> tabsIn = [&] (Comp& c) -> juce::TabbedComponent*
+            {
+                if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c)) return t;
+                for (auto* child : c.getChildren()) if (auto* t = tabsIn (*child)) return t;
+                return nullptr;
+            };
+            juce::StringArray names;
+            if (auto* t = tabsIn (host.shell))
+                for (int i = 0; i < t->getNumTabs(); ++i)
+                    if (auto* b = t->getTabbedButtonBar().getTabButton (i)) names.add (b->getTitle().isNotEmpty() ? b->getTitle() : b->getButtonText());
+            return names.joinIntoString (", ");
+        }
+        if (all == "tab labels")
+        {
             std::function<juce::TabbedComponent* (Comp&)> tabsIn = [&] (Comp& c) -> juce::TabbedComponent*
             {
                 if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c)) return t;
@@ -1259,6 +1508,46 @@ struct AppScript::Run final : private juce::Timer
             for (auto* child : alert->getChildren()) if (auto* b = dynamic_cast<juce::Button*> (child)) buttons.add (b->getButtonText());
             return alert->getName() + " [" + buttons.joinIntoString (" | ") + "]";
         }
+        if (what == "appmenu")
+        {
+            // a menu of the menu bar with the keys it shows: "Save (⌘S) | Save as... (⇧⌘S) | ..." (Windows: Ctrl+S)
+            juce::MenuBarModel* model = nullptr;
+           #if JUCE_MAC
+            model = juce::MenuBarModel::getMacMainMenu();
+           #endif
+            if (model == nullptr) model = dynamic_cast<juce::MenuBarModel*> (host.shell.getTopLevelComponent());
+            if (model == nullptr) return "there is no menu bar";
+            const auto name = q.joinIntoString (" ", 1).trim();
+            juce::PopupMenu menu;
+            const int index = model->getMenuBarNames().indexOf (name, true);
+           #if JUCE_MAC
+            if (index < 0 && name == "Hedron" && juce::MenuBarModel::getMacExtraAppleItemsMenu() != nullptr) menu = *juce::MenuBarModel::getMacExtraAppleItemsMenu();
+            else
+           #else
+            if (index < 0 && name == "Hedron") menu = model->getMenuForIndex (model->getMenuBarNames().indexOf ("File"), "File");
+            else
+           #endif
+            if (index >= 0) menu = model->getMenuForIndex (index, name);
+            else return "no such menu";
+            juce::StringArray lines;
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            {
+                const auto& item = it.getItem();
+                if (item.isSeparator || item.text.isEmpty()) continue;
+                // the Mac's menu shows the key its command manager has for the item, Windows' the item's own text
+                auto shown = item.shortcutKeyDescription;
+               #if JUCE_MAC
+                shown = {};
+                if (item.commandManager != nullptr)
+                    if (const auto k = item.commandManager->getKeyMappings()->getKeyPressesAssignedToCommand (item.itemID); ! k.isEmpty()) shown = keys::describe (k[0]);
+               #endif
+                lines.add (item.text + (shown.isNotEmpty() ? " (" + shown + ")" : juce::String()) + (item.isTicked ? " (ticked)" : "") + (item.isEnabled ? "" : " (off)"));
+            }
+            return lines.joinIntoString (" | ");
+        }
+        // the window: its size inside the title bar ("1320 x 852"), View > UI size ("100 %")
+        if (all == "window size") { auto* top = host.shell.getTopLevelComponent(); return juce::String (top->getWidth()) + " x " + juce::String (top->getHeight()); }
+        if (all == "ui size") return juce::String (juce::roundToInt (juce::Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %";
         if (all == "menu")
         {
             juce::StringArray lines;
@@ -1284,6 +1573,13 @@ struct AppScript::Run final : private juce::Timer
             if (what == "on") { auto* b = dynamic_cast<juce::Button*> (found.comp); return yesNo (b != nullptr && b->getToggleState()); }
             if (auto* editor = dynamic_cast<juce::TextEditor*> (found.comp)) return editor->getText();
             return saysOf (*found.comp)[0];
+        }
+        if (what == "value")   // a slider's value
+        {
+            int i = 1;
+            const auto found = control (q, i, [] (Comp& c) { return dynamic_cast<juce::Slider*> (&c) != nullptr; }, false);
+            if (found.comp == nullptr) return "(" + found.problem + ")";
+            return juce::String (dynamic_cast<juce::Slider*> (found.comp)->getValue(), 0);
         }
         return "(expect doesn't know \"" + all + "\")";
     }

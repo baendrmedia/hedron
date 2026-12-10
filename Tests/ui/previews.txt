@@ -1,0 +1,114 @@
+# The look library for a newcomer: each look drawn as a little picture of the rig, the Starter page first (16 looks for a
+# whole show, plain names), mood chips, and looks that light nothing on this rig dimmed with the reason. On the demo
+# rig, then on a rig of four RGB pars, in both themes. Nothing goes to real lights (the show's output is off).
+demo
+click "Close setup"
+rig demo
+key "F2"
+expect tab contains SHOW
+click "Library"
+
+# a new user (nothing in My looks of their own) starts on the Starter page: 16 looks with plain names, no banks
+expect on "Starter" = yes
+expect on "Factory" = no
+expect visible "16 looks for a whole show, on any rig" = yes
+expect visible "Dark intro" = yes
+expect visible "Strobe peak" = yes
+expect visible "Blackout" = yes
+expect tooltip "Dark intro" contains Before the band starts
+expect tooltip "Dark intro" contains G16 Dark intro
+expect tooltip "Starter" contains whole show on any rig
+snapshot previews-starter
+# a Starter look is the factory look: it plays as one
+click "Chorus red"
+expect light "Par 1" = 255 255 0 0 0
+expect on "Starter" = yes
+expect text "Does the look follow the rig?" = Factory look: follows the rig
+
+# the factory looks, drawn on the rig; the mood chips dim the looks that aren't like that
+click "Factory"
+expect on "Factory" = yes
+expect on "Starter" = no
+expect visible "A" = yes
+click "A"
+expect on "All" = yes
+expect tooltip "Red" contains A1 Red
+snapshot previews-factory-A
+click "D"
+snapshot previews-factory-D
+click "Calm"
+expect on "Calm" = yes
+expect on "All" = no
+snapshot previews-factory-D-calm
+click "Strobe"
+expect on "Strobe" = yes
+click "All"
+expect on "All" = yes
+# the Starter page again: the active look (Chorus red) is on it
+click "Starter"
+expect on "Starter" = yes
+expect visible "Chorus red" = yes
+
+# a factory look changed by hand (Edit factory): it no longer follows the rig, its channels stay where they were
+click "Factory"
+click "D"
+click "Edit factory"
+expect on "Edit factory" = yes
+click "Heads on drummer"
+light set "Head L" Dimmer 200
+light set "Head R" Dimmer 200
+click "Edit factory"
+
+# a rig of four RGB pars: the pictures follow the patch
+key "F4"
+click "Patch"
+select "Light rig" = New rig...
+type "Rig name" = Four pars
+click "Empty rig"
+rig add "RGB Par (3ch)" "Par A" 0.2
+rig add "RGB Par (3ch)" "Par B" 0.4
+rig add "RGB Par (3ch)" "Par C" 0.6
+rig add "RGB Par (3ch)" "Par D" 0.8
+expect light names = Par A, Par B, Par C, Par D
+key "F2"
+click "Starter"
+snapshot previews-4par-starter
+click "Factory"
+click "A"
+snapshot previews-4par-factory-A
+# the look changed by hand is for the demo rig's heads: here it lights nothing, dimmed, and says so
+click "D"
+expect tooltip "Heads on drummer" contains Lights nothing on this rig
+expect visible "Dimmed: 1 look lights nothing on this rig. Point at one to see why." = yes
+click "Heads on drummer"
+expect text "Does the look follow the rig?" = Lights nothing on this rig
+snapshot previews-4par-factory-D
+click "H"
+snapshot previews-4par-factory-H
+
+# the Plain theme
+key "F4"
+click "Layout"
+click "Plain"
+expect tab contains LIGHTS
+click "Show"
+expect tab contains SHOW
+click "Library"
+click "Starter"
+snapshot previews-plain-4par-starter
+click "Factory"
+click "A"
+snapshot previews-plain-4par-factory-A
+click "Lights"
+click "Patch"
+select "Light rig" = Our rig
+click "Show"
+click "Starter"
+snapshot previews-plain-starter
+click "Factory"
+click "G"
+snapshot previews-plain-factory-G
+click "Lights"
+click "Layout"
+click "Terminal"
+expect tab contains LIGHTS

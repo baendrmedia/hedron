@@ -5,7 +5,8 @@ namespace sl
 
 /** The .hedronset file: one JSON object,
         { "format": "hedronset", "version": 1, "masterVolume", "masterOutputs", "tempo", "markers", "tracks",
-          "metronome", "cues", "samplePads", "songOptions", "countIns", "say", "show", "shelf" }
+          "metronome", "cues", "samplePads", "songOptions", "darkBeforeFirstSong", "countIns", "say", "show", "shelf" }
+    A song option's "atEnd": "between" (the default, left out), "hold" or "blackout".
     "shelf": the songs put on the shelf, each a set of this kind with one song (without a shelf of its own).
     Paths (clip files, the cue folder) are stored exactly as the set holds them, so relative stays relative.
     Missing fields load as the structs' defaults, so older or hand-written files open.
@@ -363,9 +364,11 @@ juce::var setToVar (const ShowSet& set)
         d->setProperty ("goOn", o.goOn);
         d->setProperty ("countInBars", o.countInBars);
         if (o.notTonight) d->setProperty ("notTonight", true);
+        if (o.atEnd != SongEnd::Between) d->setProperty ("atEnd", o.atEnd == SongEnd::Hold ? "hold" : "blackout");
         songOptions.add (juce::var (d));
     }
     if (! songOptions.isEmpty()) root->setProperty ("songOptions", songOptions);
+    if (set.darkBeforeFirstSong) root->setProperty ("darkBeforeFirstSong", true);
 
     root->setProperty ("show", showToVar (set.show));
 
@@ -533,8 +536,11 @@ bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, ju
             o.goOn = getOr (e, "goOn", false);
             o.countInBars = juce::jlimit (0, 16, getOr (e, "countInBars", 2));
             o.notTonight = getOr (e, "notTonight", false);
+            const auto end = e.getProperty ("atEnd", {}).toString();
+            o.atEnd = end == "hold" ? SongEnd::Hold : end == "blackout" ? SongEnd::Blackout : SongEnd::Between;
             s.songOptions.push_back (o);
         }
+    s.darkBeforeFirstSong = getOr (root, "darkBeforeFirstSong", false);
 
     auto met = root.getProperty ("metronome", juce::var());
     s.metronome.on = getOr (met, "on", s.metronome.on);

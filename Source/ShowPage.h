@@ -4,8 +4,31 @@
 #include "SongPanel.h"
 #include "FlashBar.h"
 
+#include <map>
+
 namespace sl::ui
 {
+
+//==============================================================================
+/** A look in the library: a little picture of the look on the rig (every light where it stands, in the colour and
+    brightness the look gives it), its name under it. Looks that light nothing on this rig are dimmed. The button's
+    text stays "name\nnote" (what a script or a screen reader finds it by); only the drawing is its own. */
+class LookPad : public juce::TextButton
+{
+public:
+    /** Sets what the pad shows; the picture is drawn again only when `key` (the look and the rig) changes. */
+    void setLook (uint64_t key, const LookPreview& preview, bool nothingHere, bool moodDimmed);
+    void paintButton (juce::Graphics&, bool over, bool down) override;
+    bool lightsNothing() const { return nothing; }
+
+private:
+    LookPreview preview;
+    uint64_t key = 0;
+    bool hasLook = false, nothing = false, offMood = false;
+    juce::Image picture;          // the cached picture, at the size and scale it was drawn for
+    uint64_t pictureKey = 0;
+    bool pictureGlass = false;
+};
 
 //==============================================================================
 class PresetPanel : public juce::Component
@@ -25,18 +48,22 @@ private:
     void loadActiveIntoFields();
     void showSet (bool user);
     void copyToMyLooks (int presetIndex);
-    int padIndex (int i) const { return state.libraryBase() + state.bank * kPadsPerBank + i; }
+    void showStarter();
+    int padIndex (int i) const;
+    void refreshPads (int active);
 
     HedronProcessor& processor;
     UiState& state;
 
     juce::Label title, bankLabel, nameLabel, fadeLabel, hint;
-    juce::OwnedArray<juce::TextButton> bankButtons, pads;
+    juce::OwnedArray<juce::TextButton> bankButtons, moodButtons;
+    juce::OwnedArray<LookPad> pads;
+    juce::Label starterLine;      // the Starter page's line, where the banks are
     juce::TextEditor nameEditor;
     FineSlider fadeSlider;
     juce::ComboBox fadeMode;   // "Time (ms)" or a note value
     juce::TextButton copyButton { "Copy" }, pasteButton { "Paste" }, clearButton { "Clear" };
-    juce::TextButton factorySet { "Factory" }, userSet { "My looks" }, toMine { "Copy to My looks" };
+    juce::TextButton starterSet { "Starter" }, factorySet { "Factory" }, userSet { "My looks" }, toMine { "Copy to My looks" };
     juce::ToggleButton unlockFactory { "Edit factory" };
     juce::Label lockNote;
     // My looks follow the rig: whether this one does (or why not), and the lock that keeps it exactly as made
@@ -46,6 +73,11 @@ private:
 
     int shownActive = -1;
     std::unique_ptr<Preset> clipboard;
+    bool fieldsShown = true;      // name, fade, Copy/Paste/Clear: shown for a look that can be changed
+    int nothingOnPage = 0;        // looks on the page that light nothing on this rig
+    // each look's preview, worked out once per look and rig (a key of both)
+    struct PadCache { uint64_t key = 0; bool valid = false; LookPreview preview; bool nothing = false; juce::String note; int moods = 0; };
+    std::map<int, PadCache> padCache;
 };
 
 //==============================================================================

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppSheets.h"
+#include "KeyText.h"
 
 namespace sl::app
 {
@@ -85,6 +86,7 @@ private:
 
     // tracks
     juce::Label tracksHeading, colName, colKind, colGoes, colVolume, missingLabel, tracksHint;
+    juce::Label routeNote;                         // one line over the table while no place is picked (the cells say just "-> 1/2")
     juce::ToggleButton allTracks { "All tracks" };
     juce::TextButton tracksEdit;                   // Edit tracks / Done: the rows' boxes, All tracks and + Track only while editing (remembered)
     bool editingTracks() const;
@@ -97,7 +99,10 @@ private:
     // sample pads
     juce::Label padsHeading, padsSummary;
     juce::TextButton padsToggle;                   // Show / Hide: the pads are folded away until wanted (remembered)
+    juce::TextButton padsAdd { "+ Sample pads" };  // no pads yet: their panel is away, this (by the tracks) brings it
     bool padsShown() const;
+    bool anyPads() const;
+    bool padsThere = false, routeNoteShown = false;   // what the layout was made for (refresh lays out again when they change)
     void updatePadsSummary();
     void setPadsShown (bool);
     std::vector<std::unique_ptr<PadButton>> pads;
@@ -128,6 +133,9 @@ private:
     juce::ToggleButton limiterOn { "Limiter" };
     juce::Label volumeLabel, volumeText;             // Volume (all outputs): the set's whole sound
     juce::Slider volume;
+    juce::Label lightsLabel, lightsText;             // Lights brightness: the lights' master, next to the sound's
+    juce::Slider lights;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> lightsAttachment;
     std::unique_ptr<Meters> meters;
     juce::TextButton metersSetup { "Open Setup" };   // there while no audio interface is open
 
@@ -173,7 +181,7 @@ private:
     juce::TextButton stopSaving { "Stop saving" };   // while Save as copies the set's files
     juce::Label time, song, bar, hint;
     juce::String shown, troubleShown, recShown;
-    const juce::String idleHint { "Space: play / stop    Page Up / Down: song    F12: stage mode" };
+    const juce::String idleHint { "Space: play / stop   Page Up / Down: song   F12 or " + sl::keys::stage() + ": stage mode" };
 };
 
 } // namespace sl::app

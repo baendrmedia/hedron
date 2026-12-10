@@ -135,6 +135,12 @@ struct OutputLayout
                                                             // which are recorded (REC); empty: nothing set up yet
     PlaceMixer mixer;                                       // the mixer here (the Mixer tab), if any
     juce::String rig;                                       // the set's light rig played here, by name; empty: the set's first
+    /** The lights' brightness per kind here (Calibrate's "Brightness by kind of light"): a small club needs the front
+        down and the back up. Put into the show when the place is picked. */
+    Trims trims = neutralTrims();
+    bool hasTrims = false;                                  // set here (else the place plays every kind at 100 %)
+    float lightLimit = 1.0f;                                // the lights' brightness here, at most (1 full, 0.7 a club,
+                                                            // 0.35 a rehearsal room): every light scaled by it
 };
 
 /** Layouts to start from: Rehearsal X32, Concert (2 outputs), Laptop (everything on 1/2). Only the laptop plays the
@@ -229,6 +235,10 @@ struct SpokenWord
 std::vector<double> countInBeatTimes (const TempoMap&, const CountIn&);
 
 /** Per song (a region, found by its number): what happens after it and how it starts. */
+/** What the lights do when a song is over and the set waits for PLAY at the next song's start: fade to the
+    between-songs look (a warm front wash, the band can talk to the crowd), keep the song's last look, or go dark. */
+enum class SongEnd : uint8_t { Between, Hold, Blackout };
+
 struct SongOptions
 {
     int region = 0;                            // the region's number
@@ -237,6 +247,7 @@ struct SongOptions
     int countInBars = 2;                       // bars between the region's start and where the song starts (new songs)
     bool notTonight = false;                   // left out tonight: it stays in the set, PLAY and the song jumps pass
                                                // over it (playing arrives at the next song that is played)
+    SongEnd atEnd = SongEnd::Between;          // the lights after it, while the set waits (a song that goes on: none)
 };
 
 struct ShowSet
@@ -254,6 +265,8 @@ struct ShowSet
     SpokenCues cues;
     std::vector<SamplePad> samplePads;
     std::vector<SongOptions> songOptions;      // songs without an entry: the defaults
+    bool darkBeforeFirstSong = false;          // the lights before the first song (the doors open): dark, else the
+                                               // between-songs look
     std::vector<CountIn> countIns;             // extra count-ins inside songs, by time
     std::vector<SpokenWord> spokenWords;       // words said inside songs, by time
     /** Songs put on the shelf (not played for now): each one a set of its own with that one song and everything that

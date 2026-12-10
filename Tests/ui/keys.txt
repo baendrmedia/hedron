@@ -1,0 +1,152 @@
+# The app's keys besides the F keys (a Mac laptop's F keys are brightness and volume unless fn is held): Cmd+1..6
+# for the tabs (Ctrl+1..6 on Windows), Cmd+Return / Ctrl+Enter for Stage mode, Cmd+, / Ctrl+, for Setup. The menus
+# show their keys; the View menu has the tabs, Stage mode, UI size and full screen. (A scripted run's full screen is
+# only noted, it doesn't take the screen: HEDRON_APP_REAL_FULLSCREEN=1 does it for real.)
+demo
+click "Close setup"
+wait 1500
+
+# the tabs: their F keys are their names (the Mac's say "⌘1 SET"), their tooltips say both keys
+expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
+expect tab labels contains 1 SET
+expect tab labels contains 6 HELP
+expect tooltip "F2 SHOW" contains F2 or $CMD2
+snapshot tabs
+key "cmd + 2"
+expect tab = F2 SHOW
+key "cmd + 3"
+expect tab = F3 TIMELINE
+key "cmd + 4"
+expect tab = F4 LIGHTS
+key "cmd + 5"
+expect tab = F5 MIXER
+key "cmd + 6"
+expect tab = F6 HELP
+key "cmd + 1"
+expect tab = F1 SET
+# the F keys as before
+key "F3"
+expect tab = F3 TIMELINE
+key "F1"
+expect tab = F1 SET
+
+# the menus show their keys (the item's text stays its own: "appmenu File > Save" still picks it)
+expect appmenu File contains New set ($CMDN)
+expect appmenu File contains Open set... ($CMDO)
+expect appmenu File contains Save ($CMDS)
+expect appmenu Edit contains Undo
+expect appmenu Edit contains ($CMDZ)
+expect appmenu Set contains Play (Space)
+expect appmenu Set contains Next song (Page Down)
+expect appmenu View contains Set tab ($CMD1)
+expect appmenu View contains Help tab ($CMD6)
+expect appmenu View contains Stage mode
+expect appmenu View contains UI size
+# Settings... (Cmd+,): the Mac's Hedron menu, Windows' File menu
+expect appmenu Hedron contains Settings... ($CMD,)
+expect appmenu Hedron contains About Hedron
+
+# the View menu's tabs
+appmenu View > Lights tab
+expect tab = F4 LIGHTS
+appmenu View > Set tab
+expect tab = F1 SET
+
+# Settings: the key and the menu open Setup
+expect sheet = none
+key "cmd + ,"
+expect sheet contains SETUP
+key "escape"
+expect sheet = none
+appmenu Hedron > Settings...
+expect sheet contains SETUP
+key "escape"
+expect sheet = none
+# from another tab: Setup opens on the Set tab, in front (the header's lights line as well)
+key "F4"
+expect tab = F4 LIGHTS
+key "cmd + ,"
+expect tab = F1 SET
+expect sheet contains SETUP
+key "escape"
+key "F4"
+appmenu Set > Setup...
+expect tab = F1 SET
+expect sheet contains SETUP
+key "escape"
+key "F4"
+click "Lights state"
+expect tab = F1 SET
+expect sheet contains SETUP 4
+key "escape"
+expect sheet = none
+# a sheet keeps the keys (as the F keys): no tab change under it
+key "cmd + ,"
+expect sheet contains SETUP
+key "cmd + 3"
+expect tab = F1 SET
+key "escape"
+
+# Stage mode: Cmd+Return (Ctrl+Enter) as F12, up and away; the View menu as well
+key "cmd + return"
+expect stage up = yes
+expect visible "Exit stage mode" = yes
+# no tabs under Stage mode
+key "cmd + 3"
+expect stage up = yes
+key "cmd + return"
+expect stage up = no
+expect tab = F1 SET
+appmenu View > Stage mode
+expect stage up = yes
+appmenu View > Leave Stage mode
+expect stage up = no
+# it isn't left while the set plays (F12 neither)
+key "cmd + return"
+expect stage up = yes
+key "spacebar"
+expect playing = yes
+key "cmd + return"
+expect stage up = yes
+key "spacebar"
+expect playing = no
+key "cmd + return"
+expect stage up = no
+
+# full screen: the Full button, F11, the View menu (Ctrl+Cmd+F on the Mac); Esc comes back as well
+expect full screen = no
+click "Full"
+expect full screen = yes
+expect button "Back" = yes
+click "Back"
+expect full screen = no
+expect button "Full" = yes
+key "F11"
+expect full screen = yes
+key "escape"
+expect full screen = no
+appmenu View > Enter Full Screen
+expect full screen = yes
+expect appmenu View contains Exit Full Screen
+appmenu View > Exit Full Screen
+expect full screen = no
+
+# View > UI size: 90 / 100 / 115 / 130 %, kept for the next start; the window fits the screen
+expect ui size = 100 %
+expect appmenu View contains UI size
+appmenu View > UI size > 115 %
+expect ui size = 115 %
+appmenu View > UI size > 90 %
+expect ui size = 90 %
+snapshot ui-90
+appmenu View > UI size > 130 %
+expect ui size = 130 %
+snapshot ui-130
+appmenu View > UI size > 100 %
+expect ui size = 100 %
+
+# the keys still do what they did: Space plays and stops
+key "spacebar"
+expect playing = yes
+key "spacebar"
+expect playing = no

@@ -48,6 +48,220 @@ static void forEachSelected (Show& show, const std::vector<int>& sel, Fn&& fn)
 }
 
 //==============================================================================
+// LookPad: a look as a little picture of the rig
+
+/** Draws a look's preview: a dark stage, every light where it stands (the stage view's places), lit ones in their
+    colour with a short beam and a glow, the others as dim outlines so the rig still shows. */
+static juce::Image drawLookPicture (const LookPreview& pv, int w, int h, float scale, bool glass)
+{
+    const int pw = juce::jmax (1, juce::roundToInt ((float) w * scale)), ph = juce::jmax (1, juce::roundToInt ((float) h * scale));
+    juce::Image img (juce::Image::ARGB, pw, ph, true);
+    juce::Graphics g (img);
+    g.addTransform (juce::AffineTransform::scale (scale));
+    const auto area = juce::Rectangle<float> ((float) w, (float) h);
+
+    // the stage: a dark room with a floor, as the stage view
+    {
+        juce::Path room;
+        room.addRoundedRectangle (area, glass ? 6.0f : 1.0f);
+        g.reduceClipRegion (room);
+        g.setColour (juce::Colour (0xff060505));
+        g.fillRect (area);
+        const float floorY = area.getHeight() * 0.80f;
+        g.setColour (juce::Colour (glass ? 0xff14161c : 0xff160e06));
+        g.fillRect (area.withTop (floorY));
+    }
+
+    const auto stage = area.reduced (area.getWidth() * 0.07f, area.getHeight() * 0.08f);
+    const float dot = juce::jlimit (1.6f, 4.5f, area.getWidth() * 0.042f);
+    auto place = [&] (const LookPreview::Light& l) { return juce::Point<float> (stage.getX() + l.x * stage.getWidth(), stage.getY() + l.y * stage.getHeight()); };
+
+    // a hazer lit: a little haze over everything
+    float haze = 0.0f;
+    for (const auto& l : pv.lights) if (l.shape == FixtureShape::Haze) haze = juce::jmax (haze, l.level);
+
+    // beams first (a head that sweeps: the fan it sweeps)
+    for (const auto& l : pv.lights)
+    {
+        if (! l.beam || l.level <= 0.02f) continue;
+        const auto o = place (l);
+        const float len = area.getHeight() * (l.shape == FixtureShape::Wash ? 0.5f : 0.62f) * l.reach;
+        const float alpha = juce::jlimit (0.0f, 1.0f, 0.06f + 0.6f * l.level) * (0.8f + 0.4f * haze);
+        auto beamTo = [&] (float deg, float halfWidth)
+        {
+            const float rad = juce::degreesToRadians (deg);
+            const juce::Point<float> dir (std::sin (rad), std::cos (rad)), n (-dir.y, dir.x);
+            const auto end = o + dir * len;
+            const float r0 = l.shape == FixtureShape::Bar ? dot * 2.4f : dot * 0.5f;
+            juce::Path beam;
+            beam.startNewSubPath (o + n * r0);
+            beam.lineTo (end + n * (r0 + halfWidth));
+            beam.lineTo (end - n * (r0 + halfWidth));
+            beam.lineTo (o - n * r0);
+            beam.closeSubPath();
+            return std::pair (beam, end);
+        };
+        const float spread = l.angleMax - l.angleMin;
+        if (spread > 12.0f)
+        {
+            // the range it sweeps, faint, and where it points on average
+            juce::Path fan;
+            const float r = len;
+            fan.startNewSubPath (o);
+            for (int k = 0; k <= 8; ++k)
+            {
+                const float rad = juce::degreesToRadians (juce::jmap ((float) k, 0.0f, 8.0f, l.angleMin, l.angleMax));
+                fan.lineTo (o + juce::Point<float> (std::sin (rad), std::cos (rad)) * r);
+            }
+            fan.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (l.colour.withAlpha (alpha * 0.45f), o, l.colour.withAlpha (0.0f), o.translated (0, r), true));
+            g.fillPath (fan);
+        }
+        auto [beam, end] = beamTo (l.angle, len * 0.16f);
+        g.setGradientFill (juce::ColourGradient (l.colour.withAlpha (alpha), o, l.colour.withAlpha (0.0f), end, false));
+        g.fillPath (beam);
+    }
+
+    // the lights: lit ones glow in their colour, the others are dim outlines
+    for (const auto& l : pv.lights)
+    {
+        if (l.shape == FixtureShape::Haze) continue;
+        const auto c = place (l);
+        const bool lit = l.level > 0.02f;
+        // how bright it is shows: a dim glow is a dim dot, a light at full glows
+        const float shine = std::sqrt (juce::jlimit (0.0f, 1.0f, l.level));
+        const auto body = lit ? l.colour.withMultipliedBrightness (0.15f + 0.85f * shine) : juce::Colour (0xff2c2a28);
+        if (lit)
+        {
+            const float gr = dot * (1.8f + 2.0f * l.level);
+            g.setGradientFill (juce::ColourGradient (l.colour.withAlpha (0.6f * l.level), c, l.colour.withAlpha (0.0f), c.translated (gr, 0), true));
+            g.fillEllipse (juce::Rectangle<float> (gr * 2, gr * 2).withCentre (c));
+        }
+        juce::Path shape;
+        if (l.shape == FixtureShape::Bar)
+        {
+            shape.addRoundedRectangle (juce::Rectangle<float> (dot * 5.0f, dot * 1.2f).withCentre ({}), dot * 0.4f);
+            shape.applyTransform (juce::AffineTransform::rotation (juce::degreesToRadians (l.rotation)).translated (c));
+        }
+        else if (l.shape == FixtureShape::MovingHead)
+            shape.addRoundedRectangle (juce::Rectangle<float> (dot * 2.0f, dot * 2.4f).withCentre (c), dot * 0.7f);
+        else if (l.shape == FixtureShape::Strobe)
+            shape.addRectangle (juce::Rectangle<float> (dot * 2.6f, dot * 1.4f).withCentre (c));
+        else
+            shape.addEllipse (juce::Rectangle<float> (dot * 2.0f, dot * 2.0f).withCentre (c));
+        g.setColour (body);
+        g.fillPath (shape);
+        g.setColour (lit ? l.colour.withMultipliedBrightness (0.4f + 0.6f * shine).withAlpha (0.5f + 0.5f * shine) : juce::Colour (0xff6a6560));
+        g.strokePath (shape, juce::PathStrokeType (lit ? 0.8f : 0.7f));
+    }
+
+    if (haze > 0.05f)
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.06f * haze));
+        g.fillRect (area);
+    }
+
+    // a look that moves: a little wave in the corner
+    if (pv.moves)
+    {
+        const float s = juce::jlimit (5.0f, 9.0f, area.getWidth() * 0.12f);
+        const auto o = juce::Point<float> (area.getRight() - s - 2.0f, area.getY() + 3.0f + s * 0.25f);
+        juce::Path wave;
+        wave.startNewSubPath (o);
+        for (int k = 1; k <= 12; ++k)
+            wave.lineTo (o.x + s * (float) k / 12.0f, o.y + s * 0.25f * std::sin ((float) k / 12.0f * juce::MathConstants<float>::twoPi));
+        g.setColour (juce::Colours::white.withAlpha (0.7f));
+        g.strokePath (wave, juce::PathStrokeType (1.0f));
+    }
+    return img;
+}
+
+void LookPad::setLook (uint64_t k, const LookPreview& pv, bool nothingHere, bool moodDimmed)
+{
+    if (hasLook && k == key && nothingHere == nothing && moodDimmed == offMood) return;
+    preview = pv;
+    key = k;
+    hasLook = true;
+    nothing = nothingHere;
+    offMood = moodDimmed;
+    repaint();
+}
+
+void LookPad::paintButton (juce::Graphics& g, bool over, bool down)
+{
+    const bool on = getToggleState();
+    getLookAndFeel().drawButtonBackground (g, *this, findColour (on ? buttonOnColourId : buttonColourId), over, down);
+
+    const bool glass = isPlain();   // (the Plain theme draws the pictures as Glass did: rounded, its own dark)
+    auto r = getLocalBounds().reduced (glass ? 4 : 3);
+    const auto lines = juce::StringArray::fromLines (getButtonText());
+    const auto name = lines[0];
+    const auto note = lines[1];
+    const bool empty = ! hasLook || preview.lights.empty();
+    const float fade = offMood ? 0.3f : 1.0f;
+
+    // the name under the picture: up to two lines, as big as fits
+    const int textH = juce::jlimit (13, 26, r.getHeight() * 30 / 100);
+    auto textArea = r.removeFromBottom (textH).toFloat();
+    auto col = findColour (on ? juce::TextButton::textColourOnId : juce::TextButton::textColourOffId).withMultipliedAlpha (fade);
+    if (nothing && ! on) col = colours::dim.withMultipliedAlpha (fade);
+    {
+        float size = 14.0f;
+        auto fontAt = [] (float sz) { return fonts::display (sz); };   // (the body font at these sizes, in both themes)
+        auto linesAt = [&] (float sz)
+        {
+            int n = 0;
+            juce::StringArray words;
+            words.addTokens (name, " ", "");
+            for (auto& w : words) if (juce::GlyphArrangement::getStringWidth (fontAt (sz), w) > textArea.getWidth()) return 99;
+            n = juce::jmax (1, (int) std::ceil (juce::GlyphArrangement::getStringWidth (fontAt (sz), name) / juce::jmax (1.0f, textArea.getWidth() - 2.0f)));
+            return n;
+        };
+        while (size > 8.5f && (float) linesAt (size) * fontAt (size).getHeight() * 1.05f > textArea.getHeight()) size -= 0.5f;
+        g.setFont (fontAt (size));
+        drawGlowText (g, name, textArea, juce::Justification::centred, col, 2, ! offMood, 0.8f);
+    }
+
+    // the picture
+    auto pic = r.withTrimmedBottom (1);
+    if (empty || pic.getWidth() < 8 || pic.getHeight() < 8)
+    {
+        if (note.isNotEmpty())
+        {
+            g.setFont (fonts::mono (10.0f));
+            g.setColour (colours::dim.withMultipliedAlpha (0.8f * fade));
+            g.drawText (note, pic, juce::Justification::centred, false);
+        }
+        return;
+    }
+    const float scale = juce::jmax (1.0f, (float) g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (picture.isNull() || pictureKey != key || pictureGlass != glass
+        || picture.getWidth() != juce::roundToInt ((float) pic.getWidth() * scale) || picture.getHeight() != juce::roundToInt ((float) pic.getHeight() * scale))
+    {
+        picture = drawLookPicture (preview, pic.getWidth(), pic.getHeight(), scale, glass);
+        pictureKey = key;
+        pictureGlass = glass;
+    }
+    g.setOpacity ((nothing ? 0.35f : 1.0f) * fade);
+    g.drawImage (picture, pic.toFloat());
+    g.setOpacity (1.0f);
+
+    // the note (or the factory place) in the corner, small
+    if (note.isNotEmpty() && pic.getHeight() >= 48)
+    {
+        g.setFont (fonts::mono (9.5f));
+        g.setColour (juce::Colours::white.withAlpha (0.55f * fade));
+        g.drawText (note, pic.reduced (3, 1), juce::Justification::topLeft, false);
+    }
+    if (nothing)
+    {
+        g.setFont (fonts::mono (10.0f));
+        g.setColour ((on ? findColour (juce::TextButton::textColourOnId) : adviceColour()).withMultipliedAlpha (fade));
+        g.drawFittedText ("lights\nnothing", pic, juce::Justification::centred, 2);
+    }
+}
+
+//==============================================================================
 PresetPanel::PresetPanel (HedronProcessor& p, UiState& s) : processor (p), state (s)
 {
     styleHeading (title, "Library");
@@ -63,10 +277,28 @@ PresetPanel::PresetPanel (HedronProcessor& p, UiState& s) : processor (p), state
         btn->onClick = [this, b] { state.bank = b; refresh(); };   // just show the bank; don't re-follow the active look
         addAndMakeVisible (btn);
     }
+    starterLine.setText ("16 looks for a whole show, on any rig", juce::dontSendNotification);
+    starterLine.setFont (fonts::mono (12.0f));
+    starterLine.setColour (juce::Label::textColourId, colours::dim);
+    starterLine.setJustificationType (juce::Justification::centred);
+    addChildComponent (starterLine);
+
+    // mood chips: the looks of the page that aren't like that are dimmed (they keep their places: a pad is a MIDI note)
+    static const char* moodTips[] = { "All looks.", "Calm looks: dim and still, for quiet parts.", "Colour looks: one colour, calm to mid, or two colours.",
+                                      "Hits: bright, or moving with the beat (pulses, chases), for a chorus.", "Looks that strobe: use them once." };
+    for (int m = 0; m < 5; ++m)
+    {
+        auto* chip = moodButtons.add (new juce::TextButton (moodName ((LookMood) m)));
+        chip->setClickingTogglesState (false);
+        chip->setTooltip (moodTips[m]);
+        chip->setTitle ("Mood: " + moodName ((LookMood) m));
+        chip->onClick = [this, m] { state.libraryMood = m; refresh(); };
+        addAndMakeVisible (chip);
+    }
 
     for (int i = 0; i < kPadsPerBank; ++i)
     {
-        auto* pad = pads.add (new juce::TextButton());
+        auto* pad = pads.add (new LookPad());
         pad->onClick = [this, i]
         {
             const int idx = padIndex (i);
@@ -143,13 +375,15 @@ PresetPanel::PresetPanel (HedronProcessor& p, UiState& s) : processor (p), state
     hint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hint);
 
+    starterSet.setTooltip ("Sixteen factory looks that make a whole show on any rig, from the dark intro to the blackout. Start here.");
     factorySet.setTooltip ("The looks that come with Hedron (regenerated with the shows). Locked unless you allow editing.");
     userSet.setTooltip ("Your own looks: 128 more slots that nothing overwrites. Songs and flash pads can use them like any look.");
-    for (auto* b : { &factorySet, &userSet })
+    for (auto* b : { &starterSet, &factorySet, &userSet })
     {
         b->setClickingTogglesState (false);
         addAndMakeVisible (b);
     }
+    starterSet.onClick = [this] { showStarter(); };
     factorySet.onClick = [this] { showSet (false); };
     userSet.onClick = [this] { showSet (true); };
     toMine.setTooltip ("Copies this look into the first empty slot of My looks and opens it there, ready to change.");
@@ -179,12 +413,39 @@ PresetPanel::PresetPanel (HedronProcessor& p, UiState& s) : processor (p), state
     lockNote.setJustificationType (juce::Justification::topLeft);
     addChildComponent (lockNote);
 
+    // a new user (nothing in My looks yet but what Hedron made itself) starts on the Starter page
+    if (! state.libraryPicked)
+        state.starterLibrary = processor.readShow ([] (const Show& sh)
+        {
+            for (int i = kNumPresets; i < kAllPresets; ++i)
+            {
+                const auto& pr = sh.presets[(size_t) i];
+                if (! pr.isEmpty() && ! pr.autoMade && ! pr.name.endsWith ("(hits)")) return false;
+            }
+            return true;
+        });
+
     refresh();
+}
+
+int PresetPanel::padIndex (int i) const
+{
+    if (state.starterLibrary) return starterLooks()[(size_t) i].index;
+    return state.libraryBase() + state.bank * kPadsPerBank + i;
 }
 
 void PresetPanel::showSet (bool user)
 {
     state.userLibrary = user;
+    state.starterLibrary = false;
+    state.libraryPicked = true;
+    refresh();
+}
+
+void PresetPanel::showStarter()
+{
+    state.starterLibrary = true;
+    state.libraryPicked = true;
     refresh();
 }
 
@@ -207,6 +468,7 @@ void PresetPanel::copyToMyLooks (int idx)
     }
     processor.selectLibraryPreset (target);
     state.userLibrary = true;
+    state.starterLibrary = false;
     state.bank = (target % kNumPresets) / kPadsPerBank;
     shownActive = -2;
     refresh();
@@ -221,15 +483,24 @@ void PresetPanel::resized()
     r.removeFromTop (4);
     {
         auto sets = r.removeFromTop (28);
-        factorySet.setBounds (sets.removeFromLeft (sets.getWidth() / 2).reduced (1, 0));
+        const int third = sets.getWidth() / 3;
+        starterSet.setBounds (sets.removeFromLeft (third).reduced (1, 0));
+        factorySet.setBounds (sets.removeFromLeft (third).reduced (1, 0));
         userSet.setBounds (sets.reduced (1, 0));
     }
     r.removeFromTop (6);
     bankLabel.setVisible (false);   // the A-H row explains itself
     auto bankRow = r.removeFromTop (26);
+    starterLine.setBounds (bankRow);
     const int bw = bankRow.getWidth() / kBanks;
     for (auto* b : bankButtons) b->setBounds (bankRow.removeFromLeft (bw).reduced (1));
-    r.removeFromTop (8);
+    r.removeFromTop (4);
+    {
+        auto moodRow = r.removeFromTop (22);
+        const int mw = moodRow.getWidth() / moodButtons.size();
+        for (auto* b : moodButtons) b->setBounds (moodRow.removeFromLeft (mw).reduced (1, 0));
+    }
+    r.removeFromTop (6);
 
     // everything under the pads, from the bottom up; the pads get what's left (up to 72 px each)
     auto bottom = r;
@@ -243,32 +514,43 @@ void PresetPanel::resized()
     }
     {
         // whether the look follows the rig, and the lock
-        auto rigRow = bottom.removeFromBottom (54);
+        auto rigRow = bottom.removeFromBottom (fieldsShown ? 54 : 32);   // the lock: only for looks of mine
         rigLine.setBounds (rigRow.removeFromTop (30));   // (two lines for a long reason)
         keepAsMade.setBounds (rigRow.removeFromTop (22));
         bottom.removeFromBottom (2);
     }
-    auto buttons = bottom.removeFromBottom (28).reduced (0, 1);
-    const int w = buttons.getWidth() / 3;
-    copyButton.setBounds (buttons.removeFromLeft (w).reduced (2, 0));
-    pasteButton.setBounds (buttons.removeFromLeft (w).reduced (2, 0));
-    clearButton.setBounds (buttons.reduced (2, 0));
-    bottom.removeFromBottom (4);
+    // the look's name, fade and Copy/Paste/Clear: only for a look that can be changed (a locked factory look can't:
+    // its pads get the room, so the pictures are big enough to read)
+    for (juce::Component* c : { (juce::Component*) &copyButton, (juce::Component*) &pasteButton, (juce::Component*) &clearButton,
+                                (juce::Component*) &fadeMode, (juce::Component*) &fadeSlider, (juce::Component*) &fadeLabel,
+                                (juce::Component*) &nameEditor, (juce::Component*) &nameLabel })
+        c->setVisible (fieldsShown);
+    if (fieldsShown)
     {
-        auto fadeRow = bottom.removeFromBottom (24);
-        fadeMode.setBounds (fadeRow.removeFromLeft (fadeRow.getWidth() * 55 / 100));
-        fadeRow.removeFromLeft (6);
-        fadeSlider.setBounds (fadeRow);
+        auto buttons = bottom.removeFromBottom (28).reduced (0, 1);
+        const int w = buttons.getWidth() / 3;
+        copyButton.setBounds (buttons.removeFromLeft (w).reduced (2, 0));
+        pasteButton.setBounds (buttons.removeFromLeft (w).reduced (2, 0));
+        clearButton.setBounds (buttons.reduced (2, 0));
+        bottom.removeFromBottom (4);
+        {
+            auto fadeRow = bottom.removeFromBottom (24);
+            fadeMode.setBounds (fadeRow.removeFromLeft (fadeRow.getWidth() * 55 / 100));
+            fadeRow.removeFromLeft (6);
+            fadeSlider.setBounds (fadeRow);
+        }
+        fadeLabel.setBounds (bottom.removeFromBottom (16));
+        bottom.removeFromBottom (4);
+        nameEditor.setBounds (bottom.removeFromBottom (26));
+        nameLabel.setBounds (bottom.removeFromBottom (16));
     }
-    fadeLabel.setBounds (bottom.removeFromBottom (16));
-    bottom.removeFromBottom (4);
-    nameEditor.setBounds (bottom.removeFromBottom (26));
-    nameLabel.setBounds (bottom.removeFromBottom (16));
     bottom.removeFromBottom (8);
 
-    const int padSize = juce::jmax (36, juce::jmin (r.getWidth() / 4, 72, bottom.getHeight() / 4));
+    // four across the width; as tall as the room allows (a little taller than wide at most), 36 px at the least
+    const int padW = r.getWidth() / 4;
+    const int padH = juce::jlimit (36, juce::jmax (36, padW * 11 / 10), bottom.getHeight() / 4);
     for (int i = 0; i < kPadsPerBank; ++i)
-        pads[i]->setBounds (r.getX() + (i % 4) * padSize, r.getY() + (i / 4) * padSize, padSize, padSize);
+        pads[i]->setBounds (r.getX() + (i % 4) * padW, r.getY() + (i / 4) * padH, padW, padH);
 }
 
 void PresetPanel::loadActiveIntoFields()
@@ -293,40 +575,39 @@ void PresetPanel::loadActiveIntoFields()
 void PresetPanel::refresh()
 {
     const int active = processor.getEngine().getActivePreset();
-    const int firstNote = processor.readShow ([] (const Show& sh) { return sh.midiIn.firstNote; });
 
     for (int b = 0; b < kBanks; ++b)
+    {
         bankButtons[b]->setToggleState (b == state.bank, juce::dontSendNotification);
-    factorySet.setToggleState (! state.userLibrary, juce::dontSendNotification);
-    userSet.setToggleState (state.userLibrary, juce::dontSendNotification);
+        bankButtons[b]->setVisible (! state.starterLibrary);
+    }
+    starterLine.setVisible (state.starterLibrary);
+    for (int m = 0; m < moodButtons.size(); ++m) moodButtons[m]->setToggleState (m == state.libraryMood, juce::dontSendNotification);
+    starterSet.setToggleState (state.starterLibrary, juce::dontSendNotification);
+    factorySet.setToggleState (! state.starterLibrary && ! state.userLibrary, juce::dontSendNotification);
+    userSet.setToggleState (! state.starterLibrary && state.userLibrary, juce::dontSendNotification);
     unlockFactory.setToggleState (state.factoryUnlocked, juce::dontSendNotification);
 
     // the active look's fields: read-only while it's a locked factory look
     const bool locked = state.isLocked (active);
+    if (fieldsShown == locked) { fieldsShown = ! locked; resized(); }
     for (juce::Component* c : { (juce::Component*) &nameEditor, (juce::Component*) &fadeMode, (juce::Component*) &pasteButton, (juce::Component*) &clearButton })
         c->setEnabled (! locked);
     fadeSlider.setEnabled (! locked && fadeMode.getSelectedItemIndex() <= 0);
     toMine.setVisible (! isUserPreset (active));
-    lockNote.setVisible (locked);
-    hint.setVisible (! locked);
+
+
+    refreshPads (active);
     refreshRigLine (active);
-
-    for (int i = 0; i < kPadsPerBank; ++i)
-    {
-        const int idx = padIndex (i);
-        auto [name, empty] = processor.readShow ([idx] (const Show& sh) { return std::pair (sh.presets[(size_t) idx].name, sh.presets[(size_t) idx].isEmpty()); });
-
-        const int note = firstNote + idx;
-        juce::String text = name.isNotEmpty() ? name : presetLabel (idx);
-        if (isUserPreset (idx) && name.isNotEmpty()) text << "\n" << presetLabel (idx);
-        else if (note <= 127) text << "\n" << juce::MidiMessage::getMidiNoteName (note, true, true, 4);
-
-        auto* pad = pads[i];
-        if (pad->getButtonText() != text) pad->setButtonText (text);
-        pad->setToggleState (idx == active, juce::dontSendNotification);
-        pad->setColour (juce::TextButton::buttonColourId, empty ? colours::panel : colours::panelHi.brighter (0.15f));
-        pad->setColour (juce::TextButton::textColourOffId, empty ? colours::dim : colours::text);
-    }
+    // the note under the library: looks that light nothing here come first (the lock shows in the hidden fields and
+    // the Copy to My looks button), then the lock, then how to use the library
+    lockNote.setVisible (locked && nothingOnPage == 0);
+    hint.setVisible (! locked || nothingOnPage > 0);
+    if (nothingOnPage > 0)
+        hint.setText ("Dimmed: " + juce::String (nothingOnPage) + (nothingOnPage == 1 ? " look lights" : " looks light")
+                      + " nothing on this rig. Point at one to see why.", juce::dontSendNotification);
+    else
+        hint.setText ("Click a look to see and edit it. Drag looks into a song's parts. Right-click a pad for more.", juce::dontSendNotification);
 
     if (active != shownActive)
     {
@@ -334,12 +615,103 @@ void PresetPanel::refresh()
         loadActiveIntoFields();
         const bool activeUser = isUserPreset (active);
         const int activeBank = (active % kNumPresets) / kPadsPerBank;
-        if ((activeBank != state.bank || activeUser != state.userLibrary) && ! isMouseOverOrDragging (true))
+        const bool shown = state.starterLibrary ? starterSlot (active) >= 0 : (activeBank == state.bank && activeUser == state.userLibrary);
+        if (! shown && ! isMouseOverOrDragging (true))
         {
             state.bank = activeBank;
             state.userLibrary = activeUser;
+            state.starterLibrary = false;
             refresh();
         }
+    }
+}
+
+void PresetPanel::refreshPads (int active)
+{
+    const int firstNote = processor.readShow ([] (const Show& sh) { return sh.midiIn.firstNote; });
+    const int patch = processor.getPatchVersion();
+    const int mood = state.libraryMood;
+    nothingOnPage = 0;
+
+    for (int i = 0; i < kPadsPerBank; ++i)
+    {
+        const int idx = padIndex (i);
+        struct PadInfo { juce::String name, tip; bool empty = true; uint64_t key = 0; };
+        // what the pad shows, and its key: the look's channels on this rig and the rig's lights (where they stand)
+        auto info = processor.readShow ([idx, patch] (const Show& sh)
+        {
+            PadInfo in;
+            const auto& pr = sh.presets[(size_t) idx];
+            in.name = pr.name;
+            in.empty = pr.isEmpty();
+            uint64_t h = 1469598103934665603ull;
+            auto mix = [&h] (const void* data, size_t n)
+            {
+                for (size_t k = 0; k < n; ++k) { h ^= ((const uint8_t*) data)[k]; h *= 1099511628211ull; }
+            };
+            mix (&idx, sizeof (idx));
+            mix (&patch, sizeof (patch));
+            for (const auto& f : sh.fixtures)
+            {
+                const float place[] = { f.x, f.y, f.aim, f.rotation, (float) f.typeIndex, (float) f.firstChannel(),
+                                        f.faceAudience ? 1.0f : 0.0f, f.faceBand ? 1.0f : 0.0f };
+                mix (place, sizeof (place));
+                if (const auto* t = sh.typeOf (f))
+                    for (int c = 0; c < t->numChannels(); ++c)
+                        if (const int ch = f.firstChannel() + c; juce::isPositiveAndBelow (ch, kChannels))
+                        {
+                            const auto& fx = pr.fx[(size_t) ch];
+                            const float fxv[] = { (float) fx.shape, (float) fx.high, fx.rate, fx.phase };
+                            mix (&pr.values[(size_t) ch], 1);
+                            mix (fxv, sizeof (fxv));
+                        }
+            }
+            mix (&in.empty, sizeof (in.empty));
+            in.key = h;
+            return in;
+        });
+
+        auto& c = padCache[idx];
+        if (c.key != info.key || ! c.valid)
+        {
+            processor.readShow ([&] (const Show& sh)
+            {
+                const auto& pr = sh.presets[(size_t) idx];
+                c.preview = info.empty ? LookPreview {} : previewLook (sh, pr);
+                const auto reach = info.empty ? LookReach {} : lookReach (sh, idx, c.preview);
+                c.nothing = reach.nothing;
+                c.note = reach.note();
+                c.moods = 0;
+                for (int m = 1; m < 5; ++m)
+                    if (! info.empty && lookHasMood (sh, pr, (LookMood) m)) c.moods |= 1 << m;
+                return 0;
+            });
+            c.key = info.key;
+            c.valid = true;
+        }
+
+        const int note = firstNote + idx;
+        const int starter = state.starterLibrary ? i : -1;
+        juce::String name = starter >= 0 ? juce::String (starterLooks()[(size_t) i].name)
+                                         : info.name.isNotEmpty() ? info.name : presetLabel (idx);
+        juce::String text = name;
+        if (starter >= 0 || (isUserPreset (idx) && info.name.isNotEmpty())) text << "\n" << presetLabel (idx);
+        else if (note <= 127) text << "\n" << juce::MidiMessage::getMidiNoteName (note, true, true, 4);
+
+        juce::String tip;
+        if (starter >= 0) tip << starterLooks()[(size_t) i].use << " (" << presetLabel (idx) << " " << info.name << ")";
+        else if (! info.empty) tip << presetLabel (idx) << " " << name << (note <= 127 ? ", note " + juce::MidiMessage::getMidiNoteName (note, true, true, 4) : juce::String());
+        if (c.nothing) tip << (tip.isNotEmpty() ? ". " : "") << c.note << ".";
+
+        auto* pad = pads[i];
+        if (pad->getButtonText() != text) pad->setButtonText (text);
+        if (pad->getTooltip() != tip) pad->setTooltip (tip);
+        pad->setToggleState (idx == active, juce::dontSendNotification);
+        pad->setColour (juce::TextButton::buttonColourId, info.empty ? colours::panel : colours::panelHi.brighter (0.15f));
+        pad->setColour (juce::TextButton::textColourOffId, info.empty ? colours::dim : colours::text);
+        const bool offMood = mood > 0 && ! info.empty && (c.moods & (1 << mood)) == 0;
+        pad->setLook (c.key, c.preview, c.nothing, offMood || (mood > 0 && info.empty));
+        if (c.nothing) ++nothingOnPage;
     }
 }
 
@@ -394,9 +766,18 @@ void PresetPanel::refreshRigLine (int active)
         }
         return in;
     });
-    if (rigLine.getText() != info.text) rigLine.setText (info.text, juce::dontSendNotification);
-    rigLine.setTooltip (info.tip);
-    rigLine.setColour (juce::Label::textColourId, info.tone == 1 ? colours::ok : info.tone == 2 ? adviceColour() : colours::dim);
+    auto text = info.text;
+    auto tip = info.tip;
+    int tone = info.tone;
+    if (const auto it = padCache.find (active); it != padCache.end() && it->second.valid && it->second.nothing && ! text.contains ("dark on this rig"))
+    {
+        text = it->second.note;
+        tip = it->second.note + ". " + tip;
+        tone = 2;
+    }
+    if (rigLine.getText() != text) rigLine.setText (text, juce::dontSendNotification);
+    rigLine.setTooltip (tip);
+    rigLine.setColour (juce::Label::textColourId, tone == 1 ? colours::ok : tone == 2 ? adviceColour() : colours::dim);
     keepAsMade.setVisible (info.user && info.text.isNotEmpty());
     keepAsMade.setToggleState (info.keep, juce::dontSendNotification);
 }
@@ -569,7 +950,7 @@ struct ChannelPanel::Row : public juce::Component
             g.setColour (colours::accent);
             g.fillRect (0, 0, 3, getHeight());
         }
-        g.setColour (colours::outline);
+        g.setColour (colours::divider);
         g.fillRect (0, getHeight() - 1, getWidth(), 1);
     }
 
@@ -583,7 +964,7 @@ struct ChannelPanel::Row : public juce::Component
 
 ChannelPanel::ChannelPanel (HedronProcessor& p, UiState& s) : processor (p), state (s)
 {
-    lockNote.setText ("Factory look: locked. In the Library, Copy to My looks to change it (or allow editing factory looks).",
+    lockNote.setText ("Factory look (locked): Library > Copy to My looks to change it.",
                       juce::dontSendNotification);
     lockNote.setFont (fonts::mono (12.0f));
     lockNote.setColour (juce::Label::textColourId, colours::hot);
@@ -606,6 +987,7 @@ ChannelPanel::ChannelPanel (HedronProcessor& p, UiState& s) : processor (p), sta
         auto* b = swatches.add (new juce::TextButton());
         b->setColour (juce::TextButton::buttonColourId, juce::Colour (w.argb));
         b->setTooltip (w.tip);
+        markTrueColour (*b);   // the CRT overlay leaves the colours as they are
         b->onClick = [this, c = juce::Colour (w.argb), white = w.white] { applyColour (c, white); };
         addAndMakeVisible (b);
     }

@@ -581,7 +581,8 @@ void AppEngine::audioDeviceIOCallbackWithContext (const float* const* in, int nu
         buffer.clear();
         // a part note the player sent again (after a jump, on PLAY) says nothing about where the part starts
         processor.learnPartStarts.store (! player.chasedInLastBlock(), std::memory_order_relaxed);
-        processor.workLight.store (processor.rehearsalLights.load (std::memory_order_relaxed) && ! player.isPlaying(), std::memory_order_relaxed);
+        processor.rehearsalShowing.store (processor.rehearsalLights.load (std::memory_order_relaxed) && ! player.isPlaying(), std::memory_order_relaxed);
+        followStandStill();
         feedLiveMidi();
         processor.processBlock (buffer, hedronMidi);
         // what comes back is the lights' data as MIDI (the show's output set to "MIDI out of plugin")
@@ -679,6 +680,24 @@ void AppEngine::idleBlock()
         for (const auto meta : idleMidi)
             queue (slot, meta.getMessage(), now, 0);
     idleBlocks.fetch_add (1, std::memory_order_relaxed);
+}
+
+void AppEngine::followStandStill()
+{
+    const bool playing = player.isPlaying();
+    if (playing && ! standStillPlaying) processor.standStill.set (StandStill::Mode::Show);   // PLAY: the show
+    standStillPlaying = playing;
+    if (const int n = player.waitStops(); n != standStillWaits)
+    {
+        standStillWaits = n;
+        if (! playing)
+            switch (player.lastWaitEnd())
+            {
+                case SongEnd::Between:  processor.standStill.set (StandStill::Mode::Between); break;
+                case SongEnd::Blackout: processor.standStill.set (StandStill::Mode::Dark); break;
+                case SongEnd::Hold:     break;   // the song's last look stays, as it is
+            }
+    }
 }
 
 void AppEngine::feedLiveMidi()

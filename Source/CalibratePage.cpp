@@ -247,6 +247,62 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
     nextStep.setColour (juce::TextButton::buttonColourId, colours::accent);
     nextStep.setColour (juce::TextButton::textColourOffId, colours::ink);
 
+    // ---- brightness per kind of light ----
+    styleHeading (trimTitle, "Brightness");
+    trimHint.setText ("Each kind of light brighter or darker than the looks make it, here: in a small club the front "
+                      "down, the back up. After the looks and pads, before the master. Double-click: 100 %.", juce::dontSendNotification);
+    // ---- head positions ----
+    styleHeading (posTitle, "Head positions");
+    posHint.setText ("Where the moving heads point, by name. Aim each head at each spot once per room: looks and pads "
+                     "that use a position (and made looks, once a position is aimed) land there.", juce::dontSendNotification);
+    for (auto* l : { &trimHint, &posHint, &aimText, &aimReadout })
+    {
+        l->setFont (fonts::mono (12.5f));
+        l->setColour (juce::Label::textColourId, l == &aimText ? colours::text : colours::dim);
+        l->setJustificationType (juce::Justification::topLeft);
+        l->setMinimumHorizontalScale (1.0f);
+    }
+    aimTitle.setFont (fonts::display (22.0f));
+    aimTitle.setColour (juce::Label::textColourId, colours::bright);
+    styleSectionLabel (aimTiltLbl, "Tilt");
+    styleSectionLabel (aimPanLbl, "Pan");
+    for (auto* c : { (juce::Component*) &trimTitle, (juce::Component*) &trimHint, (juce::Component*) &posTitle, (juce::Component*) &posHint,
+                     (juce::Component*) &aimTitle, (juce::Component*) &aimText, (juce::Component*) &aimReadout, (juce::Component*) &aimTiltLbl,
+                     (juce::Component*) &aimPanLbl, (juce::Component*) &addPosition, (juce::Component*) &aimDone, (juce::Component*) &posHelp })
+        content.addAndMakeVisible (c);
+    for (int k = 0; k < 2; ++k)
+    {
+        const bool pan = k == 1;
+        for (int amount : { -10, -1, 1, 10 })
+        {
+            auto* b = (pan ? aimPanNudges : aimTiltNudges).add (new juce::TextButton ((amount > 0 ? "+" : juce::String()) + juce::String (amount)));
+            b->setTitle (juce::String (pan ? "Aim pan " : "Aim tilt ") + (amount > 0 ? "+" : "") + juce::String (amount));
+            b->setTooltip (juce::String (pan ? "Pan" : "Tilt") + (std::abs (amount) == 1 ? ": a small step" : ": a big step") + " for the head picked above");
+            b->onClick = [this, pan, amount] { nudgeAim (pan, amount); };
+            content.addAndMakeVisible (b);
+        }
+    }
+    addPosition.setTooltip ("A new head position (up to 8).");
+    addPosition.onClick = [this]
+    {
+        juce::String made;
+        processor.editShow ([&made] (Show& sh)
+        {
+            if (sh.headPositions.size() >= kMaxHeadPositions) return;
+            juce::String name = "Position";
+            for (int n = 2; sh.headPosition (name).isNotEmpty(); ++n) name = "Position " + juce::String (n);
+            sh.headPositions.add (name);
+            made = name;
+        });
+        rebuildPositionRows();
+        if (made.isNotEmpty()) if (auto* r = posRows.getLast()) r->label.showEditor();
+    };
+    aimDone.setColour (juce::TextButton::buttonColourId, colours::accent);
+    aimDone.setColour (juce::TextButton::textColourOffId, colours::ink);
+    aimDone.onClick = [this] { startAiming ({}); };
+    posHelp.setTooltip ("Open the manual at Head positions.");
+    posHelp.onClick = [this] { if (onHelp) onHelp ("head-positions"); };
+
     hint.setText ("Select lights in the stage view. Turn on Test and look at the real lights while you adjust. "
                   "Colour: lower the channel that's too strong until White looks white. Moving heads: set the range "
                   "from the manual (only for the stage view). Use the alignment steps above for where the heads point. Limits keep a head from pointing "
@@ -259,6 +315,8 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
 
     state.addChangeListener (this);
     rebuildHeadButtons();
+    rebuildTrimRows();
+    rebuildPositionRows();
     setStep (0);
     load();
 }
@@ -335,6 +393,65 @@ void CalibratePage::resized()
     }
     a.removeFromTop (12);
 
+    // brightness per kind of light
+    trimTitle.setBounds (line (22));
+    trimHint.setBounds (line (46));
+    for (auto* tr : trimRows)
+    {
+        auto ln = line (24);
+        tr->label.setBounds (ln.removeFromLeft (110));
+        tr->slider.setBounds (ln);
+        auto names = line (16);
+        names.removeFromLeft (110);
+        tr->lights.setBounds (names);
+    }
+    a.removeFromTop (12);
+
+    // head positions
+    {
+        auto ln = line (24);
+        posHelp.setBounds (ln.removeFromRight (64));
+        posTitle.setBounds (ln);
+    }
+    posHint.setBounds (line (46));
+    for (auto* pr : posRows)
+    {
+        auto ln = line (26);
+        pr->remove.setBounds (ln.removeFromRight (26).reduced (1, 0));
+        pr->pad.setBounds (ln.removeFromRight (48).reduced (2, 0));
+        pr->aim.setBounds (ln.removeFromRight (52).reduced (2, 0));
+        pr->label.setBounds (ln.removeFromLeft (110));
+        pr->status.setBounds (ln);
+    }
+    if (addPosition.isVisible()) addPosition.setBounds (line (26).removeFromLeft (130));
+    if (aimingAt.isNotEmpty())
+    {
+        a.removeFromTop (4);
+        aimTitle.setBounds (line (26));
+        aimText.setBounds (line (64));
+        if (! aimHeadButtons.isEmpty())
+        {
+            auto ln = line (30);
+            const int bw = ln.getWidth() / aimHeadButtons.size();
+            for (auto* b : aimHeadButtons) b->setBounds (ln.removeFromLeft (bw).reduced (2, 0));
+        }
+        auto nudgeRow = [&] (juce::Label& lbl, juce::OwnedArray<juce::TextButton>& bs)
+        {
+            auto ln = line (30);
+            lbl.setBounds (ln.removeFromLeft (44));
+            const int bw = ln.getWidth() / bs.size();
+            for (auto* b : bs) b->setBounds (ln.removeFromLeft (bw).reduced (2, 0));
+        };
+        nudgeRow (aimTiltLbl, aimTiltNudges);
+        nudgeRow (aimPanLbl, aimPanNudges);
+        {
+            auto ln = line (32);
+            aimDone.setBounds (ln.removeFromRight (120).reduced (2, 0));
+            aimReadout.setBounds (ln);
+        }
+    }
+    a.removeFromTop (12);
+
     timingTitle.setBounds (line (22));
     row (timingLbl, timing);
     row (stageTimingLbl, stageTiming);
@@ -400,6 +517,13 @@ void CalibratePage::resized()
 
 void CalibratePage::changeListenerCallback (juce::ChangeBroadcaster*)
 {
+    // aiming: a head picked in the stage view is the one the buttons move
+    if (aimingAt.isNotEmpty() && state.selection.size() == 1)
+    {
+        const auto heads = movingHeads();
+        if (std::find (heads.begin(), heads.end(), state.selection.front()) != heads.end() && state.selection.front() != aimHead)
+            pickAimHead (state.selection.front());
+    }
     load();
     applyTest();   // test follows the selection
 }
@@ -419,6 +543,7 @@ void CalibratePage::edit (Fn&& fn)
 
 void CalibratePage::applyTest()
 {
+    if (aimingAt.isNotEmpty()) { aimTest(); return; }   // aiming: the heads stay at the position
     if (testToggle.getToggleState() && ! state.selection.empty())
     {
         processor.setTestPosition ((int) testPan.getValue(), (int) testTilt.getValue());
@@ -527,7 +652,12 @@ void CalibratePage::tick (const DmxFrame& f)
     visualizer.setFrame (f);
 
     if (processor.getPatchVersion() != shownHeadsVersion)
+    {
         rebuildHeadButtons();
+        rebuildTrimRows();
+    }
+    showTrims();
+    if (currentPositionsKey() != positionsKey) rebuildPositionRows();
 
     if (alignStep == 4)   // the check: sweep side to side, the stage view and the real head should move together
     {
@@ -564,8 +694,10 @@ void CalibratePage::rebuildHeadButtons()
         b->onClick = [this, fi] { startAlign (fi); };
         content.addAndMakeVisible (b);
     }
-    if (heads.empty())
-        alignHint.setText ("No moving heads in the patch.", juce::dontSendNotification);
+    alignHint.setText (heads.empty() ? juce::String ("No moving heads in the patch.")
+                                     : juce::String ("Makes each real head point where the stage view shows it. Do it once per head, at the rehearsal "
+                                                     "space, with the lights on. Pick a head:"),
+                       juce::dontSendNotification);
     if (std::find (heads.begin(), heads.end(), alignFixture) == heads.end() && alignStep > 0)
         setStep (0);
     resized();
@@ -573,6 +705,7 @@ void CalibratePage::rebuildHeadButtons()
 
 void CalibratePage::startAlign (int fixture)
 {
+    if (aimingAt.isNotEmpty()) startAiming ({});
     alignFixture = fixture;
     for (int i = 0; i < headButtons.size(); ++i)
         headButtons[i]->setToggleState (movingHeads()[(size_t) i] == fixture, juce::dontSendNotification);
@@ -673,6 +806,317 @@ void CalibratePage::nudge (bool pan, int amount)
         v = juce::jlimit (-255, 255, v + amount);
     }, true);   // rebuilds the output corrections
     sendAlignPosition();
+}
+
+//==============================================================================
+// brightness per kind of light
+
+namespace
+{
+    juce::String trimRoleLabel (FixtureRole r)
+    {
+        switch (r)
+        {
+            case FixtureRole::Back:   return "Back (drums)";
+            case FixtureRole::Bar:    return "Bars";
+            case FixtureRole::Head:   return "Moving heads";
+            case FixtureRole::Centre: return "Centre";
+            case FixtureRole::Front:
+            case FixtureRole::Auto:
+            case FixtureRole::NumRoles: break;
+        }
+        return "Front";
+    }
+}
+
+void CalibratePage::rebuildTrimRows()
+{
+    // one row per kind of light the rig has, with its lights
+    struct Kind { FixtureRole role; juce::StringArray lights; };
+    const auto kinds = processor.readShow ([] (const Show& sh)
+    {
+        std::vector<Kind> out;
+        for (auto role : kTrimRoles)
+        {
+            Kind k { role, {} };
+            for (const auto& f : sh.fixtures)
+            {
+                // (a light with no brightness of its own, a hazer, isn't one the trim changes)
+                const auto* t = sh.typeOf (f);
+                const bool bright = t != nullptr && std::any_of (t->channels.begin(), t->channels.end(),
+                                                                 [] (ChannelKind c) { return c == ChannelKind::Dimmer || isColourKind (c); });
+                if (bright && effectiveRole (f, t) == role) k.lights.add (f.name);
+            }
+            if (! k.lights.isEmpty()) out.push_back (k);
+        }
+        return out;
+    });
+    juce::String key;
+    for (const auto& k : kinds) key << roleName (k.role) << ":" << k.lights.joinIntoString (",") << ";";
+    if (key == trimRowsKey && trimRows.size() == (int) kinds.size()) return;
+    trimRowsKey = key;
+    trimRows.clear();
+    for (const auto& k : kinds)
+    {
+        auto* row = trimRows.add (new TrimRow());
+        row->role = k.role;
+        styleSectionLabel (row->label, trimRoleLabel (k.role));
+        row->lights.setText (k.lights.joinIntoString (", "), juce::dontSendNotification);
+        row->lights.setFont (juce::FontOptions (11.0f));
+        row->lights.setColour (juce::Label::textColourId, colours::dim);
+        row->lights.setMinimumHorizontalScale (0.7f);
+        barSlider (row->slider, 0.0, kMaxTrim * 100.0, 1.0);
+        row->slider.setTextValueSuffix (" %");
+        row->slider.setDoubleClickReturnValue (true, 100.0);
+        row->slider.setTitle (trimRoleLabel (k.role) + " brightness");
+        row->slider.setTooltip ("How bright the " + trimRoleLabel (k.role).toLowerCase() + " lights are here, against what the looks "
+                                "say: below 100 % darker, above brighter (up to full). Double-click: 100 %.");
+        row->slider.onValueChange = [this, row] { setTrim (row->role, (float) row->slider.getValue() / 100.0f); };
+        content.addAndMakeVisible (row->label);
+        content.addAndMakeVisible (row->lights);
+        content.addAndMakeVisible (row->slider);
+    }
+    trimHint.setText (kinds.empty() ? juce::String ("No lights in the patch yet.")
+                                    : juce::String ("Each kind of light brighter or darker than the looks make it, here: in a small club the front "
+                                                    "down, the back up. After the looks and pads, before the master. Double-click: 100 %."),
+                      juce::dontSendNotification);
+    showTrims();
+    resized();
+}
+
+void CalibratePage::showTrims()
+{
+    const auto trims = processor.readShow ([] (const Show& sh) { return sh.trims; });
+    const juce::ScopedValueSetter<bool> sv (loading, true);
+    for (auto* row : trimRows)
+        if (! row->slider.isMouseButtonDown())
+            if (const double v = juce::roundToInt (trims[(size_t) row->role] * 100.0f); std::abs (row->slider.getValue() - v) > 0.01)
+                row->slider.setValue (v, juce::dontSendNotification);
+    juce::String place;
+    if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->placeName) place = hooks->placeName();
+    const auto title = place.isNotEmpty() ? "Brightness at " + place : juce::String ("Brightness");
+    if (trimTitle.getText() != title) trimTitle.setText (title, juce::dontSendNotification);
+}
+
+void CalibratePage::setTrim (FixtureRole role, float value)
+{
+    if (loading) return;
+    Trims now;
+    processor.editShow ([&] (Show& sh)
+    {
+        sh.trims[(size_t) role] = juce::jlimit (0.0f, kMaxTrim, value);
+        now = sh.trims;
+    });
+    // the app: the place in use keeps them (each place its own)
+    if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->trimsHere) hooks->trimsHere (now);
+}
+
+//==============================================================================
+// head positions
+
+juce::String CalibratePage::currentPositionsKey() const
+{
+    return processor.readShow ([] (const Show& sh)
+    {
+        juce::String key = sh.headPositions.joinIntoString ("|");
+        for (const auto& f : sh.fixtures)
+            if (const auto* t = sh.typeOf (f); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0)
+            {
+                key << ";" << f.name;
+                for (const auto& [name, aim] : f.aims) key << "," << name;
+            }
+        return key;
+    });
+}
+
+void CalibratePage::rebuildPositionRows()
+{
+    positionsKey = currentPositionsKey();
+    // (a message about a pad made just now is old once a position was renamed, added or removed)
+    posHint.setText ("Where the moving heads point, by name. Aim each head at each spot once per room: looks and pads "
+                     "that use a position (and made looks, once a position is aimed) land there.", juce::dontSendNotification);
+    struct Info { juce::StringArray names; std::vector<int> aimed; int heads = 0; };
+    const auto info = processor.readShow ([] (const Show& sh)
+    {
+        Info in;
+        in.names = sh.headPositions;
+        for (const auto& name : sh.headPositions)
+        {
+            int n = 0;
+            for (const auto& f : sh.fixtures)
+                if (const auto* t = sh.typeOf (f); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0 && f.aims.count (name) > 0) ++n;
+            in.aimed.push_back (n);
+        }
+        for (const auto& f : sh.fixtures)
+            if (const auto* t = sh.typeOf (f); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0) ++in.heads;
+        return in;
+    });
+
+    posRows.clear();
+    for (int i = 0; i < info.names.size(); ++i)
+    {
+        auto* row = posRows.add (new PosRow());
+        row->name = info.names[i];
+        row->label.setText (row->name, juce::dontSendNotification);
+        row->label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        row->label.setColour (juce::Label::textColourId, row->name == aimingAt ? colours::accent : colours::text);
+        row->label.setEditable (false, true);   // double-click: rename
+        row->label.setTooltip ("Double-click to rename it (the looks and pads that use it follow).");
+        row->label.onTextChange = [this, row]
+        {
+            const auto from = row->name, to = row->label.getText().trim();
+            bool ok = false;
+            processor.editShow ([&] (Show& sh) { ok = sh.renameHeadPosition (from, to); });
+            if (ok && aimingAt == from) aimingAt = to;
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<CalibratePage> (this)] { if (safe != nullptr) safe->rebuildPositionRows(); });
+        };
+        const int aimed = info.aimed[(size_t) i];
+        row->status.setText (info.heads == 0 ? juce::String ("no heads")
+                             : aimed == 0 ? juce::String ("not aimed yet")
+                             : "aimed " + juce::String (aimed) + "/" + juce::String (info.heads),
+                             juce::dontSendNotification);
+        row->status.setFont (fonts::mono (12.0f));
+        row->status.setColour (juce::Label::textColourId, aimed > 0 && aimed == info.heads ? colours::text : colours::dim);
+        row->aim.setTitle ("Aim " + row->name);
+        row->aim.setTooltip ("Point the heads at " + row->name + " and aim each one there.");
+        row->aim.setEnabled (info.heads > 0);
+        row->aim.setClickingTogglesState (false);
+        row->aim.setToggleState (row->name == aimingAt, juce::dontSendNotification);
+        // (later: the rows are made again, this button with them)
+        row->aim.onClick = [safe = juce::Component::SafePointer<CalibratePage> (this), n = row->name]
+        {
+            juce::MessageManager::callAsync ([safe, n] { if (safe != nullptr) safe->startAiming (safe->aimingAt == n ? juce::String() : n); });
+        };
+        row->pad.setTitle ("Pad " + row->name);
+        row->pad.setTooltip ("A flash pad that points the heads at " + row->name + " (only where they point: it goes under the "
+                             "looks and colour pads), with its look in My looks.");
+        row->pad.onClick = [this, n = row->name] { makePositionPad (n); };
+        row->remove.setTitle ("Remove " + row->name);
+        row->remove.setTooltip ("Remove " + row->name + " (asks first).");
+        row->remove.onClick = [this, n = row->name] { removePosition (n); };
+        for (juce::Component* c : { (juce::Component*) &row->label, (juce::Component*) &row->status, (juce::Component*) &row->aim,
+                                    (juce::Component*) &row->pad, (juce::Component*) &row->remove })
+            content.addAndMakeVisible (c);
+    }
+    addPosition.setVisible (info.names.size() < kMaxHeadPositions);
+
+    // the aiming panel: a button per head
+    aimHeadButtons.clear();
+    const auto heads = movingHeads();
+    if (aimingAt.isNotEmpty() && (heads.empty() || ! info.names.contains (aimingAt)))
+        aimingAt.clear();
+    if (std::find (heads.begin(), heads.end(), aimHead) == heads.end()) aimHead = heads.empty() ? -1 : heads.front();
+    for (int fi : heads)
+    {
+        const auto name = processor.readShow ([fi] (const Show& sh) { return sh.fixtures[(size_t) fi].name; });
+        auto* b = aimHeadButtons.add (new juce::TextButton (name));
+        b->setClickingTogglesState (false);
+        b->setToggleState (fi == aimHead, juce::dontSendNotification);
+        b->setTitle ("Move " + name);
+        b->setTooltip ("The head the Tilt and Pan buttons move.");
+        b->onClick = [safe = juce::Component::SafePointer<CalibratePage> (this), fi]
+        {
+            juce::MessageManager::callAsync ([safe, fi] { if (safe != nullptr) safe->pickAimHead (fi); });
+        };
+        content.addAndMakeVisible (b);
+    }
+    const bool on = aimingAt.isNotEmpty();
+    for (juce::Component* c : { (juce::Component*) &aimTitle, (juce::Component*) &aimText, (juce::Component*) &aimReadout,
+                                (juce::Component*) &aimTiltLbl, (juce::Component*) &aimPanLbl, (juce::Component*) &aimDone })
+        c->setVisible (on);
+    for (auto* b : aimHeadButtons) b->setVisible (on);
+    for (auto* b : aimTiltNudges) b->setVisible (on);
+    for (auto* b : aimPanNudges) b->setVisible (on);
+    if (on)
+    {
+        aimTitle.setText ("Aiming: " + aimingAt, juce::dontSendNotification);
+        aimText.setText ("Every head points at " + aimingAt + " (where it was aimed, or a first guess), lit white. Pick a head, "
+                         "then Tilt and Pan until its beam lands on the spot. Each step is kept.", juce::dontSendNotification);
+        const auto readout = processor.readShow ([this] (const Show& sh)
+        {
+            if (! juce::isPositiveAndBelow (aimHead, (int) sh.fixtures.size())) return juce::String();
+            const auto& f = sh.fixtures[(size_t) aimHead];
+            const auto aim = sh.aimFor (aimHead, aimingAt);
+            return f.name + ": pan " + juce::String (aim.pan) + ", tilt " + juce::String (aim.tilt)
+                 + (f.aims.count (aimingAt) > 0 ? juce::String() : juce::String (" (a first guess)"));
+        });
+        aimReadout.setText (readout, juce::dontSendNotification);
+    }
+    resized();
+}
+
+void CalibratePage::startAiming (const juce::String& position)
+{
+    if (position.isNotEmpty() && alignStep > 0) setStep (0);
+    aimingAt = position;
+    if (position.isEmpty())
+    {
+        processor.stopTest();
+        testToggle.setToggleState (false, juce::dontSendNotification);
+    }
+    rebuildPositionRows();
+    if (aimingAt.isNotEmpty()) aimTest();
+}
+
+void CalibratePage::pickAimHead (int fixture)
+{
+    aimHead = fixture;
+    for (int i = 0; i < aimHeadButtons.size(); ++i)
+        aimHeadButtons[i]->setToggleState (movingHeads()[(size_t) i] == fixture, juce::dontSendNotification);
+    rebuildPositionRows();
+    aimTest();
+}
+
+void CalibratePage::aimTest()
+{
+    if (aimingAt.isEmpty()) return;
+    const auto heads = movingHeads();
+    std::map<int, Fixture::Aim> aims;
+    processor.readShow ([&] (const Show& sh) { for (int fi : heads) aims[fi] = sh.aimFor (fi, aimingAt); return 0; });
+    processor.setTest (heads, TestMode::White);
+    processor.setTestAims (std::move (aims));
+}
+
+void CalibratePage::nudgeAim (bool pan, int amount)
+{
+    if (aimingAt.isEmpty() || aimHead < 0) return;
+    const auto position = aimingAt;
+    const int fi = aimHead;
+    processor.editShow ([&] (Show& sh)
+    {
+        auto aim = sh.aimFor (fi, position);
+        (pan ? aim.pan : aim.tilt) += amount;
+        sh.setAim (fi, position, aim);   // kept at once; the looks that aim there follow
+    });
+    rebuildPositionRows();
+    aimTest();
+}
+
+void CalibratePage::makePositionPad (const juce::String& position)
+{
+    int pad = -1;
+    processor.editShow ([&] (Show& sh) { pad = sh.addPositionPad (position); });
+    posHint.setText (pad < 0 ? juce::String ("The pads (or My looks) are full: make room for a pad first.")
+                             : "Pad " + juce::String (pad + 1) + " (\"Heads: " + position + "\") points the heads at " + position
+                               + ". It's on the Show tab with the other pads.",
+                     juce::dontSendNotification);
+}
+
+void CalibratePage::removePosition (const juce::String& position)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle ("Remove the head position \"" + position + "\"?")
+                                      .withMessage ("The heads' aims for it go. Looks and pads that use it point where a first guess "
+                                                    "puts them.")
+                                      .withButton ("Remove", 1).withButton ("Cancel", 0),
+                                  [this, position, safe = juce::Component::SafePointer<CalibratePage> (this)] (int result)
+    {
+        if (safe == nullptr || result != 1) return;
+        if (aimingAt == position) startAiming ({});
+        processor.editShow ([&] (Show& sh) { sh.removeHeadPosition (position); });
+        rebuildPositionRows();
+    });
 }
 
 } // namespace sl::ui

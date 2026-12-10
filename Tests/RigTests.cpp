@@ -5,6 +5,7 @@
 #include "../Source/AppLogic.h"
 #include "../Source/AutoLook.h"
 #include "../Source/Engine.h"
+#include <set>
 
 using namespace sl;
 
@@ -293,6 +294,69 @@ void testDemoRig (int& failures)
     const auto before = demo.presets;
     demo.rebuildFactoryLooks();
     for (int i = 0; i < 5; ++i) APP_CHECK (samePreset (demo.presets[(size_t) (kNumPresets + i)], before[(size_t) (kNumPresets + i)]));
+}
+
+void testCommonPars (int& failures)
+{
+    // the cheap LED pars' channel modes the Patch page offers first: built-in pars, as many channels as their names
+    // say, no two alike, fewest channels first, in every new show and rig
+    const Show fresh;
+    const auto common = Show::commonParTypes();
+    APP_CHECK (common.size() >= 12 && common[0] == "RGB Par (3ch)");
+    std::set<std::vector<ChannelKind>> seen;
+    int last = 0;
+    for (const auto& name : common)
+    {
+        const int t = typeNamed (fresh, name);
+        APP_CHECK (t >= 0);
+        if (t < 0) { std::printf ("  no built-in type %s\n", name.toRawUTF8()); continue; }
+        const auto& type = fresh.types[(size_t) t];
+        APP_CHECK (type.shape == FixtureShape::Par);
+        APP_CHECK (name.contains ("(" + juce::String (type.numChannels()) + "ch)"));
+        APP_CHECK (type.numChannels() >= last);
+        last = type.numChannels();
+        APP_CHECK (seen.insert (type.channels).second);
+        // four of them in a row: a look written for the front lights lights them orange
+        Show s;
+        const int ti = typeNamed (s, name);
+        int addr = 1;
+        for (int i = 0; i < 4; ++i)
+        {
+            Fixture f;
+            f.name = "Par " + juce::String (i + 1); f.typeIndex = ti; f.address = addr; f.x = 0.1f + 0.8f * (float) i / 3.0f;
+            s.fixtures.push_back (f);
+            addr += type.numChannels();
+        }
+        APP_CHECK (effectiveRole (s.fixtures[0], s.typeOf (s.fixtures[0])) == FixtureRole::Front);
+        // an orange look on the front lights, as the factory looks write it
+        LookSpec spec;
+        spec.index = 0;
+        for (char side : { 'L', 'R' })
+        {
+            LookOp op;
+            op.type = LookOp::Type::Colour; op.role = FixtureRole::Front; op.side = side; op.colour = "orange";
+            spec.ops.push_back (op);
+        }
+        const auto look = s.renderSpec (spec);
+        const auto* orange = &look;
+        APP_CHECK (lightsSomething (s, *orange));
+        auto value = [&] (ChannelKind k)
+        {
+            const auto& ch = type.channels;
+            const auto at = std::find (ch.begin(), ch.end(), k);
+            return at == ch.end() ? -1 : (int) orange->values[(size_t) (s.fixtures[0].firstChannel() + (int) (at - ch.begin()))];
+        };
+        APP_CHECK (value (ChannelKind::Red) > 200 && value (ChannelKind::Blue) < 20);
+        APP_CHECK (value (ChannelKind::Dimmer) != 0);
+        APP_CHECK (value (ChannelKind::Program) <= 0);   // the mode channel at 0: DMX control
+        if (value (ChannelKind::Red) <= 200 || value (ChannelKind::Dimmer) == 0)
+            std::printf ("  %s orange: red %d dimmer %d\n", name.toRawUTF8(), value (ChannelKind::Red), value (ChannelKind::Dimmer));
+    }
+    // a new rig has them too
+    Show withRig;
+    withRig.addRig ("Club", false);
+    for (const auto& name : common)
+        APP_CHECK (std::any_of (withRig.rigs.back().types.begin(), withRig.rigs.back().types.end(), [&] (const FixtureType& t) { return t.name == name; }));
 }
 
 void testBandRig (int& failures)
@@ -751,6 +815,12 @@ void testPlaces (int& failures)
     const auto back = app::layoutsFromVar (app::layoutsToVar (places));
     APP_CHECK (back.size() == places.size() && back[0].rig == "Club" && back[1].rig.isEmpty());
     APP_CHECK (! juce::JSON::toString (app::layoutsToVar (defaultLayouts())).contains ("\"rig\""));
+    // and its brightness limit (full writes nothing)
+    places[1].lightLimit = 0.7f;
+    places[2].lightLimit = 0.35f;
+    const auto limits = app::layoutsFromVar (app::layoutsToVar (places));
+    APP_CHECK (limits[0].lightLimit == 1.0f && std::abs (limits[1].lightLimit - 0.7f) < 1.0e-4f && std::abs (limits[2].lightLimit - 0.35f) < 1.0e-4f);
+    APP_CHECK (! juce::JSON::toString (app::layoutsToVar (defaultLayouts())).contains ("lightLimit"));
 
     // the gig check: the place's rig the set doesn't have; looks made for another rig
     ShowSet set;
@@ -782,6 +852,7 @@ void runRigTests (int& failures)
 {
     testColours (failures);
     testDemoRig (failures);
+    testCommonPars (failures);
     testBandRig (failures);
     testLockAndOtherRigs (failures);
     testPadsAndFiles (failures);

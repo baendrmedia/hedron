@@ -1,0 +1,52 @@
+# Musical fades: a part's own fade in (over its look's), fade out before the next part and ramp, set on the Show tab's
+# part and shown on the Timeline's parts lane (a fade like a DAW clip's, with a handle); they're saved with the show.
+# The demo set (its songs have parts and a rig with LED pars and moving heads).
+click "Close setup"
+demo newcomer
+wait 1000
+key "F2"
+click "NEXT >>"
+expect show part = 1
+expect enabled "Part fade in" = yes
+expect text "Part fade in" contains Look's own
+expect text "Part fade out" = None
+expect text "Part ramp" = None
+expect part fades 1 1 = in look's own, out none, ramp none
+
+# a fade of its own, a fade out and a build-up
+select "Part fade in" = 2 bars
+expect part fades 1 1 = in 2 bars, out none, ramp none
+select "Part fade out" = 1 bar
+select "Part ramp" = 30-100%
+expect part fades 1 1 = in 2 bars, out Whole note (1 bar), ramp 30-100
+expect text "Part fade in" = 2 bars
+expect text "Part ramp" = 30-100%
+snapshot show-part-fades
+
+# the next part has its own: the boxes follow the part picked
+click "NEXT >>"
+expect show part = 2
+expect text "Part fade out" = None
+click "<< PREV"
+expect text "Part fade out" = 1 bar
+
+# the Timeline draws them on the part's block
+key "F3"
+snapshot timeline-fades
+
+# played: the ramp follows the song (part 1 from its start: low, then rising)
+key "F2"
+seek 0
+key "spacebar"
+expect playing = yes
+wait 1500
+expect part level < 60
+snapshot ramp-playing
+key "spacebar"
+expect playing = no
+
+# back to the look's own: as before
+select "Part fade in" = Look's own
+select "Part fade out" = None
+select "Part ramp" = None
+expect part fades 1 1 = in look's own, out none, ramp none

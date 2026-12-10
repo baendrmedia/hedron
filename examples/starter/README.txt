@@ -81,7 +81,7 @@ Double-click a marker on the Timeline's ruler to change its words, then press Pa
 
 4. ADD FLASHES
 --------------
-Flashes are short hits on top of the part's look: blinder, strobe, kick, snare, colour hits...
+Flashes are short hits on top of the part's look: kick, snare, big hits in the part's colour, blackouts... (page 1)
 In the Timeline tab each flash pad has a row:
   D (draw)   click a row to add a hit, drag right to make it longer
   B (paint)  drag along a row for a hit on every grid step

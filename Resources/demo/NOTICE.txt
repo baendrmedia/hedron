@@ -1,0 +1,8 @@
+The songs in this folder are not part of Hedron's code and are not under the GNU AGPLv3 or any other open licence.
+
+  Whispers in the Void.mp3   by Post Void   (c) Post Void, all rights reserved
+  MAGA Quark.mp3             by Banshee     (c) Banshee, all rights reserved
+
+The bands lend them to Hedron's demo only: they may be played in Hedron's demo and passed on together with Hedron,
+unchanged. Any other use (on their own, in other software, in videos or streams, changed or cut) needs the band's
+permission.

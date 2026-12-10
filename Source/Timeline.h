@@ -82,7 +82,12 @@ struct PartBlock
     int preset = -1;
     int pitch = -1;                    // the part change's note
     bool keep = false;                 // its look stays when the parts are built from markers again
+    bool ownColours = false;           // its look in its own colours, not the song's palette
     int velocity = kNormalVelocity;    // the part change note's: its own effect speed
+    // its part's musical fades (drawn on the block): the fade in as it plays (the part's own, else the look's)
+    bool ownFade = false;
+    float fadeBeats = 0.0f, fadeMs = 0.0f;
+    float fadeOutBeats = 0.0f, rampFrom = 1.0f, rampTo = 1.0f;
 };
 
 /** A flash pad note. */
@@ -107,6 +112,20 @@ struct TimelineLanes
 /** Works out which song each item plays (its song CC, else its name against the setlist), turns part notes into
     blocks and pad notes into hits, the way Hedron would play them. */
 TimelineLanes buildLanes (const TimelineData&, const Show&);
+
+/** How much strobe each song has, as Hedron would play it: its parts whose look strobes, and its hits on pads whose
+    look strobes (Hedron's strobe limits shorten what's played; this counts what's written). Stretches closer than a
+    second count as one. Songs without strobe aren't listed. */
+struct StrobeUse
+{
+    int song = -1;
+    double seconds = 0.0;      // strobe in all
+    int stretches = 0;         // separate stretches of strobe
+};
+std::vector<StrobeUse> strobeUse (const TimelineLanes&, const Show&);
+/** A lot of strobe for one song: more than 16 seconds, or three separate stretches or more (a designer keeps it for
+    one moment). */
+bool tooMuchStrobe (const StrobeUse&);
 
 /** The song an item plays: the first song CC in it, else a setlist song whose name ends the item's name
     ("Hedron parts - Blutmond"). -1 if neither. */
@@ -138,6 +157,12 @@ double nextGridLine (const std::vector<GridLine>&, double qn, double t);
 /** The bar line at or before t, and the one after the bar t ends in (for duplicating whole bars). */
 double barAtOrBefore (const std::vector<GridLine>&, double t);
 double barAfter (const std::vector<GridLine>&, double t);
+
+/** Where a hit on a pad that holds "until the next downbeat" ends: the first bar line after its start (a hit right on
+    a 1 runs to the next bar's 1). `end` when the grid has no bar line after it. */
+double downbeatEnd (const std::vector<GridLine>&, double start, double end);
+/** Hits on such pads (`toDownbeat`, by pad) end at the next downbeat; the others stay as they are. */
+void holdToDownbeats (std::vector<PadHit>&, const std::vector<GridLine>&, const std::array<bool, kNumFlashes>& toDownbeat);
 
 /** The bar line `bars` bars before the bar t is in (a count-in), at most back to the grid's first bar (or 0 without
     a grid). countedIn: how many bars it really went back. */

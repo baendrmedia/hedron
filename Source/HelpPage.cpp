@@ -8,8 +8,8 @@ namespace
     constexpr int pad = 28;          // page margin
     constexpr int listIndent = 24;   // per list level
 
-    juce::Font bodyFont()   { return isGlass() ? fonts::sans (15.0f) : fonts::mono (16.0f); }
-    juce::Font codeFont()   { return juce::Font (juce::FontOptions (fonts::monoFace()).withHeight (isGlass() ? 14.0f : 16.0f)); }
+    juce::Font bodyFont()   { return fonts::mono (16.0f); }
+    juce::Font codeFont()   { return juce::Font (juce::FontOptions (fonts::monoFace()).withHeight (16.0f)); }
     juce::Font headFont (int level)
     {
         const float h = level == 1 ? 44.0f : level == 2 ? 32.0f : 25.0f;
@@ -60,7 +60,7 @@ juce::AttributedString ManualView::inlineText (const juce::String& src, juce::Fo
 {
     juce::AttributedString as;
     as.setWordWrap (juce::AttributedString::byWord);
-    as.setLineSpacing (isGlass() ? 3.0f : 2.0f);
+    as.setLineSpacing (2.0f);
     bool bold = false, italic = false, code = false;
     juce::String run;
     int length = 0;
@@ -70,9 +70,7 @@ juce::AttributedString ManualView::inlineText (const juce::String& src, juce::Fo
         if (run.isEmpty()) return;
         auto f = code ? codeFont() : base;
         // the terminal fonts have no bold or italic (the system would swap in another font): colour carries it there
-        if (isGlass() && bold && ! code) f = f.boldened();
-        if (isGlass() && italic && ! code) f = f.italicised();
-        const auto c = code || bold ? colours::bright : italic && ! isGlass() ? colours::cream : col;
+        const auto c = code || bold ? colours::bright : italic ? colours::cream : col;
         as.append (run, f, c);
         length += run.length();
         run.clear();
@@ -96,8 +94,8 @@ juce::AttributedString ManualView::inlineText (const juce::String& src, juce::Fo
                 const auto target = src.substring (close + 2, end);
                 const int start = length;
                 auto f = base;
-                f.setUnderline (true);   // links are underlined (the Glass theme has no link colour)
-                as.append (label, f, isGlass() ? colours::bright : colours::accent);
+                f.setUnderline (true);   // links are underlined, not only another colour
+                as.append (label, f, colours::accent);
                 length += label.length();
                 links.push_back ({ { start, length }, target });
                 i = end + 1;
@@ -149,7 +147,7 @@ void ManualView::parse (const juce::String& md)
                 {
                     Cell c;
                     auto f = bodyFont().withHeight (bodyFont().getHeight() * 0.94f);
-                    c.text = inlineText (cell.trim(), header && isGlass() ? f.boldened() : f, header ? colours::bright : text, c.links);
+                    c.text = inlineText (cell.trim(), f, header ? colours::bright : text, c.links);
                     r.push_back (std::move (c));
                 }
                 b.rows.push_back (std::move (r));
@@ -289,7 +287,7 @@ void ManualView::paint (juce::Graphics& g)
             case Kind::Heading:
                 if (b.level == 2)
                 {
-                    g.setColour (colours::outline);
+                    g.setColour (colours::divider);
                     g.fillRect (b.area.getX(), b.area.getY() - 14, b.area.getWidth(), 1);
                 }
                 b.layout.draw (g, b.area.toFloat());
@@ -302,7 +300,7 @@ void ManualView::paint (juce::Graphics& g)
             case Kind::Bullet:
             case Kind::Numbered:
             {
-                auto marker = b.kind == Kind::Bullet ? juce::String (isGlass() ? juce::CharPointer_UTF8 ("\xe2\x80\xa2") : juce::CharPointer_UTF8 ("-"))
+                auto marker = b.kind == Kind::Bullet ? juce::String (juce::CharPointer_UTF8 ("-"))
                                                      : juce::String (b.number) + ".";
                 g.setColour (b.kind == Kind::Bullet ? colours::accent : colours::dim);
                 g.setFont (bodyFont());
@@ -328,7 +326,7 @@ void ManualView::paint (juce::Graphics& g)
                         b.rows[r][c].layout.draw (g, juce::Rectangle<int> (x + 8, y + 6, b.colWidths[c] - 16, rh - 12).toFloat());
                         x += b.colWidths[c];
                     }
-                    g.setColour (colours::outline);
+                    g.setColour (colours::divider);
                     g.fillRect (b.area.getX(), y + rh - 1, b.area.getWidth(), 1);
                     y += rh;
                 }
@@ -407,7 +405,7 @@ namespace
                 const bool on = items[i].id == current;
                 if (on)
                 {
-                    fillPad (g, r.toFloat().reduced (2.0f, 1.0f), colours::accent.withAlpha (isGlass() ? 1.0f : 0.9f));
+                    fillPad (g, r.toFloat().reduced (2.0f, 1.0f), colours::accent.withAlpha (0.9f));
                 }
                 else if ((int) i == hover)
                 {
@@ -431,7 +429,7 @@ namespace
     private:
         int rowAt (int y) const { const int r = (y - 4) / rowH; return juce::isPositiveAndBelow (r, (int) items.size()) ? r : -1; }
 
-        static constexpr int rowH = 26;
+        static constexpr int rowH = 28;   // (a row you click: at least 28 px)
         std::vector<ManualView::Heading> items;
         std::function<void (const juce::String&)> onGo;
         juce::String current;

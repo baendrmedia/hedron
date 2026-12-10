@@ -1241,6 +1241,7 @@ void runPlayerTests (int& failures)
         r.seconds (3.0);
         // stopped on the sample where song 2 starts, and stays there
         APP_CHECK (! r.p.isPlaying() && r.p.position() == 2.0 && r.p.waitStops() == 1);
+        APP_CHECK (r.p.lastWaitEnd() == SongEnd::Between);   // the lights: what song 1 says (the default)
         APP_CHECK (nearF (r.at (0, S (2.0) - 1), 0.5, 0.26));         // (the click may be on top)
         APP_CHECK (r.at (0, S (2.0) + 200) == 0.0f && r.at (0, S (2.5)) == 0.0f);
         APP_CHECK (r.maxStep (0, S (2.0) - 2, S (2.0) + 200) < 0.02f);   // faded out, and song 2's first click didn't start
@@ -1257,6 +1258,26 @@ void runPlayerTests (int& failures)
         APP_CHECK (r.has (helixTrack, 0, [] (Msg m) { return m.isProgramChange() && m.getProgramChangeNumber() == 6; }));
         r.seconds (1.5);
         APP_CHECK (! r.p.isPlaying() && r.p.position() == 4.0 && r.p.waitStops() == 2);
+        {
+            // what the lights do after a song is the song's own (its region's options), told with the stop
+            auto ends = s;
+            ends.optionsFor (1).atEnd = SongEnd::Blackout;
+            ends.optionsFor (2).atEnd = SongEnd::Hold;
+            r.p.setSet (ends);
+            APP_CHECK (r.waitLoaded());
+            r.p.seek (0.0);
+            r.render (512);
+            r.p.play();
+            r.seconds (3.0);
+            APP_CHECK (! r.p.isPlaying() && r.p.position() == 2.0 && r.p.lastWaitEnd() == SongEnd::Blackout);
+            r.p.play();
+            r.seconds (2.5);
+            APP_CHECK (! r.p.isPlaying() && r.p.position() == 4.0 && r.p.lastWaitEnd() == SongEnd::Hold);
+            r.p.setSet (s);
+            APP_CHECK (r.waitLoaded());
+            r.p.seek (4.0);
+            r.render (512);
+        }
 
         // a song jump made in the very block in which the wait stops the set: the set stands at the jump's target
         {

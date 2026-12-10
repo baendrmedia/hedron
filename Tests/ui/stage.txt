@@ -238,7 +238,7 @@ expect blackout = no
 midi unplug "Helix (demo)"
 wait 2500
 expect stage dots contains Helix Jan BAD
-expect stage banner contains ISN'T CONNECTED
+expect stage banner contains isn't connected
 
 # out with Exit, in and out with F12, out with Esc (the set is stopped)
 click "Exit stage mode"

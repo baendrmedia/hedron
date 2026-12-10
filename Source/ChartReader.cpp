@@ -22,7 +22,7 @@ public:
     {
         const auto area = getLocalBounds().toFloat();
         g.setColour (colours::bg.withAlpha (0.6f));
-        g.fillRoundedRectangle (area, isGlass() ? 12.0f : 0.0f);
+        g.fillRoundedRectangle (area, 0.0f);
         if (! image.isValid())
         {
             g.setColour (colours::dim);
@@ -39,8 +39,7 @@ public:
         {
             if (marks[(size_t) i].box.isEmpty()) continue;
             const auto r = (marks[(size_t) i].box * pictureScale).transformedBy (t).expanded (3.0f);
-            // (on the paper: Glass's accent is white, its ink dark)
-            const auto c = marks[(size_t) i].sure ? (isGlass() ? colours::ink : colours::accent) : adviceColour();
+            const auto c = marks[(size_t) i].sure ? colours::accent : adviceColour();
             g.setColour (c.withAlpha (i == highlight ? 0.35f : 0.12f));
             g.fillRect (r);
             g.setColour (c);

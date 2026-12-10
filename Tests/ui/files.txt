@@ -6,7 +6,8 @@ click "Close setup"
 expect set = New set
 expect dirty = no
 # no songs yet: the three ways to start, and nothing of the set's controls
-expect visible "Open your REAPER set" = yes
+expect visible "Open a REAPER project" = yes
+expect visible "Try the demo" = yes
 expect visible "New song from audio files" = yes
 expect visible "Open a Hedron set" = yes
 expect visible "Edit tracks" = no

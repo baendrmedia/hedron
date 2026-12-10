@@ -246,21 +246,29 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
     logoButton.onClick = [this] { chooseLogo(); };
     addAndMakeVisible (logoButton);
 
-    terminalTheme.setTooltip ("App theme: the amber CRT terminal look.");
-    glassTheme.setTooltip ("App theme: calm and easy to read, rounded glass panels, the system font.");
-    for (auto [b, t] : { std::pair (&terminalTheme, Theme::Terminal), std::pair (&glassTheme, Theme::Glass) })
+    terminalTheme.setTooltip ("App theme: the amber CRT terminal look (scanlines and glow, off in Stage mode).");
+    plainTheme.setTooltip ("App theme: the same amber on dark grey, crisp and flat, no CRT effects: for daylight, outdoor gigs "
+                           "and anyone who'd rather not have scanlines.");
+    for (auto [b, t] : { std::pair (&terminalTheme, Theme::Terminal), std::pair (&plainTheme, Theme::Plain) })
     {
         b->setToggleState (themeRef() == t, juce::dontSendNotification);
-        b->onClick = [this, t = t] { if (themeRef() != t && onThemeChanged) onThemeChanged (t); };
+        b->onClick = [this, t = t] { if (! themeClicks.popup && themeRef() != t && onThemeChanged) onThemeChanged (t); };
         addAndMakeVisible (*b);
     }
 
-    lightsGlow.setTooltip ("Glass theme: the lights' colours glow softly behind the window, following the show.");
-    lightsGlow.setToggleState (lightsGlowEnabled(), juce::dontSendNotification);
-    lightsGlow.onClick = [this] { setLightsGlowEnabled (lightsGlow.getToggleState()); };
-    addAndMakeVisible (lightsGlow);
-    crt.setVisible (! isGlass());          // the CRT effect is a Terminal thing
-    lightsGlow.setVisible (isGlass());     // and the glow a Glass one
+    crt.setVisible (! isPlain());          // the CRT effect is a Terminal thing
+    terminalTheme.addMouseListener (&themeClicks, false);
+    themeClicks.onPopup = [this]
+    {
+        juce::PopupMenu m;
+        m.addItem (1, "Old CRT on everything", true, crtEverywhereRef());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&terminalTheme), [this] (int r)
+        {
+            if (r != 1) return;
+            saveCrtEverywhere (! crtEverywhereRef());
+            if (auto* top = getTopLevelComponent()) top->repaint();
+        });
+    };
 
     lineButton.onClick     = [this] { arrange (0); };
     arcButton.onClick      = [this] { arrange (1); };
@@ -277,9 +285,9 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
 
     // the panel on the right scrolls when the page is lower than it (the app's Lights tab): Arrange stays reachable
     for (juce::Component* c : std::initializer_list<juce::Component*> {
-             &title, &glassTheme, &terminalTheme, &bgButton, &floorButton, &trussButton, &glowLbl, &glow, &beamLenLbl, &beamLen,
+             &title, &plainTheme, &terminalTheme, &bgButton, &floorButton, &trussButton, &glowLbl, &glow, &beamLenLbl, &beamLen,
              &beamWidthLbl, &beamWidth, &sizeLbl, &size, &hazeLbl, &haze, &labels, &address, &beams, &truss, &editLayout, &crt,
-             &lightsGlow, &drums, &logoButton, &leftHanded, &drumXLbl, &drumX, &drumSizeLbl, &drumSize, &layoutTitle,
+             &drums, &logoButton, &leftHanded, &drumXLbl, &drumX, &drumSizeLbl, &drumSize, &layoutTitle,
              &lineButton, &arcButton, &twoRowsButton, &floorRowButton, &hint })
         sideContent.addChildComponent (*c);   // (keeps whether it's shown: the CRT and glow switches are per theme)
     sideView.setViewedComponent (&sideContent, false);
@@ -315,7 +323,7 @@ int LookPage::layoutSide (int width)
     auto side = juce::Rectangle<int> (0, 0, width, 2000);
     {
         auto t = side.removeFromTop (26);
-        glassTheme.setBounds (t.removeFromRight (64).reduced (1, 0));
+        plainTheme.setBounds (t.removeFromRight (64).reduced (1, 0));
         terminalTheme.setBounds (t.removeFromRight (80).reduced (1, 0));
         title.setBounds (t);
     }
@@ -342,7 +350,6 @@ int LookPage::layoutSide (int width)
         editLayout.setBounds (side.removeFromTop (24));
         auto themeRow = side.removeFromTop (24);
         crt.setBounds (themeRow);
-        lightsGlow.setBounds (themeRow);
     }
     side.removeFromTop (8);
     {

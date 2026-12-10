@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UiCommon.h"
+#include "NumberField.h"
 
 namespace sl::ui
 {
@@ -48,7 +49,7 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
-    void newBlankType() { if (blankTypeButton.onClick) blankTypeButton.onClick(); }
+    void newBlankType() { openTypes (true); if (blankTypeButton.onClick) blankTypeButton.onClick(); }
     /** A fixture type from a photo of the light's DMX chart: the chart reader opens on this picture. */
     void readChartPhoto (const juce::File&);
 
@@ -72,6 +73,15 @@ private:
 
     void refreshAll();
     void refreshTypeCombos();
+    void fillTypeCombo (juce::ComboBox&, const juce::StringArray& names);
+    static int typeIndexIn (const juce::ComboBox& c) { return c.getSelectedId() - 1; }
+    static void showType (juce::ComboBox& c, int typeIndex) { c.setSelectedId (typeIndex + 1, juce::dontSendNotification); }
+    void addTypePicked();                // the add form's type: its name, its channels, the channel count lit
+    void refreshAddInfo();
+    void pickByChannels (int count);     // the next of the cheap pars' modes with that many channels
+    void refreshAddressHint();
+    void showEmptyState (bool empty);
+    void openTypes (bool open);          // the fixture-type editor, folded away until it's wanted
     void loadSelectedFixture();
     void loadType (int typeIndex);
     void addFixtures();
@@ -106,23 +116,33 @@ private:
     juce::Label listTitle;
     juce::ListBox list { "fixtures", this };
     juce::Label problems;
+    juce::Label addressHint;   // where to set the picked lights' addresses on their displays
+
+    // no lights yet: what to do, big and plain
+    juce::Label emptyTitle, emptyHelp;
+    juce::TextButton emptyAddButton { "Add a light" }, emptyDemoButton { "Load the demo rig" };
+    bool shownEmpty = false;
+    juce::Rectangle<int> addArea;   // the add form (lit for a moment by Add a light)
+    double addLitUntil = 0.0;
 
     // selected fixture
-    juce::Label editTitle, nameLbl, typeLbl, roleLbl, addrLbl, aimLbl, sizeLbl, rotLbl;
-    juce::ComboBox roleCombo;
+    juce::Label editTitle, nameLbl, typeLbl, roleLbl, addrLbl, aimLbl, sizeLbl, rotLbl, curveLbl;
+    juce::ComboBox roleCombo, curveCombo;
     juce::TextEditor nameEdit;
     juce::ComboBox typeCombo, universeCombo;
-    FineSlider addrSlider, aimSlider, sizeSlider, rotSlider;
+    NumberField addrSlider, aimSlider, sizeSlider, rotSlider;   // numbers you type or drag (not levels: no LED bars)
     juce::ToggleButton faceToggle { "Faces the audience" }, faceBandToggle { "Faces the band" }, standToggle { "On a stand" };
     juce::ToggleButton houseToggle { "House light (warm white, only its brightness follows the show)" };
     juce::TextButton deleteButton { "Delete" }, duplicateButton { "Duplicate" };
 
-    // add
-    juce::Label addTitle, addTypeLbl, addCountLbl, addAddrLbl, addNameLbl;
+    // add: find the light (library, photo of its chart, or by channel count), how many, where, its name
+    juce::Label addTitle, findLbl, channelsLbl, addTypeLbl, addChannels, addCountLbl, addAddrLbl, addNameLbl;
+    juce::OwnedArray<juce::TextButton> countButtons;   // 3, 4, 5 ... channels
+    std::vector<int> counts;
     juce::ComboBox addType;
-    FineSlider addCount, addAddr;
+    NumberField addCount, addAddr;
     juce::TextEditor addName;
-    juce::TextButton addButton { "Add fixtures" }, demoButton { "Load demo rig" };
+    juce::TextButton addButton { "Add 1 light" }, demoButton { "Load demo rig" };
 
     // types
     juce::Label typesTitle, tNameLbl, tShapeLbl, tChannelsLbl, typeHelp, typeError;
@@ -133,6 +153,9 @@ private:
     juce::TextButton saveTypeButton { "Save type" }, newTypeButton { "Save as new type" }, deleteTypeButton { "Delete type" };
     juce::TextButton blankTypeButton { "New" }, typeAsTextButton { "As text..." }, typeHelpButton { "Help" }, libraryButton { "From library..." };
     juce::TextButton chartButton { "From a photo of its DMX chart..." };
+    juce::TextButton editTypesButton { "Edit this light's channels..." }, closeTypesButton { "Close" };
+    bool typesOpen = false;
+    std::vector<juce::Component*> typeEditor() ;
     std::unique_ptr<juce::FileChooser> chartChooser;
     std::unique_ptr<juce::Component> chartSheet;   // the chart reader, over the whole window while it's up
     bool dropHover = false;

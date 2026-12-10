@@ -47,9 +47,27 @@ PartRequest parsePartMarker (const juce::String& text)
     };
     auto addTarget = [&r] (FixtureRole role) { if (std::find (r.targets.begin(), r.targets.end(), role) == r.targets.end()) r.targets.push_back (role); };
 
-    for (const auto& w : words)
+    for (int wi = 0; wi < words.size(); ++wi)
     {
+        const auto& w = words[wi];
         if (w.isEmpty()) continue;
+        // "palette deep blue": the song's colour palette (the longest name that fits)
+        if (w == "palette")
+        {
+            for (int n = 3; n >= 1; --n)
+            {
+                if (wi + n >= words.size()) continue;
+                juce::StringArray next;
+                for (int k = 1; k <= n; ++k) next.add (words[wi + k]);
+                if (const auto* pal = findPalette (next.joinIntoString (" ")))
+                {
+                    r.palette = pal->name;
+                    wi += n;
+                    break;
+                }
+            }
+            continue;
+        }
         // energy: a number 1-5 (or e1-e5)
         if ((w.containsOnly ("12345") && w.length() == 1) || (w.length() == 2 && w[0] == 'e' && juce::String ("12345").containsChar (w[1])))
         {
@@ -92,9 +110,15 @@ PartRequest parsePartMarker (const juce::String& text)
         if (is (w, { "up", "sky", "pillar", "pillars" })) { r.headsMove = "up"; r.wantHeads = true; continue; }
         if (is (w, { "cross", "crossed" })) { r.headsMove = "cross"; r.wantHeads = true; continue; }
         if (is (w, { "audience", "crowd" })) { r.headsMove = "audience"; r.wantHeads = true; continue; }
+        if (is (w, { "singer", "vocalist" })) { r.position = "Singer"; r.wantHeads = true; continue; }
+        if (is (w, { "drummer" })) { r.position = "Drummer"; r.wantHeads = true; continue; }
+        if (is (w, { "floor" })) { r.position = "Floor"; r.wantHeads = true; continue; }
         if (is (w, { "gobo", "gobos", "star", "flower" })) { r.gobo = true; r.wantHeads = true; continue; }
         if (is (w, { "prism" })) { r.prism = true; r.wantHeads = true; continue; }
-        if (is (w, { "dark", "dim", "low" })) { r.dark = true; continue; }
+        // "dark" is a cue to black (a designer's "go dark"); "dim" and "low" a dimmer look
+        if (is (w, { "dark", "black", "blackout", "dunkel", "schwarz" })) { r.black = true; continue; }
+        if (is (w, { "dim", "low", "dimmed" })) { r.dim = true; continue; }
+        if (is (w, { "silhouette", "silhouettes", "backlit", "backlight", "silhouetted" })) { r.silhouette = true; continue; }
 
         // not a light word: part of the name (as it was written)
         bool found = false;
@@ -156,17 +180,20 @@ namespace
 LookTags tagLook (const Show& show, const Preset& preset)
 {
     LookTags tags;
-    std::map<juce::String, float> colourWeight;
+    std::map<juce::String, float> colourWeight, frontWeight;
     int lights = 0, lit = 0;
-    float levelSum = 0.0f;
+    float levelSum = 0.0f, brightSum = 0.0f, frontBrightSum = 0.0f;
+    int frontLit = 0;
     std::vector<float> phases;
     Motion motion = Motion::Still;
+    std::set<FixtureRole> litRoles;
 
     for (const auto& f : show.fixtures)
     {
         if (! juce::isPositiveAndBelow (f.typeIndex, (int) show.types.size())) continue;
         const auto& type = show.types[(size_t) f.typeIndex];
-        const bool head = effectiveRole (f, &type) == FixtureRole::Head;
+        const auto role = effectiveRole (f, &type);
+        const bool head = role == FixtureRole::Head;
         auto ch = [&] (ChannelKind k) { const int i = type.indexOfKind (k); const int c = f.firstChannel() + i; return i >= 0 && juce::isPositiveAndBelow (c, kChannels) ? c : -1; };
         auto value = [&] (int c) { return c < 0 ? 0 : (int) preset.values[(size_t) c]; };
         auto peak = [&] (int c)
@@ -189,7 +216,7 @@ LookTags tagLook (const Show& show, const Preset& preset)
                 case FxShape::Square: case FxShape::Pulse: m = fx.rate <= 0.26f ? Motion::Strobe : Motion::Pulse; break;
                 case FxShape::SawDown: case FxShape::FadeHalf: m = Motion::Pulse; break;
                 case FxShape::SawUp: m = fx.rate >= 8.0f ? Motion::Build : Motion::Pulse; break;
-                case FxShape::Random: m = Motion::Chase; break;
+                case FxShape::Random: m = fx.rate <= 0.26f ? Motion::Strobe : Motion::Chase; break;   // a fast flicker strobes
                 case FxShape::None: case FxShape::NumShapes: break;
             }
             if (! movementOnly)
@@ -232,19 +259,31 @@ LookTags tagLook (const Show& show, const Preset& preset)
         ++lights;
         if (level * std::max ({ cr, cg, cb }) < 0.08f) continue;
         ++lit;
+        litRoles.insert (role);
         levelSum += level;
-        colourWeight[nearestColour (cr, cg, cb)] += level;
+        const float out = level * std::min (1.0f, std::max ({ cr, cg, cb }));
+        brightSum += out;
+        const auto colour = nearestColour (cr, cg, cb);
+        colourWeight[colour] += level;
+        if (role == FixtureRole::Front) { frontWeight[colour] += level; frontBrightSum += out; ++frontLit; }
         readFx (dim, false);
         if (dim < 0 || preset.fx[(size_t) dim].shape == FxShape::None)
             for (int c : { r, g, b, w }) readFx (c, false);
     }
 
     tags.coverage = lights > 0 ? (float) lit / (float) lights : 0.0f;
+    tags.roles = (int) litRoles.size();
     tags.level = lit > 0 ? levelSum / (float) lit : 0.0f;
+    tags.bright = lit > 0 ? brightSum / (float) lit : 0.0f;
+    tags.frontBright = frontLit > 0 ? frontBrightSum / (float) frontLit : 0.0f;
     std::vector<std::pair<float, juce::String>> sorted;
     for (const auto& [n, wgt] : colourWeight) sorted.push_back ({ wgt, n });
     std::sort (sorted.begin(), sorted.end(), [] (auto& a, auto& b) { return a.first > b.first; });
-    for (const auto& [wgt, n] : sorted) tags.colours.add (n);
+    float total = 0.0f;
+    for (const auto& [wgt, n] : sorted) total += wgt;
+    for (const auto& [wgt, n] : sorted) { tags.colours.add (n); tags.colourShares.push_back (total > 0.0f ? wgt / total : 0.0f); }
+    float frontBest = 0.0f;
+    for (const auto& [n, wgt] : frontWeight) if (wgt > frontBest) { frontBest = wgt; tags.frontColour = n; }
 
     std::sort (phases.begin(), phases.end());
     tags.spread = phases.size() >= 2 && phases.back() - phases.front() > 0.05f;
@@ -267,23 +306,101 @@ LookTags tagLook (const Show& show, const Preset& preset)
 }
 
 //==============================================================================
-LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, int energy)
+std::vector<std::pair<FixtureRole, int>> rolesForEnergy (int energy)
+{
+    using R = FixtureRole;
+    switch (juce::jlimit (1, 5, energy))
+    {
+        case 1:  return { { R::Back, 120 }, { R::Front, 80 } };                                   // 47 %, 31 %
+        case 2:  return { { R::Back, 150 }, { R::Front, 100 }, { R::Bar, 120 } };                 // 59 %, 39 %, 47 %
+        case 3:  return { { R::Back, 200 }, { R::Front, 150 }, { R::Bar, 170 } };                 // 78 %, 59 %, 67 %
+        case 4:  return { { R::Front, 230 }, { R::Centre, 230 }, { R::Back, 230 }, { R::Bar, 230 } };
+        default: return { { R::Front, 255 }, { R::Centre, 255 }, { R::Back, 255 }, { R::Bar, 255 } };
+    }
+}
+
+void defaultPartFades (const PartRequest& req, int energy, SongPart& part)
+{
+    if (part.fadeByHand) return;
+    part.ownFade = false;
+    part.fadeBeats = part.fadeMs = 0.0f;
+    part.fadeOutBeats = 0.0f;
+    part.rampFrom = part.rampTo = 1.0f;
+    if (req.black) return;   // the look fades to black itself
+
+    energy = juce::jlimit (1, 5, energy > 0 ? energy : 3);
+    auto has = [&req] (std::initializer_list<const char*> words)
+    {
+        const auto name = " " + req.name.toLowerCase().replaceCharacters ("-_", "  ") + " ";
+        for (auto* w : words)
+            if (name.contains (" " + juce::String (w)) ) return true;   // "verse 2", "chorus2", "pre chorus"
+        return false;
+    };
+    auto set = [&part, &req] (float beats)
+    {
+        part.ownFade = true;
+        part.fadeBeats = beats <= 0.0f ? 0.0f : juce::jlimit (0.25f, 16.0f, beats * req.speed);
+    };
+
+    // (a "Build-up" marker keeps the word as the part's name, and builds all the same)
+    if (req.motion == Motion::Build || has ({ "build", "rise", "riser" }))
+    {
+        set (1.0f);
+        part.rampFrom = 0.3f;
+        part.rampTo = 1.0f;
+        return;
+    }
+    // a pre-chorus is calm before it lifts: its "chorus" doesn't make it loud
+    const bool calm = has ({ "intro", "verse", "strophe", "bridge", "outro", "interlude", "breakdown", "pre", "ending", "coda" });
+    const bool loud = has ({ "chorus", "refrain", "drop", "hit", "solo", "hook" });
+    if (calm)
+        set (energy <= 2 ? 8.0f : energy == 3 ? 4.0f : 2.0f);
+    else if (loud)
+        set (energy >= 4 ? 0.0f : 0.5f);
+}
+
+float blackFadeBeats (const PartRequest& req)
+{
+    return juce::jlimit (0.25f, 16.0f, 2.0f * req.speed);
+}
+
+LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, int energy, const juce::StringArray& aimed)
 {
     LookSpec spec;
     energy = juce::jlimit (1, 5, energy);
     const auto c1 = colours.isEmpty() ? juce::String ("white") : colours[0];
     const auto c2 = colours.size() > 1 ? colours[1] : c1;
 
-    // movement: what was asked, else by energy (moving by default: calm parts breathe, loud ones chase)
+    // "dark": the stage goes to black, fading out (a cue, not a dim look)
+    if (req.black)
+    {
+        spec.fadeBeats = blackFadeBeats (req);
+        spec.name = "Black";
+        if (req.speed > 1.01f) spec.name << " slow";
+        if (req.speed < 0.99f) spec.name << " fast";
+        return spec;
+    }
+
+    // movement: what was asked, else by energy (calm parts stand still, the middle breathes, loud parts chase)
     Motion motion = req.motion;
-    if (motion == Motion::Unset) motion = energy <= 3 ? Motion::Soft : Motion::Chase;
+    if (motion == Motion::Unset) motion = energy <= 2 ? Motion::Still : energy == 3 ? Motion::Soft : Motion::Chase;
 
-    static const int levels[] = { 0, 90, 130, 175, 225, 255 };
-    int level = levels[energy];
-    if (req.dark) level = level * 6 / 10;
-
-    std::vector<FixtureRole> roles = req.targets;
-    if (roles.empty()) roles = { FixtureRole::Front, FixtureRole::Centre, FixtureRole::Back, FixtureRole::Bar };
+    // which lights, and how bright: few and dim when calm, the whole rig at full only for energy 4 and 5
+    std::vector<std::pair<FixtureRole, int>> roles;
+    if (req.silhouette)
+    {
+        // the drums' backlight shows the band as shapes; the front stays nearly dark
+        static const int back[] = { 0, 170, 200, 230, 255, 255 };
+        roles = { { FixtureRole::Back, back[energy] }, { FixtureRole::Front, 35 } };
+    }
+    else if (! req.targets.empty())
+    {
+        static const int levels[] = { 0, 110, 150, 190, 230, 255 };
+        for (auto r : req.targets) roles.push_back ({ r, levels[energy] });
+    }
+    else
+        roles = rolesForEnergy (energy);
+    if (req.dim) for (auto& r : roles) r.second = r.second * 6 / 10;
 
     auto add = [&spec] (LookOp op) { spec.ops.push_back (op); };
     auto colourOp = [&] (FixtureRole role, char side, const juce::String& colour, int lvl)
@@ -313,20 +430,22 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
 
     float rate = 2.0f;
     spec.fadeBeats = 0.0f;
-    for (auto role : roles)
+    for (auto [role, level] : roles)
         for (char side : { 'L', 'R' })
         {
-            // two colours: the front and the middle in the first, drums and bars in the second; swap: left and right
-            const bool second = motion == Motion::Swap ? side == 'R' : (role == FixtureRole::Back || role == FixtureRole::Bar);
+            // two colours: the front and the middle in the first, drums and bars in the second; swap: left and right.
+            // A silhouette: the backlight in the first colour, the dim front in the second
+            const bool second = req.silhouette ? role != FixtureRole::Back
+                              : motion == Motion::Swap ? side == 'R' : (role == FixtureRole::Back || role == FixtureRole::Bar);
             const auto colour = second ? c2 : c1;
             colourOp (role, side, colour, level);
             switch (motion)
             {
                 case Motion::Soft:
-                    // the look stays, and dims a little and back, spread across the stage
-                    rate = (energy <= 1 ? 8.0f : energy == 2 ? 4.0f : 2.0f) * req.speed;
-                    fxOp (role, side, ChannelKind::Dimmer, FxShape::Sine, level, rate, level * 4 / 10, true);
-                    spec.fadeBeats = 1.0f;
+                    // the look stays, and dims a little and back, spread across the stage (slowly)
+                    rate = (energy <= 3 ? 8.0f : 4.0f) * req.speed;
+                    fxOp (role, side, ChannelKind::Dimmer, FxShape::Sine, level, rate, level * 6 / 10, true);
+                    spec.fadeBeats = 2.0f;
                     break;
                 case Motion::Pulse:
                     rate = 1.0f * req.speed;
@@ -337,7 +456,8 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
                     fxOp (role, side, ChannelKind::Dimmer, FxShape::Pulse, level, rate, 0, true);
                     break;
                 case Motion::Strobe:
-                    rate = 0.25f * req.speed;
+                    // 1/8 notes (the engine keeps any strobe under 8 flashes a second, and short)
+                    rate = 0.5f * req.speed;
                     fxOp (role, side, ChannelKind::Dimmer, FxShape::Square, level, rate, 0, false);
                     break;
                 case Motion::Swap:
@@ -349,7 +469,8 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
                     fxOp (role, side, ChannelKind::Dimmer, FxShape::SawUp, level, rate, 0, false);
                     break;
                 case Motion::Still:
-                    spec.fadeBeats = 1.0f;
+                    // calm parts come in slowly
+                    spec.fadeBeats = energy <= 2 ? 2.0f : 1.0f;
                     break;
                 case Motion::Unset:
                     break;
@@ -357,17 +478,39 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
         }
 
     // moving heads: when asked for, or on loud parts (unless "no heads")
-    const bool heads = ! req.noHeads && (req.wantHeads || energy >= 4);
+    const bool heads = ! req.noHeads && (req.wantHeads || (energy >= 4 && ! req.silhouette));
+    // a head position to point at: the one the marker names, else (once the heads were aimed) one for the energy
+    juce::String at;
+    if (heads)
+    {
+        auto aimedAt = [&aimed] (const char* name) { for (const auto& a : aimed) if (a.equalsIgnoreCase (name)) return a; return juce::String(); };
+        if (req.position.isNotEmpty())
+            at = aimedAt (req.position.toRawUTF8()).isNotEmpty() ? aimedAt (req.position.toRawUTF8()) : req.position;
+        else if (req.headsMove == "audience" || req.headsMove == "up")
+            at = aimedAt (req.headsMove == "up" ? "Up" : "Audience");
+        else if (req.headsMove.isEmpty() && energy <= 3)
+            at = aimedAt ("Singer").isNotEmpty() ? aimedAt ("Singer") : aimedAt ("Drummer");
+        else if (req.headsMove.isEmpty() && energy >= 5)
+            at = aimedAt ("Audience");
+    }
     if (heads)
     {
         const auto move = req.headsMove.isNotEmpty() ? req.headsMove : (energy >= 4 ? juce::String ("sweep") : juce::String ("sway"));
-        const int headLevel = energy >= 4 ? 255 : 190;
+        const int headLevel = (energy >= 4 ? 255 : 190) * (req.dim ? 6 : 10) / 10;
         for (char side : { 'L', 'R' })
         {
             const bool left = side == 'L';
             colourOp (FixtureRole::Head, side, c1, headLevel);
             const float phase = left ? 0.0f : 0.5f;
-            if (move == "sweep" || move == "sway")
+            if (at.isNotEmpty())
+            {
+                // each head where it was aimed for the position (the beams land on the singer)
+                LookOp op;
+                op.type = LookOp::Type::Position;
+                op.role = FixtureRole::Head; op.side = side; op.colour = at;
+                add (op);
+            }
+            else if (move == "sweep" || move == "sway")
             {
                 setOp (FixtureRole::Head, side, ChannelKind::Tilt, 150);
                 fxOp (FixtureRole::Head, side, ChannelKind::Pan, FxShape::Sine, 170, (move == "sweep" ? 8.0f : 16.0f) * req.speed, 86, false, phase);
@@ -404,8 +547,9 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
 
     // its name says what it is: "Red/orange breathe 2"
     juce::StringArray words;
-    juce::String cols = c1.substring (0, 1).toUpperCase() + c1.substring (1);
-    if (c2 != c1) cols << "/" << c2;
+    const auto n1 = colourLabel (c1), n2 = colourLabel (c2);   // a palette's exact colours by their names ("crimson")
+    juce::String cols = n1.substring (0, 1).toUpperCase() + n1.substring (1);
+    if (c2 != c1) cols << "/" << n2;
     words.add (cols);
     if (! req.targets.empty())
     {
@@ -413,36 +557,40 @@ LookSpec composeLook (const PartRequest& req, const juce::StringArray& colours, 
         for (auto role : req.targets) who.add (role == FixtureRole::Back ? "drums" : role == FixtureRole::Bar ? "bars" : role == FixtureRole::Centre ? "ignition" : "front");
         words.add (who.joinIntoString ("+"));
     }
-    words.add (motionName (motion));
+    if (req.silhouette) words.add ("silhouette");
+    if (! req.silhouette || motion != Motion::Still) words.add (motionName (motion));
     static const char* spreads[] = { "", "right-left", "outside-in", "inside-out" };
     if (req.spread > 0 && (motion == Motion::Chase || motion == Motion::Soft)) words.add (spreads[req.spread]);
     if (req.speed > 1.01f) words.add ("slow");
     if (req.speed < 0.99f) words.add ("fast");
-    if (heads) words.add ("heads " + (req.headsMove.isNotEmpty() ? req.headsMove : juce::String (energy >= 4 ? "sweep" : "sway")));
+    if (heads) words.add ("heads " + (at.isNotEmpty() ? at.toLowerCase() : req.headsMove.isNotEmpty() ? req.headsMove : juce::String (energy >= 4 ? "sweep" : "sway")));
     if (req.gobo) words.add ("gobo");
     if (req.prism) words.add ("prism");
-    if (req.dark) words.add ("dark");
+    if (req.dim) words.add ("dim");
     words.add (juce::String (energy));
     spec.name = words.joinIntoString (" ");
     return spec;
 }
 
 //==============================================================================
-float scoreLook (const LookTags& tags, const PartRequest& req, const juce::StringArray& colours, int energy, const juce::String& lookName)
+float scoreLook (const LookTags& tags, const PartRequest& req, const juce::StringArray& exactColours, int energy, const juce::String& lookName)
 {
+    // a palette's exact colours ("#FF0018") count as the names looks are measured in ("red")
+    juce::StringArray colours;
+    for (const auto& c : exactColours) colours.addIfNotAlreadyThere (colourTag (c));
     float s = 0.0f;
 
     // colours
     for (int i = 0; i < colours.size(); ++i)
         if (tags.colours.contains (colours[i])) s += i == 0 && tags.colours[0] == colours[i] ? 4.0f : 3.0f;
     for (const auto& c : tags.colours)
-        if (! colours.contains (c)) s -= c == "white" ? 0.7f : 2.0f;
+        if (! colours.contains (c)) s -= c == "white" ? 0.7f : 3.0f;   // the song's colours: a designer keeps to them
     if (tags.colours.isEmpty()) s -= 6.0f;   // a dark look
 
     // energy
     s -= 1.3f * (float) std::abs (energy - tags.energy);
 
-    // movement: moving looks first, even for calm parts
+    // movement: what was asked for; else calm parts stand still, the middle may breathe, loud parts move
     const auto m = tags.motion;
     if (req.motion != Motion::Unset)
     {
@@ -452,38 +600,84 @@ float scoreLook (const LookTags& tags, const PartRequest& req, const juce::Strin
     else
     {
         static const std::map<Motion, std::array<float, 6>> byEnergy {
-            //                      -    E1    E2    E3    E4    E5
-            { Motion::Still,  { 0, -4.0f, -4.0f, -4.0f, -4.0f, -5.0f } },
-            { Motion::Soft,   { 0,  4.0f,  4.0f,  3.0f,  1.0f, -1.0f } },
-            { Motion::Pulse,  { 0,  0.0f,  0.5f,  2.0f,  3.0f,  3.0f } },
-            { Motion::Chase,  { 0,  0.0f,  0.5f,  2.0f,  4.0f,  4.0f } },
-            { Motion::Swap,   { 0, -1.0f, -0.5f,  1.0f,  3.0f,  3.0f } },
-            { Motion::Strobe, { 0, -6.0f, -5.0f, -4.0f,  1.0f,  4.0f } },
-            { Motion::Build,  { 0, -2.0f, -1.0f,  0.0f,  1.0f,  1.0f } },
+            //                      -     E1      E2      E3     E4     E5
+            { Motion::Still,  { 0,   4.0f,   3.0f,   1.0f, -2.0f, -3.0f } },
+            { Motion::Soft,   { 0,   0.0f,   1.0f,   2.0f,  0.0f, -1.0f } },
+            { Motion::Pulse,  { 0,  -3.0f,  -2.0f,   1.0f,  3.0f,  3.0f } },
+            { Motion::Chase,  { 0,  -4.0f,  -3.0f,   0.0f,  4.0f,  4.0f } },
+            { Motion::Swap,   { 0,  -4.0f,  -3.0f,   0.0f,  3.0f,  3.0f } },
+            { Motion::Strobe, { 0, -12.0f, -12.0f, -10.0f, -6.0f,  2.0f } },
+            { Motion::Build,  { 0,  -3.0f,  -2.0f,   0.0f,  1.0f,  1.0f } },
         };
         if (auto it = byEnergy.find (m); it != byEnergy.end()) s += it->second[(size_t) juce::jlimit (1, 5, energy)];
-        if (m == Motion::Soft && tags.spread) s += 1.5f;   // the phase spread across the stage
+        if (m == Motion::Soft && tags.spread && energy >= 3) s += 1.0f;   // the phase spread across the stage
     }
     if (req.spread >= 0 && ! tags.spread) s -= 2.0f;
     if (req.spread > 0) s -= 1.5f;   // a direction other than left to right: only a made look knows
 
+    // how much light: calm parts light little of the rig, and dimly; loud ones a lot
+    if (req.targets.empty() && ! req.silhouette)
+    {
+        const float amount = tags.coverage * tags.level;
+        static const float most[] = { 0, 0.3f, 0.45f, 0.65f, 1.0f, 1.0f };
+        static const float least[] = { 0, 0.08f, 0.1f, 0.15f, 0.45f, 0.6f };
+        const int e = juce::jlimit (1, 5, energy);
+        if (amount > most[e]) s -= 7.0f * (amount - most[e]);
+        if (amount < least[e]) s -= 5.0f * (least[e] - amount);
+        // and few kinds of light: energy 1 two (the drums' backlight and a front colour), 2 and 3 one more
+        static const int kinds[] = { 0, 2, 3, 3, 9, 9 };
+        if (tags.roles > kinds[e]) s -= 3.0f * (float) (tags.roles - kinds[e]);
+        // and dim: energy 1 at 30-50 %, 2 a little more
+        static const float brightest[] = { 0, 0.55f, 0.7f, 0.85f, 1.0f, 1.0f };
+        if (tags.level > brightest[e]) s -= 4.0f * (tags.level - brightest[e]);
+        // but enough to see the band (a part that should be dark says "dark")
+        if (tags.level < 0.25f) s -= 6.0f * (0.25f - tags.level);
+    }
+
     // heads
     if (req.wantHeads) s += tags.heads ? (req.headsMove.isNotEmpty() && ! tags.headsMove ? 0.5f : 3.0f) : -6.0f;
-    if (req.headsMove.isNotEmpty() || req.gobo || req.prism) s -= 1.5f;   // specific moves: only a made look knows
+    if (req.headsMove.isNotEmpty() || req.position.isNotEmpty() || req.gobo || req.prism) s -= 1.5f;   // specific moves: only a made look knows
     if (req.noHeads && tags.heads) s -= 3.0f;
-    if (! req.wantHeads && energy <= 2 && tags.heads) s -= 1.0f;
+    if (! req.wantHeads && tags.heads) s -= energy <= 2 ? 3.0f : energy == 3 ? 1.0f : 0.0f;
+    if (! req.wantHeads && tags.headsMove && energy <= 3) s -= 1.5f;
 
-    if (req.dark && tags.coverage * tags.level > 0.5f) s -= 3.0f;
+    if (req.dim && tags.coverage * tags.level > 0.5f) s -= 3.0f;
+    if (req.silhouette) s += lookName.containsIgnoreCase ("silhouette") ? 4.0f : -4.0f;
     if (! req.targets.empty()) s -= 2.5f;   // only some lights: a made look does that exactly
 
     // a look named in the marker ("Galaxy", "Fire", "Heartbeat") is what was asked for; words from its name help
     const auto name = lookName.toLowerCase().trim();
     const auto words = " " + req.name.toLowerCase() + " ";
-    if (name.length() >= 3 && words.contains (" " + name + " ")) s += 12.0f;
+    if (name.length() >= 3 && words.contains (" " + name + " ")) s += 20.0f;
     else
         for (const auto& w : juce::StringArray::fromTokens (req.name.toLowerCase(), " ", ""))
             if (w.length() >= 3 && name.contains (w)) s += 2.5f;
     return s;
+}
+
+juce::StringArray paletteColours (const SongPalette& palette, int energy)
+{
+    if (! palette.isSet()) return {};
+    if (energy >= 4 && palette.accent.isNotEmpty() && palette.accent != palette.main) return { palette.main, palette.accent };
+    return { palette.main };
+}
+
+juce::String colourTag (const juce::String& colour)
+{
+    for (const auto& [name, rgb] : palette()) if (name == colour) return name;
+    std::array<int, 4> rgbw;
+    if (! lookColourRgbw (colour, rgbw)) return colour;
+    // white mixed in, as the light shows it
+    return nearestColour ((float) juce::jmin (255, rgbw[0] + rgbw[3]), (float) juce::jmin (255, rgbw[1] + rgbw[3]), (float) juce::jmin (255, rgbw[2] + rgbw[3]));
+}
+
+const SongPalette* paletteFromMarkers (const std::vector<PartRequest>& parts)
+{
+    for (const auto& p : parts)
+        if (p.palette.isNotEmpty())
+            if (const auto* pal = findPalette (p.palette)) return pal;
+    if (! parts.empty() && ! parts.front().colours.isEmpty()) return paletteForColour (parts.front().colours[0]);
+    return nullptr;
 }
 
 juce::StringArray songPalette (const juce::String& songName)
@@ -497,7 +691,42 @@ juce::StringArray songPalette (const juce::String& songName)
     return { p.first, p.second };
 }
 
-std::vector<AutoPart> planParts (const Show& show, const std::vector<PartRequest>& parts, const juce::String& songName)
+namespace
+{
+    /** A made look's score: what fits only a made look (only some lights, a direction, a head move) counts for it,
+        and a library look that fits as well wins. */
+    float madeLookScore (const Show& show, const LookSpec& spec, const PartRequest& req, const juce::StringArray& colours, int energy)
+    {
+        return scoreLook (tagLook (show, show.renderSpec (spec)), req, colours, energy, spec.name)
+             + (req.targets.empty() ? 0.0f : 2.5f) + (req.spread > 0 ? 1.5f : 0.0f)
+             + (req.headsMove.isNotEmpty() || req.position.isNotEmpty() || req.gobo || req.prism ? 1.5f : 0.0f) - 0.5f;
+    }
+
+    /** A verse (or a calm part) can be a silhouette: the made one, as a choice next to the others. */
+    bool silhouetteFits (const PartRequest& req, int energy)
+    {
+        return ! req.black && ! req.silhouette && req.targets.empty() && energy <= 3 && ! req.wantHeads
+            && (req.motion == Motion::Unset || req.motion == Motion::Still);
+    }
+    float silhouetteBonus (const PartRequest& req)
+    {
+        const auto n = " " + req.name.toLowerCase() + " ";
+        return n.contains ("verse") || n.contains ("strophe") ? 1.5f : -1.5f;
+    }
+
+    /** A dark part: the cue to black, made to order (no look in the library fades to black that way). */
+    AutoPart blackPart (const PartRequest& req, const juce::StringArray& colours, int energy)
+    {
+        AutoPart part;
+        part.request = req; part.energy = energy; part.colours = colours; part.preset = -1;
+        part.spec = composeLook (req, colours, energy);
+        part.score = 100.0f;
+        return part;
+    }
+}
+
+std::vector<AutoPart> planParts (const Show& show, const std::vector<PartRequest>& parts, const juce::String& songName,
+                                 const std::vector<int>& timesPlayed, const SongPalette* songColours_)
 {
     // the library, measured once
     struct Candidate { int index; LookTags tags; };
@@ -507,18 +736,29 @@ std::vector<AutoPart> planParts (const Show& show, const std::vector<PartRequest
             library.push_back ({ i, tagLook (show, show.presets[(size_t) i]) });
 
     const auto songColours = songPalette (songName);
+    const auto aimed = show.aimedPositions();
     std::vector<AutoPart> out;
     std::vector<juce::String> used;   // looks used so far, by name
-    for (const auto& req : parts)
+    bool strobeSpent = false;         // the song's one strobe moment is taken
+    for (size_t k = 0; k < parts.size(); ++k)
     {
+        const auto& req = parts[k];
         AutoPart part;
         part.request = req;
         part.energy = req.energy > 0 ? req.energy : 3;
         part.colours = req.colours;
-        if (part.colours.isEmpty())
+        if (part.colours.isEmpty() && songColours_ != nullptr && songColours_->isSet())
+            part.colours = paletteColours (*songColours_, part.energy);   // the song's palette: one colour identity
+        else if (part.colours.isEmpty())
         {
             // the song's two colours: calm parts lead with the second one
             part.colours = part.energy <= 2 ? juce::StringArray { songColours[1], songColours[0] } : songColours;
+        }
+        if (req.black)
+        {
+            out.push_back (blackPart (req, part.colours, part.energy));
+            used.push_back (out.back().spec.name);
+            continue;
         }
 
         auto variety = [&] (const juce::String& name)
@@ -526,30 +766,45 @@ std::vector<AutoPart> planParts (const Show& show, const std::vector<PartRequest
             if (! used.empty() && used.back() == name) return -4.0f;   // not the same look as the part before
             return std::find (used.begin(), used.end(), name) != used.end() ? -1.5f : 0.0f;
         };
+        // the strobe budget: where the marker asks, or once a song on an energy 5 part that's played once
+        const int times = k < timesPlayed.size() ? timesPlayed[k] : 1;
+        const bool strobeOk = req.motion == Motion::Strobe || (part.energy == 5 && times <= 1 && ! strobeSpent);
+        auto budget = [&] (const LookTags& t) { return t.motion == Motion::Strobe && ! strobeOk ? -30.0f : 0.0f; };
 
         float best = -1.0e9f;
+        bool strobes = false;
         for (const auto& c : library)
         {
             const auto& name = show.presets[(size_t) c.index].name;
-            const float s = scoreLook (c.tags, req, part.colours, part.energy, name) + variety (name);
-            if (s > best) { best = s; part.preset = c.index; }
+            const float sc = scoreLook (c.tags, req, part.colours, part.energy, name) + variety (name) + budget (c.tags);
+            if (sc > best) { best = sc; part.preset = c.index; strobes = c.tags.motion == Motion::Strobe; }
         }
 
-        // the look made to order, rendered for this rig and measured like the others
-        auto spec = composeLook (req, part.colours, part.energy);
-        const auto made = show.renderSpec (spec);
-        const float madeScore = scoreLook (tagLook (show, made), req, part.colours, part.energy, spec.name)
-                              + (req.targets.empty() ? 0.0f : 2.5f) + (req.spread > 0 ? 1.5f : 0.0f)
-                              + (req.headsMove.isNotEmpty() || req.gobo || req.prism ? 1.5f : 0.0f)
-                              + variety (spec.name) - 0.5f;   // a library look that fits as well wins
-        if (madeScore > best)
+        // looks made to order, rendered for this rig and measured like the others: the one for the words, and for a
+        // calm verse a silhouette
+        std::vector<std::pair<LookSpec, float>> made;
+        made.push_back ({ composeLook (req, part.colours, part.energy, aimed), 0.0f });
+        if (silhouetteFits (req, part.energy))
         {
-            best = madeScore;
-            part.preset = -1;
-            part.spec = spec;
+            auto sil = req;
+            sil.silhouette = true;
+            made.push_back ({ composeLook (sil, part.colours, part.energy, aimed), silhouetteBonus (req) });
+        }
+        for (const auto& [spec, bonus] : made)
+        {
+            const auto tags = tagLook (show, show.renderSpec (spec));
+            const float madeScore = madeLookScore (show, spec, req, part.colours, part.energy) + bonus + variety (spec.name) + budget (tags);
+            if (madeScore > best)
+            {
+                best = madeScore;
+                part.preset = -1;
+                part.spec = spec;
+                strobes = tags.motion == Motion::Strobe;
+            }
         }
         part.score = best;
-        used.push_back (part.preset >= 0 ? show.presets[(size_t) part.preset].name : spec.name);
+        strobeSpent = strobeSpent || strobes;
+        used.push_back (part.preset >= 0 ? show.presets[(size_t) part.preset].name : part.spec.name);
         out.push_back (part);
     }
     return out;
@@ -557,6 +812,7 @@ std::vector<AutoPart> planParts (const Show& show, const std::vector<PartRequest
 
 std::vector<AutoPart> rankLooks (const Show& show, const PartRequest& req, const juce::StringArray& colours, int energy)
 {
+    if (req.black) return { blackPart (req, colours, energy) };
     std::vector<AutoPart> out;
     for (int i = 0; i < (int) show.presets.size(); ++i)
     {
@@ -564,16 +820,26 @@ std::vector<AutoPart> rankLooks (const Show& show, const PartRequest& req, const
         if (p.isEmpty()) continue;
         AutoPart a;
         a.request = req; a.energy = energy; a.colours = colours; a.preset = i;
-        a.score = scoreLook (tagLook (show, p), req, colours, energy, p.name);
+        const auto tags = tagLook (show, p);
+        a.score = scoreLook (tags, req, colours, energy, p.name)
+                - (tags.motion == Motion::Strobe && req.motion != Motion::Strobe && energy < 5 ? 30.0f : 0.0f);
         out.push_back (a);
     }
     AutoPart made;
     made.request = req; made.energy = energy; made.colours = colours; made.preset = -1;
-    made.spec = composeLook (req, colours, energy);
-    made.score = scoreLook (tagLook (show, show.renderSpec (made.spec)), req, colours, energy, made.spec.name)
-               + (req.targets.empty() ? 0.0f : 2.5f) + (req.spread > 0 ? 1.5f : 0.0f)
-               + (req.headsMove.isNotEmpty() || req.gobo || req.prism ? 1.5f : 0.0f) - 0.5f;
+    const auto aimed = show.aimedPositions();
+    made.spec = composeLook (req, colours, energy, aimed);
+    made.score = madeLookScore (show, made.spec, req, colours, energy);
     out.push_back (made);
+    if (silhouetteFits (req, energy))
+    {
+        auto sil = req;
+        sil.silhouette = true;
+        AutoPart s2 = made;
+        s2.spec = composeLook (sil, colours, energy, aimed);
+        s2.score = madeLookScore (show, s2.spec, req, colours, energy) + silhouetteBonus (req);
+        out.push_back (s2);
+    }
     std::stable_sort (out.begin(), out.end(), [] (const AutoPart& a, const AutoPart& b) { return a.score > b.score; });
     return out;
 }

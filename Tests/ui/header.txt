@@ -82,3 +82,11 @@ expect tab contains SET
 # the lights line opens where their device is picked
 click "Lights state"
 expect sheet contains SETUP 4
+click "Close setup"
+# GIG CHECK is in the top bar on every tab: from the Lights tab it shows the Set tab with the check
+key "F4"
+expect tab contains LIGHTS
+expect visible "GIG CHECK" = yes
+click "GIG CHECK"
+expect tab contains SET
+expect sheet contains GIG CHECK

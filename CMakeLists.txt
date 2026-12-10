@@ -52,6 +52,7 @@ target_sources(Hedron PRIVATE
     Source/Model.cpp
     Source/RigLooks.cpp
     Source/Engine.cpp
+    Source/StandStill.cpp
     Source/MidiDmxEncoder.cpp
     Source/DoremidiSetup.cpp
     Source/OpenDmx.cpp
@@ -73,11 +74,14 @@ target_sources(Hedron PRIVATE
     Source/OflImport.cpp
     Source/FixtureLibrary.cpp
     Source/Timeline.cpp
+    Source/ShowHealth.cpp
     Source/ReaperBridge.cpp
     Source/TimelinePage.cpp
     Source/TimelineShowLanes.cpp
     Source/DrumHits.cpp
+    Source/SongSections.cpp
     Source/AutoLook.cpp
+    Source/LookPreview.cpp
     Source/AppSet.cpp
     Source/AppSetIO.cpp
     Source/SetCollect.cpp
@@ -87,7 +91,9 @@ target_sources(Hedron PRIVATE
     Source/AppRecord.cpp
     Source/AppHost.cpp
     Source/AppLogic.cpp
+    Source/DemoSet.cpp
     Source/LineUp.cpp
+    Source/SongLevels.cpp
     Source/AudioOverview.cpp
     Source/AppAudio.cpp
     Source/AppSession.cpp
@@ -127,7 +133,11 @@ target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp
 if(APPLE)
     target_sources(Hedron_Standalone PRIVATE Source/AppScriptMac.mm)   # the scripted click-through (a developer aid)
 endif()
-target_link_libraries(Hedron_Standalone PRIVATE HedronFonts)
+# the demo's songs (Try the demo): only the app has them, the plugins don't need 9 MB of audio
+juce_add_binary_data(HedronDemo NAMESPACE DemoData HEADER_NAME DemoData.h SOURCES
+    "Resources/demo/Whispers in the Void.mp3"
+    "Resources/demo/MAGA Quark.mp3")
+target_link_libraries(Hedron_Standalone PRIVATE HedronFonts HedronDemo)
 
 # --- Audio drivers for the standalone app
 # Linux: ALSA is always on; JACK too (needs libjack-jackd2-dev).
@@ -192,7 +202,8 @@ juce_add_binary_data(HedronFonts SOURCES
     "docs/Hedron manual.md"
     Resources/fixture-library.zip
     examples/band-show.hedron
-    Resources/asio-compatible.png)
+    Resources/asio-compatible.png
+    "Resources/demo/Hedron demo.hedronset")
 
 target_link_libraries(Hedron
     PRIVATE
@@ -226,11 +237,15 @@ target_sources(HedronTests PRIVATE
     Tests/RecordTests.cpp
     Tests/MixerTests.cpp
     Tests/RigTests.cpp
+    Tests/LookPreviewTests.cpp
+    Tests/SectionTests.cpp
     Source/Mixer.cpp
     Source/ChartOcr.cpp
     Source/ChartParse.cpp
     Source/AppLogic.cpp
+    Source/DemoSet.cpp
     Source/LineUp.cpp
+    Source/SongLevels.cpp
     Source/AudioOverview.cpp
     Source/AppControl.cpp
     Source/AppSet.cpp
@@ -244,11 +259,15 @@ target_sources(HedronTests PRIVATE
     Source/ReaperBridge.cpp
     Source/OflImport.cpp
     Source/Timeline.cpp
+    Source/ShowHealth.cpp
     Source/DrumHits.cpp
+    Source/SongSections.cpp
     Source/AutoLook.cpp
+    Source/LookPreview.cpp
     Source/Model.cpp
     Source/RigLooks.cpp
     Source/Engine.cpp
+    Source/StandStill.cpp
     Source/MidiDmxEncoder.cpp
     Source/NetDmx.cpp
     Source/OpenDmx.cpp
@@ -266,5 +285,5 @@ if(APPLE)
     target_sources(HedronTests PRIVATE Source/ChartOcrMac.mm)
     target_link_libraries(HedronTests PRIVATE "-framework Vision" "-framework ImageIO")
 endif()
-target_link_libraries(HedronTests PRIVATE juce::juce_audio_basics juce::juce_audio_formats juce::juce_graphics juce::juce_gui_basics juce::juce_osc
+target_link_libraries(HedronTests PRIVATE HedronFonts HedronDemo juce::juce_audio_basics juce::juce_audio_formats juce::juce_graphics juce::juce_gui_basics juce::juce_osc
     PUBLIC juce::juce_recommended_config_flags)

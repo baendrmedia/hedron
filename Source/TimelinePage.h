@@ -44,6 +44,9 @@ public:
     std::function<void (const juce::String&)> onMessage;
     /** How notes are written: the first pad's note, the MIDI channel (0-15) and which pads latch (for the preview). */
     void setNoteInfo (int flashFirstNote, int midiChannel, std::array<bool, kNumFlashes> latch);
+    /** Pads whose hits last until the next downbeat (Flash::toDownbeat). */
+    void setPadDownbeats (std::array<bool, kNumFlashes> d) { padDownbeat = d; }
+    const std::array<bool, kNumFlashes>& getPadDownbeats() const { return padDownbeat; }
     /** Hedron's own undo of timeline edits (REAPER keeps none for them). */
     void undo();
     void redo();
@@ -154,6 +157,7 @@ public:
     void startClipsAtFirstSound (bool together);
     /** The lane by its name or its track's name ("Count-ins", "Say": those lanes), -1 if none. */
     int midiLaneIndex (const juce::String& name) const;
+    static constexpr int kPartsLane = 100000;   // midiLaneIndex ("Parts"): the parts lane
     /** Where a time is on a lane, in the middle of its first row of words (for the click-through scripts). */
     juce::Point<int> midiLanePoint (int lane, double t) const;
     /** A bar's (and beat's, from 1) time on the grid; -1 if the grid hasn't got it. */
@@ -219,7 +223,7 @@ private:
     const PartBlock* partAt (double t) const;
 
     // editing
-    enum class Gesture { None, Pan, Seek, Marquee, Move, Resize, DrawNew, Paint, Erase, PartMove, PartSelect, TimeSelect, HitMenu,
+    enum class Gesture { None, Pan, Seek, Marquee, Move, Resize, DrawNew, Paint, Erase, PartMove, PartFade, PartSelect, TimeSelect, HitMenu,
                          MidiMove, MidiErase, MidiMarquee, MidiAdd, CountResize };
     /** The fastest effect a look has on these lights (all lights when empty), in beats per cycle; < 0 when none. */
     double fastestEffect (int preset, const std::vector<int>& fixtures) const;
@@ -244,6 +248,14 @@ private:
 
     // parts
     int partBoundaryAt (juce::Point<float>) const;   // index into lanes.parts whose start is under the mouse, -1 if none
+    /** A part's fade in on its block: where the fade ends (the handle at the block's top, dragged like a DAW clip's
+        fade), and where its fade out before the next part starts. */
+    double fadeInEnd (const PartBlock&, double beats, double ms) const;
+    double fadeOutStart (const PartBlock&) const;
+    juce::Rectangle<float> fadeHandle (const PartBlock&) const;
+    int fadeHandleAt (juce::Point<float>) const;     // index into lanes.parts whose fade handle is under the mouse, -1 if none
+    /** A part's fades (every time it comes in the song), as one undo step. */
+    void setPartFades (int song, int part, SongPart fades, const juce::String& what);
     int partBlockAt (double t) const;                 // index into lanes.parts at a time, -1 if none
     void showPartMenu (int block, double t);
     /** The menu where the parts lane is empty: add a part there. */
@@ -269,10 +281,14 @@ private:
     PartRequest requestForPart (const PartBlock&, juce::StringArray& colours, int& energy) const;
     void anotherLook (int block);
     void setPartKeep (int song, int part, bool keep);
+    /** Every time this part comes in the song: its look in its own colours (true) or the song's palette. */
+    void setPartOwnColours (int song, int part, bool own);
     std::map<std::pair<int, int>, int> rerolls;   // how far "Another look" went down the list, per part
     void renamePart (int song, int part);
     void setPartLook (int song, int part, int preset);
     int partMoveBlock = -1;
+    int partFadeBlock = -1;          // the block whose fade handle is being dragged
+    double partFadeBeats = 0.0;      // its fade in as dragged so far
     double partMoveTo = 0.0;
     // selected part changes (by start and note), for removing several at once
     std::vector<NoteKey> partSelection, partSelectionAtDown;
@@ -366,7 +382,7 @@ private:
     Tool tool = Tool::Draw;
     Gesture gesture = Gesture::None;
     int flash0 = 96, channel = 0;
-    std::array<bool, kNumFlashes> padLatch {};
+    std::array<bool, kNumFlashes> padLatch {}, padDownbeat {};
     std::vector<NoteKey> selection;
     std::vector<PadHit> clipboard;
     double clipboardFrom = -1.0;   // copied from a time selection: its start (pasting keeps the hits' place to it), else -1
@@ -428,6 +444,16 @@ class TimelinePage : public juce::Component
 public:
     TimelinePage (HedronProcessor&, UiState&);
     ~TimelinePage() override;
+
+    /** Song > Make a starter light show: Hedron listens to the song (its original or backing track, and a drum track
+        if there is one), finds its sections on the song's bars (SongSections), writes a marker for each ("Verse 2",
+        "Chorus 4"), makes the parts from them (Parts from markers) and, with a drum track, flashes on the snares and the
+        big hits. One undo step. A song that has parts or part markers is asked about first (they're replaced); right
+        after + Song (fromNewSong) such a song is left alone, and the Timeline tab comes up when the show is made. */
+    enum class StarterFrom { Menu, NewSong, Confirmed };
+    void makeStarterShow (double at = -1.0, StarterFrom from = StarterFrom::Menu);
+    /** Brings the Timeline tab up (the editor sets it): a starter show made right after + Song is shown. */
+    std::function<void()> onShowMe;
 
     /** Flashes from the drums: the track (REAPER's index), the pad for kicks, snares and crashes (-1: none). */
     struct DrumSettings
@@ -557,7 +583,18 @@ private:
     void dropMarker (int energy);
     /** The song's parts from its markers. at: the time that says which song (default: REAPER's cursor); extra:
         markers to put in first (in the same undo step), e.g. a part added on an empty parts lane. */
-    void buildPartsFromMarkers (double at = -1.0, std::vector<TimelineMarker> extra = {});
+    /** A starter light show's own part of the edit: its flashes, and what the report says. With it, the song's old
+        part markers go and only `extra` is used. */
+    struct StarterParts
+    {
+        EditPlan flashes;
+        int snares = 0, bigHits = 0;
+        juce::StringArray sections;        // "Intro", "Verse", ...
+        bool drumTrack = false, padsMissing = false;
+    };
+    void buildPartsFromMarkers (double at = -1.0, std::vector<TimelineMarker> extra = {}, const StarterParts* starter = nullptr);
+    bool starterBusy = false;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);   // false once the page is gone
     void startRecording();
     void stopRecording();
     std::vector<LivePress> take;

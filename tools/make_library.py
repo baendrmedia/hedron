@@ -118,11 +118,13 @@ class Look:
                          "phase": "stage" if stage else round(phase % 1.0, 4), **({"base": base} if base is not None else {})})
         return self
 
-    def colour(self, fixtures, colour, level=255):
-        """Lights the fixtures in a colour at a dimmer level (0..255)."""
+    def colour(self, fixtures, colour, level=255, slot=None):
+        """Lights the fixtures in a colour at a dimmer level (0..255). slot ("main", "accent", "neutral"): a song with
+        a colour palette shows its colour of that slot instead (the look is about something else than its colour)."""
         r, g, b, w = COLOURS[colour]
         for fi in fixtures:
-            self.ops.append({"op": "colour", **sel(fi), "colour": colour, "level": max(0, min(255, int(level)))})
+            self.ops.append({"op": "colour", **sel(fi), "colour": colour, "level": max(0, min(255, int(level))),
+                             **({"slot": slot} if slot else {})})
             self.quiet += 1
             self._colour_one(fi, colour, level, r, g, b, w)
             self.quiet -= 1
@@ -234,7 +236,7 @@ for n, c in enumerate(["red", "blue", "orange", "purple", "teal"], start=1):
 put("D", 6, Look("Silhouette white", 0.5).colour(DRUMS, "white"))
 put("D", 7, Look("Silhouette red", 0.5).colour(DRUMS, "red"))
 put("D", 8, Look("Silhouette blue", 0.5).colour(DRUMS, "blue"))
-on_drummer = Look("Heads on drummer", 0.5).colour(HEADS, "white")
+on_drummer = Look("Heads on drummer", 0.5).colour(HEADS, "white", slot="neutral")
 on_drummer.set(HEAD_L, "Pan", 92).set(HEAD_R, "Pan", 164).set(HEAD_L, "Tilt", 200).set(HEAD_R, "Tilt", 200)
 put("D", 9, on_drummer)
 crowd = Look("Heads crowd blue", 0.5).colour(HEADS, "blue")
@@ -321,12 +323,12 @@ put("G", 2, two_colour_wave("Ice", "blue", "white", rate=2.0, shape=SMOOTH, fade
 put("G", 3, two_colour_wave("Ocean", "blue", "teal"))
 put("G", 5, two_colour_wave("Galaxy", "purple", "blue"))
 put("G", 6, two_colour_wave("Neon", "purple", "teal"))
-lightning = Look("Lightning", 1.0).colour(ALL, "blue", 60)
+lightning = Look("Lightning", 1.0).colour(ALL, "blue", 60, slot="main")
 for fi in BARS + PARS_TOP:
     lightning.set(fi, "Red", 255).set(fi, "Green", 255).set(fi, "Blue", 255).set(fi, "White", 255)
     lightning.effect(fi, "Dimmer", RANDOM, 255, 0.25, 0.37 * fi, base=0)
 put("G", 7, lightning)
-heart = Look("Heartbeat", 0).colour(ALL, "red")
+heart = Look("Heartbeat", 0).colour(ALL, "red", slot="main")
 for fi in ALL:
     heart.effect(fi, "Dimmer", PULSE, 255, 1.0, 0.0 if fi in STANDS else 0.15, base=25)
 put("G", 8, heart)
@@ -344,11 +346,11 @@ def moody(name, colour):
 
 put("G", 11, moody("Moody blue", "blue"))
 put("G", 12, moody("Moody purple", "purple"))
-spot = Look("Spot drummer", 1.0).colour(ALL, "blue", 40).colour(HEADS, "white")
+spot = Look("Spot drummer", 1.0).colour(ALL, "blue", 40, slot="main").colour(HEADS, "white")
 spot.set(HEAD_L, "Pan", 92).set(HEAD_R, "Pan", 164).set(HEAD_L, "Tilt", 200).set(HEAD_R, "Tilt", 200)
 put("G", 14, spot)
-put("G", 15, Look("Silhouette", 1.0).colour(DRUMS, "white").colour(HEADS, "white", 0))
-put("G", 16, Look("Dark intro", 2.0).colour(ALL, "blue", 35))
+put("G", 15, Look("Silhouette", 1.0).colour(DRUMS, "white", slot="neutral").colour(HEADS, "white", 0))
+put("G", 16, Look("Dark intro", 2.0).colour(ALL, "blue", 35, slot="main"))
 
 # --- H: moving heads -------------------------------------------------------------------------------
 def heads_move(lk, colour, mode):
@@ -462,42 +464,69 @@ assert all(l is not None for l in looks), [i for i, l in enumerate(looks) if l i
 def idx(code):
     return (ord(code[0]) - ord("A")) * 16 + int(code[1:]) - 1
 
+# The library's Starter page (Source/LookPreview.cpp, starterLooks): 16 of these looks that make a show on any rig, by
+# number. Shows refer to looks by number, so looks never move; if one of these changes what it is, change the
+# Starter page with it (and Tests/LookPreviewTests.cpp).
+STARTER = {"G16": "Dark intro", "G15": "Silhouette", "B7": "Glow blue", "G12": "Moody purple", "A12": "Blue low",
+           "A9": "Red low", "E4": "Purple|orange split", "F8": "Blue breathe", "G9": "Build-up white", "A1": "Red",
+           "D1": "Red bars pulse", "F1": "Red chase", "C11": "Red wash + pillars", "E2": "Strobe 1/8", "A16": "Blinder",
+           "A15": "Blackout"}
+for code, name in STARTER.items():
+    assert looks[idx(code)].name == name, f"Starter page: {code} is now {looks[idx(code)].name!r}, not {name!r}"
+
 # --- flash pads -------------------------------------------------------------------------------------
 # bump = dimmers only: the lights hit full in whatever colour the look underneath has
 FRONT, BACK_HIT = PARS_TOP + BARS, DRUMS + [IGN]
 NOT_HEADS = STANDS + DRUMS + [IGN]
 DRUM_FOCUS = DRUMS + [IGN] + PARS_TOP     # the hits light the drummer; the bars only join the big moments
+# Page 1 (pads 1-8) is what a show needs most, as a lighting designer would lay it out: the drum hits in the part's
+# own colour first (bump), then the bigger hits, the blackouts; the blinder and the strobe last (page 3).
+# Tools that write pad notes (tools/autoshow) take the numbers from PADS below via autoshow.py's constants.
 flashes = [
-    ("Blinder", "A16", ALL, False, False),
-    ("Strobe 1/16", "E3", ALL, False, False),
+    # page 1: hits in the part's colour, and the blackouts
     ("Kick", "A3", BACK_HIT, False, True),
     ("Snare", "A3", DRUMS + PARS_TOP, False, True),
     ("Big hit", "A3", DRUM_FOCUS, False, True),
-    ("White front", "A3", FRONT, False, False),
-    ("White back", "A3", BACK_HIT, False, False),
-    ("Blackout", "A15", ALL, False, False),
-    ("Heads flicker", "H16", HEADS, False, True),
-    ("Heads hit", "A3", HEADS, False, True),
-    ("Red hit", "A1", NOT_HEADS, False, False),
-    ("Blue hit", "A4", NOT_HEADS, False, False),
-    ("Orange hit", "A2", NOT_HEADS, False, False),
-    ("Purple hit", "A6", NOT_HEADS, False, False),
-    ("Teal hit", "A5", NOT_HEADS, False, False),
     ("Big hit fade", "A3", NOT_HEADS, False, True),   # fades out over 4 beats after the hit
-    # 16-23: soft hits that fade out, for flowing parts (the hits travel across the stage)
+    ("Swell", "A3", NOT_HEADS, False, True),
+    ("Bars hit", "A3", BARS, False, True),
+    ("Blackout to the 1", "A15", ALL, False, False),  # a hit on the Timeline holds black until the next downbeat
+    ("Blackout", "A15", ALL, False, False),
+    # page 2: soft hits that fade out, for flowing parts (the hits travel across the stage), the heads, white accents
     ("Soft left", "A3", [PAR_L, DRUM_L], False, True),
     ("Soft right", "A3", [PAR_R, DRUM_R], False, True),
     ("Soft front", "A3", PARS_TOP, False, True),
     ("Soft back", "A3", BACK_HIT, False, True),
-    ("Swell", "A3", NOT_HEADS, False, True),
+    ("Heads hit", "A3", HEADS, False, True),
     ("Heads swell", "A3", HEADS, False, True),
-    ("Bars hit", "A3", BARS, False, True),
+    ("Heads flicker", "H16", HEADS, False, True),
+    ("White front", "A3", FRONT, False, False),
+    # page 3: white and colour hits that change the colour (the first two in the song's palette), then the blinder and
+    # the strobe
+    ("White back", "A3", BACK_HIT, False, False),
+    ("Colour hit", "A1", NOT_HEADS, False, False),    # the song's main colour (its palette), red in a song without one
+    ("Accent hit", "A4", NOT_HEADS, False, False),    # the song's accent colour, blue in a song without one
+    ("Orange hit", "A2", NOT_HEADS, False, False),
+    ("Purple hit", "A6", NOT_HEADS, False, False),
+    ("Teal hit", "A5", NOT_HEADS, False, False),
+    ("Blinder", "A16", ALL, False, False),
+    ("Strobe 1/16", "E3", ALL, False, False),
 ]
+PADS = {name: i for i, (name, *_rest) in enumerate(flashes)}
+TO_DOWNBEAT = {"Blackout to the 1"}
+# the blackouts leave where the moving heads point alone: in the dark they don't swing, so they aren't still
+# travelling back when the light comes on
+ONLY = {"Blackout to the 1": "look", "Blackout": "look"}
+# pads that hit in a colour of the playing song's palette (a song without one: the look's own colour)
+PALETTE = {"Colour hit": "main", "Accent hit": "accent"}
 RELEASE = {"Big hit fade": 4.0, "Soft left": 0.5, "Soft right": 0.5, "Soft front": 0.5, "Soft back": 0.5,
            "Swell": 2.0, "Heads swell": 2.0}
 flash_json = [{"index": i, "name": n, "preset": idx(code), "latch": latch, "fixtures": fx, "selectors": [sel(fi) for fi in fx],
                **({"bump": True} if bump else {}),
-               **({"releaseBeats": RELEASE[n]} if n in RELEASE else {})}
+               **({"releaseBeats": RELEASE[n]} if n in RELEASE else {}),
+               **({"toDownbeat": True} if n in TO_DOWNBEAT else {}),
+               **({"palette": PALETTE[n]} if n in PALETTE else {}),
+               **({"only": ONLY[n]} if n in ONLY else {})}
               for i, (n, code, fx, latch, bump) in enumerate(flashes)]
 
 # --- an example song -----------------------------------------------------------------------------------

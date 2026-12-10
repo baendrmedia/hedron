@@ -303,6 +303,11 @@ private:
     juce::MidiBuffer liveMidi;                                // the clock's thread
     std::atomic<int> liveSent { 0 };
     void feedLiveMidi();
+    /** The lights between songs, on the clock's thread before each block of the light engine: PLAY lets the show back
+        in, a song that's over (the set waits for PLAY) fades them to what the song says (SongOptions::atEnd). */
+    void followStandStill();
+    bool standStillPlaying = false;                           // (the clock's thread)
+    int standStillWaits = 0;
     std::array<std::atomic<bool>, 64> padHolds {};            // which sample pads are hold pads
     juce::WeakReference<AppEngine> selfRef;                   // made on the message thread, copied on the MIDI inputs'
 

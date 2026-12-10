@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "HostText.h"
 #include "NetDmx.h"
+#include "KeyText.h"
 
 #if JUCE_MAC
  #include <objc/message.h>
@@ -107,12 +108,12 @@ void HedronEditor::runSnapshots (juce::File dir)
         out.setPosition (0); out.truncate();
         juce::PNGImageFormat().writeImageToStream (img, out);
     };
-    for (auto t : { Theme::Terminal, Theme::Glass })
+    for (auto t : { Theme::Terminal, Theme::Plain })
     {
         applyTheme (t);
         sharedLnf->lnf.applyColours();
         build (0);
-        const juce::String prefix = t == Theme::Glass ? "glass-" : "terminal-";
+        const juce::String prefix = t == Theme::Plain ? "plain-" : "terminal-";
         const char* names[] = { "1-show", "2-timeline", "3-patch", "4-look", "5-calibrate", "6-midi", "7-help" };
         static_assert (std::size (names) == numEditorTabs);
         for (int tab = 0; tab < numEditorTabs; ++tab)
@@ -172,7 +173,7 @@ void HedronEditor::runSnapshots (juce::File dir)
         content->setStage (false);
         lights.setStageRecording (false);
         content->setCurrentTab (tabHelp);
-        content->getHelpPage().show ("4-playing-a-show-from-reaper");
+        content->getHelpPage().show ("playing-a-show-from-reaper");
         shot (prefix + "7-help-midi-table");
         content->setCurrentTab (tabPatch);
         content->getPatchPage().selectFixtureForTest (7);
@@ -198,53 +199,26 @@ void HedronEditor::runSnapshots (juce::File dir)
         lights.stageStepPart (+1);
     }
 
-    // last: the lights glowing through (needs the engine and the glow to run for a moment)
-    applyTheme (Theme::Glass);
-    sharedLnf->lnf.applyColours();
-    build (0);
-    lights.selectLibraryPreset (4 * kPadsPerBank + 3);   // E4, Purple|orange split
-    juce::Component::SafePointer<HedronEditor> safe (this);
-    juce::Timer::callAfterDelay (2000, [safe, dir, before]
+    // last: the fixture library: search, pick the first light, wait for the network
     {
-        if (safe == nullptr) return;
-        safe->content->resized();
-        auto img = safe->content->createComponentSnapshot (safe->content->getLocalBounds(), true, 1.0f);
+        auto* lib = new FixtureLibrary();
+        lib->setSize (900, 600);
+        lib->setName ("snapshot library");
+        juce::Timer::callAfterDelay (8000, [lib, dir, before]
         {
-            juce::FileOutputStream out (dir.getChildFile ("glass-glow.png"));
-            out.setPosition (0); out.truncate();
-            juce::PNGImageFormat().writeImageToStream (img, out);
-        }
-        // then only the white drum backlights
-        safe->lights.selectLibraryPreset (3 * kPadsPerBank + 5);   // D6, Silhouette white
-        juce::Timer::callAfterDelay (2000, [safe, dir, before]
-        {
-            if (safe == nullptr) return;
-            safe->content->resized();
-            auto img2 = safe->content->createComponentSnapshot (safe->content->getLocalBounds(), true, 1.0f);
-            juce::FileOutputStream out (dir.getChildFile ("glass-glow-white.png"));
-            out.setPosition (0); out.truncate();
-            juce::PNGImageFormat().writeImageToStream (img2, out);
-
-            // the fixture library: search, pick the first light, wait for the network
-            auto* lib = new FixtureLibrary();
-            lib->setSize (900, 600);
-            lib->setName ("snapshot library");
-            juce::Timer::callAfterDelay (8000, [lib, dir, before]
+            lib->setSearchForTest ("betopper moving");
+            juce::Timer::callAfterDelay (5000, [lib, dir, before]
             {
-                lib->setSearchForTest ("betopper moving");
-                juce::Timer::callAfterDelay (5000, [lib, dir, before]
-                {
-                    auto img3 = lib->createComponentSnapshot (lib->getLocalBounds(), true, 1.0f);
-                    juce::FileOutputStream o3 (dir.getChildFile ("glass-library-browser.png"));
-                    o3.setPosition (0); o3.truncate();
-                    juce::PNGImageFormat().writeImageToStream (img3, o3);
-                    delete lib;
-                    applyTheme (before);
-                    juce::JUCEApplicationBase::quit();
-                });
+                auto img3 = lib->createComponentSnapshot (lib->getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream o3 (dir.getChildFile ("library-browser.png"));
+                o3.setPosition (0); o3.truncate();
+                juce::PNGImageFormat().writeImageToStream (img3, o3);
+                delete lib;
+                applyTheme (before);
+                juce::JUCEApplicationBase::quit();
             });
         });
-    });
+    }
 }
 
 HedronEditor::~HedronEditor()
@@ -278,7 +252,16 @@ void HedronEditor::build (int tab)
     content->onToggleFullScreen = [this]
     {
         juce::Component::SafePointer<HedronEditor> safe (this);
-        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->setFullScreen (safe->fullWindow == nullptr); });
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe == nullptr) return;
+            // The app on the Mac: the window's own full screen (as its green button; AppHooks::toggleFullScreen, set
+            // there only). Windows and the plugin: the editor's window over the screen, as before; so is the one
+            // Stage mode made, which this leaves.
+            auto* hooks = safe->lights.appHooks;
+            if (safe->fullWindow == nullptr && hooks != nullptr && hooks->toggleFullScreen) { hooks->toggleFullScreen(); return; }
+            safe->setFullScreen (safe->fullWindow == nullptr);
+        });
     };
     addAndMakeVisible (*content);
     content->setBounds (getLocalBounds());
@@ -434,17 +417,12 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        if (isGlass())
-            drawGlass (g, stripArea.toFloat(), 14.0f, { juce::Colours::white, 0.05f, 0.0f, false });
-        else
-        {
-            g.setColour (colours::panel);
-            g.fillRect (stripArea);
-            g.setColour (colours::outline);
-            g.drawRect (stripArea, 1);
-        }
+        g.setColour (colours::panel);
+        g.fillRect (stripArea);
+        g.setColour (colours::outline);
+        g.drawRect (stripArea, 1);
         // thin lines between the strip's three groups
-        g.setColour (colours::outline.withAlpha (0.6f));
+        g.setColour (colours::divider);
         for (int x : separators) g.fillRect (x, stripArea.getY() + 8, 1, stripArea.getHeight() - 16);
     }
 
@@ -529,6 +507,7 @@ EditorContent::EditorContent (HedronProcessor& p)
     calibratePage.onHelp = openHelp;
     patchPage.onHelp = openHelp;
     showPage.onGoToTab = [this] (int tab) { setCurrentTab (tab); };
+    timelinePage.onShowMe = [this] { setCurrentTab (tabTimeline); };
 
     outLabel.setText ("OUT:", juce::dontSendNotification);
     outLabel.setFont (fonts::mono (15.0f));
@@ -562,7 +541,7 @@ EditorContent::EditorContent (HedronProcessor& p)
 
     bpmLabel.setFont (fonts::display (36.0f));
     bpmLabel.setJustificationType (juce::Justification::centredRight);
-    bpmLabel.setColour (juce::Label::textColourId, colours::bright);
+    bpmLabel.setColour (juce::Label::textColourId, colours::text);
     bpmLabel.setTooltip (runningAsApp() ? "SET = following the set's tempo. TAP = your tapped (or typed) tempo; switch back on the MIDI tab."
                                         : "HOST = following the DAW's tempo. TAP = your tapped (or typed) tempo; switch back on the MIDI tab.");
     addAndMakeVisible (bpmLabel);
@@ -597,6 +576,15 @@ EditorContent::EditorContent (HedronProcessor& p)
     blackout.setColour (juce::TextButton::textColourOffId, colours::bad);
     addAndMakeVisible (blackout);
     blackoutAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.params, HedronProcessor::paramBlackout, blackout);
+    blackoutBanner.setText ("BLACKOUT: lights dark", juce::dontSendNotification);
+    blackoutBanner.setTitle ("Blackout is on");
+    blackoutBanner.setFont (fonts::mono (14.0f));
+    blackoutBanner.setJustificationType (juce::Justification::centred);
+    blackoutBanner.setMinimumHorizontalScale (0.7f);
+    blackoutBanner.setColour (juce::Label::textColourId, colours::ink);
+    blackoutBanner.setColour (juce::Label::backgroundColourId, colours::bad);
+    blackoutBanner.setInterceptsMouseClicks (false, false);
+    addChildComponent (blackoutBanner);
 
     saveButton.onClick = [this] { saveShow(); };
     loadButton.onClick = [this] { loadShow(); };
@@ -619,8 +607,14 @@ EditorContent::EditorContent (HedronProcessor& p)
     addAndMakeVisible (saveButton);
     addAndMakeVisible (loadButton);
 
-    tabs.setTabBarDepth (38);
-    tabs.setIndent (14);
+    tabs.setTabBarDepth (compactHeader() ? barHeight : 38);
+    tabs.setIndent (compactHeader() ? 0 : 14);
+    if (compactHeader())
+    {
+        // the one bar: the tabs span it (their buttons between the logo and the right-hand group), the pages start under it
+        tabs.trim = 14;
+        tabs.setColour (juce::TabbedComponent::backgroundColourId, juce::Colours::transparentBlack);
+    }
     if (runningAsApp())
     {
         // the app: the setup pages are the Lights tab's sections, the output boxes, Tap, Save and Load its strip
@@ -634,20 +628,39 @@ EditorContent::EditorContent (HedronProcessor& p)
     addTabs();
     tabs.setCurrentTabIndex (0);
     addAndMakeVisible (tabs);
-    if (runningAsApp()) helpPage.startAt = "11-the-hedron-app-a-show-without-reaper";
+    if (compactHeader())
+    {
+        tabs.toBack();   // under the bar's buttons, which sit over its top row
+        outLabel.setVisible (false);   // (the state says "Lights" itself)
+        // the Set tab's GIG CHECK goes in the bar, on every tab (a click shows the Set tab with the check)
+        if (setTab != nullptr)
+            if (auto* gig = setTab->findChildWithID ("gigCheck"))
+            {
+                gigCheck = gig;
+                addAndMakeVisible (*gig);
+                // (from another tab the Set tab's page is out of the window and can't bring itself to the front: the
+                // bar shows it first, then the check opens on it)
+                if (auto* b = dynamic_cast<juce::Button*> (gig))
+                    b->onClick = [this, opens = b->onClick] { setCurrentTab (-1); if (opens) opens(); };
+            }
+    }
+    // the manual starts with the app (its quick start); the plugin opens it at its own chapter
+    if (! runningAsApp()) helpPage.startAt = "10-using-hedron-inside-reaper";
 
     addAndMakeVisible (crt);   // last: the monitor glass sits over everything
-    crt.setVisible (! isGlass() && lights.readShow ([] (const Show& s) { return s.visual.crtOverlay; }));
+    crt.setVisible (crtWanted());
     setWantsKeyboardFocus (true);
 
-    fullButton.setTooltip (runningAsApp() ? "Full screen: Hedron over the whole screen (F11). Esc, F11 or this button again brings it back."
+    // (the app: the window's own full screen, as the Mac's green button; F11 everywhere, Ctrl+Cmd+F on the Mac too)
+    fullButton.setTooltip (runningAsApp() ? "Full screen: Hedron over the whole screen (" + juce::String (keys::mac ? "F11 or " + keys::fullScreen() : "F11")
+                                              + "). Esc, the same key or this button again brings it back."
                                           : "Full screen: Hedron over the whole screen (F11). Esc, F11 or this button again brings it back. "
                                             "While it's full screen, Space still plays and stops REAPER, Cmd/Ctrl+Z undoes and Cmd/Ctrl+S saves the project.");
     fullButton.setClickingTogglesState (false);
     fullButton.onClick = [this] { if (onToggleFullScreen) onToggleFullScreen(); };
     addAndMakeVisible (fullButton);
     fullButton.toBehind (&crt);   // under the monitor glass like everything else
-    stageButton.setTooltip (runningAsApp() ? "Stage mode: a few big buttons to play the set. F12."
+    stageButton.setTooltip (runningAsApp() ? "Stage mode: a few big buttons to play the set. F12 or " + keys::stage() + "."
                                            : "Stage mode: a few big buttons to play the set (REAPER plays, Hedron drives it). F12.");
     stageButton.onClick = [this] { showStage (! stageUp()); };
     addAndMakeVisible (stageButton);
@@ -667,11 +680,22 @@ EditorContent::EditorContent (HedronProcessor& p)
 
 void EditorContent::addTabs()
 {
-    const auto pageBg = isGlass() ? juce::Colours::transparentBlack : colours::bg;   // Glass: the window's gradient shows through
+    const auto pageBg = colours::bg;
     int key = 0;
     auto addTab = [&] (int tab, const juce::String& name, juce::Component& page)
     {
-        tabs.addTab ("F" + juce::String (++key) + " " + name, pageBg, &page, false);
+        // The app's tabs have Cmd+1..6 (Ctrl+1..6) next to F1..F6: a Mac laptop's F keys are its brightness and volume
+        // unless fn is held, so on the Mac the tab says its Cmd key ("⌘1 SET"); on Windows it stays "F1 SET". Every
+        // tab button keeps "F1 SET" as its title (what a screen reader says, and what the click-through scripts find
+        // it by on both).
+        const auto fkey = "F" + juce::String (++key);
+        const bool app = lights.appHooks != nullptr;
+        tabs.addTab ((app && keys::mac ? keys::tab (key) : fkey) + " " + name, pageBg, &page, false);
+        if (auto* button = tabs.getTabbedButtonBar().getTabButton (tabs.getNumTabs() - 1))
+        {
+            button->setTitle (fkey + " " + name);
+            if (app) button->setTooltip (fkey + " or " + keys::tab (key) + ": the " + name.substring (0, 1) + name.substring (1).toLowerCase() + " tab.");
+        }
         shownTabs.push_back (tab);
     };
     if (setTab != nullptr) addTab (-1, "SET", *setTab);
@@ -740,6 +764,7 @@ void EditorContent::mouseUp (const juce::MouseEvent& e)
 
 void EditorContent::showStage (bool on)
 {
+    const bool wasUp = stageUp();
     auto* hooks = lights.appHooks;
     const bool appOwn = hooks != nullptr && hooks->createStage != nullptr;
     if (on && ! stageUp())
@@ -784,7 +809,19 @@ void EditorContent::showStage (bool on)
         }
         grabKeyboardFocus();
     }
+    // Stage mode is read from a distance on a dark stage: no scanlines, no glow, no curved edge while it's up
+    if (stageUp() != wasUp)
+    {
+        stageModesUp() += stageUp() ? 1 : -1;
+        crt.setVisible (crtWanted());
+        repaint();
+    }
     stageButton.setToggleState (stageUp(), juce::dontSendNotification);
+}
+
+bool EditorContent::crtWanted() const
+{
+    return crtEffectsAllowed() && (crtEverywhereRef() || lights.readShow ([] (const Show& s) { return s.visual.crtOverlay; }));
 }
 
 void EditorContent::setHeaderForStage (bool reduced)
@@ -792,6 +829,13 @@ void EditorContent::setHeaderForStage (bool reduced)
     for (juce::Component* c : std::initializer_list<juce::Component*> { &outLabel, &statusLabel, &bpmLabel, &bpmSource, &outputMode, &device, &rescanButton,
                                                                          &saveButton, &loadButton, &tapButton, &stageButton, &fullButton })
         c->setVisible (! reduced);
+    if (compactHeader())
+    {
+        // the one bar: no tabs and no GIG CHECK over Stage mode
+        outLabel.setVisible (false);
+        tabs.getTabbedButtonBar().setVisible (! reduced);
+        if (gigCheck != nullptr) gigCheck->setVisible (! reduced);
+    }
     updateButton.setVisible (! reduced && updater->updateAvailable());
     headerReduced = reduced;
     resized();
@@ -806,6 +850,7 @@ void EditorContent::changeListenerCallback (juce::ChangeBroadcaster*)
 
 EditorContent::~EditorContent()
 {
+    if (stageUp()) --stageModesUp();   // (the effects come back for the other windows)
     if (auto* hooks = lights.appHooks) { hooks->exportLightShow = nullptr; hooks->importLightShow = nullptr; }
     if (appStage != nullptr)
     {
@@ -826,197 +871,103 @@ static constexpr int headerHeight = 76;
 
 void EditorContent::paint (juce::Graphics& g)
 {
-    if (isGlass())
-    {
-        paintGlassBackground (g);
-        return;
-    }
     g.fillAll (colours::bg);
 
-    // header rule with a little bloom
-    g.setColour (colours::text.withAlpha (0.07f));
-    g.fillRect (0, headerHeight - 12, getWidth(), 12);
-    g.setColour (colours::text.withAlpha (0.16f));
-    g.fillRect (0, headerHeight - 6, getWidth(), 6);
-    g.setColour (colours::text);
-    g.fillRect (0, headerHeight - 2, getWidth(), 2);
+    // header rule with a little bloom (the app: under its one bar; Plain and Stage mode: the rule alone)
+    const bool effects = crtEffectsAllowed();
+    const bool one = compactHeader();
+    const int hh = one ? barHeight : headerHeight;
+    const auto rule = blackout.getToggleState() ? colours::bad : colours::text;   // BLACKOUT on: in the warning colour
+    if (effects)
+    {
+        g.setColour (rule.withAlpha (0.07f));
+        g.fillRect (0, hh - (one ? 8 : 12), getWidth(), one ? 8 : 12);
+        g.setColour (rule.withAlpha (0.16f));
+        g.fillRect (0, hh - (one ? 4 : 6), getWidth(), one ? 4 : 6);
+    }
+    g.setColour (rule);
+    g.fillRect (0, hh - 2, getWidth(), 2);
 
-    // logo: a gem outline and HEDRON in glowing terminal type, with a slight colour fringe
-    const float x0 = 22.0f, cy = (float) headerHeight * 0.5f - 3.0f;
+    // logo: a gem outline and HEDRON in glowing terminal type, with a slight colour fringe (smaller in the one bar,
+    // the gem alone when the window is narrow)
+    const float k = one ? 0.72f : 1.0f;
+    const float x0 = one ? 16.0f : 22.0f, cy = one ? (float) hh * 0.5f : (float) hh * 0.5f - 3.0f;
     juce::Path gem;
     gem.startNewSubPath (x0, cy);
-    gem.lineTo (x0 + 13.0f, cy - 15.0f);
-    gem.lineTo (x0 + 26.0f, cy);
-    gem.lineTo (x0 + 13.0f, cy + 15.0f);
+    gem.lineTo (x0 + 13.0f * k, cy - 15.0f * k);
+    gem.lineTo (x0 + 26.0f * k, cy);
+    gem.lineTo (x0 + 13.0f * k, cy + 15.0f * k);
     gem.closeSubPath();
     gem.startNewSubPath (x0, cy);
-    gem.lineTo (x0 + 26.0f, cy);
-    g.setColour (colours::hot.withAlpha (0.18f));
-    g.strokePath (gem, juce::PathStrokeType (10.0f));
-    g.setColour (colours::hot.withAlpha (0.35f));
-    g.strokePath (gem, juce::PathStrokeType (5.0f));
+    gem.lineTo (x0 + 26.0f * k, cy);
+    if (effects)
+    {
+        g.setColour (colours::hot.withAlpha (0.18f));
+        g.strokePath (gem, juce::PathStrokeType (10.0f * k));
+        g.setColour (colours::hot.withAlpha (0.35f));
+        g.strokePath (gem, juce::PathStrokeType (5.0f * k));
+    }
     g.setColour (colours::bright);
     g.strokePath (gem, juce::PathStrokeType (2.0f));
 
-    auto logo = juce::Rectangle<float> (x0 + 38.0f, cy - 26.0f, 250.0f, 52.0f);
-    const auto logoFont = fonts::display (60.0f).withExtraKerningFactor (0.18f);
+    if (one && ! logoWords) { paintStatusDot (g); return; }
+    auto logo = one ? juce::Rectangle<float> (x0 + 28.0f, cy - 16.0f, 110.0f, 32.0f) : juce::Rectangle<float> (x0 + 38.0f, cy - 26.0f, 250.0f, 52.0f);
+    // the logo stays in the pixel font
+    const auto logoFont = one ? fonts::pixel (34.0f).withExtraKerningFactor (0.1f) : fonts::pixel (60.0f).withExtraKerningFactor (0.18f);
     g.setFont (logoFont);
-    g.setColour (juce::Colour (0x66ff3c14));
-    g.drawText ("HEDRON", logo.translated (2.0f, 0.0f), juce::Justification::centredLeft);
-    g.setColour (juce::Colour (0x3300b4ff));
-    g.drawText ("HEDRON", logo.translated (-2.0f, 0.0f), juce::Justification::centredLeft);
+    if (effects)
+    {
+        g.setColour (juce::Colour (0x66ff3c14));
+        g.drawText ("HEDRON", logo.translated (2.0f, 0.0f), juce::Justification::centredLeft);
+        g.setColour (juce::Colour (0x3300b4ff));
+        g.drawText ("HEDRON", logo.translated (-2.0f, 0.0f), juce::Justification::centredLeft);
+    }
+    if (effects)
     {
         // wide halo first, then the glowing letters
         juce::Graphics::ScopedSaveState ss (g);
         g.setColour (colours::hot.withAlpha (0.035f));
-        for (int k = 0; k < 12; ++k)
+        for (int i = 0; i < 12; ++i)
         {
-            const float a = juce::MathConstants<float>::twoPi * (float) k / 12.0f;
-            g.drawText ("HEDRON", logo.translated (std::cos (a) * 6.0f, std::sin (a) * 6.0f), juce::Justification::centredLeft);
+            const float a = juce::MathConstants<float>::twoPi * (float) i / 12.0f;
+            g.drawText ("HEDRON", logo.translated (std::cos (a) * 6.0f * k, std::sin (a) * 6.0f * k), juce::Justification::centredLeft);
         }
     }
     drawGlowText (g, "HEDRON", logo, juce::Justification::centredLeft, colours::bright, 1, true, 1.3f);
     g.setColour (colours::cream);   // crisp core on top
     g.drawText ("HEDRON", logo, juce::Justification::centredLeft);
 
+    paintStatusDot (g);
+}
 
+void EditorContent::paintStatusDot (juce::Graphics& g)
+{
     // output status dot
     if (! statusLabel.isVisible()) return;
-    auto dot = statusLabel.getBounds().toFloat().withWidth (10.0f).withSizeKeepingCentre (9.0f, 9.0f).translated (-12.0f, 0.0f);
+    auto dot = statusLabel.getBounds().toFloat().withWidth (10.0f).withSizeKeepingCentre (10.0f, 10.0f).translated (-12.0f, 0.0f);
     const int dotState = lightsState();
-    const auto dotCol = dotState == 3 ? colours::ok : dotState == 0 ? colours::dim : colours::bad;
-    g.setColour (dotCol.withAlpha (0.3f));
-    g.fillEllipse (dot.expanded (3.0f));
-    g.setColour (dotCol);
-    g.fillEllipse (dot);
-}
-
-void EditorContent::paintGlassBackground (juce::Graphics& g)
-{
-    // near black: the only colour in the window is the light spilling out of the stage view
-    const auto b = getLocalBounds().toFloat();
-    juce::ColourGradient grad (juce::Colour (0xff0a0b10), b.getX(), b.getY(), juce::Colour (0xff06070a), b.getX(), b.getBottom(), false);
-    g.setGradientFill (grad);
-    g.fillAll();
-
-    if (! glowImage.isNull() && lightsGlowEnabled())
+    if (dotState == 3 && crtEffectsAllowed())
     {
-        g.setColour (juce::Colours::white);
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (glowImage, b, juce::RectanglePlacement::stretchToFit);
+        g.setColour (colours::ok.withAlpha (0.3f));
+        g.fillEllipse (dot.expanded (3.0f));
     }
-
-    // header: a floating glass bar
-    auto header = b.withHeight ((float) headerHeight - 6.0f).reduced (10.0f, 7.0f);
-    drawGlass (g, header, 22.0f, { juce::Colours::white, 0.07f, 1.0f, false });
-
-    const float x0 = 24.0f, cy = header.getCentreY();
-    juce::Path gem;
-    gem.startNewSubPath (x0, cy);
-    gem.lineTo (x0 + 12.0f, cy - 14.0f);
-    gem.lineTo (x0 + 24.0f, cy);
-    gem.lineTo (x0 + 12.0f, cy + 14.0f);
-    gem.closeSubPath();
-    gem.startNewSubPath (x0, cy);
-    gem.lineTo (x0 + 24.0f, cy);
-    g.setColour (colours::accent);
-    g.strokePath (gem, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (colours::bright);
-    g.setFont (fonts::sans (28.0f, true).withExtraKerningFactor (0.08f));
-    g.drawText ("Hedron", juce::Rectangle<float> (x0 + 36.0f, cy - 15.0f, 200.0f, 30.0f), juce::Justification::centredLeft);
-
-    if (! statusLabel.isVisible()) return;
-    auto dot = statusLabel.getBounds().toFloat().withWidth (10.0f).withSizeKeepingCentre (9.0f, 9.0f).translated (-12.0f, 0.0f);
-    const int dotState = lightsState();
-    g.setColour (dotState == 3 ? colours::ok : dotState == 0 ? colours::dim : colours::bad);
-    g.fillEllipse (dot);
-}
-
-void EditorContent::updateGlow (const DmxFrame& frame)
-{
-    if (! lightsGlowEnabled())
-    {
-        if (! glowImage.isNull()) { glowImage = {}; repaint(); }
-        return;
-    }
-    glowTime += 1.0 / 30.0;
-    if (++glowTick % 2 != 0) return;   // 15 times a second is plenty for a backdrop
-
-    // where the stage view is on the current tab (none on Patch, MIDI and Help: then the window stays dark)
-    juce::Rectangle<int> stage;
-    std::function<void (juce::Component&)> find = [&] (juce::Component& c)
-    {
-        for (auto* ch : c.getChildren())
-        {
-            if (! stage.isEmpty()) return;
-            if (auto* v = dynamic_cast<ui::Visualizer*> (ch); v != nullptr && v->isShowing())
-                stage = getLocalArea (v, v->getLocalBounds());
-            else if (ch->isVisible())
-                find (*ch);
-        }
-    };
-    find (*this);
-
-    bool changed = stage != glowStage;
-    glowStage = stage;
-    lights.readShow ([&] (const Show& s)
-    {
-        if (glows.size() != s.fixtures.size()) { glows.assign (s.fixtures.size(), {}); changed = true; }
-        for (size_t i = 0; i < s.fixtures.size(); ++i)
-        {
-            auto& f = s.fixtures[i];
-            auto* t = s.typeOf (f);
-            if (t == nullptr) continue;
-            const auto look = ui::Visualizer::lookFor (*t, f, frame, glowTime);
-            auto& gl = glows[i];
-            // fast up, slow down: a hit swells and fades, a strobe becomes a steady glow
-            const float target = stage.isEmpty() ? 0.0f : look.intensity;
-            const float before = gl.level;
-            gl.level += (target - gl.level) * (target > gl.level ? 0.55f : 0.12f);
-            gl.colour = gl.colour.isTransparent() ? look.colour : gl.colour.interpolatedWith (look.colour, 0.35f);
-            gl.x = f.x; gl.y = f.y;
-            changed = changed || std::abs (gl.level - before) > 0.01f;
-        }
-        return 0;
-    });
-    if (! changed && ! glowImage.isNull()) return;
-
-    // render small: 1 pixel per 8, then the window draws it stretched and smooth
-    const int w = juce::jmax (8, getWidth() / 8), h = juce::jmax (8, getHeight() / 8);
-    glowImage = juce::Image (juce::Image::ARGB, w, h, true);
-    juce::Graphics gg (glowImage);
-    if (! stage.isEmpty())
-    {
-        // each light glows from its place in the stage view and spills a little past its edges onto the panels
-        const float sx = (float) w / (float) juce::jmax (1, getWidth()), sy = (float) h / (float) juce::jmax (1, getHeight());
-        const auto st = stage.toFloat().transformedBy (juce::AffineTransform::scale (sx, sy));
-        const float reach = st.getWidth() * 0.55f;
-        for (auto& gl : glows)
-        {
-            if (gl.level < 0.02f) continue;
-            const juce::Point<float> c (st.getX() + st.getWidth() * gl.x, st.getY() + st.getHeight() * juce::jlimit (0.1f, 0.95f, gl.y));
-            // soft and capped: it lights the elements a bit, never more than they can take and stay readable
-            const auto col = gl.colour.withAlpha (juce::jmin (0.28f, 0.28f * gl.level));
-            juce::ColourGradient bloom (col, c, col.withAlpha (0.0f), c.translated (reach, 0.0f), true);
-            bloom.addColour (0.45, col.withMultipliedAlpha (0.45f));
-            gg.setGradientFill (bloom);
-            gg.fillAll();
-        }
-    }
-    repaint();
+    drawStatusMark (g, dot, dotState == 3 ? StatusMark::ok : dotState == 0 ? StatusMark::off : StatusMark::trouble);
 }
 
 bool EditorContent::keyPressed (const juce::KeyPress& k)
 {
-    // F1..F7 switch tabs, like the labels say
-    if (k.getKeyCode() == juce::KeyPress::F12Key)
+    // F1..F7 switch tabs, like the labels say; F12 is Stage mode, F11 full screen. The app has a second key for each
+    // (KeyText.h): Cmd+1..6, Cmd+Return, Ctrl+Cmd+F on the Mac, Ctrl+1..6 and Ctrl+Enter on Windows. The plugin
+    // leaves the Cmd and Ctrl keys to REAPER.
+    const bool app = lights.appHooks != nullptr;
+    if (k.getKeyCode() == juce::KeyPress::F12Key || (app && keys::isStageKey (k)))
     {
         // (the app's Stage mode isn't left while the set plays: the show's screen stays up)
         if (appStage != nullptr && lights.appHooks->canLeaveStage && ! lights.appHooks->canLeaveStage()) return true;
         showStage (! stageUp());
         return true;
     }
-    if (k.getKeyCode() == juce::KeyPress::F11Key) { if (onToggleFullScreen) onToggleFullScreen(); return true; }
+    if (k.getKeyCode() == juce::KeyPress::F11Key || (app && keys::isFullScreenKey (k))) { if (onToggleFullScreen) onToggleFullScreen(); return true; }
     // Stage mode has the keys while it's up, wherever the keyboard focus is (after a question closed, say)
     if (stageMode != nullptr && ! stageMode->hasKeyboardFocus (true) && stageMode->keyPressed (k)) return true;
     if (appStage != nullptr) return appStage->hasKeyboardFocus (true) ? false : appStage->keyPressed (k);   // nothing else has keys under it
@@ -1037,13 +988,83 @@ bool EditorContent::keyPressed (const juce::KeyPress& k)
     static_assert (std::size (fkeys) == numEditorTabs + 1);   // the app has one tab more
     for (int i = 0; i < tabs.getNumTabs(); ++i)
         if (k.getKeyCode() == fkeys[i]) { tabs.setCurrentTabIndex (i); return true; }
+    if (const int n = app ? keys::tabNumber (k) : 0; n > 0 && n <= tabs.getNumTabs()) { tabs.setCurrentTabIndex (n - 1); return true; }
     return false;
+}
+
+void EditorContent::layoutOneBar (juce::Rectangle<int> bar)
+{
+    auto row = bar.reduced (12, 0);
+    const int cy = bar.getCentreY() + 1;
+    auto place = [cy] (juce::Component& c, juce::Rectangle<int> a, int h) { c.setBounds (a.getX(), cy - h / 2, a.getWidth(), h); };
+
+    // the right-hand group, from the right: Full, then BLACKOUT on its own (16 px of nothing either side), Stage, GIG CHECK
+    if (fullButton.isVisible()) { place (fullButton, row.removeFromRight (34), 28); row.removeFromRight (16); }
+    place (blackout, row.removeFromRight (108), 32);
+    row.removeFromRight (16);
+    if (stageButton.isVisible()) { place (stageButton, row.removeFromRight (62), 28); row.removeFromRight (8); }
+    if (updateButton.isVisible()) { place (updateButton, row.removeFromRight (70), 28); row.removeFromRight (8); }
+    if (gigCheck != nullptr && gigCheck->isVisible()) { place (*gigCheck, row.removeFromRight (124), 28); row.removeFromRight (12); }
+
+    // the left: the gem (and HEDRON when there's room), then the tabs at the biggest depth that leaves the lights room
+    // (the tabs one size smaller rather than no HEDRON; the gem alone only when even the smallest tabs need the room)
+    const int gemW = 40, wordsW = 108, lightsMin = 140, lightsMax = 250, gap = 12;
+    const bool tabsShown = tabs.getTabbedButtonBar().isVisible();
+    auto fits = [&] (int d, bool words) { return gemW + (words ? wordsW : 0) + gap + (tabsShown ? tabs.tabsWidth (d) : 0) + gap + lightsMin <= row.getWidth(); };
+    int depth = 30;
+    logoWords = false;
+    for (int d : { 36, 34 })        if (fits (d, true))  { depth = d; logoWords = true; break; }
+    if (! logoWords)
+        for (int d : { 36, 34, 32, 30 }) if (fits (d, false) || d == 30) { depth = d; break; }
+    const int tabsW = tabsShown ? tabs.tabsWidth (depth) : 0;
+    row.removeFromLeft (gemW + (logoWords ? wordsW : 0) + gap);
+    if (tabsShown)
+    {
+        // (in the tabs' coordinates; the tabs span the whole window, the bar included)
+        tabs.barArea = juce::Rectangle<int> (row.getX(), bar.getBottom() - depth, juce::jmin (tabsW, row.getWidth() - lightsMin - gap), depth);
+        row.removeFromLeft (tabs.barArea.getWidth() + gap);
+    }
+
+    // the lights: their state on top (a click picks their device), their brightness under it; in Stage mode the same
+    auto lightsBox = row.removeFromRight (juce::jlimit (juce::jmin (lightsMin, row.getWidth()), lightsMax, row.getWidth()));
+    lightsArea = lightsBox.withY (cy - 17).withHeight (34);
+    auto top = lightsArea.withHeight (18);
+    auto under = lightsArea.withTrimmedTop (21).withHeight (12);
+    blackoutBanner.setBounds (top.expanded (0, 1));
+    // the lights' state alone in the bar (their brightness is on the Set tab, next to the set's volume); in Stage mode
+    // the brightness instead, the lights' state being in Stage mode's own bottom line
+    master.setVisible (! statusLabel.isVisible());
+    masterLabel.setVisible (! statusLabel.isVisible());
+    if (statusLabel.isVisible())
+    {
+        auto line = lightsArea.withSizeKeepingCentre (lightsArea.getWidth(), 18);
+        blackoutBanner.setBounds (line.expanded (0, 1));
+        line.removeFromLeft (16);   // room for the status dot
+        statusLabel.setBounds (line);
+    }
+    else
+    {
+        styleSectionLabel (masterLabel, "Lights brightness");
+        masterLabel.setBounds (top);
+    }
+    master.setBounds (under);
 }
 
 void EditorContent::resized()
 {
     auto r = getLocalBounds();
     crt.setBounds (r);
+    if (compactHeader())
+    {
+        layoutOneBar (r.removeFromTop (barHeight));
+        tabs.setBounds (getLocalBounds());
+        tabs.resized();   // (the tab buttons' place may have changed when the window's size didn't)
+        if (stageMode != nullptr) stageMode->setBounds (r);
+        if (appStage != nullptr) appStage->setBounds (r);
+        for (auto* c : std::initializer_list<juce::Component*> { &bpmSource, &bpmLabel }) c->setVisible (false);
+        return;
+    }
+    tabs.barArea = {};
     auto header = r.removeFromTop (headerHeight).withTrimmedBottom (4).reduced (16, 0);
 
     header.removeFromLeft (272);   // logo, painted
@@ -1104,9 +1125,11 @@ void EditorContent::resized()
         device.setBounds (outRow);
     }
 
+    // BLACKOUT's banner: over the lights' state (and its dot)
+    blackoutBanner.setBounds (statusLabel.getBounds().withTrimmedLeft (-18).expanded (0, 2));
     tabs.setBounds (r);
     // Full: at the right end of the tab row, where the tabs leave room
-    fullButton.setBounds (r.getRight() - 16 - 64, r.getY() + 5, 64, 28);
+    fullButton.setBounds (r.getRight() - 16 - 34, r.getY() + 5, 34, 28);
     if (stageMode != nullptr) stageMode->setBounds (r);
     if (appStage != nullptr) appStage->setBounds (r);
 }
@@ -1207,6 +1230,10 @@ void EditorContent::refreshOutputControls()
 
 void EditorContent::timerCallback()
 {
+    // the app's window went full screen or came back (the Full button, F11, the green button, the View menu): the
+    // button says so
+    if (auto* hooks = lights.appHooks; hooks != nullptr && hooks->isFullScreen)
+        if (const bool on = hooks->isFullScreen(); on != windowFullScreen) { windowFullScreen = on; setFullScreenState (on); }
     DmxFrame frame;
     // while REAPER plays, the frame for what you hear right now (REAPER processes ahead of that)
     std::optional<double> audible;
@@ -1233,7 +1260,6 @@ void EditorContent::timerCallback()
     if (const int hz = lights.isHostPlaying() ? 60 : 30; getTimerInterval() != 1000 / hz)
         startTimerHz (hz);
 
-    if (isGlass()) updateGlow (frame);
     if (showPage.isShowing()) showPage.tick (frame);
     if (timelinePage.needsTicks()) timelinePage.tick (frame);
     if (lookPage.isShowing()) lookPage.tick (frame);
@@ -1271,7 +1297,14 @@ void EditorContent::timerCallback()
     bpmSource.setColour (juce::Label::textColourId, host ? colours::dim : colours::hot);
     repaint (statusLabel.getBounds().withX (statusLabel.getX() - 20).withWidth (20));
 
-    const bool crtOn = ! isGlass() && lights.readShow ([] (const Show& s) { return s.visual.crtOverlay; });
+    // BLACKOUT on: its banner across the lights' state and the header's rule in the warning colour
+    if (const bool dark = blackout.getToggleState(); dark != blackoutBanner.isVisible())
+    {
+        blackoutBanner.setVisible (dark);
+        repaint();
+    }
+
+    const bool crtOn = crtWanted();
     if (crt.isVisible() != crtOn) crt.setVisible (crtOn);
 
     followRegions();

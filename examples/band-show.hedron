@@ -6234,14 +6234,16 @@
      "role": "head",
      "side": "L",
      "colour": "white",
-     "level": 255
+     "level": 255,
+     "slot": "neutral"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "R",
      "colour": "white",
-     "level": 255
+     "level": 255,
+     "slot": "neutral"
     },
     {
      "op": "set",
@@ -16705,63 +16707,72 @@
      "role": "front",
      "side": "L",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "front",
      "side": "R",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "L",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "R",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "L",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "R",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "centre",
      "side": "C",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "L",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "R",
      "colour": "blue",
-     "level": 60
+     "level": 60,
+     "slot": "main"
     },
     {
      "op": "set",
@@ -16984,63 +16995,72 @@
      "role": "front",
      "side": "L",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "front",
      "side": "R",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "L",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "R",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "L",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "R",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "centre",
      "side": "C",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "L",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "R",
      "colour": "red",
-     "level": 255
+     "level": 255,
+     "slot": "main"
     },
     {
      "op": "fx",
@@ -18094,63 +18114,72 @@
      "role": "front",
      "side": "L",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "front",
      "side": "R",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "L",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "R",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "L",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "R",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "centre",
      "side": "C",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "L",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "R",
      "colour": "blue",
-     "level": 40
+     "level": 40,
+     "slot": "main"
     },
     {
      "op": "colour",
@@ -18209,14 +18238,16 @@
      "role": "back",
      "side": "L",
      "colour": "white",
-     "level": 255
+     "level": 255,
+     "slot": "neutral"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "R",
      "colour": "white",
-     "level": 255
+     "level": 255,
+     "slot": "neutral"
     },
     {
      "op": "colour",
@@ -18247,63 +18278,72 @@
      "role": "front",
      "side": "L",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "front",
      "side": "R",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "L",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "back",
      "side": "R",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "L",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "bar",
      "side": "R",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "centre",
      "side": "C",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "L",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     },
     {
      "op": "colour",
      "role": "head",
      "side": "R",
      "colour": "blue",
-     "level": 35
+     "level": 35,
+     "slot": "main"
     }
    ]
   },
@@ -20338,116 +20378,6 @@
  "flashes": [
   {
    "index": 0,
-   "name": "Blinder",
-   "preset": 15,
-   "latch": false,
-   "fixtures": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "back",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    },
-    {
-     "role": "bar",
-     "side": "L"
-    },
-    {
-     "role": "bar",
-     "side": "R"
-    },
-    {
-     "role": "centre",
-     "side": "C"
-    },
-    {
-     "role": "head",
-     "side": "L"
-    },
-    {
-     "role": "head",
-     "side": "R"
-    }
-   ]
-  },
-  {
-   "index": 1,
-   "name": "Strobe 1/16",
-   "preset": 66,
-   "latch": false,
-   "fixtures": [
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "back",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    },
-    {
-     "role": "bar",
-     "side": "L"
-    },
-    {
-     "role": "bar",
-     "side": "R"
-    },
-    {
-     "role": "centre",
-     "side": "C"
-    },
-    {
-     "role": "head",
-     "side": "L"
-    },
-    {
-     "role": "head",
-     "side": "R"
-    }
-   ]
-  },
-  {
-   "index": 2,
    "name": "Kick",
    "preset": 2,
    "latch": false,
@@ -20473,7 +20403,7 @@
    "bump": true
   },
   {
-   "index": 3,
+   "index": 1,
    "name": "Snare",
    "preset": 2,
    "latch": false,
@@ -20504,7 +20434,7 @@
    "bump": true
   },
   {
-   "index": 4,
+   "index": 2,
    "name": "Big hit",
    "preset": 2,
    "latch": false,
@@ -20540,46 +20470,36 @@
    "bump": true
   },
   {
-   "index": 5,
-   "name": "White front",
+   "index": 3,
+   "name": "Big hit fade",
    "preset": 2,
    "latch": false,
    "fixtures": [
     0,
     1,
     4,
-    5
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "bar",
-     "side": "L"
-    },
-    {
-     "role": "bar",
-     "side": "R"
-    }
-   ]
-  },
-  {
-   "index": 6,
-   "name": "White back",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
+    5,
     2,
     3,
     6
    ],
    "selectors": [
+    {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    },
     {
      "role": "back",
      "side": "L"
@@ -20592,7 +20512,134 @@
      "role": "centre",
      "side": "C"
     }
-   ]
+   ],
+   "bump": true,
+   "releaseBeats": 4.0
+  },
+  {
+   "index": 4,
+   "name": "Swell",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    0,
+    1,
+    4,
+    5,
+    2,
+    3,
+    6
+   ],
+   "selectors": [
+    {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    },
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    }
+   ],
+   "bump": true,
+   "releaseBeats": 2.0
+  },
+  {
+   "index": 5,
+   "name": "Bars hit",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    4,
+    5
+   ],
+   "selectors": [
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    }
+   ],
+   "bump": true
+  },
+  {
+   "index": 6,
+   "name": "Blackout to the 1",
+   "preset": 14,
+   "latch": false,
+   "fixtures": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "selectors": [
+    {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    },
+    {
+     "role": "head",
+     "side": "L"
+    },
+    {
+     "role": "head",
+     "side": "R"
+    }
+   ],
+   "toDownbeat": true,
+   "only": "look"
   },
   {
    "index": 7,
@@ -20647,31 +20694,104 @@
      "role": "head",
      "side": "R"
     }
-   ]
+   ],
+   "only": "look"
   },
   {
    "index": 8,
-   "name": "Heads flicker",
-   "preset": 127,
+   "name": "Soft left",
+   "preset": 2,
    "latch": false,
    "fixtures": [
-    7,
-    8
+    0,
+    2
    ],
    "selectors": [
     {
-     "role": "head",
+     "role": "front",
      "side": "L"
     },
     {
-     "role": "head",
-     "side": "R"
+     "role": "back",
+     "side": "L"
     }
    ],
-   "bump": true
+   "bump": true,
+   "releaseBeats": 0.5
   },
   {
    "index": 9,
+   "name": "Soft right",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    1,
+    3
+   ],
+   "selectors": [
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    }
+   ],
+   "bump": true,
+   "releaseBeats": 0.5
+  },
+  {
+   "index": 10,
+   "name": "Soft front",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    0,
+    1
+   ],
+   "selectors": [
+    {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    }
+   ],
+   "bump": true,
+   "releaseBeats": 0.5
+  },
+  {
+   "index": 11,
+   "name": "Soft back",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    2,
+    3,
+    6
+   ],
+   "selectors": [
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    }
+   ],
+   "bump": true,
+   "releaseBeats": 0.5
+  },
+  {
+   "index": 12,
    "name": "Heads hit",
    "preset": 2,
    "latch": false,
@@ -20692,8 +20812,106 @@
    "bump": true
   },
   {
-   "index": 10,
-   "name": "Red hit",
+   "index": 13,
+   "name": "Heads swell",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    7,
+    8
+   ],
+   "selectors": [
+    {
+     "role": "head",
+     "side": "L"
+    },
+    {
+     "role": "head",
+     "side": "R"
+    }
+   ],
+   "bump": true,
+   "releaseBeats": 2.0
+  },
+  {
+   "index": 14,
+   "name": "Heads flicker",
+   "preset": 127,
+   "latch": false,
+   "fixtures": [
+    7,
+    8
+   ],
+   "selectors": [
+    {
+     "role": "head",
+     "side": "L"
+    },
+    {
+     "role": "head",
+     "side": "R"
+    }
+   ],
+   "bump": true
+  },
+  {
+   "index": 15,
+   "name": "White front",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    0,
+    1,
+    4,
+    5
+   ],
+   "selectors": [
+    {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    }
+   ]
+  },
+  {
+   "index": 16,
+   "name": "White back",
+   "preset": 2,
+   "latch": false,
+   "fixtures": [
+    2,
+    3,
+    6
+   ],
+   "selectors": [
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    }
+   ]
+  },
+  {
+   "index": 17,
+   "name": "Colour hit",
    "preset": 0,
    "latch": false,
    "fixtures": [
@@ -20734,11 +20952,12 @@
      "role": "centre",
      "side": "C"
     }
-   ]
+   ],
+   "palette": "main"
   },
   {
-   "index": 11,
-   "name": "Blue hit",
+   "index": 18,
+   "name": "Accent hit",
    "preset": 3,
    "latch": false,
    "fixtures": [
@@ -20779,10 +20998,11 @@
      "role": "centre",
      "side": "C"
     }
-   ]
+   ],
+   "palette": "accent"
   },
   {
-   "index": 12,
+   "index": 19,
    "name": "Orange hit",
    "preset": 1,
    "latch": false,
@@ -20827,7 +21047,7 @@
    ]
   },
   {
-   "index": 13,
+   "index": 20,
    "name": "Purple hit",
    "preset": 5,
    "latch": false,
@@ -20872,7 +21092,7 @@
    ]
   },
   {
-   "index": 14,
+   "index": 21,
    "name": "Teal hit",
    "preset": 4,
    "latch": false,
@@ -20917,203 +21137,51 @@
    ]
   },
   {
-   "index": 15,
-   "name": "Big hit fade",
-   "preset": 2,
+   "index": 22,
+   "name": "Blinder",
+   "preset": 15,
    "latch": false,
    "fixtures": [
     0,
     1,
+    2,
+    3,
     4,
     5,
-    2,
-    3,
-    6
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "bar",
-     "side": "L"
-    },
-    {
-     "role": "bar",
-     "side": "R"
-    },
-    {
-     "role": "back",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    },
-    {
-     "role": "centre",
-     "side": "C"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 4.0
-  },
-  {
-   "index": 16,
-   "name": "Soft left",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
-    0,
-    2
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "L"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 0.5
-  },
-  {
-   "index": 17,
-   "name": "Soft right",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
-    1,
-    3
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 0.5
-  },
-  {
-   "index": 18,
-   "name": "Soft front",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
-    0,
-    1
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 0.5
-  },
-  {
-   "index": 19,
-   "name": "Soft back",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
-    2,
-    3,
-    6
-   ],
-   "selectors": [
-    {
-     "role": "back",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    },
-    {
-     "role": "centre",
-     "side": "C"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 0.5
-  },
-  {
-   "index": 20,
-   "name": "Swell",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
-    0,
-    1,
-    4,
-    5,
-    2,
-    3,
-    6
-   ],
-   "selectors": [
-    {
-     "role": "front",
-     "side": "L"
-    },
-    {
-     "role": "front",
-     "side": "R"
-    },
-    {
-     "role": "bar",
-     "side": "L"
-    },
-    {
-     "role": "bar",
-     "side": "R"
-    },
-    {
-     "role": "back",
-     "side": "L"
-    },
-    {
-     "role": "back",
-     "side": "R"
-    },
-    {
-     "role": "centre",
-     "side": "C"
-    }
-   ],
-   "bump": true,
-   "releaseBeats": 2.0
-  },
-  {
-   "index": 21,
-   "name": "Heads swell",
-   "preset": 2,
-   "latch": false,
-   "fixtures": [
+    6,
     7,
     8
    ],
    "selectors": [
     {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
+     "role": "bar",
+     "side": "L"
+    },
+    {
+     "role": "bar",
+     "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    },
+    {
      "role": "head",
      "side": "L"
     },
@@ -21121,30 +21189,62 @@
      "role": "head",
      "side": "R"
     }
-   ],
-   "bump": true,
-   "releaseBeats": 2.0
+   ]
   },
   {
-   "index": 22,
-   "name": "Bars hit",
-   "preset": 2,
+   "index": 23,
+   "name": "Strobe 1/16",
+   "preset": 66,
    "latch": false,
    "fixtures": [
+    0,
+    1,
+    2,
+    3,
     4,
-    5
+    5,
+    6,
+    7,
+    8
    ],
    "selectors": [
     {
+     "role": "front",
+     "side": "L"
+    },
+    {
+     "role": "front",
+     "side": "R"
+    },
+    {
+     "role": "back",
+     "side": "L"
+    },
+    {
+     "role": "back",
+     "side": "R"
+    },
+    {
      "role": "bar",
      "side": "L"
     },
     {
      "role": "bar",
      "side": "R"
+    },
+    {
+     "role": "centre",
+     "side": "C"
+    },
+    {
+     "role": "head",
+     "side": "L"
+    },
+    {
+     "role": "head",
+     "side": "R"
     }
-   ],
-   "bump": true
+   ]
   }
  ],
  "songs": [

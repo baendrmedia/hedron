@@ -1,0 +1,46 @@
+# Song colours on a band's own show (the demo: Post Void's looks, no factory recipes): every look turns to the song's
+# colours, a part can keep its look's own (right-click it on the Timeline), and a song can have a palette of its own.
+demo newcomer
+click "Close setup"
+wait 1000
+key "F2"
+expect text "Song colours" = Own colours (no palette)
+expect part colours 1 1 = song's
+select "Song colours" = "Deep blue & cyan"
+expect palette 1 = #1000FF #00B4FF #6496FFC8
+snapshot palette2-deep-blue
+
+# a part keeps its look's own colours: right-click it on the Timeline (every time it comes in the song)
+key "F3"
+mouse rclick "Timeline" lane "Parts" bar 3.2
+menu "Keep the look's own colours (not the song's)"
+expect part colours 1 1 = own
+snapshot palette2-own-colours-part
+mouse rclick "Timeline" lane "Parts" bar 3.2
+menu "Keep the look's own colours (not the song's)"
+expect part colours 1 1 = song's
+
+# a palette of the song's own: three colours, picked or typed
+key "F2"
+select "Song colours" = "Make your own..."
+wait 500
+type "Main colour hex" = #FF0020
+type "Accent colour hex" = #00C0FF
+type "Neutral colour hex" = #FFE0C0
+snapshot palette2-own-editor
+click "Done"
+wait 300
+expect palette 1 = #FF0020 #00C0FF #FFE0C0
+expect text "Song colours" = Own palette
+snapshot palette2-own-palette
+
+# the band's own looks in the palette and as they are: Main riff
+click "NEXT >>"
+click "NEXT >>"
+click "NEXT >>"
+expect show part = 3
+wait 1500
+snapshot palette2-main-riff-own-palette
+select "Song colours" = "Own colours (no palette)"
+wait 1500
+snapshot palette2-main-riff-no-palette

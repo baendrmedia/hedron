@@ -16,6 +16,7 @@ void setupVolume (juce::Slider& s)
     s.setRange (0.0, 1.5, 0.01);
     s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     s.setDoubleClickReturnValue (true, 1.0);
+    makeFader (s, 1.0);   // a volume: a fader with its 0 dB mark, not an LED meter
 }
 
 }
@@ -101,11 +102,11 @@ public:
 
             // the play button: a triangle (a square while this song plays)
             auto button = r.removeFromLeft (rowHeight - 4).reduced (5).toFloat();
-            const auto buttonColour = (isCurrent && playing ? colours::hot : colours::accent).withMultipliedAlpha (dragged || leftOut ? 0.45f : 1.0f);
+            const auto buttonColour = (isCurrent && playing ? colours::running : colours::accent).withMultipliedAlpha (dragged || leftOut ? 0.45f : 1.0f);
             g.setColour (buttonColour.withAlpha (hover == i ? 0.35f : 0.16f));
-            g.fillRoundedRectangle (button, isGlass() ? 10.0f : 3.0f);
+            g.fillRoundedRectangle (button, 3.0f);
             g.setColour (buttonColour);
-            g.drawRoundedRectangle (button, isGlass() ? 10.0f : 3.0f, 1.0f);
+            g.drawRoundedRectangle (button, 3.0f, 1.0f);
             juce::Path icon;
             auto in = button.reduced (button.getWidth() * 0.3f);
             if (isCurrent && playing) icon.addRectangle (in);
@@ -142,9 +143,16 @@ public:
                 g.setFont (fonts::mono (14.0f));
             }
             else g.drawText (timeText (songs[(size_t) i].end - songs[(size_t) i].start), r.removeFromRight (44), juce::Justification::centredRight);
-            g.drawText (juce::String (i + 1), r.removeFromLeft (24), juce::Justification::centredLeft);
+            {
+                auto number = r.removeFromLeft (24);
+                g.drawText (juce::String (i + 1), number, juce::Justification::centredLeft);
+                // the song the set is in: a marker, not only the orange name
+                if (isCurrent && ! leftOut)
+                    drawCurrentMarker (g, number.toFloat().removeFromRight (9.0f).withSizeKeepingCentre (9.0f, 12.0f),
+                                       (playing ? colours::running : colours::bright).withMultipliedAlpha (dragged ? 0.45f : 1.0f));
+            }
             drawName (g, songs[(size_t) i].name, r.toFloat().reduced (0.0f, 1.0f),
-                      (leftOut ? colours::dim : isCurrent ? colours::hot : colours::bright).withMultipliedAlpha (dragged ? 0.45f : 1.0f), isCurrent && ! dragged && ! leftOut, nameSize);
+                      (leftOut ? colours::dim : isCurrent ? colours::bright : colours::text).withMultipliedAlpha (dragged ? 0.45f : 1.0f), isCurrent && ! dragged && ! leftOut, nameSize);
             g.setOpacity (1.0f);
         }
         if (dragging && dropAt >= 0)
@@ -344,6 +352,14 @@ public:
             l->setInterceptsMouseClicks (false, false);   // (a right-click goes to the row's menu)
             addChildComponent (*l);
         }
+        // a muted track says so in words by its name, not only by its Mute button's colour
+        mutedTag.setText ("MUTED", juce::dontSendNotification);
+        mutedTag.setFont (fonts::mono (12.0f));
+        mutedTag.setJustificationType (juce::Justification::centred);
+        mutedTag.setColour (juce::Label::textColourId, colours::bad);
+        mutedTag.setColour (juce::Label::outlineColourId, colours::bad);
+        mutedTag.setInterceptsMouseClicks (false, false);
+        addChildComponent (mutedTag);
         mute.setClickingTogglesState (true);
         mute.setColour (juce::TextButton::buttonOnColourId, colours::bad);
         mute.setTooltip ("Mute: the track stays silent (a MIDI track sends nothing, the lights' track plays no show).");
@@ -420,8 +436,12 @@ public:
         device.setTitle ("Device of " + t->name);
         changes.setTitle ("Changes of " + t->name);
         mute.setTitle ("Mute " + t->name);
-        name.setColour (juce::Label::textColourId, missing ? colours::bad : t->muted ? colours::dim : colours::bright);
+        name.setColour (juce::Label::textColourId, missing ? colours::bad : t->muted ? colours::dim : colours::text);
         mute.setToggleState (t->muted, juce::dontSendNotification);
+        // muted is said in words (MUTED beside the name) and a line through the name, not only by a dimmer name and a
+        // red button
+        if (shownMuted != t->muted) { shownMuted = t->muted; repaint(); }
+        if (mutedTag.isVisible() != t->muted) { mutedTag.setTitle (t->name + " is muted"); mutedTag.setVisible (t->muted); resized(); }
 
         if (t->kind == SetTrack::Kind::Audio)
         {
@@ -433,8 +453,8 @@ public:
             for (const auto& o : outs) there = there && outputExists (o, n);
             const auto route = routeLabel (sess.outputNames(), n, outs);
             const bool noPlace = ! t->ownOutputs && ! sess.placeChosen();
-            // (no place picked yet: said short enough to fit the column, "-> 1/2 (no place)"; the tooltip says the rest)
-            const auto shownRoute = noPlace ? (route.startsWith ("Outputs ") ? route.fromFirstOccurrenceOf ("Outputs ", false, false) : route) + " (no place)" : route;
+            // (no place picked yet: just "-> 1/2", dim; one note over the table says why, the tooltip the rest)
+            const auto shownRoute = noPlace ? (route.startsWith ("Outputs ") ? route.fromFirstOccurrenceOf ("Outputs ", false, false) : route) : route;
             goes.setText (juce::String (juce::CharPointer_UTF8 ("\xe2\x86\x92 ")) + shownRoute, juce::dontSendNotification);
             goes.setTooltip ((t->ownOutputs ? "This track's own output: " : juce::String (roleName (t->role)) + " goes to ") + route
                              + (t->ownOutputs ? "." : noPlace ? juce::String (" until you pick the place you're in (Place, at the top).") : " in \"" + sess.layout().name + "\" (the place, at the top)."));
@@ -475,6 +495,18 @@ public:
         deviceText.setVisible (isMidi && plain && ! deviceMissing);
     }
 
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (! shownMuted || name.isBeingEdited()) return;
+        // a line through the muted track's name
+        const auto border = name.getBorderSize();
+        const float w = juce::jmin ((float) (name.getWidth() - border.getLeftAndRight()),
+                                    juce::GlyphArrangement::getStringWidth (name.getFont(), name.getText()));
+        const float x = (float) (name.getX() + border.getLeft()), y = (float) name.getBounds().getCentreY() + 1.0f;
+        g.setColour (colours::dim);
+        g.fillRect (x - 2.0f, y - 0.75f, w + 4.0f, 1.5f);
+    }
+
     void resized() override
     {
         auto r = getLocalBounds().withTrimmedBottom (4);
@@ -482,7 +514,13 @@ public:
         r.removeFromRight (8);
         auto vol = r.removeFromRight (volumeWidth);
         r.removeFromRight (8);
-        name.setBounds (r.removeFromLeft (nameWidth (getWidth())));
+        auto nameArea = r.removeFromLeft (nameWidth (getWidth()));
+        if (mutedTag.isVisible())
+        {
+            mutedTag.setBounds (nameArea.removeFromRight (54).withSizeKeepingCentre (54, 18));
+            nameArea.removeFromRight (4);
+        }
+        name.setBounds (nameArea);
         auto what = r.removeFromLeft (whatWidth);
         r.removeFromLeft (8);
         const auto* t = get();
@@ -511,8 +549,8 @@ public:
 
     SetPage& page;
     int track;
-    bool firstDrag = true, missing = false;
-    juce::Label name, kind, goes, volumeText, roleText, deviceText;
+    bool firstDrag = true, missing = false, shownMuted = false;
+    juce::Label name, kind, goes, volumeText, roleText, deviceText, mutedTag;
     juce::ComboBox role, device;
     juce::Slider volume;
     juce::TextButton mute { "Mute" }, changes { "Changes" };
@@ -561,7 +599,7 @@ public:
             g.drawText (sub, text.removeFromBottom (14.0f), juce::Justification::centred);
         }
         g.setFont (fonts::display (22.0f));
-        drawGlowText (g, p->name.isEmpty() ? "Pad " + juce::String (pad + 1) : p->name, text, juce::Justification::centred, down ? colours::ink : colours::bright, 2, ! down);
+        drawGlowText (g, p->name.isEmpty() ? "Pad " + juce::String (pad + 1) : p->name, text, juce::Justification::centred, down ? colours::ink : colours::text, 2, ! down);
     }
 
     void mouseEnter (const juce::MouseEvent&) override { over = true; repaint(); }
@@ -655,9 +693,9 @@ public:
         const int n = shownOutputCount (session);
         if (n == 0)
         {
-            g.setFont (fonts::mono (15.0f));
-            g.setColour (colours::bad);
-            g.drawFittedText ("No audio interface is open.\nOpen Setup to choose one.", getLocalBounds(), juce::Justification::topLeft, 3);
+            // a warning block (not red text among amber text: the two look alike to some players)
+            drawWarningBlock (g, getLocalBounds().toFloat().withHeight (juce::jmin ((float) getHeight(), 46.0f)),
+                              "No audio interface is open.\nOpen Setup to choose one.", fonts::mono (15.0f));
             return;
         }
         // one line per output as it's named: a pair has two bars. Many outputs (a mixer's 32): thinner lines, and
@@ -734,12 +772,16 @@ public:
             c.onClick = std::move (fn);
             addAndMakeVisible (c);
         };
-        add (reaper, "Open your REAPER set", "Opens your .RPP: songs, tracks, click, Helix changes and the light show. Your REAPER project isn't changed.", true,
-             [this] { page.session.openReaperProject(); });
+        // a newcomer first: the demo shows what Hedron does before anything of their own is needed
+        add (demo, "Try the demo", "Two songs with their light show, by the bands Hedron was made for. Press PLAY and watch the "
+                                   "Show tab: no lights or files needed.", true,
+             [this] { page.session.openDemo(); });
         add (song, "New song from audio files", "Pick the backing track, click, guide... Hedron asks what each file is, the song's name and its tempo.", false,
              [this] { page.session.addSongFromFiles(); });
-        add (open, "Open a Hedron set", "A .hedronset file or a set's folder, e.g. from the rehearsal laptop or the SD card.", false,
+        add (open, "Open a Hedron set", "A .hedronset file or a set's folder, e.g. from another computer or a USB stick.", false,
              [this] { page.session.openSet(); });
+        add (reaper, "Open a REAPER project", "Your .RPP: its songs (regions), tracks, click, MIDI and the light show come over. The project isn't changed.", false,
+             [this] { page.session.openReaperProject(); });
     }
 
     void paint (juce::Graphics& g) override
@@ -747,7 +789,7 @@ public:
         paintPanel (g, getLocalBounds());
         auto r = getLocalBounds().reduced (24, 18);
         g.setFont (fonts::display (34.0f));
-        drawGlowText (g, isGlass() ? "No songs yet. How do you want to start?" : "NO SONGS YET. HOW DO YOU WANT TO START?", r.removeFromTop (48).toFloat(), juce::Justification::centred, colours::bright, 1, true);
+        drawGlowText (g, "No songs yet. How do you want to start?", r.removeFromTop (48).toFloat(), juce::Justification::centred, colours::bright, 1, true);
         r.removeFromTop (choiceHeight + 30);
         g.setFont (fonts::mono (15.0f));
         g.setColour (colours::text);
@@ -764,12 +806,13 @@ public:
         auto r = getLocalBounds().reduced (24, 18);
         r.removeFromTop (48 + 12);
         auto row = r.removeFromTop (choiceHeight);
-        const int gap = 22, w = (row.getWidth() - 2 * gap) / 3;
-        reaper.setBounds (row.removeFromLeft (w));
-        row.removeFromLeft (gap);
-        song.setBounds (row.removeFromLeft (w));
-        row.removeFromLeft (gap);
-        open.setBounds (row);
+        const int gap = 18, w = (row.getWidth() - 3 * gap) / 4;
+        for (auto* c : { &demo, &song, &open })
+        {
+            c->setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (gap);
+        }
+        reaper.setBounds (row);
     }
 
 private:
@@ -787,7 +830,7 @@ private:
             outlinePad (g, r, colours::accent, 2.0f);
             auto text = getLocalBounds().reduced (18, 16);
             g.setFont (fonts::display (28.0f));
-            g.setColour (main ? colours::ink : colours::bright);
+            g.setColour (main ? colours::ink : colours::text);
             g.drawFittedText (title, text.removeFromTop (38), juce::Justification::centred, 1, 0.7f);
             text.removeFromTop (6);
             g.setFont (fonts::mono (15.0f));
@@ -796,7 +839,7 @@ private:
         }
     };
     SetPage& page;
-    Choice reaper, song, open;
+    Choice demo, song, open, reaper;
 };
 
 //==============================================================================
@@ -808,7 +851,7 @@ public:
     explicit OfferBar (AppSession& s) : session (s)
     {
         text.setFont (fonts::mono (16.0f));
-        text.setColour (juce::Label::textColourId, colours::bright);
+        text.setColour (juce::Label::textColourId, colours::text);
         text.setMinimumHorizontalScale (0.75f);
         addAndMakeVisible (text);
         place.setColour (juce::TextButton::buttonColourId, colours::accent);
@@ -917,7 +960,10 @@ SetPage::SetPage (AppSession& s) : session (s)
     addChildComponent (*offerBar);
     setupButton.onClick = [this] { open (makeSetupSheet (session, -1)); };
     setupButton.setTooltip ("The setup steps again, from the first one that still has something open: the audio interface, the place, the set, the devices, a try.");
-    gigButton.onClick = [this] { open (makeGigSheet (session, false)); };
+    // (GIG CHECK lives in the window's top bar, on every tab: the editor finds it by this ID and takes it there. A click
+    // shows the Set tab with the check.)
+    gigButton.setComponentID ("gigCheck");
+    gigButton.onClick = [this] { if (session.onShowGigCheck) session.onShowGigCheck (false); else open (makeGigSheet (session, false)); };
     gigButton.setTooltip ("Checks everything a gig needs: files, outputs, MIDI devices, the lights, the computer. Green: all good.");
     for (juce::Component* c : std::initializer_list<juce::Component*> { &fileButton, &saveButton, &addSongButton, &undoButton, &whereLabel, &where, &setupButton, &gigButton })
         addAndMakeVisible (*c);
@@ -951,10 +997,14 @@ SetPage::SetPage (AppSession& s) : session (s)
     tracksEdit.onClick = [this] { setFold ("tracksEdit", ! editingTracks()); };
     addAndMakeVisible (tracksEdit);
     missingLabel.setFont (fonts::mono (15.0f));
-    missingLabel.setColour (juce::Label::textColourId, colours::bad);
+    // a fault: a red line with a warning sign, not red words among amber ones
+    missingLabel.setColour (juce::Label::textColourId, colours::ink);
+    missingLabel.setColour (juce::Label::backgroundColourId, colours::bad);
+    markFault (missingLabel, true);
     addChildComponent (missingLabel);
     findButton.setColour (juce::TextButton::buttonColourId, colours::bad);
     findButton.setColour (juce::TextButton::textColourOffId, colours::ink);
+    markFault (findButton, true);
     findButton.setTooltip ("Show Hedron the folder the missing files are in. It finds them by name, in the folders inside it too.");
     findButton.onClick = [this] { session.findMissingFiles(); };
     addChildComponent (findButton);
@@ -995,6 +1045,18 @@ SetPage::SetPage (AppSession& s) : session (s)
     padsToggle.setTooltip ("Shows or hides the eight sample pads. Hidden, they still play from their keys and MIDI notes.");
     padsToggle.onClick = [this] { setPadsShown (! padsShown()); };
     addAndMakeVisible (padsToggle);
+    padsAdd.setTitle ("Add sample pads");
+    padsAdd.setTooltip ("Eight sample pads: a sound each (a bell, a speech, a sweep) that plays on a click, a key or a MIDI note. "
+                        "Their panel comes back here once there's one; Hide folds it away again.");
+    padsAdd.onClick = [this] { setPadsShown (true); };
+    addChildComponent (padsAdd);
+    routeNote.setFont (fonts::mono (13.0f));
+    routeNote.setColour (juce::Label::textColourId, colours::dim);
+    routeNote.setMinimumHorizontalScale (0.7f);
+    routeNote.setText (juce::String (juce::CharPointer_UTF8 ("No place picked yet: every track plays on 1/2 for now. Pick it at the top (Playing at).")), juce::dontSendNotification);
+    routeNote.setTitle ("Note about where the tracks go");
+    routeNote.setTooltip ("Where we're playing decides each output: the click to the in-ears, the samples to the PA... Until a place is picked, everything plays on outputs 1/2.");
+    addChildComponent (routeNote);
     for (int i = 0; i < 8; ++i)
     {
         pads.push_back (std::make_unique<PadButton> (*this, i));
@@ -1131,7 +1193,7 @@ SetPage::SetPage (AppSession& s) : session (s)
                                       [safe = juce::Component::SafePointer<SetPage> (this)] (int result) { if (safe != nullptr && result == 1) safe->session.engine.setLimiterOn (false); });
     };
     addAndMakeVisible (limiterOn);
-    // one volume for the set's whole sound, every output (before the limiter); not the lights' Master in the header
+    // one volume for the set's whole sound, every output (before the limiter); the lights' brightness above it
     styleSectionLabel (volumeLabel, "Volume (all outputs)");
     volumeLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (volumeLabel);
@@ -1140,6 +1202,7 @@ SetPage::SetPage (AppSession& s) : session (s)
     volume.setRange (-60.0, 6.0, 0.1);
     volume.setDoubleClickReturnValue (true, 0.0);
     volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    makeFader (volume, 0.0);
     styleSectionLabel (volumeText, "0.0 dB");
     volumeText.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (volumeText);
@@ -1147,7 +1210,7 @@ SetPage::SetPage (AppSession& s) : session (s)
     volume.valueFromTextFunction = [] (const juce::String& t) { return t.trim().startsWithIgnoreCase ("-inf") ? -60.0 : t.retainCharacters ("+-.0123456789").getDoubleValue(); };
     volume.setTooltip ("The whole set's sound on every output at once (tracks, metronome, spoken cues, sample pads), before the limiter: "
                        "-inf (silent) to +6 dB, 0 dB as the set is. Double-click: 0 dB. Saved with the set. "
-                       "(Master in the header is the lights' brightness.)");
+                       "(The lights' brightness is above it.)");
     volume.onDragStart = [this] { firstDrag = true; };
     volume.onValueChange = [this]
     {
@@ -1158,6 +1221,23 @@ SetPage::SetPage (AppSession& s) : session (s)
         volumeText.setText (volume.getTextFromValue (db), juce::dontSendNotification);
     };
     addAndMakeVisible (volume);
+    // the lights' brightness, all of them together, as the set's volume is the sound's (in Stage mode it's in its bar)
+    styleSectionLabel (lightsLabel, "Lights brightness");
+    lightsLabel.setMinimumHorizontalScale (0.7f);
+    lightsLabel.setTooltip ("How bright the lights are, all of them together. It doesn't change the sound: that's Volume (all outputs) above.");
+    addAndMakeVisible (lightsLabel);
+    styleSectionLabel (lightsText, "100 %");
+    lightsText.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (lightsText);
+    lights.setTitle ("Lights brightness");
+    lights.setTooltip (lightsLabel.getTooltip());
+    lights.setSliderStyle (juce::Slider::LinearBar);
+    lights.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    lights.setDoubleClickReturnValue (true, 1.0);
+    lights.onValueChange = [this] { lightsText.setText (juce::String (juce::roundToInt (lights.getValue() * 100.0)) + " %", juce::dontSendNotification); };
+    lightsAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (session.processor.params, HedronProcessor::paramMaster, lights);
+    lights.onValueChange();
+    addAndMakeVisible (lights);
     meters = std::make_unique<Meters> (session);
     addAndMakeVisible (*meters);
     metersSetup.setTooltip ("No audio interface is open: Setup, step 1, picks one.");
@@ -1212,7 +1292,7 @@ SetPage::SetPage (AppSession& s) : session (s)
                  &songsHeading, &songView, &songsHint, &tracksHeading, &colName, &colKind, &colGoes, &colVolume, &allTracks, &trackView, &tracksHint, &addTrackButton, &padsHeading, &padsSummary, &padsToggle,
                  &metroHeading, &metroVolumeLabel, &metroStatus, &metroOn, &metroCountIn, &metroAccent, &metroSound, &metroSub, &metroVolume,
                  &cuesHeading, &cuesVolumeLabel, &cuesStatus, &cuesOn, &cuesNames, &cuesCount, &cuesParts, &cuesVolume, &cuesVoice, &cuesFolder, &cuesListen,
-                 &metersHeading, &limiterOn, &volumeLabel, &volumeText, &volume, meters.get() };
+                 &metersHeading, &limiterOn, &volumeLabel, &volumeText, &volume, &lightsLabel, &lightsText, &lights, meters.get() };
     for (auto& p : pads) setParts.push_back (p.get());
 
     selectedSong = juce::jmax (0, session.currentSong());
@@ -1250,6 +1330,7 @@ void SetPage::open (std::unique_ptr<Sheet> s)
             else if (what == "gig") safe->open (makeGigSheet (safe->session, false));
             else if (what == "layout") safe->open (makeLayoutSheet (safe->session));
             else if (what == "play") { safe->closeSheet(); safe->session.playAnyway(); }
+            else if (what.startsWith ("levels:")) safe->open (makeSongLevelsSheet (safe->session, what.fromFirstOccurrenceOf (":", false, false).getIntValue()));
         });
     };
     addAndMakeVisible (*sheet);
@@ -1272,6 +1353,7 @@ void SetPage::openSheet (const juce::String& which, int step)
     else if (which == "rppexport") open (makeRppExportSheet (session));
     else if (which == "record") open (makeRecordSheet (session, step == 1 ? "takes" : step == 2 ? "drums" : "record"));
     else if (which == "song") open (makeSongSheet (session, step));
+    else if (which == "levels") open (makeSongLevelsSheet (session, step));
     else if (which == "newsong")
     {
         // (for the app's own pictures) the first song's files, as if they had just been picked
@@ -1391,7 +1473,7 @@ void SetPage::refresh()
         // Tracks panel's "Where it goes")
         const bool note = session.pendingPlace.isNotEmpty() || away.isNotEmpty();
         const auto goesWhere = layoutLine (session.layout(), session.outputNames(), session.engine.numOutputs(), other);
-        whereLine.setColour (juce::Label::textColourId, colours::bright);
+        whereLine.setColour (juce::Label::textColourId, colours::text);
         whereLine.setText (note ? line : juce::String(), juce::dontSendNotification);
         whereLine.setVisible (note);
         where.setTooltip ("Where are we playing? The place decides which output each sound goes to (the click to the in-ears, the samples to the PA...) "
@@ -1400,6 +1482,7 @@ void SetPage::refresh()
         if (offerBar->update() != offerBar->isVisible()) { offerBar->setVisible (! offerBar->isVisible()); resized(); }
     }
     showEmpty (songs.empty());
+    if (anyPads() != padsThere || session.placeChosen() == routeNoteShown) resized();
     updatePadsSummary();
     songsHint.setText (setTotalText (set, songs), juce::dontSendNotification);
     shelfButton.setButtonText (set.shelf.empty() ? juce::String ("Shelf") : "Shelf: " + juce::String ((int) set.shelf.size()));
@@ -1411,12 +1494,13 @@ void SetPage::refresh()
         const auto items = session.gigCheck();
         const int problems = gigProblems (items);
         const bool good = gigAllGood (items);
-        const auto colour = good ? colours::ok : problems > 0 ? colours::bad : (isGlass() ? juce::Colour (0xffffb340) : colours::hot);
+        const auto colour = good ? colours::ok : problems > 0 ? colours::bad : colours::hot;
         // (nothing to check while the set has no songs: the button stays plain)
         const bool plain = songs.empty() && problems == 0;
         gigButton.setColour (juce::TextButton::buttonColourId, plain ? colours::panelHi : colour);
         gigButton.setColour (juce::TextButton::textColourOffId, plain ? colours::text : colours::ink);
         gigButton.setButtonText (plain ? juce::String ("GIG CHECK") : good ? juce::String ("GIG CHECK: OK") : problems > 0 ? "GIG CHECK: " + juce::String (problems) : juce::String ("GIG CHECK"));
+        markFault (gigButton, problems > 0);   // faults wear a warning sign: an active Mute is red too
     }
 
     // songs
@@ -1486,7 +1570,7 @@ void SetPage::refresh()
         metroStatus.setText (m.on ? (clickTrack ? juce::String ("The set has a click track too: you'll hear both.") : juce::String ("Hedron plays the click, from each song's tempo."))
                                   : (clickTrack ? juce::String ("Off: the set's click track plays.") : juce::String ("Off, and the set has no click track: no click.")),
                              juce::dontSendNotification);
-        metroStatus.setColour (juce::Label::textColourId, m.on && clickTrack ? (isGlass() ? juce::Colour (0xffffb340) : colours::hot) : colours::dim);
+        metroStatus.setColour (juce::Label::textColourId, m.on && clickTrack ? colours::hot : colours::dim);
     }
 
     const auto& c = set.cues;
@@ -1543,7 +1627,7 @@ void SetPage::paint (juce::Graphics& g)
 {
     if (emptyShown) return;
     for (auto r : { songsPanel, tracksPanel, padsPanel, metroPanel, cuesPanel, metersPanel })
-        paintPanel (g, r);
+        if (! r.isEmpty()) paintPanel (g, r);   // (the pads' is empty while there are none)
 }
 
 void SetPage::updatePadsSummary()
@@ -1557,6 +1641,11 @@ void SetPage::updatePadsSummary()
 }
 
 bool SetPage::padsShown() const { return session.settings.file().getBoolValue ("padsShown", false); }
+bool SetPage::anyPads() const
+{
+    for (const auto& p : session.set().samplePads) if (p.file.isNotEmpty()) return true;
+    return false;
+}
 bool SetPage::editingTracks() const { return session.settings.file().getBoolValue ("tracksEdit", false); }
 bool SetPage::metroShown() const { return session.settings.file().getBoolValue ("metroShown", false); }
 bool SetPage::cuesShown() const { return session.settings.file().getBoolValue ("cuesShown", false); }
@@ -1600,8 +1689,7 @@ void SetPage::resized()
         r.removeFromTop (6);
     }
     auto top = r.removeFromTop (34);
-    gigButton.setBounds (top.removeFromRight (150));
-    top.removeFromRight (8);
+    if (gigButton.getParentComponent() == this) { gigButton.setBounds (top.removeFromRight (150)); top.removeFromRight (8); }   // (else: in the top bar)
     setupButton.setBounds (top.removeFromRight (74));
     top.removeFromRight (18);
     where.setBounds (top.removeFromRight (290).reduced (0, 2));
@@ -1614,7 +1702,7 @@ void SetPage::resized()
     // a note about the place, under its box, only while there is one (its interface is away, another place waits)
     if (placeNote)
     {
-        whereLine.setBounds (r.removeFromTop (20).withTrimmedRight (150 + 8 + 74 + 18).withTrimmedLeft (juce::jmin (300, r.getWidth() / 4)));
+        whereLine.setBounds (r.removeFromTop (20).withTrimmedRight ((gigButton.getParentComponent() == this ? 150 + 8 : 0) + 74 + 18).withTrimmedLeft (juce::jmin (300, r.getWidth() / 4)));
         r.removeFromTop (4);
     }
     else r.removeFromTop (10);
@@ -1622,18 +1710,24 @@ void SetPage::resized()
 
     const int pad = 12;
     const bool metroOpen = metroShown(), cuesOpen = cuesShown(), editing = editingTracks();
+    padsThere = anyPads();
+    routeNoteShown = ! session.placeChosen();
+    // three columns: the songs; the tracks with the metronome and the spoken cues side by side under them (what the
+    // set sends out) and the sample pads; the outputs on their own at the right, as tall as the window allows
     songsPanel = r.removeFromLeft (juce::jlimit (240, 320, getWidth() / 5));
     r.removeFromLeft (10);
-    auto right = r.removeFromRight (juce::jlimit (290, 340, getWidth() * 23 / 100));
+    metersPanel = r.removeFromRight (juce::jlimit (260, 320, getWidth() * 22 / 100));
     r.removeFromRight (10);
-    padsPanel = r.removeFromBottom (padsShown() ? 146 : 48);
+    // the pads: folded away to nothing while there are none (+ Sample pads by the tracks brings them)
+    const bool padsPanelShown = padsShown() || padsThere;
+    padsPanel = padsPanelShown ? r.removeFromBottom (padsShown() ? 146 : 48) : r.withY (r.getBottom()).withHeight (0);
+    if (padsPanelShown) r.removeFromBottom (10);
+    auto sounds = r.removeFromBottom (juce::jmax (metroOpen ? 210 : metroNote ? 152 : 130, cuesOpen ? 242 : cuesNote ? 128 : 106));
     r.removeFromBottom (10);
+    metroPanel = sounds.removeFromLeft ((sounds.getWidth() - 10) / 2);
+    sounds.removeFromLeft (10);
+    cuesPanel = sounds;
     tracksPanel = r;
-    metroPanel = right.removeFromTop (metroOpen ? 210 : metroNote ? 152 : 130);
-    right.removeFromTop (10);
-    cuesPanel = right.removeFromTop (cuesOpen ? 242 : cuesNote ? 128 : 106);
-    right.removeFromTop (10);
-    metersPanel = right;
 
     {
         auto p = songsPanel.reduced (pad, 10);
@@ -1642,7 +1736,7 @@ void SetPage::resized()
         addSongButton.setBounds (foot.removeFromRight (80));
         foot.removeFromRight (6);
         shelfButton.setBounds (foot.removeFromRight (90));
-        songsHint.setBounds (foot.withTrimmedRight (6));
+        songsHint.setBounds (p.removeFromBottom (20));   // ("5 songs, 26:05" whole, above the buttons)
         p.removeFromBottom (6);
         songView.setBounds (p);
         songList->setSize (p.getWidth() - 10, juce::jmax (songList->getHeight(), SongList::emptyHeight));
@@ -1654,6 +1748,8 @@ void SetPage::resized()
         tracksEdit.setTitle (editing ? "Done editing tracks" : "Edit tracks");
         tracksEdit.setBounds (head.removeFromRight (110).reduced (0, 1));
         head.removeFromRight (10);
+        padsAdd.setVisible (there && ! padsShown() && ! padsThere);
+        if (padsAdd.isVisible()) { padsAdd.setBounds (head.removeFromRight (140).reduced (0, 1)); head.removeFromRight (10); }
         // All tracks, + Track and the hint: only while editing
         allTracks.setVisible (editing && there);
         addTrackButton.setVisible (editing && there);
@@ -1674,6 +1770,9 @@ void SetPage::resized()
             tracksHint.setBounds (foot.withTrimmedRight (8));
             p.removeFromBottom (4);
         }
+        // no place picked: one note over the table (the cells say just "-> 1/2")
+        routeNote.setVisible (there && routeNoteShown);
+        if (routeNote.isVisible()) routeNote.setBounds (p.removeFromTop (22));
         // the column titles, lined up with the rows
         auto cols = p.removeFromTop (20).withTrimmedRight (10);
         const int rowWidth = cols.getWidth();
@@ -1704,7 +1803,9 @@ void SetPage::resized()
         padsHeading.setBounds (head.removeFromLeft (juce::jmin (head.getWidth() / 2, 170)));
         updatePadsSummary();
         padsSummary.setBounds (head);
-        padsSummary.setVisible (! shown && there);
+        padsSummary.setVisible (! shown && there && padsPanelShown);
+        padsHeading.setVisible (there && padsPanelShown);
+        padsToggle.setVisible (there && padsPanelShown);
         const int w = p.getWidth() / 4, h = p.getHeight() / 2;
         for (size_t i = 0; i < pads.size(); ++i)
         {
@@ -1808,7 +1909,13 @@ void SetPage::resized()
         auto head = p.removeFromTop (28);
         limiterOn.setBounds (head.removeFromRight (96));
         metersHeading.setBounds (head);
+        // the lights' brightness first, then the sound: its volume right over the outputs it sets
         auto line = p.removeFromTop (20);
+        lightsText.setBounds (line.removeFromRight (80));
+        lightsLabel.setBounds (line);
+        lights.setBounds (p.removeFromTop (22));
+        p.removeFromTop (10);
+        line = p.removeFromTop (20);
         volumeText.setBounds (line.removeFromRight (80));
         volumeLabel.setBounds (line);
         volume.setBounds (p.removeFromTop (22));
@@ -2056,6 +2163,7 @@ void SetPage::songMenu (int song)
     const bool still = ! session.isPlaying();
     menu.addItem (1, "Play from the start");
     menu.addItem (4, "Song settings...  (name, tempo, count-in)");
+    menu.addItem (27, "Levels...  (this song's tracks, match loudness)");
     menu.addItem (24, "Add audio files to this song...");
     menu.addItem (2, "Rename...");
     // after the song: the set waits for PLAY at the next song's start, or goes on into it (decision 12)
@@ -2091,6 +2199,7 @@ void SetPage::songMenu (int song)
         if (result == 22)
             session.edit (leftOut ? "Play it tonight" : "Not tonight", [number, leftOut] (ShowSet& set) { set.optionsFor (number).notTonight = ! leftOut; });
         if (result == 4) open (makeSongSheet (session, song));
+        if (result == 27) open (makeSongLevelsSheet (session, song));
         if (result == 25) session.shelveSong (song);
         if (result == 26) session.exportSong (song);
         if (result == 24) session.addFilesToSong (song);
@@ -2191,8 +2300,8 @@ TransportBar::TransportBar (AppSession& s) : session (s)
 
 void TransportBar::restyle()
 {
-    themeShown = isGlass() ? 1 : 0;
-    playButton.setColour (juce::TextButton::buttonColourId, session.isPlaying() ? colours::hot : colours::accent);
+    themeShown = (int) themeRef();
+    playButton.setColour (juce::TextButton::buttonColourId, session.isPlaying() ? colours::hot : colours::accent);   // STOP: orange, as in Stage mode
     playButton.setColour (juce::TextButton::textColourOffId, colours::ink);
     for (auto* b : { &prevButton, &nextButton })
         for (auto id : { juce::TextButton::buttonColourId, juce::TextButton::textColourOffId, juce::TextButton::textColourOnId })
@@ -2215,7 +2324,7 @@ void TransportBar::restyle()
 void TransportBar::paint (juce::Graphics& g)
 {
     g.fillAll (colours::bg);
-    g.setColour (isGlass() ? colours::outline : colours::text.withAlpha (0.7f));
+    g.setColour (colours::text.withAlpha (0.7f));
     g.fillRect (0, 0, getWidth(), 1);
 }
 
@@ -2240,7 +2349,7 @@ void TransportBar::resized()
 
 void TransportBar::timerCallback()
 {
-    if (themeShown != (isGlass() ? 1 : 0)) restyle();
+    if (themeShown != (int) themeRef()) restyle();
     session.keysChanged();   // a hold pad's key let go while another window had the keyboard
     const bool playing = session.isPlaying();
     const double pos = session.position();
@@ -2287,20 +2396,34 @@ void TransportBar::timerCallback()
         recLamp.repaint();
     }
     if (saving.isEmpty() && recDetail.isNotEmpty()) saving = (rec == AppSession::Rec::Recording ? "Recording: " : "REC ready: ") + recDetail;
-    const auto state = juce::String ((int) playing) + timeText (pos) + songText + barLine + trouble + saving;
+    // all well: the slot says what comes next (the song after this one, and when), instead of standing empty
+    juce::String nextLine;
+    if (trouble.isEmpty() && saving.isEmpty() && current >= 0)
+    {
+        const auto v = session.stageView();
+        if (v.next >= 0)
+            nextLine = "Next: " + juce::String (v.next + 1) + "  " + v.nextName
+                       + (! playing ? juce::String() : v.nextWaits ? juce::String ("  (waits for PLAY)") : "  in " + timeText (v.nextIn));
+        else
+            nextLine = "Last song of the set";
+    }
+    const auto state = juce::String ((int) playing) + timeText (pos) + songText + barLine + trouble + saving + nextLine;
     if (state == shown) return;
     shown = state;
-    if (trouble + saving != troubleShown)
+    if (trouble + saving + nextLine != troubleShown)
     {
-        troubleShown = trouble + saving;
-        hint.setText (trouble.isNotEmpty() ? trouble : saving.isNotEmpty() ? saving : idleHint, juce::dontSendNotification);
-        hint.setFont (fonts::mono (trouble.isNotEmpty() ? 16.0f : 13.0f));
-        hint.setColour (juce::Label::textColourId, trouble.isNotEmpty() ? colours::ink : saving.startsWith ("Recording") || saving.startsWith ("REC") ? colours::bad : saving.isNotEmpty() ? colours::bright : colours::dim);
+        troubleShown = trouble + saving + nextLine;
+        hint.setText (trouble.isNotEmpty() ? trouble : saving.isNotEmpty() ? saving : nextLine.isNotEmpty() ? nextLine : idleHint, juce::dontSendNotification);
+        hint.setFont (fonts::mono (trouble.isNotEmpty() || nextLine.isNotEmpty() ? 16.0f : 13.0f));
+        hint.setColour (juce::Label::textColourId, trouble.isNotEmpty() ? colours::ink : saving.startsWith ("Recording") || saving.startsWith ("REC") ? colours::bad
+                                                   : saving.isNotEmpty() || nextLine.isNotEmpty() ? colours::text : colours::dim);
         hint.setColour (juce::Label::backgroundColourId, trouble.isNotEmpty() ? colours::bad : juce::Colours::transparentBlack);
+        markFault (hint, trouble.isNotEmpty());
         hint.setJustificationType (trouble.isNotEmpty() ? juce::Justification::centred : juce::Justification::centredRight);
+        hint.setTitle (trouble.isNotEmpty() ? "Sound trouble" : nextLine.isNotEmpty() ? "Next song" : "Transport hint");
         hint.setTooltip (trouble.isNotEmpty() ? "Is the interface plugged in and switched on? Hedron goes back to it by itself when it's there. "
                                                 "The lights keep running meanwhile. GIG CHECK on the Set tab says more; Setup picks another interface."
-                                              : juce::String());
+                                              : nextLine.isNotEmpty() ? idleHint : juce::String());
     }
     playButton.setButtonText (playing ? "STOP" : "PLAY");
     playButton.setColour (juce::TextButton::buttonColourId, playing ? colours::hot : colours::accent);

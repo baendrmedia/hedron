@@ -3,11 +3,13 @@
 
 #include "../Source/OflImport.h"
 #include "../Source/Engine.h"
+#include "../Source/StandStill.h"
 #include "../Source/MidiDmxEncoder.h"
 #include "../Source/NetDmx.h"
 #include "../Source/OpenDmx.h"
 #include "../Source/FineSlider.h"
 #include "../Source/Timeline.h"
+#include "../Source/ShowHealth.h"
 #include "../Source/DrumHits.h"
 #include "../Source/AutoLook.h"
 
@@ -78,6 +80,8 @@ static void testFade()
     auto show = makeShow();
     ChannelMask intensity, patched;
     show.buildMasks (intensity, patched);
+    show.presets[0].values[9] = 255;    // the par lit (a dark one moves in black: testMusicalFades)
+    show.presets[1].values[9] = 255;
     show.presets[0].values[10] = 0;
     show.presets[1].values[10] = 200;
     show.presets[1].fadeMs = 1000.0f;
@@ -138,6 +142,410 @@ static void testFxFollowsBeat()
         e.compute (show, intensity, 1.0f, false, c, f);
         CHECK (f[10] >= lo && f[10] <= hi);
     }
+}
+
+//==============================================================================
+// Musical fades: a part's own fade in, fade out and ramp, move in black, dimmer curves
+
+static void testMusicalFades()
+{
+    // Par B (Dim RGB at 10: dimmer 9, red 10, green 11, blue 12), Par A (RGB at 1, no dimmer)
+    auto show = makeShow();
+    ChannelMask intensity, patched;
+    show.buildMasks (intensity, patched);
+    show.midiIn.followHost = false;
+    show.midiIn.freeBpm = 120.0f;            // a beat is half a second
+    auto& a = show.presets[0];
+    auto& b = show.presets[1];
+    a.values[9] = 255; a.values[12] = 255;   // lit blue
+    b.values[9] = 255; b.values[10] = 255;   // lit red
+    b.fadeMs = 1000.0f;                      // the look's own fade
+    show.songs.push_back ({ "Song", {}, -1 });
+    auto& parts = show.songs[0].parts;
+    SongPart intro; intro.label = "Intro"; intro.preset = 0;
+    SongPart chorus; chorus.label = "Chorus"; chorus.preset = 1;
+    parts = { intro, chorus };
+
+    auto run = [&] (Engine& e, double seconds, Engine::Clock c, DmxFrame& f)
+    {
+        c.dtSeconds = 0.01;
+        for (int i = 0; i < juce::roundToInt (seconds / 0.01); ++i) e.compute (show, intensity, 1.0f, false, c, f);
+    };
+    DmxFrame f {};
+    Engine::Clock clock;
+
+    {
+        // no fade of its own: the look's (1 s), as before
+        Engine e;
+        e.requestPart (0, 0, 0);
+        run (e, 0.1, clock, f);
+        e.requestPart (0, 1, 1);
+        run (e, 0.5, clock, f);
+        CHECK (std::abs ((int) f[10] - 128) <= 4);
+        CHECK (std::abs ((int) f[12] - 128) <= 4);
+        run (e, 0.6, clock, f);
+        CHECK (f[10] == 255 && f[12] == 0);
+    }
+    {
+        // the part's own: a cut (the same look fades softly in another part)
+        parts[1].ownFade = true; parts[1].fadeBeats = 0.0f; parts[1].fadeMs = 0.0f;
+        Engine e;
+        e.requestPart (0, 0, 0);
+        run (e, 0.1, clock, f);
+        e.requestPart (0, 1, 1);
+        run (e, 0.01, clock, f);
+        CHECK (f[10] == 255 && f[12] == 0);
+        // ... 2 bars, following the tempo: 8 beats = 4 s at 120
+        parts[1].fadeBeats = 8.0f;
+        e.requestPart (0, 0, 0);
+        run (e, 0.01, clock, f);   // (back to the intro with the look's own fade: a cut, look 0 has none)
+        CHECK (f[12] == 255);
+        e.requestPart (0, 1, 1);
+        run (e, 2.0, clock, f);
+        CHECK (std::abs ((int) f[10] - 128) <= 4);
+        run (e, 2.1, clock, f);
+        CHECK (f[10] == 255);
+        // ... in ms
+        parts[1].fadeBeats = 0.0f; parts[1].fadeMs = 200.0f;
+        e.requestPart (0, 0, 0);
+        run (e, 0.01, clock, f);
+        e.requestPart (0, 1, 1);
+        run (e, 0.1, clock, f);
+        CHECK (std::abs ((int) f[10] - 128) <= 15);
+        run (e, 0.15, clock, f);
+        CHECK (f[10] == 255);
+        parts[1].ownFade = false; parts[1].fadeMs = 0.0f;
+    }
+    {
+        // the same look in another part, neither with a fade out or ramp: nothing restarts (as before)
+        parts.push_back (chorus);   // part 3: the same look as part 2
+        Engine e;
+        e.requestPart (0, 1, 1);
+        run (e, 0.1, clock, f);
+        b.fx[11] = { FxShape::SawUp, 255, 4.0f, 0.0f };   // an effect, to see that it isn't faded
+        run (e, 0.3, clock, f);
+        const int before = f[11];
+        e.requestPart (0, 2, 1);
+        run (e, 0.3, clock, f);
+        CHECK ((int) f[11] - before >= 30);   // the effect runs on (a new fade would hold it back to a third)
+        b.fx[11] = {};
+        parts.pop_back();
+    }
+    {
+        // fade out over 4 beats (2 s) before the next part: placed in the song from 0 to 10 s
+        parts[0].fadeOutBeats = 4.0f;
+        Engine e;
+        Engine::Clock c;
+        c.partStart = 0.0; c.partEnd = 10.0;
+        e.requestPart (0, 0, 0);
+        c.songSeconds = 5.0; run (e, 0.01, c, f);
+        CHECK (f[9] == 255);
+        c.songSeconds = 9.0; run (e, 0.01, c, f);   // 2 beats left of 4: half
+        CHECK (std::abs ((int) f[9] - 128) <= 2);
+        CHECK (f[12] == 255);                        // only the brightness fades
+        c.songSeconds = 10.0; run (e, 0.01, c, f);
+        CHECK (f[9] == 0);
+        // not placed (live, stopped): no fade out
+        Engine::Clock live;
+        run (e, 0.01, live, f);
+        CHECK (f[9] == 255);
+        // RGB lights without a dimmer: their colours fade
+        a.values[0] = 200;
+        c.songSeconds = 9.0; run (e, 0.01, c, f);
+        CHECK (std::abs ((int) f[0] - 100) <= 2);
+        a.values[0] = 0;
+        CHECK (std::abs (e.getPartLevel() - 0.5f) < 0.02f);
+
+        // after fading out to black, the next part comes up from black: in its colour at once (move in black)
+        c.songSeconds = 10.0; run (e, 0.01, c, f);
+        CHECK (f[9] == 0);
+        e.requestPart (0, 1, 1);
+        Engine::Clock next;
+        run (e, 0.5, next, f);
+        CHECK (std::abs ((int) f[9] - 128) <= 4);   // the dimmer fades up (the look's 1 s)
+        CHECK (f[10] == 255 && f[12] == 0);          // the colour was there at once: no blue smear
+        parts[0].fadeOutBeats = 0.0f;
+    }
+    {
+        // a ramp (build-up) from 30 % to full over the part
+        parts[0].rampFrom = 0.3f; parts[0].rampTo = 1.0f;
+        Engine e;
+        Engine::Clock c;
+        c.partStart = 20.0; c.partEnd = 30.0;
+        e.requestPart (0, 0, 0);
+        c.songSeconds = 20.0; run (e, 0.01, c, f);
+        CHECK (std::abs ((int) f[9] - 77) <= 2);
+        c.songSeconds = 25.0; run (e, 0.01, c, f);
+        CHECK (std::abs ((int) f[9] - 166) <= 2);
+        c.songSeconds = 30.0; run (e, 0.01, c, f);
+        CHECK (f[9] == 255);
+        // not placed: over 8 bars (32 beats = 16 s at 120) from when the part came on
+        Engine live;
+        live.requestPart (0, 0, 0);
+        run (live, 8.0, Engine::Clock(), f);
+        CHECK (std::abs ((int) f[9] - 166) <= 3);
+        run (live, 9.0, Engine::Clock(), f);
+        CHECK (f[9] == 255);
+        // a ramp in a part with the same look as the part before: it fades into the ramp's start (no jump)
+        parts.push_back (intro);   // part 3: look 0 without a ramp
+        Engine same;
+        same.requestPart (0, 2, 0);
+        run (same, 0.1, Engine::Clock(), f);
+        CHECK (f[9] == 255);
+        parts[0].ownFade = true; parts[0].fadeBeats = 2.0f;   // a 1 s fade into the ramp
+        same.requestPart (0, 0, 0);
+        run (same, 0.5, Engine::Clock(), f);
+        CHECK (f[9] > 130 && f[9] < 250);
+        parts.pop_back();
+        parts[0].ownFade = false; parts[0].fadeBeats = 0.0f;
+        parts[0].rampFrom = parts[0].rampTo = 1.0f;
+    }
+    {
+        // move in black: a dark light (dimmer 0) takes the new colour at once, only its brightness fades
+        a.values[9] = 0;                          // dark, blue
+        Engine e;
+        e.requestPreset (0);
+        run (e, 0.1, clock, f);
+        e.requestPreset (1);
+        run (e, 0.5, clock, f);
+        CHECK (std::abs ((int) f[9] - 128) <= 4);
+        CHECK (f[10] == 255 && f[12] == 0);
+        // lit, it crossfades as before
+        a.values[9] = 255;
+        Engine lit;
+        lit.requestPreset (0);
+        run (lit, 0.1, clock, f);
+        lit.requestPreset (1);
+        run (lit, 0.5, clock, f);
+        CHECK (std::abs ((int) f[10] - 128) <= 4 && std::abs ((int) f[12] - 128) <= 4);
+    }
+    {
+        // a moving head that's dark doesn't swing into place lit: it's there before it comes up
+        Show s;
+        s.fixtures.push_back ({ "Head", 8, 1 });   // Moving head spot (9ch): pan 1, tilt 3, dimmer 6, wheel 8
+        ChannelMask in, pa;
+        s.buildMasks (in, pa);
+        s.presets[0].values[0] = 0;   s.presets[0].values[5] = 0;
+        s.presets[1].values[0] = 200; s.presets[1].values[2] = 90; s.presets[1].values[5] = 255; s.presets[1].values[7] = 30;
+        s.presets[1].fadeMs = 1000.0f;
+        Engine e;
+        DmxFrame g {};
+        Engine::Clock c; c.dtSeconds = 0.01;
+        e.requestPreset (0);
+        e.compute (s, in, 1.0f, false, c, g);
+        e.requestPreset (1);
+        e.compute (s, in, 1.0f, false, c, g);
+        CHECK (g[0] == 200 && g[2] == 90 && g[7] == 30);   // pan, tilt, colour at once
+        CHECK (g[5] < 10);                                  // the dimmer only just starting
+        // lit, it moves (a visible move, as the look asks)
+        s.presets[0].values[5] = 255;
+        Engine lit;
+        lit.requestPreset (0);
+        lit.compute (s, in, 1.0f, false, c, g);
+        lit.requestPreset (1);
+        lit.compute (s, in, 1.0f, false, c, g);
+        CHECK (g[0] < 10);
+    }
+
+    // a part fade as words
+    SongPart p;
+    CHECK (partFadeDescription (p) == "look's own");
+    p.ownFade = true;
+    CHECK (partFadeDescription (p) == "cut");
+    p.fadeBeats = 4.0f;
+    CHECK (partFadeDescription (p) == "Whole note (1 bar)");
+    p.fadeBeats = 0.0f; p.fadeMs = 500.0f;
+    CHECK (partFadeDescription (p) == "500 ms");
+}
+
+static void testDimmerCurves()
+{
+    CHECK (applyCurve (DimmerCurve::Linear, 0.5f) == 0.5f);
+    CHECK (std::abs (applyCurve (DimmerCurve::Led, 0.5f) - 0.25f) < 1e-5f);
+    CHECK (std::abs (applyCurve (DimmerCurve::SCurve, 0.25f) - 0.15625f) < 1e-5f);
+    for (auto c : { DimmerCurve::Linear, DimmerCurve::Led, DimmerCurve::SCurve })
+    {
+        CHECK (applyCurve (c, 0.0f) == 0.0f && applyCurve (c, 1.0f) == 1.0f);
+        CHECK (curveFromName (curveName (c)) == c);
+    }
+    CHECK (curveFromName ("") == DimmerCurve::Linear);
+
+    // new lights: LED for colour-mixing types, linear for the rest
+    const auto types = Show::builtinTypes();
+    CHECK (defaultCurveFor (types[1]) == DimmerCurve::Led);      // RGB par
+    CHECK (defaultCurveFor (types[3]) == DimmerCurve::Led);      // Dim RGB par
+    CHECK (defaultCurveFor (types[0]) == DimmerCurve::Linear);   // a plain dimmer
+    CHECK (defaultCurveFor (types[11]) == DimmerCurve::Linear);  // the hazer
+
+    // at output: a light's dimmer, or the colours of one without; the rest as they are
+    auto show = makeShow();
+    CHECK (! show.buildCorrections().any);   // linear, no calibration: nothing to do (a show looks as it did)
+    show.fixtures[0].curve = DimmerCurve::Led;   // RGB par at 1
+    show.fixtures[1].curve = DimmerCurve::Led;   // Dim RGB par at 10
+    const auto corr = show.buildCorrections();
+    CHECK (corr.any);
+    DmxFrame f {};
+    f[0] = 128; f[1] = 255; f[9] = 128; f[10] = 128; f[11] = 255;
+    corr.apply (f);
+    CHECK (f[0] == 64 && f[1] == 255);   // the RGB par's colours
+    CHECK (f[9] == 64);                  // the dimmer
+    CHECK (f[10] == 128 && f[11] == 255);   // colours under a dimmer: as they are
+    // with calibration too: the curve, then the gain
+    show.fixtures[1].cal.dimmerMax = 0.5f;
+    f = {}; f[9] = 255;
+    show.buildCorrections().apply (f);
+    CHECK (f[9] == 128);
+    // the preview is the show's own values: the curve is only in the corrections (tested above)
+
+    // saved with the light; a light from before curves loads linear
+    auto saved = show.toVar();
+    Show back; juce::String err;
+    CHECK (Show::fromVar (saved, back, err));
+    CHECK (back.fixtures[0].curve == DimmerCurve::Led && back.fixtures[1].curve == DimmerCurve::Led);
+    auto old = makeShow().toVar();
+    CHECK (! juce::JSON::toString (old).contains ("\"curve\""));
+    Show oldBack;
+    CHECK (Show::fromVar (old, oldBack, err));
+    CHECK (oldBack.fixtures[0].curve == DimmerCurve::Linear);
+}
+
+static void testPartFadesSaved()
+{
+    auto show = makeShow();
+    show.songs.push_back ({ "Song", {}, -1 });
+    SongPart a; a.label = "Intro"; a.preset = 2;
+    SongPart b; b.label = "Build"; b.preset = 3;
+    b.ownFade = true; b.fadeBeats = 1.0f; b.fadeByHand = true; b.fadeOutBeats = 4.0f; b.rampFrom = 0.3f; b.rampTo = 1.0f;
+    SongPart c; c.label = "Chorus"; c.ownFade = true;   // a cut
+    show.songs[0].parts = { a, b, c };
+    const auto json = juce::JSON::toString (show.toVar());
+    Show back; juce::String err;
+    CHECK (Show::fromVar (juce::JSON::parse (json), back, err));
+    const auto& p = back.songs[0].parts;
+    CHECK (p.size() == 3);
+    CHECK (p[0].sameFades (a) && ! p[0].ownFade && ! p[0].ramps() && p[0].fadeOutBeats == 0.0f);
+    CHECK (p[1].sameFades (b));
+    CHECK (p[2].ownFade && p[2].fadeBeats == 0.0f && p[2].fadeMs == 0.0f);
+    // a part without fades is saved as before (an old Hedron reads it the same)
+    CHECK (! juce::JSON::toString (show.toVar()).contains ("\"rampFrom\": 1"));
+    Show plain = makeShow();
+    plain.songs.push_back ({ "Song", { a }, -1 });
+    const auto plainJson = juce::JSON::toString (plain.toVar());
+    for (auto* key : { "fadeBeats", "fadeMs", "fadeOutBeats", "rampFrom", "rampTo", "fadeByHand" })
+        CHECK (! plainJson.contains (key));
+}
+
+static void testPartFadeDefaults()
+{
+    auto fadesFor = [] (const char* marker, int energy)
+    {
+        SongPart p;
+        defaultPartFades (parsePartMarker (marker), energy, p);
+        return p;
+    };
+    auto intro = fadesFor ("Intro 1", 1);
+    CHECK (intro.ownFade && intro.fadeBeats == 8.0f);         // soft: 2 bars at low energy
+    auto verse = fadesFor ("Verse", 3);
+    CHECK (verse.ownFade && verse.fadeBeats == 4.0f);         // 1 bar
+    auto outro = fadesFor ("Outro slow", 2);
+    CHECK (outro.ownFade && outro.fadeBeats == 16.0f);        // "slow": longer
+    auto chorus = fadesFor ("Chorus 5", 5);
+    CHECK (chorus.ownFade && chorus.fadeBeats == 0.0f && chorus.fadeMs == 0.0f);   // a cut
+    auto softChorus = fadesFor ("Chorus", 3);
+    CHECK (softChorus.ownFade && softChorus.fadeBeats == 0.5f);                    // very short
+    auto drop = fadesFor ("Drop 4 strobe", 4);
+    CHECK (drop.ownFade && drop.fadeBeats == 0.0f);
+    auto pre = fadesFor ("Pre-chorus", 3);
+    CHECK (pre.ownFade && pre.fadeBeats == 4.0f);             // calm, not a chorus
+    for (auto* m : { "Build-up 4", "build", "Riser" })
+    {
+        auto build = fadesFor (m, 4);
+        CHECK (build.ramps() && std::abs (build.rampFrom - 0.3f) < 1e-4f && build.rampTo == 1.0f);
+        CHECK (build.ownFade && build.fadeBeats == 1.0f);
+    }
+    CHECK (! fadesFor ("Verse dark", 2).ownFade);               // to black: the look fades itself
+    CHECK (! fadesFor ("Part 7 red", 3).ownFade);               // no word for it: the look's own
+    // set by hand: left alone
+    SongPart byHand;
+    byHand.ownFade = true; byHand.fadeBeats = 3.0f; byHand.fadeByHand = true;
+    defaultPartFades (parsePartMarker ("Chorus 5"), 5, byHand);
+    CHECK (byHand.fadeBeats == 3.0f);
+}
+
+static void testStrobeLimits()
+{
+    // a 1/16 strobe at 240 BPM would flash 16 times a second: the engine keeps it to 8, then holds it steady
+    auto show = makeShow();
+    ChannelMask intensity, patched;
+    show.buildMasks (intensity, patched);
+    auto& p = show.presets[1];
+    p.name = "Strobe";
+    p.values[10] = 0;
+    p.fx[10] = { FxShape::Square, 255, 0.25f, 0.0f };
+    p.values[11] = 0;
+    p.fx[11] = { FxShape::Sine, 255, 0.25f, 0.0f };   // a fast fade isn't a flash: left alone
+
+    Engine e;
+    DmxFrame f {};
+    Engine::Clock c;
+    c.dtSeconds = 0.0;
+    show.midiIn.followHost = false;
+    show.midiIn.freeBpm = 240.0f;
+    e.compute (show, intensity, 1.0f, false, c, f);
+    e.requestPreset (1);
+    c.dtSeconds = 0.001;
+    int flashes = 0, prev = -1, sineMoves = 0, prevSine = -1;
+    for (int i = 0; i < 1000; ++i)   // one second
+    {
+        e.compute (show, intensity, 1.0f, false, c, f);
+        if (prev == 0 && f[10] > 128) ++flashes;
+        if (prevSine >= 0 && std::abs ((int) f[11] - prevSine) > 0) ++sineMoves;
+        prev = f[10] > 128 ? 255 : 0;
+        prevSine = f[11];
+    }
+    CHECK (flashes >= 7 && flashes <= 8);
+    CHECK (sineMoves > 100);
+    // after 8 seconds in the look: steady, at its average
+    c.dtSeconds = 0.01;
+    for (int i = 0; i < 800; ++i) e.compute (show, intensity, 1.0f, false, c, f);
+    std::set<int> seen;
+    for (int i = 0; i < 100; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10]); }
+    CHECK (seen.size() == 1 && std::abs (*seen.begin() - 128) <= 1);
+    // the next look strobes again
+    e.requestPreset (0);
+    e.compute (show, intensity, 1.0f, false, c, f);
+    e.requestPreset (1);
+    seen.clear();
+    c.dtSeconds = 0.001;
+    for (int i = 0; i < 500; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10] > 128 ? 1 : 0); }
+    CHECK (seen.size() == 2);
+    // a slow flash (1 beat at 120 BPM: 2 a second) is never held
+    p.fx[10].rate = 1.0f;
+    show.midiIn.freeBpm = 120.0f;
+    c.dtSeconds = 0.01;
+    for (int i = 0; i < 1000; ++i) e.compute (show, intensity, 1.0f, false, c, f);
+    seen.clear();
+    for (int i = 0; i < 100; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10] > 128 ? 1 : 0); }
+    CHECK (seen.size() == 2);
+
+    // a pad: its press counts, not the look under it
+    show.flashes[0] = { "Strobe pad", 1, { 1 }, false };
+    show.presets[1].fx[10].rate = 0.25f;
+    show.midiIn.freeBpm = 240.0f;
+    e.requestPreset (0);
+    e.setFlash (0, true);
+    c.dtSeconds = 0.01;
+    for (int i = 0; i < 900; ++i) e.compute (show, intensity, 1.0f, false, c, f);
+    seen.clear();
+    for (int i = 0; i < 100; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10]); }
+    CHECK (seen.size() == 1);
+    e.setFlash (0, false);
+    e.compute (show, intensity, 1.0f, false, c, f);
+    e.setFlash (0, true);
+    seen.clear();
+    c.dtSeconds = 0.001;
+    for (int i = 0; i < 500; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10] > 128 ? 1 : 0); }
+    CHECK (seen.size() == 2);
 }
 
 static void testMidiEncoding()
@@ -239,6 +647,8 @@ static void testTempoAndBeatFades()
     auto show = makeShow();
     ChannelMask intensity, patched;
     show.buildMasks (intensity, patched);
+    show.presets[0].values[9] = 255;    // the par lit (a dark one moves in black)
+    show.presets[1].values[9] = 255;
     show.presets[0].values[10] = 0;
     show.presets[1].values[10] = 200;
     show.presets[1].fadeBeats = 4.0f;   // a whole note
@@ -518,9 +928,14 @@ static void testFactoryLooksFollowTheRig()
         }
     }
     CHECK (mismatches == 0);
-    auto kick = band.flashes[2];
+    // the factory pads' first page: the drum hits first, the blackouts (to the next downbeat, and held) last
+    CHECK (band.flashes[0].name == "Kick" && band.flashes[1].name == "Snare" && band.flashes[2].name == "Big hit" && band.flashes[2].bump);
+    CHECK (band.flashes[6].name == "Blackout to the 1" && band.flashes[6].toDownbeat && band.flashes[6].part == FlashPart::Look);
+    CHECK (band.flashes[7].name == "Blackout" && ! band.flashes[7].toDownbeat);
+    for (int i = 0; i < 8; ++i) CHECK (band.flashes[(size_t) i].name != "Blinder" && ! band.flashes[(size_t) i].name.startsWith ("Strobe"));
+    auto kick = band.flashes[0];   // pad 1: Kick
     band.rebuildFactoryLooks();
-    CHECK (band.flashes[2].fixtures == kick.fixtures);   // flash pads keep their lights too
+    CHECK (band.flashes[0].fixtures == kick.fixtures);   // flash pads keep their lights too
 
     // a factory look edited by hand is left alone when the patch changes, and stops following the rig
     {
@@ -569,7 +984,7 @@ static void testFactoryLooksFollowTheRig()
     int chasePhases = 0;                                    // F1 Red chase: the phase walks across the stage
     for (int i = 0; i < 4; ++i) chasePhases += other.presets[80].fx[(size_t) i * 3].shape != FxShape::None ? 0 : 1;
     CHECK (other.presets[80].fx[0].phase < other.presets[80].fx[9].phase);
-    CHECK (other.flashes[2].fixtures == std::vector<int> { 4 });   // Kick: the light behind the drummer (the wash)
+    CHECK (other.flashes[0].fixtures == std::vector<int> { 4 });   // Kick: the light behind the drummer (the wash)
     juce::ignoreUnused (chasePhases);
 }
 
@@ -1013,8 +1428,87 @@ static void testFlashRelease()
     Show back;
     juce::String err;
     CHECK (Show::fromVar (parsed, back, err) && std::abs (back.flashes[1].releaseBeats - 2.0f) < 0.001f);
+
+    // a fade in: pressed, it comes up over 2 beats; let go halfway, it fades out from halfway; a blackout pad with
+    // both fades the lights to black and back
+    show.flashes[1].attackBeats = 2.0f;
+    Engine a;
+    c.dtSeconds = 0.0;
+    a.setFlash (1, true);
+    a.compute (show, intensity, 1.0f, false, c, f);     // just pressed: nothing yet
+    CHECK (f[9] == 0);
+    c.dtSeconds = 1.0;
+    a.compute (show, intensity, 1.0f, false, c, f);     // one beat: half way up
+    CHECK (f[9] == 100);
+    a.setFlash (1, false);
+    c.dtSeconds = 0.0;
+    a.compute (show, intensity, 1.0f, false, c, f);     // let go at half: fades out from there
+    CHECK (f[9] == 100);
+    c.dtSeconds = 0.5;
+    a.compute (show, intensity, 1.0f, false, c, f);     // 2 beats from full = 1 beat from half: half a beat later, a quarter
+    CHECK (f[9] == 50);
+    a.setFlash (1, true);                               // pressed again while fading: back up from a quarter, no dip
+    c.dtSeconds = 0.0;
+    a.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 50);
+    c.dtSeconds = 3.0;
+    a.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 200);
+
+    show.presets[0].values[9] = 200;                    // a blackout pad: Par B lit underneath, the pad's look dark
+    show.presets[6].values[9] = 0;
+    show.flashes[1].bump = false;
+    Engine b;
+    c.dtSeconds = 0.0;
+    b.setFlash (1, true);
+    b.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 200);                                // fading to black, not cut
+    c.dtSeconds = 1.0;
+    b.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 100);
+    c.dtSeconds = 2.0;
+    b.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 0);
+    b.setFlash (1, false);
+    c.dtSeconds = 0.0;
+    b.compute (show, intensity, 1.0f, false, c, f);     // just let go: still black
+    CHECK (f[9] == 0);
+    c.dtSeconds = 1.0;
+    b.compute (show, intensity, 1.0f, false, c, f);     // and back over its fade out
+    CHECK (f[9] == 100);
+
+    CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+    CHECK (Show::fromVar (parsed, back, err) && std::abs (back.flashes[1].attackBeats - 2.0f) < 0.001f);
 }
 
+
+static void testBlackoutToDownbeat()
+{
+    // a pad that holds until the next downbeat: a hit drawn or recorded on it lasts to the 1 of the next bar
+    std::vector<GridLine> grid;
+    for (int i = 0; i < 16; ++i) grid.push_back ({ i * 0.5, 1 + i / 4, i % 4 });   // 4/4 at 120: a bar every 2 s
+    CHECK (std::abs (downbeatEnd (grid, 0.7, 0.8) - 2.0) < 1.0e-9);
+    CHECK (std::abs (downbeatEnd (grid, 2.0, 2.1) - 4.0) < 1.0e-9);              // on a 1: to the next one
+    CHECK (std::abs (downbeatEnd (grid, 7.6, 7.7) - 7.7) < 1.0e-9);              // past the grid: as it was
+    std::array<bool, kNumFlashes> holds {};
+    holds[7] = true;
+    std::vector<PadHit> hits { { 1.5, 1.6, 7 }, { 1.5, 1.6, 2 }, { 1.75, 1.8, 7 }, { 2.5, 2.6, 7 } };
+    holdToDownbeats (hits, grid, holds);
+    CHECK (hits.size() == 3);                                                    // 1.75 starts while 1.5 still holds
+    if (hits.size() == 3)
+    {
+        CHECK (hits[0].pad == 7 && std::abs (hits[0].end - 2.0) < 1.0e-9);
+        CHECK (hits[1].pad == 2 && std::abs (hits[1].end - 1.6) < 1.0e-9);      // other pads stay as they are
+        CHECK (hits[2].pad == 7 && std::abs (hits[2].start - 2.5) < 1.0e-9 && std::abs (hits[2].end - 4.0) < 1.0e-9);
+    }
+    // saved with the show
+    Show show;
+    show.flashes[7] = { "Blackout to the 1", 14, { 0 } };
+    show.flashes[7].toDownbeat = true;
+    Show back;
+    juce::String err;
+    CHECK (Show::fromVar (show.toVar(), back, err) && back.flashes[7].toDownbeat && ! back.flashes[6].toDownbeat);
+}
 
 static void testLayeredHeadPads()
 {
@@ -1058,6 +1552,157 @@ static void testLayeredHeadPads()
     juce::String err;
     CHECK (Show::fromVar (parsed, back, err) && back.flashes[40].part == FlashPart::Position
            && back.flashes[41].part == FlashPart::Look && back.flashes[42].part == FlashPart::Beam && back.flashes[2].part == FlashPart::All);
+}
+
+static void testShowHealth()
+{
+    // three dim+RGB pars: two front (left, right), one behind the drums
+    Show show;
+    show.fixtures.push_back ({ "Front L", 3, 1 });
+    show.fixtures.push_back ({ "Front R", 3, 10 });
+    show.fixtures.push_back ({ "Drum", 3, 20 });
+    show.fixtures[0].x = 0.2f;
+    show.fixtures[1].x = 0.8f;
+    show.fixtures[2].behindDrums = true;
+    const auto& par = show.types[3];
+    auto paint = [&] (int look, int fixture, int dim, int r, int g, int b)
+    {
+        const int base = show.fixtures[(size_t) fixture].firstChannel();
+        auto& v = show.presets[(size_t) look].values;
+        v[(size_t) (base + par.indexOfKind (ChannelKind::Dimmer))] = (uint8_t) dim;
+        v[(size_t) (base + par.indexOfKind (ChannelKind::Red))] = (uint8_t) r;
+        v[(size_t) (base + par.indexOfKind (ChannelKind::Green))] = (uint8_t) g;
+        v[(size_t) (base + par.indexOfKind (ChannelKind::Blue))] = (uint8_t) b;
+    };
+    show.presets[0].name = "Everything white";
+    for (int f = 0; f < 3; ++f) paint (0, f, 255, 255, 255, 255);
+    show.presets[1].name = "Verse warm";                                   // the front warm and half, the drums red
+    paint (1, 0, 120, 255, 150, 75); paint (1, 1, 120, 255, 150, 75); paint (1, 2, 200, 255, 0, 0);
+    show.presets[2].name = "Red faces";                                    // front red, drums blue
+    paint (2, 0, 255, 255, 0, 0); paint (2, 1, 255, 255, 0, 0); paint (2, 2, 255, 0, 0, 255);
+    show.presets[3].name = "Blue faces";                                   // front blue, drums teal
+    paint (3, 0, 200, 0, 0, 255); paint (3, 1, 200, 0, 0, 255); paint (3, 2, 200, 0, 200, 170);
+    show.presets[4].name = "Purple drums";                                 // the front warm, the drums purple
+    paint (4, 0, 150, 255, 150, 75); paint (4, 1, 150, 255, 150, 75); paint (4, 2, 150, 150, 0, 255);
+    show.presets[5].name = "Orange";
+    for (int f = 0; f < 3; ++f) paint (5, f, 150, 255, 76, 0);
+    show.presets[6] = show.presets[1];
+    show.presets[6].name = "Verse again";                                  // the same values under another name
+    show.presets[7].name = "Strobe";
+    for (int f = 0; f < 2; ++f) paint (7, f, 255, 255, 255, 255);
+    show.presets[7].fx[(size_t) (show.fixtures[0].firstChannel() + par.indexOfKind (ChannelKind::Dimmer))] = { FxShape::Square, 255, 0.25f, 0.0f };
+
+    // what tagLook measures for it
+    {
+        const auto full = tagLook (show, show.presets[0]);
+        CHECK (full.bright > 0.99f && full.coverage > 0.99f && full.frontColour == "white");
+        const auto verse = tagLook (show, show.presets[1]);
+        CHECK (verse.frontColour == "warm" && verse.bright < 0.7f);
+        CHECK (verse.colours.size() == 2 && verse.colourShares.size() == 2 && std::abs (verse.colourShares[0] + verse.colourShares[1] - 1.0f) < 1.0e-4f);
+        CHECK (tagLook (show, show.presets[2]).frontColour == "red");
+        CHECK (tagLook (show, show.presets[3]).frontColour == "blue");
+    }
+
+    TimelineLanes lanes;
+    auto part = [&] (double from, double to, int preset, int song = -1) { lanes.parts.push_back ({ from, to, song, 0, 0, "x", preset }); };
+    std::vector<HealthSong> songs {
+        { "Loud", 0, 200 }, { "Rainbow", 200, 400 }, { "Faces", 400, 600 }, { "Late", 600, 800 }, { "Nothing", 800, 900 },
+        { "Skipped", 900, 1000, -1, true }, { "Strobes", 1000, 1100, 4 } };
+    part (0, 100, 0); part (100, 200, 0);                                  // full on all the way, one look
+    part (200, 250, 2); part (250, 300, 3); part (300, 350, 4); part (350, 400, 5);   // five colours
+    part (400, 520, 2); part (520, 600, 1);                                // red front for 60 %
+    part (625, 700, 1); part (760, 800, 6);                                // starts late, a minute without a part, one look by its values
+    part (1000, 1030, 7, 4); part (1030, 1100, 1, 4);                      // 30 s of strobe
+    std::sort (lanes.parts.begin(), lanes.parts.end(), [] (const PartBlock& a, const PartBlock& b) { return a.start < b.start; });
+
+    const auto h = showHealth (lanes, show, songs);
+    auto linesOf = [&] (const juce::String& song)
+    {
+        for (const auto& s : h.songs) if (s.song == song) return s.lines;
+        return std::vector<HealthLine> {};
+    };
+    auto has = [&] (const juce::String& song, HealthLine::Kind kind, const juce::String& textBit = {}, const juce::String& fixBit = {})
+    {
+        for (const auto& l : linesOf (song))
+            if (l.kind == kind && l.text.contains (textBit) && l.fix.contains (fixBit)) return true;
+        return false;
+    };
+    using K = HealthLine::Kind;
+    CHECK (has ("Loud", K::NoContrast, "100 % of the song", "Try dimmer verses"));
+    CHECK (has ("Loud", K::OneLook, "\"Everything white\""));
+    CHECK (linesOf ("Loud").size() == 2 && linesOf ("Loud")[0].kind == K::NoContrast);    // brightness before sameness
+    CHECK (has ("Rainbow", K::Colours, "5 colours", "Pick one palette"));
+    CHECK (! has ("Rainbow", K::Faces));                                    // hard front colours for only half of it
+    CHECK (! has ("Rainbow", K::NoContrast) && ! has ("Rainbow", K::OneLook));
+    CHECK (has ("Faces", K::Faces, "red for 60 %", "Warm white or amber on the front lights"));
+    CHECK (linesOf ("Faces").size() == 1);                                  // red and blue (and warm): no colour overload
+    CHECK (has ("Late", K::Gaps, "first part starts 0:25 into the song", "Timeline tab"));
+    CHECK (has ("Late", K::Gaps, "1:40-2:40 (60 s)"));
+    CHECK (has ("Late", K::OneLook, "Every part plays the same look"));    // "Verse warm" and "Verse again" light the rig the same
+    CHECK (linesOf ("Late").size() == 2);
+    CHECK (has ("Nothing", K::Gaps, "No light parts at all"));
+    CHECK (linesOf ("Skipped").empty());                                    // left out tonight: not judged
+    CHECK (has ("Strobes", K::Strobe, "30 s", "one big moment"));
+    CHECK (h.set.empty());                                                  // no look most songs share
+    CHECK (h.songs.size() == 6 && h.songs[0].song == "Loud" && h.songs[5].song == "Strobes");   // in set order
+
+    // a dim blue wash on the front doesn't light faces: not counted
+    {
+        show.presets[8].name = "Blue wash";
+        paint (8, 0, 40, 0, 0, 255); paint (8, 1, 40, 0, 0, 255); paint (8, 2, 200, 0, 0, 255);
+        CHECK (tagLook (show, show.presets[8]).frontColour == "blue" && tagLook (show, show.presets[8]).frontBright < 0.3f);
+        TimelineLanes wash;
+        wash.parts.push_back ({ 0, 120, -1, 0, 0, "Verse", 8 });
+        wash.parts.push_back ({ 120, 180, -1, 1, 0, "Chorus", 1 });
+        const auto w = showHealth (wash, show, { { "Wash", 0, 180 } });
+        CHECK (w.songs.empty());
+        show.presets[8].clear();
+    }
+
+    // a show that's fine: a verse, a chorus, white for the peak, in two colours
+    {
+        TimelineLanes good;
+        good.parts.push_back ({ 0, 60, -1, 0, 0, "Verse", 1 });
+        good.parts.push_back ({ 60, 90, -1, 1, 0, "Chorus", 2 });
+        good.parts.push_back ({ 90, 150, -1, 0, 0, "Verse", 1 });
+        good.parts.push_back ({ 150, 180, -1, 2, 0, "Peak", 0 });
+        CHECK (showHealth (good, show, { { "Fine", 0, 185 } }).empty());
+    }
+
+    // the set: most songs play the same few looks
+    {
+        TimelineLanes same;
+        std::vector<HealthSong> five;
+        for (int i = 0; i < 5; ++i)
+        {
+            const double t = i * 100.0;
+            five.push_back ({ "Song " + juce::String (i + 1), t, t + 100 });
+            same.parts.push_back ({ t, t + 50, -1, 0, 0, "Verse", i == 4 ? 4 : 1 });
+            same.parts.push_back ({ t + 50, t + 100, -1, 1, 0, "Chorus", i == 4 ? 5 : 2 });
+        }
+        const auto sh = showHealth (same, show, five);
+        CHECK (sh.set.size() == 1 && sh.set[0].kind == HealthLine::Kind::FewLooks);
+        if (! sh.set.empty())
+        {
+            CHECK (sh.set[0].text.contains ("4 of 5 songs play only the same 2 looks (\"Verse warm\" and \"Red faces\")"));
+            CHECK (sh.set[0].fix.contains ("its own colours"));
+        }
+    }
+
+    // quick on a big set: 16 songs of 28 parts each, measured a hundred times
+    {
+        TimelineLanes big;
+        std::vector<HealthSong> many;
+        for (int s = 0; s < 16; ++s)
+        {
+            const double t0 = s * 300.0;
+            many.push_back ({ "Song " + juce::String (s), t0, t0 + 300.0, s });
+            for (int p = 0; p < 28; ++p) big.parts.push_back ({ t0 + p * 10.0, t0 + p * 10.0 + 10.0, s, p % 6, 0, "x", (s + p) % 8 });
+        }
+        const auto started = juce::Time::getMillisecondCounterHiRes();
+        for (int i = 0; i < 100; ++i) (void) showHealth (big, show, many);
+        CHECK (juce::Time::getMillisecondCounterHiRes() - started < 1000.0);   // well under 10 ms a check
+    }
 }
 
 static void testTimelineLanes()
@@ -1104,6 +1749,33 @@ static void testTimelineLanes()
     CHECK (lanes.hits.size() == 2 && lanes.hits[0].pad == 0 && lanes.hits[1].pad == 1 && lanes.hits[1].end == 15.5);
     CHECK (lanes.hitsPerPad[0] == 1 && lanes.hitsPerPad[1] == 1 && lanes.hitsPerPad[2] == 0);
     CHECK (lanes.otherNotes == 1);
+
+    // strobe per song: parts whose look strobes, hits on pads whose look strobes
+    {
+        auto st = show;
+        const int dim = base + parB.indexOfKind (ChannelKind::Dimmer);
+        st.presets[7].name = "Strobe";
+        st.presets[7].values[(size_t) (base + parB.indexOfKind (ChannelKind::Red))] = 255;
+        st.presets[7].fx[(size_t) dim] = { FxShape::Square, 255, 0.25f, 0.0f };
+        st.flashes[1] = { "Strobe", 7, { 1 } };
+        TimelineLanes l;
+        l.itemSong = { 0, 1 };
+        l.parts.push_back ({ 20.0, 30.0, 0, 2, 0, "C", 7 });           // 10 s of strobe look
+        l.parts.push_back ({ 30.0, 40.0, 0, 0, 0, "A", 5 });
+        l.hits.push_back ({ 30.5, 31.0, 1, 0 });                       // closer than a second: the same stretch
+        auto uses = strobeUse (l, st);
+        CHECK (uses.size() == 1 && uses[0].song == 0 && uses[0].stretches == 1 && std::abs (uses[0].seconds - 11.0) < 1.0e-6);
+        CHECK (! tooMuchStrobe (uses[0]));
+        l.hits.push_back ({ 35.0, 36.0, 1, 0 });
+        l.hits.push_back ({ 38.0, 38.5, 1, 0 });
+        l.hits.push_back ({ 39.0, 39.5, 0, 0 });                       // the blinder isn't a strobe
+        l.hits.push_back ({ 70.0, 72.0, 1, 1 });                       // the other song's
+        uses = strobeUse (l, st);
+        CHECK (uses.size() == 2 && uses[0].song == 0 && uses[0].stretches == 3 && tooMuchStrobe (uses[0]));
+        CHECK (uses[1].song == 1 && uses[1].stretches == 1 && ! tooMuchStrobe (uses[1]));
+        l.hits.back().muted = true;                                    // a muted hit doesn't play
+        CHECK (strobeUse (l, st).size() == 1);
+    }
 
     const auto red = lookColour (show, 5);
     CHECK (red.getFloatRed() > 0.9f && red.getFloatGreen() < 0.1f && red.getFloatBlue() < 0.1f);
@@ -1272,7 +1944,7 @@ static void testWorkLight()
     add ("Head L", 3, 25);
     DmxFrame out {};
     out.fill (77);   // what the show had
-    applyWorkLight (sh, out);
+    applyRehearsalLights (sh, out);
     // RGBW: full dimmer, white full, warmed by red over green, no blue; strobe, program and speed off
     CHECK (out[0] == 255 && out[4] == 255 && out[1] > out[2] && out[3] == 0 && out[5] == 0 && out[6] == 0 && out[7] == 0);
     // the Ignition: pure white (everything full), strobe and program off
@@ -1281,6 +1953,168 @@ static void testWorkLight()
     CHECK (out[16] == 255 && out[17] == 0 && out[18] == 255 && out[19] > out[20] && out[20] > 0);
     // a moving head: dark where it points (pan, tilt and the wheel as they were)
     CHECK (out[24] == 77 && out[26] == 77 && out[29] == 0 && out[30] == 0 && out[31] == 77);
+}
+
+/** A small rig for the lights between songs: an RGBW par at the front (1-8), an RGB par at the back (9-11), a moving
+    head (12-19), a strobe (20-21) and a hazer (22-23). */
+static Show standStillRig()
+{
+    Show sh;
+    FixtureType rgbw;  rgbw.name = "RGBW Par";
+    rgbw.channels = { ChannelKind::Dimmer, ChannelKind::Red, ChannelKind::Green, ChannelKind::Blue, ChannelKind::White, ChannelKind::Strobe, ChannelKind::Program, ChannelKind::Speed };
+    FixtureType rgb;   rgb.name = "RGB Par";
+    rgb.channels = { ChannelKind::Red, ChannelKind::Green, ChannelKind::Blue };
+    FixtureType head;  head.name = "Moving head"; head.shape = FixtureShape::MovingHead;
+    head.channels = { ChannelKind::Pan, ChannelKind::PanFine, ChannelKind::Tilt, ChannelKind::TiltFine, ChannelKind::Speed, ChannelKind::Dimmer, ChannelKind::Strobe, ChannelKind::ColorWheel };
+    FixtureType strobe; strobe.name = "Strobe"; strobe.shape = FixtureShape::Strobe;
+    strobe.channels = { ChannelKind::Dimmer, ChannelKind::Strobe };
+    FixtureType hazer; hazer.name = "Hazer"; hazer.shape = FixtureShape::Haze;
+    hazer.channels = { ChannelKind::Haze, ChannelKind::Fan };
+    sh.types = { rgbw, rgb, head, strobe, hazer };
+    auto add = [&sh] (const char* name, int type, int address, FixtureRole role, float x)
+    {
+        Fixture f; f.name = name; f.typeIndex = type; f.address = address; f.role = role; f.x = x;
+        sh.fixtures.push_back (f);
+    };
+    add ("Front", 0, 1, FixtureRole::Front, 0.3f);
+    add ("Back", 1, 9, FixtureRole::Back, 0.7f);
+    add ("Head", 2, 12, FixtureRole::Head, 0.5f);
+    add ("Strobe", 3, 20, FixtureRole::Centre, 0.5f);
+    add ("Hazer", 4, 22, FixtureRole::Centre, 0.9f);
+    return sh;
+}
+
+static void testBetweenSongsLook()
+{
+    // the between-songs look, made from roles: a warm front wash at about 45 %, the back light low and warm, heads,
+    // the strobe dark; where the head points and the haze stay as the show has them
+    auto sh = standStillRig();
+    std::array<uint8_t, kChannels> v {};
+    ChannelMask keep {};
+    StandStill::buildBetweenLook (sh, v, keep);
+    CHECK (v[0] == 115);                                         // the front's dimmer: 45 %
+    CHECK (v[4] == 255 && v[1] > v[2] && v[3] == 0);             // warm white: white full, red over green, no blue
+    CHECK (v[5] == 0 && v[6] == 0 && v[7] == 0);                 // no strobe, program, speed
+    CHECK (v[8] > 0 && v[8] < 60 && v[9] > v[10] && v[10] > 0); // the back: an RGB par without a dimmer, low warm white
+    CHECK (v[8] < v[0]);
+    CHECK (v[16] == 0 && v[17] == 0);                            // the head's dimmer and strobe
+    CHECK (keep[11] && keep[12] && keep[13] && keep[14] && keep[15] && ! keep[16]);   // its pan, tilt, speed stay
+    CHECK (v[19] == 0 && v[20] == 0);                            // the strobe dark
+    CHECK (keep[21] && keep[22]);                                // the hazer alone
+    // no greens or yellows: green never above red, and well under it
+    CHECK (v[2] < v[1] && v[9] < v[8]);
+
+    // a rig of front pars only: they get the front wash (the back light's stand-ins are lit by the front op after it)
+    Show fronts;
+    fronts.types = { sh.types[0] };
+    Fixture f; f.name = "Par"; f.typeIndex = 0; f.address = 1; f.role = FixtureRole::Front;
+    fronts.fixtures.push_back (f);
+    StandStill::buildBetweenLook (fronts, v, keep);
+    CHECK (v[0] == 115);
+    // no lights: nothing
+    Show none;
+    StandStill::buildBetweenLook (none, v, keep);
+    CHECK (std::all_of (v.begin(), v.end(), [] (uint8_t x) { return x == 0; }));
+}
+
+static void testStandStillFades()
+{
+    auto sh = standStillRig();
+    ChannelMask intensity, patched;
+    sh.buildMasks (intensity, patched);
+    auto& p = sh.presets[0];
+    p.values.fill (0);
+    p.values[0] = 255; p.values[1] = 255;             // the front: a full red chorus
+    p.values[8] = 255;                                // the back: red
+    p.values[11] = 200; p.values[13] = 60;            // the head points somewhere,
+    p.values[16] = 255;                               // and is on
+    p.values[21] = 180;                               // haze
+    StandStill still;
+    still.rebuild (sh);
+    Engine e;
+    e.setStandStill (&still);
+    DmxFrame f {};
+    Engine::Clock c; c.dtSeconds = 0.05;
+    auto run = [&] (double seconds, float master = 1.0f, bool blackout = false)
+    {
+        for (double t = 0.0; t < seconds - 1.0e-9; t += c.dtSeconds) e.compute (sh, intensity, master, blackout, c, f);
+    };
+    run (0.5);
+    CHECK (f[0] == 255 && f[16] == 255 && still.shownWeight() == 0.0f);   // the show, untouched
+
+    // the song is over: about 2.5 s to the between-songs look
+    still.set (StandStill::Mode::Between);
+    run (1.25);
+    CHECK (f[0] < 255 && f[0] > 115 && f[16] > 0 && f[16] < 255);         // on its way
+    CHECK (still.shownWeight() > 0.3f && still.shownWeight() < 0.7f);
+    run (1.4);
+    CHECK (f[0] == 115 && f[4] == 255 && f[16] == 0);                     // there
+    CHECK (f[11] == 200 && f[13] == 60 && f[21] == 180);                  // the head still points there, the haze stays
+    CHECK (still.shownWeight() == 1.0f);
+    // the master and the blackout still rule it
+    run (0.05, 0.5f);
+    CHECK (f[0] == 58);
+    run (0.05, 1.0f, true);
+    CHECK (f[0] == 0);
+    run (0.05);
+
+    // a part picked meanwhile changes nothing on stage (the look underneath changes)
+    sh.presets[1] = sh.presets[0];
+    sh.presets[1].values[1] = 0; sh.presets[1].values[3] = 255;           // a blue look
+    e.requestPreset (1);
+    run (0.5);
+    CHECK (f[0] == 115 && f[3] == 0);
+
+    // PLAY: back to the show in about a second, from where the lights are
+    still.set (StandStill::Mode::Show);
+    run (0.5);
+    CHECK (f[0] > 115 && f[0] < 255);
+    run (0.6);
+    CHECK (f[0] == 255 && f[3] == 255 && f[16] == 255 && still.shownWeight() == 0.0f);
+
+    // a song that ends dark: a second to black, the head still where it was
+    still.set (StandStill::Mode::Dark);
+    run (1.1);
+    CHECK (f[0] == 0 && f[3] == 0 && f[16] == 0 && f[11] == 200 && f[21] == 180);
+    // and from dark to the between-songs look (a STOP after it)
+    still.set (StandStill::Mode::Between);
+    run (2.6);
+    CHECK (f[0] == 115);
+    // the same mode again changes nothing (no new fade)
+    still.set (StandStill::Mode::Between);
+    run (0.05);
+    CHECK (f[0] == 115 && still.shownWeight() == 1.0f);
+}
+
+static void testWorkLightAndLimit()
+{
+    // the Work light: a clean white at 80 % on every light that can show it; heads dark where they point, the strobe
+    // off, the hazer as it is
+    auto sh = standStillRig();
+    DmxFrame out {};
+    out.fill (77);
+    applyWorkLight (sh, out, 0.8f);
+    CHECK (out[0] == 204 && out[1] == 255 && out[2] == 255 && out[3] == 255 && out[4] == 255);   // dimmer 80 %, white
+    CHECK (out[5] == 0 && out[6] == 0 && out[7] == 77);                                         // strobe, program off; speed (a head's pace) alone
+    CHECK (out[8] == 204 && out[9] == 204 && out[10] == 204);                                    // no dimmer: the colours
+    CHECK (out[11] == 77 && out[13] == 77 && out[15] == 77 && out[16] == 0 && out[17] == 0);     // the head: dark, pointing
+    CHECK (out[19] == 0 && out[20] == 0);                                                        // the strobe off
+    CHECK (out[21] == 77 && out[22] == 77);                                                      // the hazer
+
+    // the brightness limit: every light's brightness (the master's channels) scaled, colours and positions alone
+    ChannelMask intensity, patched;
+    sh.buildMasks (intensity, patched);
+    DmxFrame f {};
+    f.fill (200);
+    applyBrightnessLimit (intensity, 0.7f, f);
+    CHECK (f[0] == 140 && f[1] == 200);           // a dimmer: scaled; its colour: as it was
+    CHECK (f[8] == 140 && f[9] == 140);           // no dimmer: the colours scaled (the mix stays)
+    CHECK (f[11] == 200 && f[16] == 140);         // the head's pan alone, its dimmer scaled
+    DmxFrame g = f;
+    applyBrightnessLimit (intensity, 1.0f, g);
+    CHECK (g == f);
+    applyBrightnessLimit (intensity, 0.35f, g);
+    CHECK (g[0] == 49);
 }
 
 static void testRigAwareLibrary()
@@ -1784,6 +2618,106 @@ static void testAutoLooks()
     r = parsePartMarker ("Big Bridge e3 rot, slow drums");
     CHECK (r.name == "Big Bridge" && r.energy == 3 && r.colours[0] == "red" && r.speed > 1.5f && r.targets.size() == 1 && r.targets[0] == FixtureRole::Back);
     CHECK (parsePartMarker ("chorus 4 blue").key() == parsePartMarker ("Chorus  4  Blue").key());
+    r = parsePartMarker ("Breakdown dark slow");
+    CHECK (r.name == "Breakdown" && r.black && ! r.dim && r.speed > 1.5f);
+    r = parsePartMarker ("Verse 2 dim");
+    CHECK (r.name == "Verse" && r.dim && ! r.black);
+    r = parsePartMarker ("Verse 1 silhouette red");
+    CHECK (r.name == "Verse" && r.silhouette && r.colours[0] == "red" && r.targets.empty());
+
+    // made looks: quiet when calm, the whole rig only for energy 4 and 5
+    {
+        auto rolesOf = [] (const LookSpec& spec)
+        {
+            std::map<FixtureRole, int> levels;   // role -> its dimmer level
+            for (const auto& op : spec.ops) if (op.type == LookOp::Type::Colour) levels[op.role] = op.level;
+            return levels;
+        };
+        auto motionsOf = [] (const LookSpec& spec)
+        {
+            int fx = 0;
+            for (const auto& op : spec.ops) fx += op.type == LookOp::Type::Fx ? 1 : 0;
+            return fx;
+        };
+        const PartRequest plain;
+        auto e1 = rolesOf (composeLook (plain, { "blue", "purple" }, 1));
+        CHECK (e1.size() == 2 && e1.count (FixtureRole::Back) && e1.count (FixtureRole::Front));
+        for (auto [role, level] : e1) CHECK (level >= 76 && level <= 128);             // 30-50 %
+        CHECK (motionsOf (composeLook (plain, { "blue" }, 1)) == 0);                   // still
+        auto e2 = rolesOf (composeLook (plain, { "blue" }, 2));
+        CHECK (e2.size() == 3 && ! e2.count (FixtureRole::Centre) && ! e2.count (FixtureRole::Head));
+        CHECK (motionsOf (composeLook (plain, { "blue" }, 2)) == 0);
+        auto e3 = rolesOf (composeLook (plain, { "blue" }, 3));
+        CHECK (e3.size() == 3 && ! e3.count (FixtureRole::Head));
+        for (int e : { 4, 5 })
+        {
+            auto loud = rolesOf (composeLook (plain, { "blue" }, e));
+            CHECK (loud.size() == 5 && loud.count (FixtureRole::Head));                // the whole rig
+            CHECK (motionsOf (composeLook (plain, { "blue" }, e)) > 0);
+        }
+        CHECK (rolesOf (composeLook (plain, { "blue" }, 5))[FixtureRole::Front] == 255);
+        CHECK (rolesOf (composeLook (plain, { "blue" }, 3))[FixtureRole::Front] < 200);
+        // asked for: movement on a calm part
+        CHECK (motionsOf (composeLook (parsePartMarker ("Intro 1 chase"), { "blue" }, 1)) > 0);
+        // a silhouette: the drums' backlight, the front nearly dark, nothing else
+        auto sil = rolesOf (composeLook (parsePartMarker ("Verse silhouette"), { "red", "blue" }, 2));
+        CHECK (sil.size() == 2 && sil[FixtureRole::Back] >= 170 && sil[FixtureRole::Front] <= 40);
+        // dark: black, with a fade
+        const auto black = composeLook (parsePartMarker ("Stop dark"), { "red" }, 3);
+        CHECK (black.ops.empty() && std::abs (black.fadeBeats - 2.0f) < 1.0e-4f);
+        CHECK (composeLook (parsePartMarker ("Stop dark slow"), { "red" }, 3).fadeBeats > 3.0f);
+        // dim: the same lights, dimmer
+        CHECK (rolesOf (composeLook (parsePartMarker ("Verse dim"), { "red" }, 2))[FixtureRole::Back] < e2[FixtureRole::Back]);
+    }
+
+    // the band show (in the public source): quiet calm parts, the strobe budget, the cue to black
+    {
+        juce::var root;
+        Show band;
+        juce::String error;
+        CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk()
+               && Show::fromVar (root, band, error));
+        auto lookOf = [&] (const AutoPart& p) { return p.preset >= 0 ? band.presets[(size_t) p.preset] : band.renderSpec (p.spec); };
+        auto tagsOf = [&] (const AutoPart& p) { return tagLook (band, lookOf (p)); };
+        std::vector<PartRequest> reqs;
+        for (auto m : { "Intro 1", "Verse 2", "Pre 3", "Chorus 4", "Peak 5", "Solo 5", "Breakdown dark", "Last chorus 5", "Outro 1" })
+            reqs.push_back (parsePartMarker (m));
+        const auto plan = planParts (band, reqs, "Some Song");
+        CHECK (plan.size() == reqs.size());
+        if (plan.size() == reqs.size())
+        {
+            for (int i : { 0, 1, 8 })   // calm: still, no heads, little of the rig and dim
+            {
+                const auto t = tagsOf (plan[(size_t) i]);
+                CHECK (t.motion == Motion::Still && ! t.heads && t.coverage * t.level <= 0.45f && t.roles <= (i == 1 ? 3 : 2));
+            }
+            int strobes = 0;
+            for (const auto& p : plan) strobes += tagsOf (p).motion == Motion::Strobe ? 1 : 0;
+            CHECK (strobes <= 1);                                                       // once a song at most
+            CHECK (tagsOf (plan[3]).motion != Motion::Strobe);                          // energy 4: never
+            const auto t4 = tagsOf (plan[3]);
+            CHECK (t4.motion != Motion::Still && t4.coverage * t4.level > 0.4f);        // loud parts move, and light a lot
+            CHECK (plan[6].preset < 0 && plan[6].spec.ops.empty() && ! lightsSomething (band, lookOf (plan[6])));
+            CHECK (plan[6].spec.fadeBeats > 0.0f);                                      // a fade to black
+        }
+        // the strobe budget: an energy 5 part that comes three times doesn't strobe; a marker that asks for it does
+        const auto again = planParts (band, { parsePartMarker ("Peak 5 white") }, "Some Song", { 3 });
+        CHECK (again.size() == 1 && tagsOf (again[0]).motion != Motion::Strobe);
+        const auto asked = planParts (band, { parsePartMarker ("Solo 3 red strobe") }, "Some Song", { 2 });
+        CHECK (asked.size() == 1 && tagsOf (asked[0]).motion == Motion::Strobe);
+        // a fast random flicker ("Lightning", 1/16) strobes: it counts against the strobe budget
+        for (const auto& look : band.presets)
+            if (look.name == "Lightning") CHECK (tagLook (band, look).motion == Motion::Strobe);
+        // calm parts light enough to see the band: not a nearly black look
+        for (int i : { 0, 1, 8 })
+            if ((size_t) i < plan.size()) CHECK (tagsOf (plan[(size_t) i]).level >= 0.25f);
+        // "Another look" for a dark part: only black
+        const auto ranked = rankLooks (band, parsePartMarker ("End dark"), { "red" }, 2);
+        CHECK (ranked.size() == 1 && ranked[0].preset < 0 && ranked[0].spec.ops.empty());
+        // a verse can be a silhouette ("Another look" offers it)
+        const auto verse = rankLooks (band, parsePartMarker ("Verse 2"), { "red", "blue" }, 2);
+        CHECK (std::any_of (verse.begin(), verse.end(), [] (const AutoPart& a) { return a.preset < 0 && a.spec.name.contains ("silhouette"); }));
+    }
 
     // the Banshee show: its rig, the factory looks and the band's own looks
     const auto file = juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/banshee/banshee-show.hedron");
@@ -1801,7 +2735,7 @@ static void testAutoLooks()
     CHECK (plan.size() == 6);
     if (plan.size() == 6)
     {
-        CHECK (motionOf (plan[0]) != Motion::Still && motionOf (plan[0]) != Motion::Strobe);   // calm, but moving
+        CHECK (motionOf (plan[0]) == Motion::Still);                                            // calm: still
         CHECK (motionOf (plan[1]) == Motion::Still);                                            // asked for still
         const auto loud = motionOf (plan[2]);
         CHECK (loud == Motion::Chase || loud == Motion::Strobe || loud == Motion::Pulse || loud == Motion::Swap);
@@ -1824,9 +2758,11 @@ static void testAutoLooks()
         {
             const auto& look = p.preset >= 0 ? show.presets[(size_t) p.preset] : show.renderSpec (p.spec);
             const auto t = tagLook (show, look);
-            std::printf ("%-24s -> %-40s %s  [%s, E%d, %s%s] score %.1f\n", p.request.text.toRawUTF8(),
+            std::printf ("%-24s -> %-40s %s  [%s, E%d, %s%s, lit %.0f%% at %.0f%%%s] score %.1f\n", p.request.text.toRawUTF8(),
                          (p.preset >= 0 ? look.name : p.spec.name).toRawUTF8(), p.preset >= 0 ? "library" : "made   ",
-                         t.colours.joinIntoString ("/").toRawUTF8(), t.energy, motionName (t.motion).toRawUTF8(), t.spread ? " spread" : "", p.score);
+                         t.colours.joinIntoString ("/").toRawUTF8(), t.energy, motionName (t.motion).toRawUTF8(), t.spread ? " spread" : "",
+                         t.coverage * 100.0f, t.level * 100.0f, t.heads ? ", heads" : "", p.score);
+            std::printf ("%28s roles lit: %d\n", "", t.roles);
         }
     }
 
@@ -1848,14 +2784,451 @@ static void testAutoLooks()
     CHECK (outer >= 0.0f && std::abs (outer) < 1.0e-4f && inner > outer);
 }
 
+static int typeNamed (const Show& s, const juce::String& name)
+{
+    for (int i = 0; i < (int) s.types.size(); ++i) if (s.types[(size_t) i].name == name) return i;
+    return -1;
+}
+
+static void testTrims()
+{
+    // an RGB par in front (no dimmer, at 1), a dim+RGB par at the back (at 10), a moving head (spot 9ch at 30)
+    auto show = makeShow();
+    show.fixtures[0].role = FixtureRole::Front;
+    show.fixtures[1].role = FixtureRole::Back;
+    const int spot = typeNamed (show, "Moving head spot (9ch)");
+    CHECK (spot >= 0);
+    if (spot < 0) return;
+    Fixture head { "Head", spot, 30 };
+    head.x = 0.2f;
+    show.fixtures.push_back (head);
+    const int headDim = 29 + 5;   // Pan, PanFine, Tilt, TiltFine, Speed, Dimmer
+    ChannelMask intensity, patched;
+    show.buildMasks (intensity, patched);
+
+    auto& p = show.presets[0];
+    p.values[0] = 200; p.values[1] = 100;            // front: orange-ish, no dimmer
+    p.values[9] = 100; p.values[10] = 255;           // back: dimmer 100, red
+    p.values[(size_t) headDim] = 200;
+    p.values[29] = 77;                                // the head's pan: not brightness
+
+    Engine e;
+    DmxFrame f {};
+    Engine::Clock c; c.dtSeconds = 0.01;
+    e.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[0] == 200 && f[1] == 100 && f[9] == 100 && f[(size_t) headDim] == 200);   // all at 100 %: as the look says
+
+    show.trims[(size_t) FixtureRole::Front] = 0.5f;
+    show.trims[(size_t) FixtureRole::Back] = 1.5f;
+    e.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[0] == 100 && f[1] == 50);              // front down: the colour carries it (no dimmer)
+    CHECK (f[9] == 150 && f[10] == 255);            // back up: its dimmer, the colour stays
+    CHECK (f[(size_t) headDim] == 200 && f[29] == 77);   // the heads untouched, pan never trimmed
+
+    // before the master: the master scales what the trims made
+    e.compute (show, intensity, 0.5f, false, c, f);
+    CHECK (f[0] == 50 && f[9] == 75);
+
+    // up on a light without a dimmer: only until its brightest colour is at full, so the colour stays the same
+    show.trims[(size_t) FixtureRole::Front] = 1.5f;
+    e.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[0] == 255 && f[1] == 128);
+
+    // after the pads: a pad's light is trimmed too (a flash at full on the back is 150 % of it, clipped at full)
+    show.presets[5].values[9] = 120;
+    show.flashes[3] = { "Back hit", 5, { 1 } };
+    show.trims[(size_t) FixtureRole::Back] = 0.5f;
+    e.setFlash (3, true);
+    e.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[9] == 60);
+    e.setFlash (3, false);
+
+    // saved with the show (only the ones that aren't 100 %), and read back
+    juce::var parsed;
+    CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+    Show back;
+    juce::String err;
+    CHECK (Show::fromVar (parsed, back, err));
+    CHECK (std::abs (back.trims[(size_t) FixtureRole::Front] - 1.5f) < 1.0e-4f && std::abs (back.trims[(size_t) FixtureRole::Back] - 0.5f) < 1.0e-4f
+           && back.trims[(size_t) FixtureRole::Bar] == 1.0f);
+    CHECK (! juce::JSON::toString (makeShow().toVar()).contains ("\"trims\""));
+    CHECK (trimsFromVar (juce::JSON::parse ("{\"front\": 9}"))[(size_t) FixtureRole::Front] == kMaxTrim);   // out of range: the most there is
+}
+
+static void testHeadPositions()
+{
+    Show show;
+    const int spot = typeNamed (show, "Moving head spot (9ch)");
+    CHECK (spot >= 0);
+    if (spot < 0) return;
+    Fixture l { "Head L", spot, 1 }, r { "Head R", spot, 20 };
+    l.x = 0.2f; r.x = 0.8f;
+    show.fixtures = { l, r };
+    const int panL = 0, tiltL = 2, panR = 19, tiltR = 21;
+
+    CHECK (show.headPositions == defaultHeadPositions() && show.headPositions.contains ("Singer") && show.headPositions.size() <= kMaxHeadPositions);
+    CHECK (show.aimedPositions().isEmpty());
+    CHECK (show.headPosition ("singer") == "Singer" && show.headPosition ("nobody").isEmpty());
+
+    // not aimed yet: a first guess from the name and the head's side (towards the middle for the singer)
+    auto singer = Show::positionLook ("Singer");
+    auto p = show.renderSpec (singer);
+    const auto gl = headPositionGuess ("Singer", 'L'), gr = headPositionGuess ("Singer", 'R');
+    CHECK (p.values[panL] == gl.pan && p.values[tiltL] == gl.tilt && p.values[panR] == gr.pan && p.values[tiltR] == gr.tilt);
+    CHECK (gl.pan < 128 && gr.pan > 128);
+    CHECK (headPositionGuess ("Up", 'L').pan == 128 && headPositionGuess ("Up", 'L').tilt == 128);
+
+    // aimed: each head where it was aimed
+    show.setAim (0, "Singer", { 100, 170 });
+    show.setAim (1, "Singer", { 150, 160 });
+    p = show.renderSpec (singer);
+    CHECK (p.values[panL] == 100 && p.values[tiltL] == 170 && p.values[panR] == 150 && p.values[tiltR] == 160);
+    CHECK (show.aimedPositions() == juce::StringArray { "Singer" });
+    CHECK (show.aimFor (0, "Audience").pan == headPositionGuess ("Audience", 'L').pan);
+
+    // a pad that aims the heads there: only where they point, with its look in My looks, following the aims
+    const int pad = show.addPositionPad ("Singer");
+    CHECK (pad == 0);
+    if (pad < 0) return;
+    const int slot = show.flashes[(size_t) pad].preset;
+    CHECK (isUserPreset (slot) && show.flashes[(size_t) pad].part == FlashPart::Position && show.flashes[(size_t) pad].name == "Heads: Singer");
+    CHECK (show.flashes[(size_t) pad].fixtures == std::vector<int> ({ 0, 1 }));
+    CHECK (show.presets[(size_t) slot].name == "Heads at Singer" && show.presets[(size_t) slot].values[panL] == 100);
+    CHECK (show.addPositionPad ("Singer") == pad);   // the same pad again, not a second one
+    show.readHandLooks();
+    show.setAim (0, "Singer", { 90, 172 });
+    CHECK (show.presets[(size_t) slot].values[panL] == 90 && show.presets[(size_t) slot].values[tiltL] == 172);   // aimed again: it follows
+
+    ChannelMask intensity, patched;
+    show.buildMasks (intensity, patched);
+    Engine e;
+    DmxFrame f {};
+    Engine::Clock c; c.dtSeconds = 0.01;
+    show.presets[0].values[panL] = 10;
+    e.setFlash (pad, true);
+    e.compute (show, intensity, 1.0f, false, c, f);
+    CHECK (f[panL] == 90 && f[tiltL] == 172 && f[panR] == 150);
+
+    // a look of my own with the heads where they were aimed is read as the position (and follows it)
+    Preset mine;
+    mine.name = "Verse at the singer";
+    mine.values[panL] = 90; mine.values[tiltL] = 172; mine.values[panR] = 150; mine.values[tiltR] = 160;
+    mine.values[5] = 200; mine.values[24] = 200;   // the dimmers
+    const auto reading = show.readLook (mine);
+    CHECK (reading.exact);
+    CHECK (std::any_of (reading.ops.begin(), reading.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Position && op.colour == "Singer"; }));
+    // a look that points elsewhere isn't
+    mine.values[panL] = 30;
+    const auto other = show.readLook (mine);
+    CHECK (std::none_of (other.ops.begin(), other.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Position && op.side == 'L'; }));
+
+    // renamed: the aims, the looks and the pad follow
+    CHECK (show.renameHeadPosition ("Singer", "Vocals"));
+    CHECK (! show.renameHeadPosition ("Vocals", "drummer"));   // taken (any case)
+    CHECK (show.headPositions[0] == "Vocals" && show.aimFor (0, "Vocals").pan == 90 && show.fixtures[0].aims.count ("Singer") == 0);
+    CHECK (show.flashes[(size_t) pad].name == "Heads: Vocals" && show.presets[(size_t) slot].name == "Heads at Vocals");
+    show.rebuildFactoryLooks();
+    CHECK (show.presets[(size_t) slot].values[panL] == 90);
+
+    // saved and read back: the list, the aims, the look's position step
+    juce::var parsed;
+    CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+    Show back;
+    juce::String err;
+    CHECK (Show::fromVar (parsed, back, err));
+    CHECK (back.headPositions[0] == "Vocals" && back.fixtures[0].aims.count ("Vocals") == 1 && back.fixtures[0].aims.at ("Vocals").tilt == 172);
+    const auto* h = back.handLook (slot);
+    CHECK (h != nullptr && h != nullptr && std::any_of (h->spec.ops.begin(), h->spec.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Position && op.colour == "Vocals"; }));
+    back.setAim (1, "Vocals", { 160, 150 });
+    CHECK (back.presets[(size_t) slot].values[panR] == 160);
+    CHECK (! juce::JSON::toString (Show().toVar()).contains ("headPositions"));   // the usual list isn't written
+
+    // removed: the aims go
+    show.removeHeadPosition ("Vocals");
+    CHECK (! show.headPositions.contains ("Vocals") && show.fixtures[0].aims.empty());
+}
+
+static void testMadeLooksUsePositions()
+{
+    auto ops = [] (const LookSpec& s, LookOp::Type t) { return (int) std::count_if (s.ops.begin(), s.ops.end(), [t] (const LookOp& op) { return op.type == t; }); };
+    auto position = [] (const LookSpec& s) { for (const auto& op : s.ops) if (op.type == LookOp::Type::Position) return op.colour; return juce::String(); };
+    const juce::StringArray cols { "red", "blue" };
+
+    // nothing aimed: the heads as before (no positions)
+    const auto verse = parsePartMarker ("Verse heads");
+    CHECK (ops (composeLook (verse, cols, 2), LookOp::Type::Position) == 0);
+    CHECK (ops (composeLook (parsePartMarker ("Chorus 5"), cols, 5), LookOp::Type::Position) == 0);
+    CHECK (composeLook (verse, cols, 2).name == composeLook (verse, cols, 2, {}).name);
+
+    // aimed: calm at the singer (else the drummer), energy 5 at the audience, a move asked for stays a move
+    CHECK (position (composeLook (verse, cols, 2, { "Singer", "Audience" })) == "Singer");
+    CHECK (composeLook (verse, cols, 2, { "Singer" }).name.contains ("heads singer"));
+    CHECK (position (composeLook (verse, cols, 2, { "Drummer" })) == "Drummer");
+    CHECK (position (composeLook (parsePartMarker ("Chorus 5"), cols, 5, { "Singer", "Audience" })) == "Audience");
+    CHECK (position (composeLook (parsePartMarker ("Chorus 4"), cols, 4, { "Singer", "Audience" })).isEmpty());   // a sweep, as before
+    CHECK (position (composeLook (parsePartMarker ("Bridge heads circle"), cols, 3, { "Singer" })).isEmpty());
+    CHECK (position (composeLook (parsePartMarker ("Outro heads audience"), cols, 3, { "Audience" })) == "Audience");
+
+    // a position the marker names, aimed or not
+    const auto solo = parsePartMarker ("Solo drummer");
+    CHECK (solo.position == "Drummer" && solo.wantHeads && solo.name == "Solo");
+    CHECK (position (composeLook (solo, cols, 3)) == "Drummer");
+    CHECK (position (composeLook (parsePartMarker ("Intro singer"), cols, 2, { "Singer" })) == "Singer");
+
+    // planned for a show whose heads were aimed: the made look aims at the singer
+    Show show;
+    const int spot = typeNamed (show, "Moving head spot (9ch)");
+    if (spot < 0) return;
+    Fixture l { "Head L", spot, 1 };
+    l.x = 0.2f;
+    show.fixtures = { l };
+    show.setAim (0, "Singer", { 100, 170 });
+    const auto ranked = rankLooks (show, verse, cols, 2);
+    const auto made = std::find_if (ranked.begin(), ranked.end(), [] (const AutoPart& a) { return a.preset < 0; });
+    CHECK (made != ranked.end() && position (made->spec) == "Singer");
+    if (made != ranked.end())
+    {
+        const auto rendered = show.renderSpec (made->spec);
+        CHECK (rendered.values[0] == 100 && rendered.values[2] == 170);
+    }
+}
+
+static void testSongPalettes()
+{
+    // the palettes: about ten, rock and metal colours (no greens, no yellows), found by name or one word
+    const auto& presets = palettePresets();
+    CHECK (presets.size() >= 10);
+    for (const auto& pal : presets)
+        for (const auto& c : { pal.main, pal.accent, pal.neutral })
+        {
+            std::array<int, 4> rgbw;
+            CHECK (lookColourRgbw (c, rgbw));
+            const bool green = rgbw[1] > rgbw[0] && rgbw[1] > rgbw[2] + 60;   // (teal is blue-green: allowed)
+            const bool yellow = rgbw[0] > 150 && rgbw[1] > 150 && rgbw[2] < 100;
+            CHECK (! green && ! yellow);
+        }
+    CHECK (findPalette ("Crimson & amber") != nullptr && findPalette ("crimson")->name == "Crimson & amber");
+    CHECK (findPalette ("deep blue") != nullptr && findPalette ("deep blue")->name == "Deep blue & cyan");
+    CHECK (findPalette ("uv") != nullptr && findPalette ("UV")->name == "UV & magenta");
+    CHECK (findPalette ("mono-red") != nullptr && findPalette ("mono-red")->name == "Monochrome red");
+    CHECK (findPalette ("teal and amber") != nullptr && findPalette ("teal and amber")->name == "Teal & amber");
+    CHECK (findPalette ("green") == nullptr && findPalette ("") == nullptr);
+    CHECK (colourLabel (findPalette ("crimson")->main) == "crimson" && colourLabel ("red") == "red");
+
+    // markers: "palette <name>" (its words aren't colours or the part's name), a colour on the first part
+    auto r = parsePartMarker ("Intro 1 palette deep blue");
+    CHECK (r.name == "Intro" && r.energy == 1 && r.palette == "Deep blue & cyan" && r.colours.isEmpty());
+    r = parsePartMarker ("Chorus 4 palette uv chase");
+    CHECK (r.name == "Chorus" && r.palette == "UV & magenta" && r.motion == Motion::Chase);
+    CHECK (paletteFromMarkers ({ parsePartMarker ("Intro 1 red"), parsePartMarker ("Verse 2") })->name == "Crimson & amber");
+    CHECK (paletteFromMarkers ({ parsePartMarker ("Intro 1"), parsePartMarker ("Verse 2 red") }) == nullptr);   // not the first part
+    CHECK (paletteFromMarkers ({ parsePartMarker ("Intro 1 red"), parsePartMarker ("Verse 2 palette teal") })->name == "Teal & amber");
+    // energy: calm parts the main colour only, loud ones main and accent
+    const auto& crimson = *findPalette ("crimson");
+    CHECK (paletteColours (crimson, 1) == juce::StringArray (crimson.main));
+    CHECK (paletteColours (crimson, 3) == juce::StringArray (crimson.main));
+    CHECK (paletteColours (crimson, 5) == juce::StringArray (crimson.main, crimson.accent));
+    CHECK (colourTag (crimson.main) == "red" && colourTag ("teal") == "teal" && colourTag (findPalette ("cold")->main) == "white");
+
+    // the band show: Parts from markers in a palette keeps to its colours
+    juce::var root;
+    Show band, library;
+    juce::String error;
+    CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk()
+           && Show::fromVar (root, band, error) && Show::fromVar (root, library, error));
+    if (band.songs.size() < 2) { CHECK (false); return; }
+    {
+        std::vector<PartRequest> reqs;
+        for (auto m : { "Intro 1", "Verse 2", "Chorus 4", "Peak 5", "Outro 1" }) reqs.push_back (parsePartMarker (m));
+        const auto plan = planParts (band, reqs, "Some Song", {}, &crimson);
+        CHECK (plan.size() == reqs.size());
+        for (const auto& part : plan)
+        {
+            CHECK (part.colours[0] == crimson.main);
+            CHECK (part.colours.size() == (part.energy >= 4 ? 2 : 1));
+            const auto look = part.preset >= 0 ? band.presets[(size_t) part.preset] : band.renderSpec (part.spec);
+            for (const auto& c : tagLook (band, look).colours) CHECK (c == "red" || c == "orange" || c == "white" || c == "warm");
+            if (part.preset < 0) CHECK (part.spec.name.startsWith ("Crimson"));
+        }
+        // a part that names its colour keeps it
+        const auto blue = planParts (band, { parsePartMarker ("Bridge 3 blue") }, "Some Song", {}, &crimson);
+        CHECK (blue.size() == 1 && blue[0].colours[0] == "blue");
+    }
+
+    auto find = [&band] (const juce::String& name)
+    {
+        for (int i = 0; i < kNumPresets; ++i) if (band.presets[(size_t) i].name == name) return i;
+        return -1;
+    };
+    auto pad = [&band] (const juce::String& name)
+    {
+        for (int i = 0; i < (int) band.flashes.size(); ++i) if (band.flashes[(size_t) i].name == name) return i;
+        return -1;
+    };
+    const int lightning = find ("Lightning"), red = find ("Red"), colourHit = pad ("Colour hit"), accentHit = pad ("Accent hit");
+    CHECK (lightning >= 0 && red >= 0 && colourHit >= 0 && accentHit >= 0);
+    if (lightning < 0 || red < 0 || colourHit < 0 || accentHit < 0) return;
+    CHECK (band.flashes[(size_t) colourHit].paletteSlot == "main" && band.flashes[(size_t) accentHit].paletteSlot == "accent");
+
+    // no palette anywhere: every look and pad plays as it is (nothing made)
+    band.rebuildFactoryLooks();
+    CHECK (band.paletteLooks.empty() && band.paletteLooksFor (0) < 0);
+    CHECK (&band.lookToPlay (lightning, 0) == &band.presets[(size_t) lightning]);
+    CHECK (&band.padLookToPlay (colourHit, 0) == &band.presets[(size_t) band.flashes[(size_t) colourHit].preset]);
+
+    // song 1 in Crimson & amber: the looks that take a song's colour play in it, in that song only
+    band.songs[0].palette = crimson;
+    band.buildPaletteLooks();
+    CHECK (band.paletteLooks.size() == 1 && band.paletteLooksFor (0) == 0 && band.paletteLooksFor (1) < 0);
+    CHECK (! samePreset (band.lookToPlay (lightning, 0), band.presets[(size_t) lightning]));
+    CHECK (&band.lookToPlay (lightning, 1) == &band.presets[(size_t) lightning]);         // the other song: as it is
+    // every other look turns to the song's colours too: Red in crimson (a white look stays as it is)
+    CHECK (! samePreset (band.lookToPlay (red, 0), band.presets[(size_t) red]));
+    if (const int white = find ("White"); white >= 0) CHECK (&band.lookToPlay (white, 0) == &band.presets[(size_t) white]);
+    CHECK (! samePreset (band.padLookToPlay (colourHit, 0), band.presets[(size_t) red]));
+    // a second call with nothing changed makes nothing again (it's called after every edit)
+    const auto* made = band.paletteLooks[0].looks.data();
+    band.buildPaletteLooks();
+    CHECK (band.paletteLooks[0].looks.data() == made);
+
+    // the engine: Colour hit on a par, in the song with the palette and in the one without
+    {
+        const int par = [&band] { for (int i = 0; i < (int) band.fixtures.size(); ++i) if (band.fixtures[(size_t) i].name == "RGBW Par L") return i; return -1; }();
+        CHECK (par >= 0);
+        if (par < 0) return;
+        const auto* t = band.typeOf (band.fixtures[(size_t) par]);
+        const int redCh = band.fixtures[(size_t) par].firstChannel() + t->indexOfKind (ChannelKind::Red);
+        const int blueCh = band.fixtures[(size_t) par].firstChannel() + t->indexOfKind (ChannelKind::Blue);
+        std::array<int, 4> want;
+        lookColourRgbw (crimson.main, want);
+        ChannelMask intensity, patched;
+        band.buildMasks (intensity, patched);
+        Engine::Clock c; c.dtSeconds = 0.01;
+        auto hit = [&] (int song)
+        {
+            Engine e;
+            DmxFrame f {};
+            e.requestPreset (find ("Blackout"));
+            e.setSong (song);
+            e.setFlash (colourHit, true);
+            e.compute (band, intensity, 1.0f, false, c, f);
+            return f;
+        };
+        const auto inPalette = hit (0), plain = hit (1);
+        CHECK (inPalette[(size_t) redCh] == want[0] && inPalette[(size_t) blueCh] == want[2] && want[2] > 0);   // crimson
+        CHECK (plain[(size_t) redCh] == 255 && plain[(size_t) blueCh] == 0);                                     // red
+        // the song changes under the same look: its colours fade over like a new look
+        Engine e;
+        DmxFrame f {};
+        e.requestPreset (lightning);
+        e.setSong (1);
+        e.compute (band, intensity, 1.0f, false, c, f);
+        e.setSong (0);
+        e.compute (band, intensity, 1.0f, false, c, f);
+        CHECK (e.getActivePreset() == lightning);
+
+        // a look of the band's own (no recipe): Red on the par in crimson, at its own brightness; a part set to its
+        // look's own colours plays it red
+        auto playRed = [&] (bool own)
+        {
+            auto show = band;
+            if (show.songs[0].parts.empty()) show.songs[0].parts.push_back ({});
+            show.songs[0].parts[0].preset = red;
+            show.songs[0].parts[0].ownColours = own;
+            show.buildPaletteLooks();
+            Engine e2;
+            DmxFrame g {};
+            e2.setSong (0);
+            e2.requestPart (0, 0, red);
+            Engine::Clock long_; long_.dtSeconds = 10.0;
+            e2.compute (show, intensity, 1.0f, false, long_, g);
+            e2.compute (show, intensity, 1.0f, false, long_, g);
+            return g;
+        };
+        const auto inCrimson = playRed (false), own = playRed (true);
+        const auto& redLook = band.presets[(size_t) red];
+        if (redLook.values[(size_t) redCh] > 0)
+        {
+            CHECK (inCrimson[(size_t) blueCh] > 0 && inCrimson[(size_t) blueCh] < inCrimson[(size_t) redCh]);   // crimson: red, a little blue
+            CHECK (own[(size_t) redCh] == redLook.values[(size_t) redCh] && own[(size_t) blueCh] == 0);           // its own red
+        }
+        // a recoloured look on its own: the light's brightness kept, white and dark lights left as they are
+        Preset look;
+        look.values[(size_t) redCh] = 128;
+        const auto rec = band.recolouredLook (look, *findPalette ("deep blue"));
+        std::array<int, 4> blue;
+        lookColourRgbw (findPalette ("deep blue")->main, blue);
+        const int top = juce::jmax (blue[0], blue[1], blue[2], blue[3]);
+        CHECK (std::abs ((int) rec.values[(size_t) blueCh] - blue[2] * 128 / top) <= 1 && std::abs ((int) rec.values[(size_t) redCh] - blue[0] * 128 / top) <= 1);
+        Preset white;
+        for (auto k : { ChannelKind::Red, ChannelKind::Green, ChannelKind::Blue })
+            white.values[(size_t) (band.fixtures[(size_t) par].firstChannel() + t->indexOfKind (k))] = 200;
+        CHECK (samePreset (band.recolouredLook (white, *findPalette ("deep blue")), white));
+    }
+
+    // saved and read back: the song's palette, the pads' and the looks' song colour steps
+    {
+        juce::var parsed;
+        CHECK (juce::JSON::parse (juce::JSON::toString (band.toVar()), parsed).wasOk());
+        Show back;
+        CHECK (Show::fromVar (parsed, back, error));
+        CHECK (back.songs[0].palette.sameColours (crimson) && back.songs[0].palette.name == crimson.name && ! back.songs[1].palette.isSet());
+        CHECK (back.flashes[(size_t) colourHit].paletteSlot == "main");
+        bool slotted = false;
+        for (const auto& spec : back.lookSpecs)
+            if (spec.index == lightning) for (const auto& op : spec.ops) slotted |= op.slot == "main";
+        CHECK (slotted);
+    }
+
+    // a show from before palettes: the factory looks and pads that are the library's get its song colour steps
+    {
+        auto old = band;
+        for (auto& spec : old.lookSpecs) for (auto& op : spec.ops) op.slot = {};
+        for (auto& fl : old.flashes) fl.paletteSlot = {};
+        for (auto& spec : old.lookSpecs) if (spec.name == "Heartbeat") spec.ops[0].level = 200;   // changed: not the library's any more
+        CHECK (old.adoptPaletteSlots (library));
+        auto slotsOf = [&old] (const juce::String& name)
+        {
+            int n = 0;
+            for (const auto& spec : old.lookSpecs) if (spec.name == name) for (const auto& op : spec.ops) n += op.slot.isNotEmpty() ? 1 : 0;
+            return n;
+        };
+        CHECK (slotsOf ("Lightning") > 0 && slotsOf ("Heartbeat") == 0 && slotsOf ("Red") == 0);
+        CHECK (old.flashes[(size_t) colourHit].paletteSlot == "main");
+        CHECK (! old.adoptPaletteSlots (library));   // once
+    }
+
+    // a factory look changed by hand loses its recipe: it's recoloured by what's on its lights, as any other look
+    band.presets[(size_t) lightning].values[0] = (uint8_t) (band.presets[(size_t) lightning].values[0] ^ 7);
+    band.buildPaletteLooks();
+    CHECK (samePreset (band.lookToPlay (lightning, 0), band.recolouredLook (band.presets[(size_t) lightning], crimson)));
+}
+
 int main (int argc, char** argv)
 {
     if (argc == 4 && juce::String (argv[1]) == "--box-setup")
         return writeBoxSetup (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]),
                               juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]));
 
+    if (argc == 2 && juce::String (argv[1]) == "--sections")   // only the section finder's tests
+    {
+        runSectionTests (failures);
+        std::printf (failures == 0 ? "The section tests passed.\n" : "The section tests FAILED.\n");
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc == 3 && juce::String (argv[1]) == "--sections-set")
+        return sectionsTool (argv[2]);
+
     if (argc == 3 && (juce::String (argv[1]) == "--chart-images" || juce::String (argv[1]) == "--ocr"))
         return chartTool (argc, argv);
+
+    // --looks: only the library's look previews (Tests/LookPreviewTests.cpp), quick while working on them
+    if (argc == 2 && juce::String (argv[1]) == "--looks")
+    {
+        runLookPreviewTests (failures);
+        std::printf (failures == 0 ? "The look preview tests passed.\n" : "The look preview tests FAILED.\n");
+        return failures == 0 ? 0 : 1;
+    }
 
     // the stress tests (HEDRON_STRESS_DIR, see Tests/StressTests.cpp) run alone: their memory numbers are the player's own
     if (juce::SystemStats::getEnvironmentVariable ("HEDRON_STRESS_DIR", {}).isNotEmpty())
@@ -1879,7 +3252,9 @@ int main (int argc, char** argv)
     testBumpFlash();
     testFlashRelease();
     testLayeredHeadPads();
+    testBlackoutToDownbeat();
     testTimelineLanes();
+    testShowHealth();
     testPadGroups();
     testPartChanges();
     testFollowRegions();
@@ -1887,17 +3262,29 @@ int main (int argc, char** argv)
     reportFitOfFiles();
     testHouseLight();
     testWorkLight();
+    testBetweenSongsLook();
+    testStandStillFades();
+    testWorkLightAndLimit();
     testNoteSpeeds();
     testDrumHits();
     testDrumSnap();
     testDrumPads();
     testSpeedTools();
     testAutoLooks();
+    testTrims();
+    testHeadPositions();
+    testMadeLooksUsePositions();
+    testSongPalettes();
     testTempoAndBeatFades();
     testSongs();
     testWaves();
     testPresetAndMaster();
     testFade();
+    testMusicalFades();
+    testDimmerCurves();
+    testPartFadesSaved();
+    testPartFadeDefaults();
+    testStrobeLimits();
     testFxFollowsBeat();
     testMidiEncoding();
     testShowRoundTrip();
@@ -1916,6 +3303,8 @@ int main (int argc, char** argv)
     runChartTests (failures);
     runMixerTests (failures);
     runRigTests (failures);
+    runLookPreviewTests (failures);
+    runSectionTests (failures);
 
     if (failures == 0) std::printf ("All Hedron tests passed.\n");
     return failures == 0 ? 0 : 1;

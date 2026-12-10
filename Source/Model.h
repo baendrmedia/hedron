@@ -54,6 +54,17 @@ juce::String roleName (FixtureRole);          // "auto", "front", ...
 juce::String roleLabel (FixtureRole);         // "Front", "Moving head", ...
 FixtureRole roleFromName (const juce::String&);
 
+/** Dimmer curve: how a light's brightness (0..1, as the show means it) becomes what's sent to it. Linear sends it as
+    it is; LED (square law) makes an LED's fades even to the eye, as a lamp's would be (half way = a quarter of the
+    power); S-curve eases in and out (smooth at both ends of a fade). Applied to the dimmer channel, or the colour
+    channels of a light without one, on the way out (the stage view shows the light as the show means it). */
+enum class DimmerCurve : uint8_t { Linear, Led, SCurve, NumCurves };
+juce::String curveName (DimmerCurve);        // "linear", "led", "s-curve" (saved)
+juce::String curveLabel (DimmerCurve);       // "Linear", "LED (square law)", "S-curve"
+DimmerCurve curveFromName (const juce::String&);
+/** 0..1 in, 0..1 out. */
+float applyCurve (DimmerCurve, float level);
+
 struct FixtureType
 {
     juce::String name;
@@ -115,7 +126,19 @@ struct Fixture
     Calibration cal;
     int universe = 1;       // 1 or 2: which DMX line (cable run) the light is on (kept last so older {name, type, address, ...} initialisers still work)
     FixtureRole role = FixtureRole::Auto;
+    /** A moving head: where it points for each named head position (Show::headPositions), as the looks write pan and
+        tilt (128 = facing the audience / straight up; the calibration makes the real head match). Set on the
+        Calibrate tab by aiming the head; a position it has no aim for uses a first guess (headPositionGuess). */
+    struct Aim { int pan = 128, tilt = 128; bool operator== (const Aim& o) const { return pan == o.pan && tilt == o.tilt; } };
+    std::map<juce::String, Aim> aims;
+    /** How its brightness is sent out (the dimmer, or the colours of a light without one). Linear for lights from
+        before curves (a show looks as it did); a light added now gets LED when its type mixes colour (defaultCurveFor). */
+    DimmerCurve curve = DimmerCurve::Linear;
 };
+
+/** The curve a newly added light of this type gets: LED for types that mix colour (red, green, blue, white, amber
+    channels), linear for the rest (a plain dimmer, a hazer). */
+DimmerCurve defaultCurveFor (const FixtureType&);
 
 /** A light's role, with Auto worked out (moving head, bar, behind the drums, in the middle, else front). */
 FixtureRole effectiveRole (const Fixture&, const FixtureType*);
@@ -129,6 +152,30 @@ juce::String nameForStandIn (const juce::String& name, FixtureRole standIn);
 /** 'L', 'R' or 'C' (middle of the stage). */
 char fixtureSide (const Fixture&);
 
+/** Brightness trims: one per kind of light (Front, Back, Bar, Head, Centre; indexed by FixtureRole, Auto unused),
+    1 = as the looks say, 0.5 = half as bright, 1.5 = half as bright again (up to full). The engine applies them last,
+    after the looks and pads and before the master: a small club needs the front down and the back up. */
+constexpr float kMaxTrim = 1.5f;
+using Trims = std::array<float, (size_t) FixtureRole::NumRoles>;
+inline Trims neutralTrims() { Trims t; t.fill (1.0f); return t; }
+inline bool isNeutral (const Trims& t) { for (float v : t) if (std::abs (v - 1.0f) > 1.0e-4f) return false; return true; }
+/** The roles that have a trim, in the order the Calibrate tab lists them. */
+constexpr FixtureRole kTrimRoles[] = { FixtureRole::Front, FixtureRole::Back, FixtureRole::Bar, FixtureRole::Head, FixtureRole::Centre };
+/** Trims as text for a file ({"front": 0.8, "back": 1.2}: only the ones that aren't 100 %) and back. */
+juce::var trimsToVar (const Trims&);
+Trims trimsFromVar (const juce::var&);
+/** One light's channels with its trim applied (`channels`: its values in the type's order, 0-255 and up): the dimmer
+    when it has one, else its colour channels, pushed up no further than the brightest one reaching full so the colour
+    stays the same. */
+void applyTrim (const FixtureType&, float trim, float* channels);
+
+/** Named head positions ("Singer", "Drummer", "Audience"...) the moving heads can be aimed at. */
+juce::StringArray defaultHeadPositions();
+constexpr int kMaxHeadPositions = 8;
+/** Where a head points for a position nobody aimed it at yet: a first guess from the name and the head's side of the
+    stage (Singer: the middle of the front, Drummer: behind, Audience: out over the crowd, Up: straight up). */
+Fixture::Aim headPositionGuess (const juce::String& position, char side);
+
 /** Output corrections for one universe, flattened from the lights' calibration so the audio thread
     can apply them cheaply. */
 struct Corrections
@@ -137,9 +184,10 @@ struct Corrections
     std::array<uint8_t, kChannels> lo, hi;
     std::array<bool, kChannels> invert;
     std::array<int16_t, kChannels> offset;
+    std::array<DimmerCurve, kChannels> curve;   // on the light's intensity channels (before the gain)
     bool any = false;
 
-    Corrections() { gain.fill (1.0f); lo.fill (0); hi.fill (255); invert.fill (false); offset.fill (0); }
+    Corrections() { gain.fill (1.0f); lo.fill (0); hi.fill (255); invert.fill (false); offset.fill (0); curve.fill (DimmerCurve::Linear); }
     void apply (DmxFrame&) const;
 };
 
@@ -178,10 +226,12 @@ juce::String fxRateName (float beats);
 /** One step of a look written as intent: a colour, a channel value or an effect, for the lights with a role on a side. */
 struct LookOp
 {
-    enum class Type : uint8_t { Colour, Set, Fx } type = Type::Set;
+    /** Position: the moving heads point at a named head position (`colour` holds its name), each head where it was
+        aimed for it on the Calibrate tab, so the beams land on the singer whatever the rig. */
+    enum class Type : uint8_t { Colour, Set, Fx, Position } type = Type::Set;
     FixtureRole role = FixtureRole::Front;
     char side = 'C';
-    juce::String colour;      // Colour
+    juce::String colour;      // Colour; Position: the position's name
     int level = 255;          // Colour: dimmer
     ChannelKind kind = ChannelKind::Dimmer;   // Set, Fx
     int value = 0;            // Set
@@ -194,7 +244,32 @@ struct LookOp
     /** Set, Fx: a value that only means something on this fixture type (a gobo or prism slot, a colour wheel slot
         that has no colour name, an unnamed channel). Lights of other types are left as they are (open, no prism). */
     juce::String forType;
+    /** Colour: "main", "accent" or "neutral": in a song with a colour palette the light takes that colour of it
+        instead (a factory look that's about something else than its colour); `colour` in a song without one. */
+    juce::String slot;
 };
+
+/** A song's colours, as a lighting designer gives each song one colour identity: its main colour, an accent for the
+    big moments, and a neutral (a warm or a cold white). Colours as looks name them ("red", "#FF8C00"). */
+struct SongPalette
+{
+    juce::String name;                   // "Crimson & amber"
+    juce::String main, accent, neutral;
+
+    bool isSet() const { return main.isNotEmpty(); }
+    /** The colour of a slot ("main", "accent", "neutral"), "" when there's none. */
+    juce::String colourFor (const juce::String& slot) const;
+    bool sameColours (const SongPalette& o) const { return main == o.main && accent == o.accent && neutral == o.neutral; }
+};
+
+/** The palettes Hedron offers (rock and metal stages: no greens or yellows). */
+const std::vector<SongPalette>& palettePresets();
+/** The palette a name or one word of it names ("Crimson & amber", "crimson", "uv", "deep-blue"), nullptr when none. */
+const SongPalette* findPalette (const juce::String& nameOrWord);
+/** The palette a song starts in when its first part's marker names a colour ("red" -> Crimson & amber). */
+const SongPalette* paletteForColour (const juce::String& colourWord);
+/** A look colour as people say it: "red", "amber", "deep blue" (an unknown exact colour: its "#RRGGBB"). */
+juce::String colourLabel (const juce::String& colour);
 
 /** A look colour as (R, G, B, W): a named one ("red", "warm") or an exact one, "#RRGGBB" or "#RRGGBBWW". False when
     the name isn't known. */
@@ -327,7 +402,36 @@ struct SongPart
     double seconds = -1.0;   // where the part starts in the DAW's timeline (from the generated cues, or learned while
                              // playing), so stage mode can send REAPER there; -1 = not known yet
     bool keep = false;       // "Parts from markers" leaves its look alone
+    bool ownColours = false; // its look plays in the look's own colours, not in the song's palette
+
+    // musical fades (all optional: a part without them changes looks as its look says)
+    /** Its own fade in, over the look's: fadeBeats > 0 is that many beats (follows the tempo), else fadeMs (0 = a cut).
+        Off (ownFade false): the look's own fade. */
+    bool ownFade = false;
+    float fadeBeats = 0.0f, fadeMs = 0.0f;
+    bool fadeByHand = false;      // its fade, fade out or ramp were set by hand: building from markers again keeps them
+    /** > 0: the lights fade to black over this many beats before the next part starts (where Hedron knows when that
+        is: the song playing with its parts placed in the timeline). */
+    float fadeOutBeats = 0.0f;
+    /** Brightness at the part's start and at its end, 0..1 (a build-up: 0.3 to 1). Over the part as placed in the
+        timeline; where that isn't known, over kRampBeatsUnknown beats. 1 and 1: none. */
+    float rampFrom = 1.0f, rampTo = 1.0f;
+    static constexpr float kRampBeatsUnknown = 32.0f;   // 8 bars
+
+    bool ramps() const { return rampFrom < 0.999f || rampTo < 0.999f; }
+    bool sameFades (const SongPart& o) const
+    {
+        return ownFade == o.ownFade && fadeBeats == o.fadeBeats && fadeMs == o.fadeMs && fadeByHand == o.fadeByHand
+               && fadeOutBeats == o.fadeOutBeats && rampFrom == o.rampFrom && rampTo == o.rampTo;
+    }
+    void copyFades (const SongPart& o)
+    {
+        ownFade = o.ownFade; fadeBeats = o.fadeBeats; fadeMs = o.fadeMs; fadeByHand = o.fadeByHand;
+        fadeOutBeats = o.fadeOutBeats; rampFrom = o.rampFrom; rampTo = o.rampTo;
+    }
 };
+/** A part's fade in as words: "look's own (1 bar)", "cut", "1 bar", "500 ms". */
+juce::String partFadeDescription (const SongPart&, const Preset* look = nullptr);
 
 struct Song
 {
@@ -335,6 +439,9 @@ struct Song
     std::vector<SongPart> parts;
     int region = -1;         // the REAPER region it is (its number), -1 = none known
     juce::String regionName; // that region's name when last seen: a rename in REAPER renames the song
+    /** Its colours: Parts from markers lights it in them, and the factory looks and pads that take a song's colour
+        play in them. Not set: the looks show their own colours (as before palettes). */
+    SongPalette palette;
 };
 
 /** A flash (bump) button: while on, the listed lights take their channels from a library look,
@@ -361,7 +468,13 @@ struct Flash
     bool bump = false;               // dimmers only: the lights flash in the colours of the look that's on
     float releaseBeats = 0.0f;       // > 0: after letting go it fades out over this many beats instead of cutting off
     FlashPart part = FlashPart::All; // which of its lights' channels it takes (e.g. only where moving heads point)
+    /** Until the next downbeat: a hit drawn or recorded on the Timeline lasts until the 1 of the next bar (a
+        blackout that holds to the downbeat, then the look comes back). */
+    bool toDownbeat = false;
     std::vector<FixtureSelector> selectors;   // factory pads: which roles they take, so they follow the patch
+    /** "main", "accent" or "neutral": in a song with a colour palette the pad hits in that colour of it (a factory
+        look's colours replaced); "" = its look's own colours. */
+    juce::String paletteSlot;
     juce::String factoryName;        // a factory pad moved to other lights (the rig has none of its own): its name before
     /** A pad set up by hand (no selectors): its lights on the other rigs where they were set by hand too, by rig name
         (the rig in use has them in `fixtures`). */
@@ -377,6 +490,9 @@ struct Flash
     /** Not saved: the lights Hedron last knew it had on the rig in use (a difference is a change by hand). */
     std::vector<int> placed;
     bool placedKnown = false;
+    /** > 0: pressed, it fades in over this many beats instead of cutting in (a blackout pad with this and a fade out:
+        the lights fade to black and back). Last, so the pads written out in braces keep their order. */
+    float attackBeats = 0.0f;
 
     bool isEmpty() const { return preset < 0; }
 };
@@ -434,11 +550,20 @@ struct Show
     VisualSettings visual;
     MidiInSettings midiIn;
     OutputSettings output;
+    /** Brightness per kind of light (the app keeps them per place and puts the place's here; the plugin keeps them
+        with the show). */
+    Trims trims = neutralTrims();
+    /** The named head positions, in order (at most kMaxHeadPositions). Each moving head's aim for one is in its
+        Fixture::aims. */
+    juce::StringArray headPositions = defaultHeadPositions();
 
     juce::var toVar() const;
     static bool fromVar (const juce::var&, Show& out, juce::String& error);
 
     static std::vector<FixtureType> builtinTypes();
+    /** The usual channel modes of cheap LED pars (built-in types' names), fewest channels first: the Patch page
+        lists them first and picks them by channel count. */
+    static juce::StringArray commonParTypes();
     /** A small example rig with a few presets, to try things out before the real rig is patched. */
     static Show demoRig();
 
@@ -457,8 +582,8 @@ struct Show
 
     /** The lights a look step or a flash pad means on this rig: the role (or the nearest one the rig has) on that side. */
     std::vector<int> fixturesFor (FixtureRole role, char side) const;
-    /** A factory look made for this rig from its intent. */
-    Preset renderSpec (const LookSpec&) const;
+    /** A factory look made for this rig from its intent; with a palette, its steps that take a song colour take it. */
+    Preset renderSpec (const LookSpec&, const SongPalette* palette = nullptr) const;
     /** Each light's phase in a chase across the stage (LookOp::spread: 0 left to right, 1 right to left, 2 outside
         in, 3 inside out), as renderSpec gives it. */
     std::vector<float> stagePhases (int spread) const;
@@ -471,6 +596,28 @@ struct Show
         that has any factory look or flash pad is left alone. True when it added them. */
     bool addFactoryLibraryIfMissing (const Show& library);
     Corrections buildCorrections() const;
+
+    //==============================================================================
+    // head positions
+    /** Where a light points for a head position: its aim, else the first guess. */
+    Fixture::Aim aimFor (int fixture, const juce::String& position) const;
+    /** Positions at least one moving head of the rig in use was aimed at (in the list's order). */
+    juce::StringArray aimedPositions() const;
+    /** A position's name as the list has it ("singer" -> "Singer"), "" when there's none by that name. */
+    juce::String headPosition (const juce::String& anyCase) const;
+    /** Renames a position everywhere: the list, every head's aims (every rig), the looks that aim at it. False when
+        the new name is empty or taken. */
+    bool renameHeadPosition (const juce::String& from, const juce::String& to);
+    /** Takes a position out of the list and the heads' aims (looks that aim at it keep its first guess). */
+    void removeHeadPosition (const juce::String& name);
+    /** Sets one head's aim for a position and rebuilds the looks that aim at it. */
+    void setAim (int fixture, const juce::String& position, Fixture::Aim aim);
+    /** A look that points the moving heads at a position (for a pad): its look steps. */
+    static LookSpec positionLook (const juce::String& position);
+    /** A flash pad that points the moving heads at a position (only where they point: it goes under the looks and
+        colour pads), with its look in My looks ("Heads at Singer"; it follows the aims). The pad that has it already,
+        else the first empty pad; -1 when the pads or My looks are full. */
+    int addPositionPad (const juce::String& position);
 
     //==============================================================================
     // My looks follow the rig
@@ -517,6 +664,41 @@ struct Show
     juce::String freeRigName (const juce::String& base) const;
     /** The show with only the rig in use (the "Light show alone" export). */
     Show withRigInUseOnly() const;
+
+    //==============================================================================
+    // Song colour palettes: the factory looks whose steps take a song colour (LookOp::slot) and the pads that do
+    // (Flash::paletteSlot) are made once for each palette the songs use, here; the engine plays those while the song
+    // with that palette is on (nothing is remade while playing). Not saved.
+    struct PaletteLooks
+    {
+        SongPalette palette;
+        std::vector<int> lookAt;          // by library look: index into `looks`, -1 = the library's own
+        std::vector<int> padAt;           // by pad: index into `looks`, -1 = its library look (as lookAt says)
+        std::vector<Preset> looks;
+    };
+    std::vector<PaletteLooks> paletteLooks;
+    std::vector<int> songPaletteLooks;    // by song: index into paletteLooks, -1 = no palette
+    /** Makes them again when what they depend on changed (cheap otherwise). Called after every edit and rebuild. */
+    void buildPaletteLooks();
+    /** Which of paletteLooks a song plays with, -1 = none. */
+    int paletteLooksFor (int song) const
+    {
+        return juce::isPositiveAndBelow (song, (int) songPaletteLooks.size()) ? songPaletteLooks[(size_t) song] : -1;
+    }
+    /** Any look in a palette's colours, by what's on each light: the look's main colour (where most of its light is)
+        becomes the palette's main, a clearly other colour its accent; white, dark and what isn't colour (brightness,
+        position, gobo, strobe) stay. For the looks without a recipe that takes song colours (My looks, a band's own,
+        factory looks about one colour). */
+    Preset recolouredLook (const Preset&, const SongPalette&) const;
+    /** A library look as it plays in a song (with the song's palette where the look takes it). */
+    const Preset& lookToPlay (int preset, int song) const;
+    /** A pad's look as it plays in a song. */
+    const Preset& padLookToPlay (int pad, int song) const;
+    /** The factory looks' and pads' song colour steps from the band library built into Hedron, for a show saved before
+        palettes: a look (or pad) that is exactly the library's (but for those) gets them. True when any did. */
+    bool adoptPaletteSlots (const Show& library);
+    int factoryVersion = 0;               // bumped whenever the factory looks are made again (not saved)
+    juce::String paletteKey;              // what paletteLooks were made from
     /** My looks made on another rig and kept as they are there (kept as made, or not read back exactly): on this rig
         Hedron builds them from what was read (`dark` false), or they're dark. */
     struct ForeignLook { int index; juce::String name, rig; bool dark; };

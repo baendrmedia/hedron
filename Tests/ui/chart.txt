@@ -94,6 +94,10 @@ timeout 2000
 click "Add the type"
 expect show type "PAR 64 RGBW (8ch)" = Dimmer, Red, Green, Blue, White, Strobe, Program, Speed
 expect show type "PAR 64 RGBW (8ch)" shape = Par
-click "Add fixtures"
+expect text "Type to add" = PAR 64 RGBW (8ch)
+expect text "Its channels" contains 7 Mode, 8 Speed
+click "Add 1 light"
 expect show fixtures = 1
+expect light names = PAR 64 RGBW
+expect text "Where to set the addresses" contains Set PAR 64 RGBW's display to d001
 snapshot chart-patch

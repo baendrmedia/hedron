@@ -1,5 +1,8 @@
 #include "SongPanel.h"
 #include "HostText.h"
+#include "PartFades.h"
+
+#include <optional>
 
 namespace sl::ui
 {
@@ -80,6 +83,9 @@ void PartList::paint (juce::Graphics& g)
             auto inner = r.reduced (8, 0);
             g.setColour (dimCol);
             g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            // the part that's on: a marker in the margin too, not only the orange
+            if (isCurrent) drawCurrentMarker (g, r.withWidth (8).toFloat().withSizeKeepingCentre (6.0f, 10.0f).translated (1.0f, 0.0f), textCol);
+            g.setColour (dimCol);
             g.drawText (juce::String (i + 1), inner.removeFromLeft (22), juce::Justification::centredLeft);
 
             const auto& part = parts[(size_t) i];
@@ -338,7 +344,18 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     styleSectionLabel (partsTitle, "Parts");
     styleSectionLabel (songNameLbl, "Song name");
     styleSectionLabel (partNameLbl, "Part name");
-    for (auto* l : { &setlistTitle, &partsTitle, &songNameLbl, &partNameLbl }) addAndMakeVisible (*l);
+    styleSectionLabel (coloursLbl, "Colours");
+    for (auto* l : { &setlistTitle, &partsTitle, &songNameLbl, &partNameLbl, &coloursLbl }) addAndMakeVisible (*l);
+    palette.onChange = [this] (const SongPalette& p)
+    {
+        const int song = processor.getCurrentSong();
+        if (processor.appHooks != nullptr && processor.appHooks->setSongColours) { processor.appHooks->setSongColours (song, p); return; }   // the app: Undo
+        processor.editShow ([&] (Show& s)
+        {
+            if (juce::isPositiveAndBelow (song, (int) s.songs.size())) s.songs[(size_t) song].palette = p;
+        });
+    };
+    addAndMakeVisible (palette);
 
     libraryButton.setClickingTogglesState (true);
     libraryButton.setTooltip ("Opens the look library next to the setlist. Drag looks from it into the parts list.");
@@ -371,6 +388,7 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     upButton.onClick = [this] { moveSong (-1); };
     downButton.onClick = [this] { moveSong (+1); };
     for (auto* b : { &addSongButton, &deleteSongButton, &upButton, &downButton }) addAndMakeVisible (*b);
+    styleDestructive (deleteSongButton);
     if (runningAsApp())
     {
         // the app: the songs and their order are the set's (Set tab). A second list to add, delete and move songs in
@@ -432,7 +450,48 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     addAndMakeVisible (partName);
 
     removePartButton.onClick = [this] { removePart(); };
+    styleDestructive (removePartButton);
     addAndMakeVisible (removePartButton);
+
+    styleSectionLabel (fadeInLbl, "Fade in");
+    styleSectionLabel (fadeOutLbl, "Fade out");
+    styleSectionLabel (rampLbl, "Ramp");
+    for (int i = 0; i < (int) partFadeInChoices().size(); ++i) fadeInBox.addItem (partFadeInChoices()[(size_t) i].name, i + 1);
+    for (int i = 0; i < (int) partFadeOutChoices().size(); ++i) fadeOutBox.addItem (partFadeOutChoices()[(size_t) i].second, i + 1);
+    for (int i = 0; i < (int) partRampChoices().size(); ++i) rampBox.addItem (partRampChoices()[(size_t) i].name, i + 1);
+    fadeInBox.setTitle ("Part fade in");
+    fadeOutBox.setTitle ("Part fade out");
+    rampBox.setTitle ("Part ramp");
+    fadeInBox.setTooltip ("How this part comes in: the look's own fade, a cut, or a fade of its own (in beats and bars, "
+                          "following the tempo). The same look can fade in softly in the intro and cut in the chorus.");
+    fadeOutBox.setTooltip ("The lights fade to black over this long before the next part starts (when the song plays "
+                           "with its parts in the timeline).");
+    rampBox.setTooltip ("A build-up: the part's brightness goes from the first number to the second over the part.");
+    fadeInBox.onChange = [this]
+    {
+        const int i = fadeInBox.getSelectedId() - 1;
+        if (juce::isPositiveAndBelow (i, (int) partFadeInChoices().size()))
+            editPartFades ([i] (SongPart& p) { setPartFadeIn (p, partFadeInChoices()[(size_t) i]); });
+    };
+    fadeOutBox.onChange = [this]
+    {
+        const int i = fadeOutBox.getSelectedId() - 1;
+        if (juce::isPositiveAndBelow (i, (int) partFadeOutChoices().size()))
+            editPartFades ([i] (SongPart& p) { p.fadeOutBeats = partFadeOutChoices()[(size_t) i].first; p.fadeByHand = true; });
+    };
+    rampBox.onChange = [this]
+    {
+        const int i = rampBox.getSelectedId() - 1;
+        if (juce::isPositiveAndBelow (i, (int) partRampChoices().size()))
+            editPartFades ([i] (SongPart& p)
+            {
+                p.rampFrom = partRampChoices()[(size_t) i].from;
+                p.rampTo = partRampChoices()[(size_t) i].to;
+                p.fadeByHand = true;
+            });
+    };
+    for (auto* c : { &fadeInLbl, &fadeOutLbl, &rampLbl }) addAndMakeVisible (*c);
+    for (auto* c : { &fadeInBox, &fadeOutBox, &rampBox }) addAndMakeVisible (*c);
 
     prevButton.setButtonText ("<< PREV");
     nextButton.setButtonText ("NEXT >>");
@@ -474,9 +533,11 @@ void SongPanel::resized()
     }
     else
     {
-        const int bw = songButtons.getWidth() / 4;
-        addSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
+        // Delete on its own at the left, apart from + Song and the arrows
+        const int bw = (songButtons.getWidth() - 12) / 4;
         deleteSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
+        songButtons.removeFromLeft (12);
+        addSongButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
         upButton.setBounds (songButtons.removeFromLeft (bw).reduced (2, 0));
         downButton.setBounds (songButtons.reduced (2, 0));
     }
@@ -486,6 +547,9 @@ void SongPanel::resized()
     r.removeFromTop (6);
     songNameLbl.setBounds (r.removeFromTop (16));
     songName.setBounds (r.removeFromTop (26));
+    r.removeFromTop (6);
+    coloursLbl.setBounds (r.removeFromTop (16));
+    palette.setBounds (r.removeFromTop (28));
     r.removeFromTop (12);
 
     auto bottom = r.removeFromBottom (44 + 8 + 40);
@@ -496,6 +560,19 @@ void SongPanel::resized()
     nextButton.setBounds (nav.reduced (2, 0));
 
     r.removeFromBottom (8);
+    {
+        // the part's fades: three choices side by side
+        auto fades = r.removeFromBottom (16 + 26);
+        auto labels = fades.removeFromTop (16);
+        const int w3 = fades.getWidth() / 3;
+        fadeInLbl.setBounds (labels.removeFromLeft (w3));
+        fadeOutLbl.setBounds (labels.removeFromLeft (w3));
+        rampLbl.setBounds (labels);
+        fadeInBox.setBounds (fades.removeFromLeft (w3).reduced (0, 0).withTrimmedRight (4));
+        fadeOutBox.setBounds (fades.removeFromLeft (w3).withTrimmedRight (4));
+        rampBox.setBounds (fades);
+        r.removeFromBottom (6);
+    }
     auto partEdit = r.removeFromBottom (16 + 26 + 4);
     partNameLbl.setBounds (partEdit.removeFromTop (16));
     auto pe = partEdit.removeFromTop (26);
@@ -514,7 +591,8 @@ void SongPanel::resized()
 void SongPanel::refresh()
 {
     const int song = processor.getCurrentSong(), part = processor.getCurrentPart();
-    auto [numSongs, numParts, songTitle, partLabel] = processor.readShow ([song, part] (const Show& s)
+    SongPalette songColours;
+    auto [numSongs, numParts, songTitle, partLabel] = processor.readShow ([song, part, &songColours] (const Show& s)
     {
         juce::String name, label;
         int n = 0;
@@ -524,9 +602,11 @@ void SongPanel::refresh()
             name = so.name;
             n = (int) so.parts.size();
             if (juce::isPositiveAndBelow (part, n)) label = so.parts[(size_t) part].label;
+            songColours = so.palette;
         }
         return std::tuple ((int) s.songs.size(), n, name, label);
     });
+    if (! palette.box.isPopupActive()) palette.setPalette (songColours);
 
     const bool songsChanged = numSongs != shownSongs;
     if (songsChanged)
@@ -550,6 +630,7 @@ void SongPanel::refresh()
 
     const bool haveSong = juce::isPositiveAndBelow (song, numSongs);
     songName.setEnabled (haveSong);
+    palette.setEnabled (haveSong);
     deleteSongButton.setEnabled (haveSong);
     if (runningAsApp())
     {
@@ -575,6 +656,7 @@ void SongPanel::refresh()
     downButton.setEnabled (haveSong && song < numSongs - 1);
     partName.setEnabled (juce::isPositiveAndBelow (part, numParts));
     removePartButton.setEnabled (juce::isPositiveAndBelow (part, numParts));
+    showPartFades();
     prevButton.setEnabled (numParts > 0);
     nextButton.setEnabled (numParts > 0);
 
@@ -831,6 +913,50 @@ void SongPanel::removePart()
     processor.setSongPointer (song, remaining > 0 ? juce::jmin (part, remaining - 1) : -1);
     if (remaining > 0) processor.goToPart (song, juce::jmin (part, remaining - 1));
     refresh();
+}
+
+//==============================================================================
+void SongPanel::showPartFades()
+{
+    const int song = processor.getCurrentSong(), part = processor.getCurrentPart();
+    std::optional<SongPart> cur;
+    Preset look;
+    processor.readShow ([&] (const Show& s)
+    {
+        if (juce::isPositiveAndBelow (song, (int) s.songs.size()) && juce::isPositiveAndBelow (part, (int) s.songs[(size_t) song].parts.size()))
+        {
+            cur = s.songs[(size_t) song].parts[(size_t) part];
+            if (juce::isPositiveAndBelow (cur->preset, (int) s.presets.size())) look = s.presets[(size_t) cur->preset];
+        }
+        return 0;
+    });
+    for (auto* c : { &fadeInBox, &fadeOutBox, &rampBox }) c->setEnabled (cur.has_value());
+    if (! cur.has_value())
+    {
+        for (auto* c : { &fadeInBox, &fadeOutBox, &rampBox }) c->setSelectedId (0, juce::dontSendNotification);
+        return;
+    }
+    // "Look's own" says what the look's fade is
+    fadeInBox.changeItemText (1, "Look's own (" + (look.fadeBeats <= 0.0f && look.fadeMs <= 0.0f ? juce::String ("cut") : fadeDescription (look.fadeMs, look.fadeBeats)) + ")");
+    auto show = [] (juce::ComboBox& box, int choice, const juce::String& text)
+    {
+        if (choice >= 0) box.setSelectedId (choice + 1, juce::dontSendNotification);
+        else box.setText (text, juce::dontSendNotification);   // dragged to another length on the Timeline
+    };
+    show (fadeInBox, partFadeInChoice (*cur), partFadeDescription (*cur));
+    show (fadeOutBox, partFadeOutChoice (*cur), fadeDescription (0.0f, cur->fadeOutBeats));
+    show (rampBox, partRampChoice (*cur), partRampDescription (*cur));
+}
+
+void SongPanel::editPartFades (std::function<void (SongPart&)> change)
+{
+    const int song = processor.getCurrentSong(), part = processor.getCurrentPart();
+    processor.editShow ([&] (Show& s)
+    {
+        if (juce::isPositiveAndBelow (song, (int) s.songs.size()) && juce::isPositiveAndBelow (part, (int) s.songs[(size_t) song].parts.size()))
+            change (s.songs[(size_t) song].parts[(size_t) part]);
+    });
+    showPartFades();
 }
 
 } // namespace sl::ui

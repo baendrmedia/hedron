@@ -1,0 +1,221 @@
+# The lights between songs: before the first song (the doors are open) and when a song is over and the set waits for
+# PLAY they fade to the between-songs look (a warm front wash at about 45 %, the back light low, moving heads dark
+# where they point); per song (Song settings, At the end) the last look can stay or the lights go dark instead; STOP
+# goes to the between-songs look too, PLAY brings the show back. A part picked by hand shows that part. Stage mode's
+# Work light (a clean white, latched) and the place's brightness limit (Rehearsal 35 % / Club 70 % / Full), kept per
+# place. The demo rig's Par 1-4 are Dim RGB Strobe pars at the front: dimmer, red, green, blue, strobe.
+demo
+# (whatever is up at the start: the Setup sheet, or the question about a copy another run left)
+wait 1500
+key "escape"
+wait 500
+rig demo
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+
+# before the first song: the between-songs look, faded in over about 2.5 s
+expect dark before the first song = no
+expect stand still = between
+wait 3000
+expect stand still shown = 1.00
+expect light "Par 1" = 115 255 160 70 0
+expect light "Par 4" = 115 255 160 70 0
+expect light "Head L" contains 0 0 0 0 0 0 0
+expect light "Strobe" = 0 0
+key "F2"
+wait 500
+snapshot doors-between
+key "F1"
+# the set option: dark before the first song (the Set menu), and back
+appmenu Set > Lights before the first song > Dark
+expect dark before the first song = yes
+expect stand still = dark
+wait 1500
+expect light "Par 1" = 0 0 0 0 0
+expect undo contains Dark before the first song
+appmenu Set > Lights before the first song > The between-songs look (a warm front light)
+expect dark before the first song = no
+expect stand still = between
+wait 3000
+expect light "Par 1" = 115 255 160 70 0
+
+# PLAY: the show's lights at once (about a second); a song that's over: the between-songs look again
+key "spacebar"
+click "Play anyway"
+expect playing = yes
+expect stand still = show
+wait 1500
+expect stand still shown = 0.00
+expect light "Par 1" != 115 255 160 70 0
+seek 238.5
+wait 2500
+expect playing = no
+expect song = 2
+expect stand still = between
+wait 3000
+expect light "Par 1" = 115 255 160 70 0
+key "F2"
+wait 500
+snapshot after-song-between
+key "F1"
+
+# per song: Song settings, At the end. Song 2 ends dark, song 3 keeps its last look.
+mouse rclick "Songs list" 120,69
+menu "Song settings"
+expect sheet contains SONG:
+expect text "At the end" = Fade to the between-songs look
+select "At the end" = Blackout
+expect end of song 2 = blackout
+expect undo = The lights after the song
+key "escape"
+mouse rclick "Songs list" 120,115
+menu "Song settings"
+select "At the end" = Hold the last look
+expect end of song 3 = hold
+key "escape"
+expect end of song 1 = between
+seek 444
+key "spacebar"
+expect playing = yes
+wait 3000
+expect playing = no
+expect song = 3
+expect stand still = dark
+wait 1500
+expect light "Par 1" = 0 0 0 0 0
+expect light "Head L" contains 0 0 0 0 0 0 0
+key "F2"
+wait 500
+snapshot after-song-blackout
+key "F1"
+# song 3 holds: the set stops at song 4, the lights stay in song 3's last look (the show's own)
+seek 718
+key "spacebar"
+expect playing = yes
+wait 1500
+expect stand still = show
+wait 2500
+expect playing = no
+expect song = 4
+expect stand still = show
+expect stand still shown = 0.00
+expect light "Par 1" != 115 255 160 70 0
+expect light "Par 1" != 0 0 0 0 0
+key "F2"
+wait 500
+snapshot after-song-hold
+key "F1"
+# Undo: song 3 back to the between-songs look
+key "cmd + z"
+expect end of song 3 = between
+
+# Stage mode: STOP mid-song goes to the song's start and the between-songs look
+key "F12"
+expect stage up = yes
+expect song = 4
+key "spacebar"
+expect playing = yes
+wait 1500
+expect stand still = show
+key "spacebar"
+expect playing = no
+expect song = 4
+expect position ~ 720
+expect stand still = between
+wait 3000
+expect light "Par 1" = 115 255 160 70 0
+# a song jump while it stands still keeps the lights between songs (no jump into the next song's first look)
+key "cursor right"
+expect song = 5
+expect stand still = between
+expect light "Par 1" = 115 255 160 70 0
+snapshot stage-between
+# a part picked by hand (PART >, the Show and Timeline tabs): that part's look, the show's lights
+key "cursor down"
+expect stand still = show
+key "spacebar"
+expect playing = yes
+wait 1000
+key "spacebar"
+expect playing = no
+expect stand still = between
+
+# the Work light: a clean white at 80 % on every light, heads dark where they point; pressed again, the lights are back
+expect work light = no
+expect button "WORK LIGHT" = yes
+click "Work light"
+expect work light = yes
+expect button "WORK LIGHT: ON" = yes
+wait 300
+expect light "Par 1" = 204 255 255 255 0
+expect light "Head L" contains 0 0 0 0 0 0 0
+expect light "Strobe" = 0 0
+snapshot stage-work-light
+# playing too: the Work light stays until it's switched off
+key "spacebar"
+expect playing = yes
+wait 1500
+expect light "Par 1" = 204 255 255 255 0
+key "spacebar"
+expect playing = no
+wait 3000
+key "shift + w"
+expect work light = no
+expect light "Par 1" = 115 255 160 70 0
+key "shift + w"
+expect work light = yes
+# the blackout still wins
+mouse click "BLACKOUT" 20,10
+expect blackout = yes
+expect light "Par 1" = 0 255 160 70 0
+mouse click "BLACKOUT" 20,10
+expect blackout = no
+click "Work light"
+expect work light = no
+
+# the rehearsal lights (W) win over the lights between songs while the set stands still, as before
+key "w"
+expect rehearsal lights = yes
+wait 300
+expect light "Par 1" = 255 255 160 70 0
+key "w"
+expect rehearsal lights = no
+wait 300
+expect light "Par 1" = 115 255 160 70 0
+
+# the brightness limit: this place's, every light scaled (its colour stays)
+expect brightness limit = 100
+expect button "Brightness: full" = yes
+click "Brightness limit"
+menu "Club 70 %"
+expect brightness limit = 70
+expect button "Brightness: Club 70 %" = yes
+wait 300
+expect light "Par 1" = 80 255 160 70 0
+click "Brightness limit"
+menu "Rehearsal 35 %"
+expect brightness limit = 35
+wait 300
+expect light "Par 1" = 40 255 160 70 0
+# the work light is limited too
+click "Work light"
+wait 300
+expect light "Par 1" = 71 255 255 255 0
+click "Work light"
+snapshot stage-limit
+key "escape"
+expect stage up = no
+# kept in the place: no place was picked, so it went to the one in use (Laptop); another place has its own (full)
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect brightness limit = 100
+wait 300
+expect light "Par 1" = 115 255 160 70 0
+key "F12"
+click "Brightness limit"
+menu "Club 70 %"
+expect brightness limit = 70
+key "escape"
+select "Where are we playing?" = Laptop (everything on 1/2)
+expect brightness limit = 35
+select "Where are we playing?" = Concert (2 outputs)
+expect brightness limit = 70

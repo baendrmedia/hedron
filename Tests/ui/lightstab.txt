@@ -12,6 +12,8 @@ expect tab = F4 LIGHTS
 # a fresh start: Patch
 expect on "Patch" = yes
 expect visible "Test each light" = yes
+# (the demo set has no lights: the Patch section says so)
+expect visible "No lights yet." = yes
 expect tooltip "Patch" contains which ones, their types and DMX addresses
 expect tooltip "Layout" contains Where each light sits in the stage view
 expect tooltip "Calibrate" contains Line the real lights up
@@ -34,6 +36,9 @@ click "Calibrate"
 expect on "Calibrate" = yes
 expect on "Layout" = no
 expect visible "Light timing" = yes
+# (the lighting designer's tools: brightness per kind of light and head positions; trims.txt goes through them)
+expect visible "Brightness" = yes
+expect visible "Head positions" = yes
 expect visible "Beam length" = no
 expect button "SCAN" = yes
 click "MIDI"
@@ -68,7 +73,7 @@ expect on "Patch" = yes
 # another theme rebuilds the window: the Lights tab stays on its section
 # (the new window opens the setup steps again on the Set tab, as the run never finished them: clicks from here on)
 click "Layout"
-click "Glass"
+click "Plain"
 expect tab contains LIGHTS
 expect on "Layout" = yes
 click "Terminal"

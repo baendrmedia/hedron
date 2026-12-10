@@ -1,0 +1,37 @@
+# The user's notes on the combined version (10 Dec 2026): the lights' brightness on the Set tab under the set's volume
+# (the bar along the top has the lights' state alone, Stage mode keeps its brightness), every level a fader with its
+# value beside it, and the hidden "Old CRT on everything" (right-click Terminal on Lights > Layout).
+demo
+click "Close setup"
+wait 1000
+expect visible "Volume (all outputs)" = yes
+expect visible "Lights brightness" = yes
+expect tooltip "Lights brightness" contains It doesn't change the sound
+slider "Lights brightness" = 0.5
+expect visible "50 %" = yes
+snapshot feedback-set-outputs
+slider "Lights brightness" = 1
+expect visible "100 %" = yes
+key "F2"
+expect visible "Lights brightness" = no
+expect visible "OFF (no lights)" = yes
+key "F12"
+expect visible "Lights brightness" = yes
+key "F12"
+key "F4"
+click "Calibrate"
+snapshot feedback-faders
+click "Layout"
+expect on "Terminal" = yes
+mouse rclick "Terminal" 10,10
+menu "Old CRT on everything"
+expect on "Terminal" = yes
+snapshot feedback-crt-everywhere
+key "F12"
+expect stage up = yes
+snapshot feedback-crt-stage
+key "F12"
+expect stage up = no
+mouse rclick "Terminal" 10,10
+menu "Old CRT on everything"
+expect on "Terminal" = yes

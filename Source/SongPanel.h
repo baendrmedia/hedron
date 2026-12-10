@@ -91,7 +91,8 @@ private:
 
     HedronProcessor& processor;
 
-    juce::Label setlistTitle, partsTitle, songNameLbl, partNameLbl, hint;
+    juce::Label setlistTitle, partsTitle, songNameLbl, partNameLbl, coloursLbl, hint;
+    PalettePicker palette;             // the song's colours
     juce::TextButton libraryButton { "Library" };
     juce::TextButton addSongButton { "+ Song" }, deleteSongButton { "Delete" }, upButton { "Up" }, downButton { "Down" };
     juce::TextButton toSetTab;                   // the app: in the place of those four
@@ -103,6 +104,11 @@ private:
     bool showingSteps = false;
     void updateSteps();
     juce::TextButton removePartButton { "Remove part" };
+    // the part's musical fades: fade in (over its look's), fade out before the next part, ramp over the part
+    juce::Label fadeInLbl, fadeOutLbl, rampLbl;
+    juce::ComboBox fadeInBox, fadeOutBox, rampBox;
+    void showPartFades();
+    void editPartFades (std::function<void (SongPart&)>);
     juce::TextButton prevButton { "Prev" }, nextButton { "Next" };
 
     int shownSongs = -1, shownSong = -2, shownPart = -2, shownParts = -1;

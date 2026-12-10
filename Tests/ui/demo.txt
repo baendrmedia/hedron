@@ -1,0 +1,40 @@
+# Try the demo (the empty Set tab and Setup step 3): two songs of the bands Hedron was made for, with their light show
+# on their rig, in $TMP/Hedron demo (a test run never writes into the user's Documents).
+expect sheet contains SETUP 1
+click "Step 3"
+expect visible "Try the demo" = yes
+click "Close setup"
+expect visible "Try the demo" = yes
+snapshot start
+click "Try the demo"
+expect songs = Whispers in the Void, MAGA Quark
+expect setlist = Whispers in the Void, MAGA Quark
+expect set = Hedron demo
+expect file $TMP/Hedron demo/Hedron demo.hedronset = yes
+expect file $TMP/Hedron demo/Media/Whispers in the Void.mp3 = yes
+expect file $TMP/Hedron demo/Media/MAGA Quark.mp3 = yes
+expect light names contains Head L
+expect gig lacks isn't connected
+expect lights = 0
+expect gig lacks file missing
+# it plays: the parts and the flashes are there
+key "F2"
+key "spacebar"
+expect playing = yes
+wait 2500
+snapshot playing
+key "spacebar"
+expect playing = no
+# a demo the user changed and saved is kept: Try the demo again opens it as it is
+key "F1"
+mouse rclick "Songs list" 120,69
+menu "Not tonight"
+key "cmd + s"
+appmenu File > New set
+expect set = New set
+click "Try the demo"
+expect songs total contains 1 left out
+# the demo rig has two moving heads: Calibrate offers them (it once said "No moving heads" here)
+key "F4"
+click "Calibrate"
+expect visible "No moving heads in the patch." = no

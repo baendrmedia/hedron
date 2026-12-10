@@ -1,5 +1,6 @@
 #include "Visualizer.h"
 #include "HostText.h"
+#include "LookPreview.h"
 
 namespace sl::ui
 {
@@ -7,116 +8,12 @@ namespace sl::ui
 Visualizer::Visualizer (HedronProcessor& p, UiState& s) : processor (p), state (s)
 {
     setOpaque (true);
-}
-
-/** The band's heads (measured 2026-12-01): 10-wide slots, 0 white, 10 red, 20 orange, 30 yellow, 40 green, 50 blue,
-    60 pink, 70 cyan, then half/half colours 80-149 (shown as their mix), 150+ cycles. */
-static juce::Colour colourWheel (uint8_t v, double time)
-{
-    static const juce::Colour wheel[] = {
-        juce::Colours::white, juce::Colour (0xffff2020), juce::Colour (0xffff8a00), juce::Colour (0xffd8ff20),
-        juce::Colour (0xff20ff40), juce::Colour (0xff2040ff), juce::Colour (0xffff40c0), juce::Colour (0xff00e0ff),
-    };
-    static const int halves[7][2] = { { 1, 0 }, { 1, 2 }, { 2, 3 }, { 4, 3 }, { 5, 4 }, { 5, 6 }, { 7, 6 } };
-    if (v >= 150) return wheel[1 + (int) std::fmod (time * 1.5, 7.0)];
-    if (v >= 80) { const auto* h = halves[(v - 80) / 10]; return wheel[h[0]].interpolatedWith (wheel[h[1]], 0.5f); }
-    return wheel[v / 10];
+    markTrueColour (*this);   // the light colours as they are: no scanlines or tint from the CRT overlay
 }
 
 Visualizer::Look Visualizer::lookFor (const FixtureType& t, const Fixture& f, const DmxFrame& frame, double time)
 {
-    auto value = [&] (ChannelKind k, int occurrence = 0) -> int
-    {
-        const int i = t.indexOfKind (k, occurrence);
-        if (i < 0) return -1;
-        const int ch = f.firstChannel() + i;
-        return juce::isPositiveAndBelow (ch, kChannels) ? frame[(size_t) ch] : 0;
-    };
-
-    Look look;
-
-    if (t.shape == FixtureShape::Haze)
-    {
-        look.hasBeam = false;
-        look.colour = juce::Colour (0xffb0b8c8);
-        look.intensity = juce::jmax (0, value (ChannelKind::Haze)) / 255.0f;
-        return look;
-    }
-
-    const int r = value (ChannelKind::Red), g = value (ChannelKind::Green), b = value (ChannelKind::Blue);
-    const int w = value (ChannelKind::White), a = value (ChannelKind::Amber), uv = value (ChannelKind::UV);
-    const int wheel = value (ChannelKind::ColorWheel);
-    const bool hasRgb = r >= 0 || g >= 0 || b >= 0;
-
-    float fr = 0, fg = 0, fb = 0;
-    if (hasRgb)
-    {
-        fr = juce::jmax (0, r) / 255.0f;
-        fg = juce::jmax (0, g) / 255.0f;
-        fb = juce::jmax (0, b) / 255.0f;
-    }
-    if (w > 0) { fr += w / 255.0f; fg += w / 255.0f; fb += w / 255.0f; }
-    if (a > 0) { fr += a / 255.0f; fg += 0.6f * a / 255.0f; }
-    if (uv > 0) { fr += 0.35f * uv / 255.0f; fb += uv / 255.0f; }
-
-    if (! hasRgb && w < 0 && a < 0 && uv < 0)
-    {
-        // a plain dimmer, a strobe or a spot with a colour wheel
-        auto c = wheel >= 0 ? colourWheel ((uint8_t) wheel, time)
-                            : (t.shape == FixtureShape::Strobe ? juce::Colours::white : juce::Colour (0xffffe2b8));
-        fr = c.getFloatRed(); fg = c.getFloatGreen(); fb = c.getFloatBlue();
-    }
-
-    const float peak = juce::jmax (fr, fg, fb);
-    float level = juce::jmin (1.0f, peak);
-    if (peak > 1.0f) { fr /= peak; fg /= peak; fb /= peak; }
-    else if (peak > 0.0f) { fr /= peak; fg /= peak; fb /= peak; }
-
-    const int dim = value (ChannelKind::Dimmer);
-    if (dim >= 0)
-        level = (hasRgb || w >= 0 || a >= 0 || uv >= 0 ? level : 1.0f) * (dim / 255.0f);
-
-    // Strobe: most fixtures treat low values as "open" and higher values as a rate.
-    const int strobe = value (ChannelKind::Strobe);
-    if (strobe >= 0)
-    {
-        if (t.shape == FixtureShape::Strobe && dim < 0)
-            level *= strobe > 10 ? 1.0f : 0.0f;
-
-        if (strobe > 10)
-        {
-            const double hz = juce::jmap ((double) strobe, 10.0, 255.0, 1.0, 20.0);
-            const double ph = std::fmod (time * hz, 1.0);
-            level *= ph < 0.2 ? 1.0f : 0.0f;
-        }
-    }
-
-    look.colour = juce::Colour::fromFloatRGBA (fr, fg, fb, 1.0f);
-    look.intensity = juce::jlimit (0.0f, 1.0f, level);
-
-    const int pan = value (ChannelKind::Pan), tilt = value (ChannelKind::Tilt);
-    look.angle = f.aim;
-    if (pan >= 0 || tilt >= 0)
-    {
-        // A moving head in 3D, seen from the audience. Its base axis is the fixture's aim (up when standing,
-        // down when hung). Tilt swings the beam away from that axis; pan turns that swing around it, where the
-        // calibrated pan centre points it at the audience. The front view sees the sideways part at full length
-        // and the part coming towards you shortened.
-        const auto& cal = f.cal;
-        const float panDeg  = pan  >= 0 ? (float) (pan  - cal.panCentre)  / 255.0f * cal.panRange  : 0.0f;
-        const float tiltDeg = tilt >= 0 ? (float) (tilt - cal.tiltCentre) / 255.0f * cal.tiltRange : 0.0f;
-        const float th = juce::degreesToRadians (tiltDeg), ph = juce::degreesToRadians (panDeg);
-        const float axial = std::cos (th);                 // along the base axis
-        const float side  = std::sin (th) * std::sin (ph); // across the stage
-        const float a = juce::degreesToRadians (f.aim);
-        const juce::Point<float> base (std::sin (a), std::cos (a)), across (std::cos (a), -std::sin (a));
-        const auto d = base * axial + across * side;
-        const float len = d.getDistanceFromOrigin();
-        look.angle = juce::radiansToDegrees (std::atan2 (d.x, d.y));
-        look.reach = juce::jlimit (0.12f, 1.0f, len);     // pointing at the audience: a short beam
-    }
-
-    return look;
+    return lightLook (t, f, frame, time);
 }
 
 juce::Point<float> Visualizer::fixturePos (const Fixture& f) const

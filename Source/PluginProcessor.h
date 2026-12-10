@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine.h"
+#include "StandStill.h"
 #include "MidiDmxEncoder.h"
 #include "OutputThread.h"
 #include "ReaperBridge.h"
@@ -65,6 +66,7 @@ public:
             show.readHandLooks();   // My looks made or changed just now: read as intent (only what changed)
             show.readHandPads();    // pads whose lights were set just now: those are theirs on this rig
             if (patchChanged) { addFactoryLibraryLocked(); show.rebuildFactoryLooks(); rebuildMasksLocked(); ++patchVersion; }   // factory looks follow the rig
+            show.buildPaletteLooks();   // the looks that take a song's colours, in the songs' palettes (only what changed)
         }
         sendChangeMessage();
     }
@@ -100,8 +102,16 @@ public:
         PLAY, at the place that was jumped to): no part start is learned from it. */
     std::atomic<bool> learnPartStarts { true };
     /** The Hedron app: the rehearsal lights are switched on in Stage mode (rehearsalLights), and the lights show them
-        now (workLight: switched on and the set isn't playing; set before each block). Blackout still wins. */
-    std::atomic<bool> rehearsalLights { false }, workLight { false };
+        now (rehearsalShowing: switched on and the set isn't playing; set before each block). Blackout still wins. */
+    std::atomic<bool> rehearsalLights { false }, rehearsalShowing { false };
+    /** The Hedron app: Stage mode's Work light (a clean white over everything, playing or not, until it's switched
+        off again; blackout still wins), and the place's brightness limit (1 = full; 0.7 a club, 0.35 a rehearsal
+        room) that scales every light's brightness, the work light's and the rehearsal lights' too. */
+    std::atomic<bool> workLight { false };
+    std::atomic<float> brightnessLimit { 1.0f };
+    static constexpr float kWorkLightLevel = 0.8f;
+    /** The Hedron app: the lights while the set stands still between songs (StandStill). Nothing in a plugin sets it. */
+    sl::StandStill standStill;
     /** The Hedron app: what a MIDI controller played by hand sent since the last block (flash pads, Master, Blackout,
         Tap, part notes, as the MIDI tab maps them). Call it on the thread that calls processBlock, right before it:
         the block handles it together with the Hedron track's events. Unlike those, it never teaches a part where it
@@ -115,6 +125,9 @@ public:
     int getCurrentPart() const { return currentPart.load(); }   // -1 = not on a part (a library look was picked directly)
     /** Goes to a part of a song and switches to its look. Message thread. */
     void goToPart (int song, int part);
+    /** The same, for the set moving there while it stands still (a song jump): the lights between songs stay. A part
+        picked by hand (goToPart, stepPart, a look) takes the lights back to the show. */
+    void goToSongStandingStill (int song);
     void goToSong (int song) { goToPart (song, 0); }
     /** Next (+1) or previous (-1) part of the current song. Message thread. */
     void stepPart (int delta);
@@ -134,12 +147,12 @@ public:
     std::atomic<int> timelineHits { -1 };
 
     /** Moves the song/part pointer without changing the lights (after reordering or deleting). */
-    void setSongPointer (int song, int part) { currentSong.store (song); currentPart.store (part); }
+    void setSongPointer (int song, int part) { currentSong.store (song); currentPart.store (part); engine.repointPart (song, part); }
     /** Picks a library look directly (leaves the current part). */
-    void selectLibraryPreset (int index) { currentPart.store (-1); engine.requestPreset (index); }
+    void selectLibraryPreset (int index) { currentPart.store (-1); engine.requestPreset (index); standStill.set (sl::StandStill::Mode::Show); }
     /** Bumped whenever fixtures, types or the whole show change, so the UI knows to rebuild. */
     int getPatchVersion() const { return patchVersion.load(); }
-    void selectPreset (int index) { engine.requestPreset (index); }
+    void selectPreset (int index) { engine.requestPreset (index); standStill.set (sl::StandStill::Mode::Show); }
 
     void getLatestFrame (sl::DmxFrame& f) const;   // what goes to the lights (calibrated)
     /** Light timing (ms): > 0 the lights come later than the sound and the stage view, < 0 earlier (Hedron then
@@ -173,6 +186,9 @@ public:
     void setTest (std::vector<int> fixtures, TestMode mode);
     void setTestPosition (int pan, int tilt) { testPan.store (pan); testTilt.store (tilt); }
     void stopTest() { setTest ({}, TestMode::Off); }
+    /** Position test with each head where it's aimed (the head positions on Calibrate): fixture -> pan/tilt, over the
+        one test position. Empty: every head at the test position. */
+    void setTestAims (std::map<int, sl::Fixture::Aim> aims) { const juce::ScopedLock sl (showLock); testAims = std::move (aims); }
     TestMode getTestMode() const { return (TestMode) testMode.load(); }
 
     /** Re-reads show.output and (re)opens the device. Message thread. */
@@ -195,6 +211,9 @@ public:
         std::function<juce::Component* (HedronProcessor&)> createStage;     // the editor owns it; its keyPressed gets the keys
         std::function<void (bool)> stageShown;                              // Stage mode went up or away
         std::function<bool()> canLeaveStage;                                // Esc and F12 leave it only when this says so
+        // the Full button and F11 in the app: the window's own full screen (the Mac's green button), not the editor's
+        std::function<void()> toggleFullScreen;
+        std::function<bool()> isFullScreen;
         std::function<bool (StageCommand)> stage;                           // play, stop, song jumps by the app's rules (message thread)
         std::function<bool (int song)> stageGoToSong;
         // set by the editor while the app's Stage mode is up
@@ -207,9 +226,12 @@ public:
         std::function<void (const juce::String& rig)> useRigHere;                      // the place in use plays with this rig now
         std::function<void (const juce::String& from, const juce::String& to)> rigRenamed;   // to "": deleted
         std::function<juce::String()> placeRigMissing;                                 // the rig the place names that the set lacks
+        std::function<void (const sl::Trims&)> trimsHere;                               // the brightness trims were changed: the place in use keeps them
         // a song of the show's setlist that isn't one of the set's songs (left over from another set) out of the
         // setlist, the set's part changes following (one undo step)
         std::function<bool (int song)> removeLeftoverSong;
+        // a song's colour palette (the Show tab's Song colours), as one step for the app's Undo
+        std::function<void (int song, const sl::SongPalette&)> setSongColours;
     };
     AppHooks* appHooks = nullptr;
 
@@ -231,6 +253,7 @@ private:
     } vst3Hook { reaper };
 
     void hiResTimerCallback() override;
+    void restoreActiveLook (int preset, int song, int part);
     void computeFrame (double dtSeconds, std::optional<double> ppq, std::optional<double> bpm, double songSeconds = -1.0);
     void handleMidiIn (const juce::MidiBuffer&, bool live = false);
     juce::MidiBuffer pendingMidiIn;   // cues that arrived while the show was being edited; handled next block
@@ -265,6 +288,11 @@ private:
     void sendOscFloat (const juce::String& address, float value);
     double learnBlockStart = -1.0;   // host time of the block being read, to learn where parts start (-1 = not playing)
     std::vector<std::pair<double, double>> songRegions;   // per song: its region's start and end (showLock), see refreshSongRegions
+    /** The part blocks in the timeline (start, end, song, part), sorted by start (showLock): where each part playing
+        starts and ends, for the parts' fade outs and ramps. Read with the regions when the project changed. */
+    struct PartSpan { double start, end; int song, part; };
+    std::vector<PartSpan> partSpans;
+    int partSpansChange = -1;
     int regionTicks = 0;
     bool regionsWerePlaying = false;
     juce::WeakReference<HedronProcessor> weakSelf;
@@ -278,6 +306,7 @@ private:
     sl::ChannelMask intensityMask {}, patchedMask {};
     sl::Corrections corrections;
     std::vector<int> testFixtures;   // under showLock
+    std::map<int, sl::Fixture::Aim> testAims;   // under showLock
     std::atomic<int> testMode { 0 }, testPan { 128 }, testTilt { 128 };
 
     sl::Engine engine;

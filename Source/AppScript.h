@@ -15,8 +15,10 @@ namespace sl::app
     the whole text first, then the start, then anywhere. "#2" after it takes the second one found. It has to be on
     screen, not under a sheet or behind a question, and (to click) not greyed out: as for someone with a mouse.
 
-    Steps (# starts a comment; $TMP is HEDRON_APP_SCRIPT_TMP, the run's own folder, $SCRIPTS the script's):
+    Steps (# starts a comment; $TMP is HEDRON_APP_SCRIPT_TMP, the run's own folder, $SCRIPTS the script's; $CMD is
+    how the app writes the Cmd key: "⌘" on the Mac, "Ctrl+" on Windows):
         demo                              the made-up five song set, saved in $TMP
+        demo newcomer                     the demo a user opens with Try the demo (in $TMP/Hedron demo)
         import <project.RPP>              a REAPER project (a copy!)
         click "<control>"                 a button; anything else gets a mouse click in its middle
         select "<combo box>" = "<item>"
@@ -27,11 +29,14 @@ namespace sl::app
                                           "Helix Jan", "Count-ins"; drag: ... to <seconds> | to bar <bar>[.<beat>]
         menu "<item>"                     picks from the popup menu that's open (a submenu's name opens it)
         appmenu File > Save as...         an item of the menu bar
+        window <width>x<height>           the main window that big (inside its title bar)
         key "<key>"                       "spacebar", "page down", "alt + cursor up", "cmd + z", "b", "F12"...
         keydown "<key>" / keyup "<key>"   a key held (a hold pad)
         files <path> [; <path>...]        what the next file dialog answers (nothing: cancelled)
         copy pace <ms>                    Save as waits that long after each MB it copies (to stop it halfway)
         tone <file.wav> <seconds> [after <s>]   writes a quiet tone, to have a sound file (after: that much silence first)
+        music <file.wav> <bpm> [drums <file.wav>]   a made-up song with sections (intro, verse, chorus, verse, chorus,
+                                          outro, 8 bars each, 2 bars of silence around them), its drums alone too
         midi out "<name>"                 a made-up MIDI device the app can send to (expect received "<name>" ...)
         midi in "<name>"                  a made-up MIDI controller;  midi play "<name>" note 60 [off] | cc 1 127 | program 5
         midi unplug "<name>"
@@ -52,14 +57,22 @@ namespace sl::app
                                           as the Channels panel sets it
         flash lights <n> "<light>, ..."   flash pad n's lights, as "Use the selected lights" sets them (an empty pad gets
                                           the look that's on); "expect flash <n> lights = ..." asks them back
+        slider "<slider>" = <value>       a slider (found by its title: "Front brightness") set, as a drag would
         wait <milliseconds>
         expect <what> <is> <value>        is: = != contains lacks < > ~ (about, within 0.3). Tried for 2 s.
         snapshot <name>                   <name>.png next to the log (and one per other window that's up)
-    What `expect` can ask is listed in AppScript.cpp (query: set file, copying, saved as, clip files, tab, tabs, button "<text>" ...); the Timeline's Show lanes: lane "<lane>" (the marks' words),
+    What `expect` can ask is listed in AppScript.cpp (query: set file, copying, saved as, clip files, tab, tabs (by their F keys:
+    "F1 SET, ..."), tab labels (as shown: "⌘1 SET" on the Mac), appmenu <menu> (its items with the keys shown: "Save (⌘S)"),
+    window size, full screen, ui size, button "<text>" ..., song "<name>" parts | markers | flashes: its light show's parts,
+    its part markers' words, its flash hits); the Timeline's Show lanes: lane "<lane>" (the marks' words),
     lane "<lane>" bars | times, picked, timeline mode; track "<name>" clip <n> position | length | offset; lights (their output: mode and device), light names (the show's lights),
-    light "<name>" (its channels now: "255 120 50 0"), rehearsal lights. The light rigs: rig (the one playing), rigs
+    light "<name>" (its channels now: "255 120 50 0"), rehearsal lights, work light, brightness limit (percent), stand still
+    (the lights between songs: show, between, dark), stand still shown (how far its fade has come, "1.00"), end of song <n>
+    (between, hold, blackout), dark before the first song. The light rigs: rig (the one playing), rigs
     (the set's), place rig (what the place in use names, "none"); my look "<name>" (follows, kept as made, made for this
-    rig: <reason>, made for <rig>), my looks ("3 of 4 follow"). The mixer: mixer (connected, looking, lost, none),
+    rig: <reason>, made for <rig>), my looks ("3 of 4 follow"). Calibrate: value "<slider>" (its value), trims and place trims
+    (the brightness trims the show plays with / the place keeps: "front 70, back 120", "none"), head positions (their
+    names), aim "<light>" "<position>" ("116 165", "guess 116 165" when that head wasn't aimed there). The mixer: mixer (connected, looking, lost, none),
     mixer name, mixer place, mixer buses (the in-ear mixes), mixer sent (value changes sent so far), mixer channel <ch>,
     mixer fader <ch>, mixer mute <ch>, mixer send <ch> to <bus>, mixer send mute <ch> to <bus>, mixer bus <n>, mixer bus
     mute <n>, mixer main, mixer main mute (levels in dB with one decimal, "-inf"; <ch> is 8, aux1 or fx2); what the made-up

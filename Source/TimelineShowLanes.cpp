@@ -20,14 +20,12 @@ namespace
 
     juce::Colour laneLine (float strength)
     {
-        return isGlass() ? juce::Colours::white.withAlpha (strength * 0.2f) : colours::outline.withAlpha (strength);
+        return colours::outline.withAlpha (strength);
     }
 
-    /** The show lanes' ink in the theme's own colours (amber in Terminal, white glass in Glass; colour is for
-        warnings there): level 0 the strongest, 2 the softest. */
+    /** The show lanes' ink in the theme's own colours: level 0 the strongest, 2 the softest. */
     juce::Colour showInk (int level)
     {
-        if (isGlass()) return juce::Colours::white.withAlpha (level == 0 ? 0.92f : level == 1 ? 0.68f : 0.46f);
         return level == 0 ? colours::bright : level == 1 ? colours::text : colours::dim;
     }
 
@@ -51,7 +49,7 @@ namespace
 
     void styleCaption (juce::Label& l, const juce::String& text)
     {
-        l.setText (isGlass() ? text : text.toUpperCase(), juce::dontSendNotification);
+        l.setText (text.toUpperCase(), juce::dontSendNotification);
         l.setFont (fonts::mono (12.5f));
         l.setColour (juce::Label::textColourId, colours::dim);
     }
@@ -544,6 +542,7 @@ int TimelineView::midiLaneIndex (const juce::String& name) const
 {
     for (int i = 0; i < (int) midiLanes.size(); ++i)
         if (midiLanes[(size_t) i].name.equalsIgnoreCase (name) || midiLanes[(size_t) i].trackName.equalsIgnoreCase (name)) return i;
+    if (name.equalsIgnoreCase ("Parts")) return kPartsLane;   // the light show's parts (Lights mode)
     if (name.equalsIgnoreCase ("Count-ins")) return (int) midiLanes.size();
     if (name.equalsIgnoreCase ("Say")) return (int) midiLanes.size() + 1;
     for (int k = 0; k < (int) audioLanes.size(); ++k)
@@ -553,6 +552,7 @@ int TimelineView::midiLaneIndex (const juce::String& name) const
 
 juce::Point<int> TimelineView::midiLanePoint (int lane, double t) const
 {
+    if (lane == kPartsLane) return { juce::roundToInt (timeToX (t)) + 2, (rulerHeight + partsBottom()) / 2 };
     if (const int k = lane - (int) midiLanes.size() - 2; k >= 0)
         return { juce::roundToInt (timeToX (t)) + 2, audioTop() + k * audioLaneHeight + audioLaneHeight / 2 };
     return { juce::roundToInt (timeToX (t)) + 2, midiTop() + lane * midiLaneHeight + 3 + midiRowHeight / 2 };

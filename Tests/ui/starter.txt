@@ -1,0 +1,74 @@
+# The starter light show: + Song with "Make a starter light show" (on by default) listens to the song and makes its
+# parts (Intro, Verse, Chorus...) and, with a drum track, flashes on the snares and the big hits. One undo step. The
+# Timeline's Song menu makes one for any song, and asks before it replaces a song's parts.
+click "Close setup"
+music "$TMP/audio/Starter.wav" 120 drums "$TMP/audio/Starter drums.wav"
+files $TMP/audio/Starter.wav ; $TMP/audio/Starter drums.wav
+click "New song from audio files"
+expect sheet contains NEW SONG
+expect on "Make a starter light show" = yes
+type "Tempo" = 120
+select "Count-in" = 2 bars
+click "Add the song"
+expect sheet = none
+expect songs = Starter
+# it listens a moment, then the Timeline shows what it made
+expect tab contains TIMELINE
+expect visible "found 6 sections: Intro, Verse, Chorus, Verse, Chorus, Outro" = yes
+expect song "Starter" markers contains Intro
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+expect song "Starter" markers contains Chorus 4
+expect song "Starter" markers contains End dark
+expect song "Starter" flashes > 20
+snapshot made
+# one undo step takes all of it back (the song stays), redo brings it back
+key "cmd + z"
+expect song "Starter" parts = none
+expect song "Starter" markers = none
+expect song "Starter" flashes = 0
+expect songs = Starter
+key "cmd + shift + z"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+expect song "Starter" flashes > 20
+
+# a song without a drum track: parts, no flashes
+music "$TMP/audio/Quiet one.wav" 96
+files $TMP/audio/Quiet one.wav
+key "F1"
+click "+ Song"
+expect sheet contains NEW SONG
+type "Tempo" = 96
+click "Add the song"
+expect sheet = none
+expect tab contains TIMELINE
+expect visible "no drum track" = yes
+expect song "Quiet one" parts = Intro, Verse, Chorus, Outro, End
+expect song "Quiet one" flashes = 0
+
+# the tick off: no show
+music "$TMP/audio/By hand.wav" 120
+files $TMP/audio/By hand.wav
+key "F1"
+click "+ Song"
+expect sheet contains NEW SONG
+click "Make a starter light show"
+expect on "Make a starter light show" = no
+click "Add the song"
+expect sheet = none
+wait 1500
+expect song "By hand" parts = none
+expect song "By hand" markers = none
+
+# from the Song menu, for a song that has parts: it asks first; Cancel leaves them, Replace makes them again
+key "F3"
+seek 20
+click "Song"
+menu "Make a starter light show"
+expect visible "Replace" = yes
+click "Cancel"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+click "Song"
+menu "Make a starter light show"
+click "Replace"
+expect visible "found 6 sections" = yes
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End

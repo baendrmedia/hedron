@@ -137,7 +137,7 @@ expect problems = 0
 # Stage mode says it too
 key "F12"
 expect stage up = yes
-expect stage banner contains "MIXER" ISN'T CONNECTED: PLAYING ON
+expect stage banner contains "Mixer" isn't connected: playing on
 key "escape"
 expect stage up = no
 click "GIG CHECK"
@@ -150,3 +150,22 @@ expect gig lacks for now; Hedron switches
 key "escape"
 expect sheet = none
 interface unplug "Mixer"
+
+# the light show's health, on the demo a user opens (two real songs with the band's light show): worth knowing, never
+# a problem; each song's lines under its name, one line per thing with the fix on it; quick enough for the check
+# that runs every second while the sheet is up
+expect dirty = yes
+demo newcomer
+click "Don't save"
+expect set = Hedron demo
+expect gig contains advice [MAGA Quark] The front lights are red for 83 % of the song
+expect gig contains advice [MAGA Quark] A lot of strobe: 50 s in 13 places.
+expect gig lacks [Whispers in the Void]
+expect gig lacks PROBLEM [
+expect gig ms < 50
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+expect visible "Play anyway" = no
+snapshot gig-health
+key "escape"
+expect sheet = none

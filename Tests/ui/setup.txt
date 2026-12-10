@@ -130,7 +130,7 @@ click "Open a Hedron set..."
 expect alert contains Save the changes?
 click "Cancel"
 expect songs = First song
-click "Open your REAPER set..."
+click "Open a REAPER project..."
 click "Cancel"
 click "Next"
 expect sheet contains SETUP 4

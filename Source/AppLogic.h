@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppSet.h"
+#include "ShowHealth.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -606,6 +607,7 @@ struct GigInput
     juce::String placeRigMissing;              // the rig the place names that the set doesn't have ("": none)
     juce::StringArray looksForOtherRigs;       // My looks kept as made on another rig ("My A3 Heads star"), and
     juce::StringArray looksDarkHere;           // ... those of them that stay dark here
+    ShowHealth health;                         // the light show's health, song by song (showHealth)
     std::function<bool (const juce::File&)> exists;
 };
 
@@ -620,6 +622,7 @@ struct GigItem
     enum class Pick { None, TrackDevice, LightsDevice, PadInput, Place, EditPlace, Setup, FindFiles };
     Pick pick = Pick::None;
     int track = -1;                            // TrackDevice: which track
+    juce::String group;                        // the song a light show line is about (shown as a heading over its lines)
 };
 
 std::vector<GigItem> gigCheck (const ShowSet&, const OutputLayout&, const OutputNames&, const GigInput&);

@@ -25,6 +25,8 @@ expect sheet contains PLACE: LAPTOP
 click "+ New place"
 type "Place name" = Garage
 expect place = Garage
+# (a new place has no brightness trims of its own: every kind of light at 100 %)
+expect place trims = none
 expect sheet contains PLACE: GARAGE
 # a new place doesn't know its interface until it's played there (or told)
 expect place interface = none

@@ -351,6 +351,25 @@ LookReading Show::readLook (const Preset& look) const
             if (c >= 0 && std::abs ((int) got.values[(size_t) c] - value (c)) > 1) spec.ops[at].base = value (c);
         }
         got = render();
+        // a moving head standing still where it was aimed for a head position: the position by name, so the look
+        // follows when the heads are aimed again (another room) and lands on the other heads' own aims
+        if (l.has (ChannelKind::Pan) && l.has (ChannelKind::Tilt))
+        {
+            const int pc = l.ch (ChannelKind::Pan), tc = l.ch (ChannelKind::Tilt);
+            const bool still = look.fx[(size_t) pc].shape == FxShape::None && look.fx[(size_t) tc].shape == FxShape::None;
+            if (still && (std::abs ((int) got.values[(size_t) pc] - value (pc)) > 1 || std::abs ((int) got.values[(size_t) tc] - value (tc)) > 1))
+                for (const auto& name : headPositions)
+                {
+                    const auto it = l.f->aims.find (name);
+                    if (it == l.f->aims.end() || std::abs (it->second.pan - value (pc)) > 1 || std::abs (it->second.tilt - value (tc)) > 1) continue;
+                    LookOp at;
+                    at.type = LookOp::Type::Position;
+                    at.colour = name;
+                    add (at);
+                    got = render();
+                    break;
+                }
+        }
         // every other channel that isn't right yet: its value (the first channel of each kind)
         for (int i = 0; i < l.t->numChannels(); ++i)
         {
@@ -551,9 +570,16 @@ void Show::rebuildHandLooks()
         const int i = h.spec.index;
         if (! juce::isPositiveAndBelow (i, (int) presets.size())) continue;
         Preset p;
+        const bool aims = std::any_of (h.spec.ops.begin(), h.spec.ops.end(), [] (const LookOp& op) { return op.type == LookOp::Type::Position; });
         if (h.keep || ! h.follows)
             // as made on its own rig; elsewhere what was read of it, or dark when nothing could be
             p = h.rig == here ? h.made : h.spec.ops.empty() ? darkLook (h.made) : renderHandLook (h);
+        else if (h.rigKey == key && aims)
+        {
+            // it aims at head positions: where the heads are aimed now (they may have been aimed again)
+            p = renderHandLook (h);
+            h.made = p;
+        }
         else
             p = h.rigKey == key ? h.made : renderHandLook (h);
         presets[(size_t) i] = p;

@@ -1,0 +1,118 @@
+# The Patch section for someone new to DMX with a few cheap LED pars: an empty rig says so, big and plain, with Add a
+# light and Load the demo rig; the add form finds the light (library, a photo of its DMX chart, or by channel count:
+# the cheap pars' usual modes, the same count again for the next kind), starts on a plain RGB par, names its channels
+# and the mode to set; after Add the line under the list says what to set each light's display to. The fixture-type
+# editor is folded away under Edit this light's channels... (open with the picked light's type, Close folds it).
+# Test each light, Duplicate and Delete still work. (The demo set has no lights.)
+demo
+click "Close setup"
+key "F4"
+click "Patch"
+expect on "Patch" = yes
+expect show fixtures = 0
+
+# no lights yet
+expect visible "No lights yet." = yes
+expect visible "Each light has a DMX address" = yes
+expect visible "Add a light" = yes
+expect visible "Load the demo rig" = yes
+expect visible "Load demo rig" = no
+expect visible "Test each light" = yes
+expect enabled "Test each light" = no
+# the add form: find your light first; a plain RGB par to start with, its channels and mode spelled out
+expect visible "From library..." = yes
+expect visible "From a photo of its DMX chart..." = yes
+expect visible "3 channels" = yes
+expect text "Type to add" = RGB Par (3ch)
+expect text "Its channels" contains 1 Red, 2 Green, 3 Blue
+expect text "Its channels" contains 3-channel mode
+expect on "3 channels" = yes
+expect button "Add 1 light" = yes
+# the fixture types: folded away
+expect visible "Edit this light's channels..." = yes
+expect visible "Save type" = no
+expect visible "Save as new type" = no
+snapshot patch-empty
+
+# Add a light: to the add form
+click "Add a light"
+expect focus contains RGB Par (3ch)
+snapshot patch-add-a-light
+
+# by channel count: 4 channels, again for the other 4-channel kind, and back
+click "4 channels"
+expect text "Type to add" = Dim RGB Par (4ch)
+expect text "Its channels" = 1 Dimmer, 2 Red, 3 Green, 4 Blue. Set the light to its 4-channel mode (4CH, the manual says how). Not this order? 4 again.
+expect on "4 channels" = yes
+expect on "3 channels" = no
+click "4 channels"
+expect text "Type to add" = RGBW Par (4ch)
+expect text "Its channels" contains 4 White
+click "4 channels"
+expect text "Type to add" = Dim RGB Par (4ch)
+click "7 channels"
+expect text "Type to add" = RGB Par (7ch)
+expect text "Its channels" contains 6 Mode
+click "8 channels"
+expect text "Type to add" = Dim RGBW Strobe Mode Speed Par (8ch)
+click "10 channels"
+expect text "Type to add" = Dim RGBWA UV Strobe Mode Speed Par (10ch)
+# the type list: the cheap pars first, then the rest
+select "Type to add" = Dim RGBW Par (5ch)
+expect text "Its channels" contains 5 White
+expect on "5 channels" = yes
+click "4 channels"
+expect text "Type to add" = Dim RGB Par (4ch)
+expect text "Name of the new lights" = Par
+
+# Add: the next free address fills in; the line under the list says what to set on the light
+click "Add 1 light"
+expect show fixtures = 1
+expect light names = Par
+expect visible "No lights yet." = no
+expect visible "Load demo rig" = yes
+expect enabled "Test each light" = yes
+expect text "Where to set the addresses" = Set Par's display to d001 and the light to its 4-channel mode (it uses DMX 1-4).
+click "Add 1 light"
+expect light names = Par, Par 2
+expect text "Where to set the addresses" = Set Par 2's display to d005 and the light to its 4-channel mode (it uses DMX 5-8).
+click "3 channels"
+click "Add 1 light"
+expect light names = Par, Par 2, Par 3
+expect text "Where to set the addresses" contains Set Par 3's display to d009 and the light to its 3-channel mode
+# (one at a time they go left, right, in between: the list says Front L, Front R, Front L; see patch-added.png)
+snapshot patch-added
+
+# the dimmer curve: lights added now get LED (they mix colour); the picked light's can be changed
+expect light "Par" curve = led
+expect light "Par 3" curve = led
+expect text "Dimmer curve" = LED (square law)
+select "Dimmer curve" = Linear
+expect light "Par 3" curve = linear
+expect light "Par" curve = led
+select "Dimmer curve" = LED
+expect light "Par 3" curve = led
+
+# the fixture type of the picked light: unfolded, and folded away again
+click "Edit this light's channels..."
+expect visible "Save type" = yes
+expect text "Name of the type" = RGB Par (3ch)
+expect visible "Edit this light's channels..." = no
+snapshot patch-types-open
+click "Close"
+expect visible "Save type" = no
+expect visible "Edit this light's channels..." = yes
+
+# Duplicate and Delete
+click "Duplicate"
+expect light names = Par, Par 2, Par 3, Par 3 copy
+expect text "Where to set the addresses" contains Set Par 3 copy's display to d012
+click "Delete"
+expect light names = Par, Par 2, Par 3
+
+# Test each light walks the lights
+click "Test each light"
+expect on "Test each light" = yes
+expect text "Where to set the addresses" contains display to d0
+click "Test each light"
+expect on "Test each light" = no

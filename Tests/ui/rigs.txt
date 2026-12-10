@@ -77,13 +77,23 @@ expect place contains Laptop
 expect place rig = Club
 expect show fixtures = 0
 expect text "Where this rig plays" contains Laptop (everything on 1/2) plays with this rig.
+# an empty rig says so on the Patch section
+expect visible "No lights yet." = yes
+expect visible "Load the demo rig" = yes
 # two RGB pars there, left and right
 rig add "RGB Par (3ch)" "Club L" 0.25
 rig add "RGB Par (3ch)" "Club R" 0.75
 expect light names = Club L, Club R
+expect visible "No lights yet." = no
 # the pad takes the club's lights, patched after the rig was made (the head: a stand-in, the right one)
 expect flash 40 lights = Club L, Club R
 snapshot rigs-patch-club
+# Calibrate's brightness rows are the club's: front pars only, no moving heads
+click "Calibrate"
+expect visible "Front brightness" = yes
+expect visible "Club L, Club R" = yes
+expect visible "Moving heads brightness" = no
+click "Patch"
 
 # the looks, built for the club's pars
 key "F2"

@@ -1,4 +1,5 @@
 #include "Timeline.h"
+#include "AutoLook.h"
 #include <map>
 
 #include <algorithm>
@@ -83,6 +84,14 @@ TimelineLanes buildLanes (const TimelineData& data, const Show& show)
                     b.label = part.label;
                     b.preset = part.preset;
                     b.keep = part.keep;
+                    b.ownColours = part.ownColours;
+                    b.ownFade = part.ownFade;
+                    const auto* look = juce::isPositiveAndBelow (part.preset, (int) show.presets.size()) ? &show.presets[(size_t) part.preset] : nullptr;
+                    b.fadeBeats = part.ownFade ? part.fadeBeats : look != nullptr ? look->fadeBeats : 0.0f;
+                    b.fadeMs = part.ownFade ? part.fadeMs : look != nullptr ? look->fadeMs : 0.0f;
+                    b.fadeOutBeats = part.fadeOutBeats;
+                    b.rampFrom = part.rampFrom;
+                    b.rampTo = part.rampTo;
                 }
                 else
                     b.label = "Part " + juce::String (number + 1) + " (not in the song)";
@@ -101,6 +110,50 @@ TimelineLanes buildLanes (const TimelineData& data, const Show& show)
     std::stable_sort (lanes.hits.begin(), lanes.hits.end(), [] (const auto& a, const auto& b) { return a.start < b.start; });
     return lanes;
 }
+
+std::vector<StrobeUse> strobeUse (const TimelineLanes& lanes, const Show& show)
+{
+    std::map<int, bool> strobes;   // look -> does it strobe (measured once)
+    auto isStrobe = [&] (int preset)
+    {
+        if (! juce::isPositiveAndBelow (preset, (int) show.presets.size())) return false;
+        auto it = strobes.find (preset);
+        if (it == strobes.end())
+            it = strobes.emplace (preset, ! show.presets[(size_t) preset].isEmpty()
+                                          && tagLook (show, show.presets[(size_t) preset]).motion == Motion::Strobe).first;
+        return it->second;
+    };
+    std::map<int, std::vector<std::pair<double, double>>> spans;   // song -> strobe stretches
+    for (const auto& b : lanes.parts)
+        if (b.song >= 0 && isStrobe (b.preset)) spans[b.song].push_back ({ b.start, b.end });
+    for (const auto& h : lanes.hits)
+    {
+        if (h.muted || ! juce::isPositiveAndBelow (h.item, (int) lanes.itemSong.size())) continue;
+        const int song = lanes.itemSong[(size_t) h.item];
+        if (song >= 0 && juce::isPositiveAndBelow (h.pad, (int) show.flashes.size()) && isStrobe (show.flashes[(size_t) h.pad].preset))
+            spans[song].push_back ({ h.start, std::max (h.end, h.start + 0.05) });
+    }
+    std::vector<StrobeUse> out;
+    for (auto& [song, list] : spans)
+    {
+        std::sort (list.begin(), list.end());
+        StrobeUse use;
+        use.song = song;
+        double from = list.front().first, to = list.front().second;
+        auto close = [&] { use.seconds += to - from; ++use.stretches; };
+        for (size_t i = 1; i < list.size(); ++i)
+        {
+            if (list[i].first <= to + 1.0) { to = std::max (to, list[i].second); continue; }
+            close();
+            from = list[i].first; to = list[i].second;
+        }
+        close();
+        out.push_back (use);
+    }
+    return out;
+}
+
+bool tooMuchStrobe (const StrobeUse& u) { return u.seconds > 16.0 || u.stretches >= 3; }
 
 juce::String fixtureGroupName (const juce::String& fixtureName)
 {
@@ -332,6 +385,32 @@ double barAfter (const std::vector<GridLine>& grid, double t)
     for (const auto& l : grid)
         if (l.beat == 0 && l.time > t + 1.0e-6) return l.time;
     return t;
+}
+
+double downbeatEnd (const std::vector<GridLine>& grid, double start, double end)
+{
+    for (const auto& l : grid)
+        if (l.beat == 0 && l.time > start + 0.01) return l.time;
+    return end;
+}
+
+void holdToDownbeats (std::vector<PadHit>& hits, const std::vector<GridLine>& grid, const std::array<bool, kNumFlashes>& toDownbeat)
+{
+    auto holds = [&] (const PadHit& h) { return juce::isPositiveAndBelow (h.pad, kNumFlashes) && toDownbeat[(size_t) h.pad]; };
+    for (auto& h : hits)
+        if (holds (h)) h.end = downbeatEnd (grid, h.start, h.end);
+    // one hit per stretch: a later one that starts while the one before still holds is left out (a painted stroke)
+    std::stable_sort (hits.begin(), hits.end(), [] (const PadHit& a, const PadHit& b) { return a.start < b.start; });
+    std::array<double, kNumFlashes> until;
+    until.fill (-1.0e9);
+    hits.erase (std::remove_if (hits.begin(), hits.end(), [&] (const PadHit& h)
+    {
+        if (! holds (h)) return false;
+        auto& u = until[(size_t) h.pad];
+        if (h.start < u - 1.0e-6) return true;
+        u = h.end;
+        return false;
+    }), hits.end());
 }
 
 std::vector<NoteAdd> paintStroke (const std::vector<GridLine>& grid, double qn, double t0, double t1, int pitch,
