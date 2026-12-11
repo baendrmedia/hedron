@@ -313,7 +313,7 @@ public:
             case 32: session.stepSong (+1); break;
             // (not under Stage mode: a sheet would open behind it)
             // (the Set tab first: from another tab its sheet would open out of sight)
-            case 33: if (session.onShowGigCheck && ! session.stageUp) { if (onTab) onTab (0); session.onShowGigCheck (false); } break;
+            case 33: if (session.onShowGigCheck && ! session.stageUp) session.onShowGigCheck (false); break;
             case 34: case cmdSettings: if (session.onShowSetup && ! session.stageUp) { if (onTab) onTab (0); session.onShowSetup(); } break;
             case 35: if (onShowFoot) onShowFoot(); break;
             case 36: session.helixAgain(); break;

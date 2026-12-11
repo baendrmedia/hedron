@@ -639,6 +639,13 @@ EditorContent::EditorContent (HedronProcessor& p)
         if (auto* hooks = lights.appHooks)
         {
             hooks->exportLightShow = [this] { saveShow(); };
+            hooks->showOver = [this] (juce::Component& sheet)
+            {
+                sheetOver = &sheet;
+                addAndMakeVisible (sheet);
+                sheet.toBehind (&crt);          // (under the monitor glass, as the tabs are)
+                placeSheetOver();
+            };
             hooks->importLightShow = [this] { loadShow(); };
         }
     }
@@ -670,16 +677,12 @@ EditorContent::EditorContent (HedronProcessor& p)
     {
         tabs.toBack();   // under the bar's buttons, which sit over its top row
         outLabel.setVisible (false);   // (the state says "Lights" itself)
-        // the Set tab's GIG CHECK goes in the bar, on every tab (a click shows the Set tab with the check)
+        // the Set tab's GIG CHECK goes in the bar, on every tab (a click shows the check over the tab that's up)
         if (setTab != nullptr)
             if (auto* gig = setTab->findChildWithID ("gigCheck"))
             {
                 gigCheck = gig;
                 addAndMakeVisible (*gig);
-                // (from another tab the Set tab's page is out of the window and can't bring itself to the front: the
-                // bar shows it first, then the check opens on it)
-                if (auto* b = dynamic_cast<juce::Button*> (gig))
-                    b->onClick = [this, opens = b->onClick] { setCurrentTab (-1); if (opens) opens(); };
             }
     }
     // the manual starts with the app (its quick start); the plugin opens it at its own chapter
@@ -897,7 +900,7 @@ void EditorContent::changeListenerCallback (juce::ChangeBroadcaster*)
 EditorContent::~EditorContent()
 {
     if (stageUp()) --stageModesUp();   // (the effects come back for the other windows)
-    if (auto* hooks = lights.appHooks) { hooks->exportLightShow = nullptr; hooks->importLightShow = nullptr; }
+    if (auto* hooks = lights.appHooks) { hooks->exportLightShow = nullptr; hooks->importLightShow = nullptr; hooks->showOver = nullptr; }
     if (appStage != nullptr)
     {
         // (the app's hooks point back here)
@@ -1097,6 +1100,12 @@ void EditorContent::layoutOneBar (juce::Rectangle<int> bar)
     master.setBounds (under);
 }
 
+void EditorContent::placeSheetOver()
+{
+    if (sheetOver == nullptr || sheetOver->getParentComponent() != this) return;
+    if (auto* page = tabs.getCurrentContentComponent()) sheetOver->setBounds (getLocalArea (page, page->getLocalBounds()));
+}
+
 void EditorContent::resized()
 {
     auto r = getLocalBounds();
@@ -1108,6 +1117,7 @@ void EditorContent::resized()
         tabs.resized();   // (the tab buttons' place may have changed when the window's size didn't)
         if (stageMode != nullptr) stageMode->setBounds (r);
         if (appStage != nullptr) appStage->setBounds (r);
+        placeSheetOver();
         for (auto* c : std::initializer_list<juce::Component*> { &bpmSource, &bpmLabel }) c->setVisible (false);
         return;
     }

@@ -205,8 +205,10 @@ void runPlayerTests (int& failures)
         auto s = baseSet (dir);
         s.tracks.push_back (audioTrack ("ramp.wav", 0.25, 0.05));
         s.tracks.back().clips[0].rate = 2.0;
+        s.tracks.back().clips[0].keepPitch = false;
         s.tracks.push_back (audioTrack ("ramp.wav", 0.5, 0.2));
         s.tracks.back().clips[0].rate = 0.5;
+        s.tracks.back().clips[0].keepPitch = false;
         s.tracks.push_back (audioTrack ("ramp.wav", 1.0, 0.25));
         s.tracks.back().clips[0].loop = true;
         s.tracks.push_back (audioTrack ("ramp.wav", 1.5, 0.25));
@@ -220,6 +222,76 @@ void runPlayerTests (int& failures)
         APP_CHECK (nearF (r.at (0, 24000 + 9001), 4501.5 / 4800.0, 2.0e-3));
         APP_CHECK (nearF (r.at (0, 48000 + 4800 + 10), 11.0 / 4800.0, 1.0e-6) && nearF (r.at (0, 48000 + 9600 + 2399), 2400.0 / 4800.0, 1.0e-6));
         APP_CHECK (r.at (0, 72000 + 4800 + 10) == 0.0f);   // not looped: silence after the file
+    }
+
+    for (const double rate : { 0.77, 0.846, 1.015, 1.032, 1.342 })
+    {   // faster and slower at its own pitch: a click every half second lands where the beat is, as loud and as short as it
+        // was; a tone stays the tone it was; and after a jump it's the very same sound
+        std::vector<float> clicks ((size_t) (48000 * 14)), tone ((size_t) (48000 * 14));
+        for (int c = 0; c < 28; ++c)
+            for (int i = 0; i < 1920; ++i)                                  // a 40 ms beep at 1760 Hz, hard on
+                clicks[(size_t) (c * 24000 + i)] = 0.8f * (float) (std::cos (juce::MathConstants<double>::twoPi * 1760.0 * i / 48000.0) * std::exp (-i / 500.0));
+        for (size_t i = 0; i < tone.size(); ++i) tone[i] = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 440.0 * (double) i / 48000.0);
+        writeWav (dir.getChildFile ("clicks.wav"), 48000.0, { clicks });
+        writeWav (dir.getChildFile ("tone.wav"), 48000.0, { tone });
+        auto s = baseSet (dir);
+        s.tracks.push_back (audioTrack ("clicks.wav", 0.0, 9.0));
+        s.tracks.back().clips[0].rate = rate;
+        s.tracks.push_back (audioTrack ("tone.wav", 0.0, 9.0));
+        s.tracks.back().clips[0].rate = rate;
+        s.tracks.back().pan = 1.0f;
+        s.tracks[s.tracks.size() - 2].pan = -1.0f;                          // the clicks on the left, the tone on the right
+        TestRig r;
+        r.p.setSet (s);
+        r.p.play();
+        r.seconds (9.0);
+        const float full = 0.8f * std::sqrt (2.0f), half = 0.5f * std::sqrt (2.0f);
+
+        const auto at = r.onsets (0, 2000, full * 0.5f);
+        APP_CHECK ((int) at.size() == (int) std::floor (9.0 * rate / 0.5 - 1.0e-6) + 1);
+        double off = 0.0;
+        for (size_t c = 0; c < at.size(); ++c)
+        {
+            off = std::max (off, std::abs ((double) at[c] - (double) c * 24000.0 / rate) / 48.0);
+            float loud = 0.0f;
+            int64 last = at[c];
+            for (int64 i = at[c]; i < at[c] + 3000 && i < (int64) r.out[0].size(); ++i) { loud = std::max (loud, std::abs (r.at (0, i))); if (std::abs (r.at (0, i)) > full * 0.05f) last = i; }
+            if (at[c] + 3000 < (int64) r.out[0].size()) APP_CHECK (loud > full * 0.9f && loud < full * 1.1f && last - at[c] > 1300 && last - at[c] < 1650);
+        }
+        APP_CHECK (off < 1.5);                                              // ms
+
+        int crossings = 0;
+        float quietest = 9.0f, loudest = 0.0f;
+        for (int64 i = 24001; i < 24000 + 48000 * 8; ++i) if (r.at (1, i - 1) < 0.0f && r.at (1, i) >= 0.0f) ++crossings;
+        for (int64 i = 24000; i + 480 < 24000 + 48000 * 8; i += 480)
+        {
+            float m = 0.0f;
+            for (int64 k = i; k < i + 480; ++k) m = std::max (m, std::abs (r.at (1, k)));
+            quietest = std::min (quietest, m);
+            loudest = std::max (loudest, m);
+        }
+        APP_CHECK (std::abs (crossings / 8.0 - 440.0) < 2.0);
+        APP_CHECK (quietest > half * 0.9f && loudest < half * 1.05f && r.maxStep (1, 24000, 24000 + 48000 * 8) < half * 0.075f);   // (no holes, no clicks in it)
+        std::printf ("player: at %.3f of its speed: clicks off by at most %.2f ms, 440 Hz stays %.1f Hz\n", rate, off, crossings / 8.0);
+
+        TestRig r2;
+        r2.p.setSet (s);
+        r2.p.seek (5.3);
+        r2.p.play();
+        r2.seconds (2.0);
+        float differs = 0.0f;
+        for (int64 i = 4800; i < 96000; ++i) differs = juce::jmax (differs, std::abs (r2.at (0, i) - r.at (0, (int64) (5.3 * 48000) + i)), std::abs (r2.at (1, i) - r.at (1, (int64) (5.3 * 48000) + i)));
+        APP_CHECK (differs < 1.0e-5f);
+
+        // as REAPER with its pitch switched loose: it follows
+        for (auto& t : s.tracks) t.clips[0].keepPitch = false;
+        TestRig r3;
+        r3.p.setSet (s);
+        r3.p.play();
+        r3.seconds (5.0);
+        int loose = 0;
+        for (int64 i = 24001; i < 24000 + 48000 * 4; ++i) if (r3.at (1, i - 1) < 0.0f && r3.at (1, i) >= 0.0f) ++loose;
+        APP_CHECK (std::abs (loose / 4.0 - 440.0 * rate) < 2.0);
     }
 
     {   // a 44.1 kHz file on a 48 kHz device: the same 1 kHz sine, an impulse at its time

@@ -1948,9 +1948,9 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
             if (const auto* spot = f.getProperty ("aimedAt", {}).getArray(); spot != nullptr && spot->size() == 3)
             {
                 fx.aimedAt = true;
-                fx.aimX      = juce::jlimit (-2.0f, 3.0f, (float) (*spot)[0]);
-                fx.aimHeight = juce::jlimit (-1.0f, 8.0f, (float) (*spot)[1]);
-                fx.aimDepth  = juce::jlimit (-0.5f, 4.0f, (float) (*spot)[2]);
+                fx.aimX      = juce::jlimit (-6.0f, 7.0f, (float) (*spot)[0]);
+                fx.aimHeight = juce::jlimit (-12.0f, 16.0f, (float) (*spot)[1]);
+                fx.aimDepth  = juce::jlimit (-4.0f, 7.0f, (float) (*spot)[2]);
             }
             auto cv = f.getProperty ("calibration", {});
             if (cv.isObject())

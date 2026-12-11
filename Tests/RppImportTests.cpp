@@ -428,7 +428,7 @@ void syntheticProject (int& failures, bool windowsLines)
         {
             const auto& c = t->clips[0];    // the selected (second) take
             APP_CHECK (c.file == "Media/two.mp3" && c.name == "second take");
-            APP_CHECK (near (c.position, 1.5) && near (c.length, 10.0) && near (c.offset, 1.0) && near (c.rate, 1.5));
+            APP_CHECK (near (c.position, 1.5) && near (c.length, 10.0) && near (c.offset, 1.0) && near (c.rate, 1.5) && ! c.keepPitch);
             APP_CHECK (near (c.gain, 1.0));   // item 0.5 * take 2
             APP_CHECK (near (c.fadeIn, 0.01) && near (c.fadeOut, 0.5) && c.loop && ! c.muted);
             const auto& g = t->clips[1];

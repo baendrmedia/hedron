@@ -1,0 +1,55 @@
+# PLAY with something wrong (the demo set's made-up devices aren't there): the Gig check comes up over the tab you're on,
+# Play anyway starts the set from there, and the tab stays; its buttons work there too.
+places examples
+demo
+click "Close setup"
+wait 800
+expect problems > 0
+key "F3"
+expect tab contains TIMELINE
+click "PLAY"
+expect tab contains TIMELINE
+expect sheet contains GIG CHECK
+expect visible "Play anyway" = yes
+expect playing = no
+wait 400
+snapshot gigtabs-timeline
+# Esc puts it away, the Timeline is there again
+key "escape"
+expect sheet = none
+expect tab contains TIMELINE
+# the window made another size: it goes along
+click "PLAY"
+expect sheet contains GIG CHECK
+window 1240x800
+wait 400
+snapshot gigtabs-resized
+expect visible "Play anyway" = yes
+click "Play anyway"
+expect sheet = none
+expect playing = yes
+expect tab contains TIMELINE
+click "STOP"
+expect playing = no
+
+# from the Show tab, with the button; another sheet from in it (Setup) comes up there too
+key "F2"
+click "GIG CHECK"
+expect tab contains SHOW
+expect sheet contains GIG CHECK
+click "Close"
+expect sheet = none
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+# on to another tab with it up, and Close there
+key "F4"
+expect visible "Close" = yes
+key "escape"
+expect sheet = none
+# on the Set tab as ever
+key "F1"
+click "GIG CHECK"
+expect tab contains SET
+expect sheet contains GIG CHECK
+key "escape"
+expect sheet = none

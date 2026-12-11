@@ -61,7 +61,8 @@ struct AudioClip
     double position = 0.0;         // project seconds
     double length = 0.0;           // seconds on the timeline
     double offset = 0.0;           // seconds into the file where the clip starts (at rate 1)
-    double rate = 1.0;             // playback rate (pitch follows)
+    double rate = 1.0;             // playback rate: 1.1 = played 10 % faster
+    bool keepPitch = true;         // ... at its own pitch, as REAPER does unless told otherwise; false: the pitch follows
     float gain = 1.0f;             // linear
     double fadeIn = 0.0, fadeOut = 0.0;   // seconds
     bool loop = false;             // the file starts again when the clip is longer than it

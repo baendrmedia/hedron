@@ -148,6 +148,8 @@ private:
     static constexpr int barHeight = 44;
     void layoutOneBar (juce::Rectangle<int> bar);
     bool logoWords = true;                      // the one bar: HEDRON next to the gem (not when the window is narrow)
+    juce::Component::SafePointer<juce::Component> sheetOver;  // a sheet of the Set tab over another tab (AppHooks::showOver)
+    void placeSheetOver();
     juce::Component::SafePointer<juce::Component> gigCheck;   // the Set tab's GIG CHECK button, in the bar
     juce::Rectangle<int> lightsArea;            // the lights' state and brightness in the header (BLACKOUT's banner goes over it)
     void addTabs();

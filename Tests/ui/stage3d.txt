@@ -32,30 +32,101 @@ snapshot stage3d-edit-top
 expect light "Head L" place contains 0.3 m up, behind the drums (guessed)
 mouse click "Lights on stage" 248,176
 expect visible "Head L" = yes
+wait 400
+snapshot stage3d-move-tool
 mouse drag "Lights on stage" 248,176 to 248,346
-expect light "Head L" place contains in the middle of the stage
+expect light "Head L" place lacks behind the drums
 expect light "Head L" place lacks guessed
 snapshot stage3d-moved
 key "cmd + z"
 expect light "Head L" place contains behind the drums (guessed)
 
-# a par from the audience's side: aimed with its ring, then lower with its arrow
-click "Audience"
-expect light "RGBW Par R" place contains 1.7 m up
+# Blender's keys: G, then Y, then a number, Return; and Esc puts it back
+key "g"
+key "y"
+key "-"
+key "2"
+wait 300
+snapshot stage3d-grab
+key "escape"
+expect light "Head L" place contains behind the drums (guessed)
+key "g"
+key "y"
+key "-"
+key "2"
+key "return"
+expect light "Head L" place lacks guessed
+expect light "Head L" place contains x 0.31, 0.3 m up
+key "cmd + z"
+expect light "Head L" place contains behind the drums (guessed)
+
+# a par from the audience's side: turned with R, Z and a number
+key "1"
+expect light "RGBW Par R" place contains 1.7 m up, beside the drums (guessed), facing the audience, pointing 0.0 -0.1 1.0
 mouse click "Lights on stage" 544,321
 expect visible "RGBW Par R" = yes
-wait 400
-snapshot stage3d-handles
-mouse drag "Lights on stage" 683,435 to 300,470
+key "r"
+key "z"
+key "9"
+key "0"
+key "return"
+expect light "RGBW Par R" place contains pointing 1.0 -0.1 0.0
+key "cmd + z"
+expect light "RGBW Par R" place contains pointing 0.0 -0.1 1.0
+
+# T: it points at what the mouse is over (the singer), until a click
+key "t"
+mouse move "Lights on stage" 318,330
+wait 300
+snapshot stage3d-point-singer
+mouse click "Lights on stage" 318,330
 expect light "RGBW Par R" place contains aimed
-mouse drag "Lights on stage" 544,287 to 544,360
-expect light "RGBW Par R" place lacks 1.7 m up
-expect light "RGBW Par R" place contains x 0.81
+expect light "RGBW Par R" place lacks facing the audience
+key "cmd + z"
+expect light "RGBW Par R" place lacks aimed
+
+# the Point tool: press where it should go; its ring again; Rotate's rings
+click "Point"
+mouse click "Lights on stage" 200,470
+expect light "RGBW Par R" place contains aimed
 wait 400
-snapshot stage3d-aimed
+snapshot stage3d-point-tool
+click "Rotate"
+wait 400
+snapshot stage3d-rotate-tool
+
+# the mirror: the par on the other side lifts as much
+click "Move"
+click "Mirror"
+expect light "RGBW Par L" place contains 1.7 m up
+key "g"
+key "z"
+key "-"
+key "1"
+key "return"
+expect light "RGBW Par R" place contains 0.7 m up
+expect light "RGBW Par L" place contains 0.7 m up
+key "cmd + z"
+expect light "RGBW Par L" place contains 1.7 m up
+click "Mirror"
+
+# a box round the bars and pars on the left picks them; Alt + A none
+mouse drag "Lights on stage" 160,250 to 260,480
+wait 400
+snapshot stage3d-box
+key "a"
+key "alt + a"
+
+# the kit close up (both heads behind it, looked at with the full stop), and back
+mouse click "Lights on stage" 277,406
+mouse click "Lights on stage" 469,406 shift
+key "."
+wait 600
+snapshot stage3d-kit
+key "1"
 
 # the light's menu
-mouse rclick "Lights on stage" 544,394
+mouse rclick "Lights on stage" 544,321
 menu "Put it"
 menu "At the front edge"
 expect light "RGBW Par R" place contains at the front edge
@@ -75,12 +146,29 @@ click "Club"
 expect value "Stage width" ~ 8
 
 # looking round doesn't move a light or lose the selection; double-click goes back
-mouse drag "Lights on stage" 120,600 to 260,560
+mouse drag "Lights on stage" 120,600 to 260,560 alt
 wait 400
 snapshot stage3d-round
 expect light "RGBW Par R" place contains at the front edge
-mouse dblclick "Lights on stage" 120,600
+key "1"
 click "Move lights"
+
+# the flying camera: it goes by itself until another view is picked, the view is turned or a light is moved
+click "Fly"
+expect on "Fly" = yes
+expect on "Audience" = no
+wait 1500
+snapshot stage3d-fly
+wait 6000
+snapshot stage3d-fly-later
+mouse drag "Lights on stage" 120,600 to 200,600
+expect on "Fly" = no
+click "Fly"
+expect on "Fly" = yes
+click "Side"
+expect on "Fly" = no
+expect on "Side" = yes
+click "Audience"
 
 # the other stage views have it too, and 2D again
 key "F3"

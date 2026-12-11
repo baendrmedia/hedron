@@ -1334,8 +1334,14 @@ void SetPage::open (std::unique_ptr<Sheet> s)
             else if (what.startsWith ("levels:")) safe->open (makeSongLevelsSheet (safe->session, what.fromFirstOccurrenceOf (":", false, false).getIntValue()));
         });
     };
-    addAndMakeVisible (*sheet);
-    sheet->setBounds (getLocalBounds());
+    // another tab is up (this page is out of the window): over that one, so nobody has to change tabs for it
+    if (auto* hooks = session.processor.appHooks; hooks != nullptr && hooks->showOver && findParentComponentOfClass<juce::TabbedComponent>() == nullptr)
+        hooks->showOver (*sheet);
+    else
+    {
+        addAndMakeVisible (*sheet);
+        sheet->setBounds (getLocalBounds());
+    }
     sheet->grabKeyboardFocus();
 }
 
@@ -1927,7 +1933,7 @@ void SetPage::resized()
         metersSetup.setVisible (shownOutputCount (session) == 0 && there);
         metersSetup.setBounds (p.getX(), p.getY() + 44, 130, 30);
     }
-    if (sheet != nullptr) sheet->setBounds (getLocalBounds());
+    if (sheet != nullptr && sheet->getParentComponent() == this) sheet->setBounds (getLocalBounds());
 }
 
 bool SetPage::keyPressed (const juce::KeyPress& k)

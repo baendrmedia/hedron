@@ -21,7 +21,9 @@ inline V3 cross (V3 a, V3 b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x *
 inline float length (V3 a) { return std::sqrt (dot (a, a)); }
 inline V3 norm (V3 a) { const float l = length (a); return l > 1.0e-6f ? a * (1.0f / l) : V3 { 0.0f, 1.0f, 0.0f }; }
 
-struct Vertex { float px, py, pz, nx, ny, nz, r, g, b, glow; };
+/** glow: how much of its colour it shows without any light. gloss 0..1: matt to chrome. logo 1: the logo (Picture::logo)
+    lies over its colour at u, v (0..1; nothing outside). */
+struct Vertex { float px, py, pz, nx, ny, nz, r, g, b, glow, u = 0.0f, v = 0.0f, gloss = 0.0f, logo = 0.0f; };
 
 /** A light's beam. Metres: x to the audience's right, y up from the stage, z towards the audience (0 = the stage's
     front edge). shaft: how much of the beam shows in the air (0: only what it lands on). */
@@ -37,6 +39,10 @@ struct Picture
     float haze = 0.5f;                       // 0..1
     float flare = 1.0f;                      // the glow round a lamp
     V3 background;                           // linear colour
+    float workLight = 0.0f;                  // 0..1: the room lit to see what you're doing while lights are moved
+    /** The band's logo: 8-bit R, G, B, A, not premultiplied. version: another number when it's another picture. */
+    struct Logo { std::vector<uint8_t> rgba; int width = 0, height = 0, version = 0; };
+    const Logo* logo = nullptr;
 };
 
 /** Draws the 3D stage on the graphics chip, off-screen: the caller gets a picture and paints it like any other, so

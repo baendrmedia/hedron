@@ -1,5 +1,9 @@
 #include "Stage3D.h"
+#include "BandFigures.h"
 #include "LookPreview.h"
+
+#include <algorithm>
+#include <tuple>
 
 namespace sl::stage3d
 {
@@ -43,7 +47,7 @@ static V3 fixedDirection (const Fixture& f, const FixtureType& t, Size s)
 {
     const V3 place = placeOf (f, t, s);
     if (f.aimedAt)
-        if (const V3 d = V3 { xOf (f.aimX, s), f.aimHeight, zOf (f.aimDepth, s) } - place; length (d) > 0.05f) return norm (d);
+        if (const V3 d = V3 { xOf (f.aimX, s), f.aimHeight, zOf (f.aimDepth, s) } - place; length (d) > 0.02f) return norm (d);
     const V3 base = bodyAxis (f);
     if (f.faceAudience) return norm ({ base.x * 0.5f, -0.10f, 1.0f });
     if (f.faceBand) return norm ({ base.x, 0.15f, -1.0f });
@@ -77,6 +81,8 @@ static V3 landing (V3 from, V3 dir, Size s)
     return from + dir * juce::jmax (0.3f, t);
 }
 
+V3 landingOf (const Fixture& f, const FixtureType& t, Size s) { return landing (placeOf (f, t, s), fixedDirection (f, t, s), s); }
+
 V3 spotOf (const Fixture& f, const FixtureType& t, Size s)
 {
     if (f.aimedAt) return { xOf (f.aimX, s), f.aimHeight, zOf (f.aimDepth, s) };
@@ -96,6 +102,102 @@ void aimAt (Fixture& f, const FixtureType& t, V3 spot, Size s)
 }
 
 //==============================================================================
+// editing
+
+bool isHead (const FixtureType& t) { return t.indexOfKind (ChannelKind::Pan) >= 0 || t.indexOfKind (ChannelKind::Tilt) >= 0; }
+
+V3 axisVector (Axis a) { return a == Axis::X ? V3 { 1, 0, 0 } : a == Axis::Y ? V3 { 0, 0, -1 } : V3 { 0, 1, 0 }; }
+
+V3 turned (V3 v, V3 axis, float degrees)
+{
+    const V3 k = norm (axis);
+    const float a = juce::degreesToRadians (degrees), c = std::cos (a), s = std::sin (a);
+    return v * c + cross (k, v) * s + k * (dot (k, v) * (1.0f - c));
+}
+
+V3 directionOf (const Fixture& f, const FixtureType& t, Size s) { return fixedDirection (f, t, s); }
+
+void setDirection (Fixture& f, const FixtureType& t, V3 direction, Size s)
+{
+    aimAt (f, t, placeOf (f, t, s) + norm (direction) * 3.0f, s);
+}
+
+void moveBy (Fixture& f, const FixtureType& t, V3 by, Size s)
+{
+    const V3 before = placeOf (f, t, s);
+    f.x = juce::jlimit (0.0f, 1.0f, f.x + by.x / s.width);
+    if (std::abs (by.y) > 1.0e-4f) f.y = showYOf (juce::jlimit (0.0f, 3.4f, heightOf (f.y) + by.y));
+    if (std::abs (by.z) > 1.0e-4f || f.depth >= 0.0f) f.depth = juce::jlimit (0.0f, 1.6f, depthOf (f, t) + by.z / s.depth);
+    if (f.aimedAt)
+    {
+        const V3 moved = placeOf (f, t, s) - before;
+        f.aimX += moved.x / s.width;
+        f.aimHeight += moved.y;
+        f.aimDepth += moved.z / s.depth;
+    }
+}
+
+bool turnBy (Fixture& f, const FixtureType& t, V3 axis, float degrees, Size s)
+{
+    const float round = norm (axis).z;                              // how much of the turn is round the line to the audience
+    if (isHead (t))
+    {
+        if (std::abs (round) < 0.3f) return false;
+        f.aim = std::remainder (f.aim + degrees * (round > 0.0f ? 1.0f : -1.0f), 360.0f);
+        return true;
+    }
+    const V3 was = fixedDirection (f, t, s);
+    if (t.shape == FixtureShape::Bar || t.shape == FixtureShape::Strobe)
+    {
+        const float a = juce::degreesToRadians (f.rotation);
+        const V3 along = turned ({ std::cos (a), -std::sin (a), 0.0f }, axis, degrees);
+        if (std::abs (along.x) + std::abs (along.y) > 0.2f)
+        {
+            float r = juce::radiansToDegrees (std::atan2 (-along.y, along.x));
+            while (r > 90.0f) r -= 180.0f;
+            while (r < -90.0f) r += 180.0f;
+            f.rotation = r;
+        }
+    }
+    setDirection (f, t, turned (was, axis, degrees), s);
+    return true;
+}
+
+static auto placeFields (const Fixture& f)
+{
+    return std::tie (f.x, f.y, f.depth, f.aim, f.rotation, f.beamWidth, f.faceAudience, f.faceBand, f.onStand, f.behindDrums, f.aimedAt, f.aimX, f.aimHeight, f.aimDepth);
+}
+bool samePlace (const Fixture& a, const Fixture& b) { return placeFields (a) == placeFields (b); }
+void copyPlace (Fixture& to, const Fixture& from)
+{
+    std::tie (to.x, to.y, to.depth, to.aim, to.rotation, to.beamWidth, to.faceAudience, to.faceBand, to.onStand, to.behindDrums, to.aimedAt, to.aimX, to.aimHeight, to.aimDepth) = placeFields (from);
+}
+
+int partnerOf (const Show& show, int light)
+{
+    if (! juce::isPositiveAndBelow (light, (int) show.fixtures.size())) return -1;
+    const auto& f = show.fixtures[(size_t) light];
+    if (std::abs (f.x - 0.5f) < 0.02f) return -1;
+    for (int i = 0; i < (int) show.fixtures.size(); ++i)
+    {
+        const auto& o = show.fixtures[(size_t) i];
+        if (i == light || o.typeIndex != f.typeIndex) continue;
+        const auto* t = show.typeOf (o);
+        if (t != nullptr && std::abs (o.x - (1.0f - f.x)) < 0.03f && std::abs (o.y - f.y) < 0.03f && std::abs (depthOf (o, *t) - depthOf (f, *t)) < 0.05f) return i;
+    }
+    return -1;
+}
+
+void mirrorPlace (Fixture& to, const Fixture& from)
+{
+    copyPlace (to, from);
+    to.x = 1.0f - from.x;
+    to.aim = -from.aim;
+    to.rotation = -from.rotation;
+    to.aimX = 1.0f - from.aimX;
+}
+
+//==============================================================================
 static V3 linear (juce::Colour c)
 {
     return { std::pow (c.getFloatRed(), 2.2f), std::pow (c.getFloatGreen(), 2.2f), std::pow (c.getFloatBlue(), 2.2f) };
@@ -106,14 +208,14 @@ namespace
 struct Mesh
 {
     std::vector<Vertex>& out;
-    float r = 0.5f, g = 0.5f, b = 0.5f, glow = 0.0f;
+    float r = 0.5f, g = 0.5f, b = 0.5f, glow = 0.0f, gloss = 0.0f;
 
-    void colour (float R, float G, float B, float light = 0.0f) { r = R; g = G; b = B; glow = light; }
+    void colour (float R, float G, float B, float light = 0.0f, float shine = 0.0f) { r = R; g = G; b = B; glow = light; gloss = shine; }
     void colour (V3 c, float light = 0.0f) { colour (c.x, c.y, c.z, light); }
     void tri (V3 a, V3 c, V3 d, V3 na, V3 nc, V3 nd)
     {
         for (const auto& [p, n] : { std::pair (a, na), std::pair (c, nc), std::pair (d, nd) })
-            out.push_back ({ p.x, p.y, p.z, n.x, n.y, n.z, r, g, b, glow });
+            out.push_back ({ p.x, p.y, p.z, n.x, n.y, n.z, r, g, b, glow, 0.0f, 0.0f, gloss, 0.0f });
     }
     void quad (V3 a, V3 c, V3 d, V3 e)
     {
@@ -146,6 +248,43 @@ struct Mesh
             tri (c, c + e0 * r1, c + e1 * r1, ax, ax, ax);
         }
     }
+    /** Turned on a lathe: a profile of (radius, how far along the axis) pairs round the axis. */
+    void lathe (V3 at, V3 axis, std::initializer_list<std::pair<float, float>> profile, int n = 28)
+    {
+        const V3 ax = norm (axis), u = norm (std::abs (ax.y) < 0.95f ? cross (ax, { 0, 1, 0 }) : cross (ax, { 1, 0, 0 })), w = cross (ax, u);
+        for (auto p = profile.begin(); std::next (p) != profile.end(); ++p)
+        {
+            const auto [r0, h0] = *p;
+            const auto [r1, h1] = *std::next (p);
+            const float dr = r1 - r0, dh = h1 - h0, len = juce::jmax (1.0e-5f, std::sqrt (dr * dr + dh * dh));
+            for (int i = 0; i < n; ++i)
+            {
+                const float t0 = juce::MathConstants<float>::twoPi * (float) i / (float) n, t1 = juce::MathConstants<float>::twoPi * (float) (i + 1) / (float) n;
+                const V3 e0 = u * std::cos (t0) + w * std::sin (t0), e1 = u * std::cos (t1) + w * std::sin (t1);
+                const V3 n0 = e0 * (dh / len) - ax * (dr / len), n1 = e1 * (dh / len) - ax * (dr / len);
+                const V3 a = at + ax * h0, b2 = at + ax * h1;
+                if (r1 > 1.0e-5f) tri (a + e0 * r0, b2 + e0 * r1, b2 + e1 * r1, n0, n0, n1);
+                if (r0 > 1.0e-5f) tri (a + e0 * r0, b2 + e1 * r1, a + e1 * r0, n0, n1, n1);
+            }
+        }
+    }
+    /** A round skin facing `axis` with the logo on it, `wide` x `high` (u, v over that much of it, v down). */
+    void logoDisc (V3 at, V3 axis, V3 across, float radius, float wide, float high, int n = 48)
+    {
+        const V3 up = norm (cross (axis, across));
+        auto put = [&] (V3 p)
+        {
+            const V3 d = p - at;
+            out.push_back ({ p.x, p.y, p.z, axis.x, axis.y, axis.z, r, g, b, glow, 0.5f + dot (d, across) / wide, 0.5f - dot (d, up) / high, gloss, 1.0f });
+        };
+        for (int i = 0; i < n; ++i)
+        {
+            const float t0 = juce::MathConstants<float>::twoPi * (float) i / (float) n, t1 = juce::MathConstants<float>::twoPi * (float) (i + 1) / (float) n;
+            put (at);
+            put (at + across * (radius * std::cos (t0)) + up * (radius * std::sin (t0)));
+            put (at + across * (radius * std::cos (t1)) + up * (radius * std::sin (t1)));
+        }
+    }
     void ball (V3 c, V3 s, int n = 12)
     {
         auto p = [&] (int i, int j)
@@ -164,7 +303,7 @@ struct Mesh
     }
 };
 
-enum class Plays { Mic, Guitar, Drums };
+enum class Plays { Mic, Guitar, Bass, Drums };
 
 void person (Mesh& m, V3 at, Plays what)
 {
@@ -196,32 +335,181 @@ void person (Mesh& m, V3 at, Plays what)
     }
 }
 
-/** The kit from the audience: a right-handed drummer's hi-hat and snare on the right (side = 1), as in the front view. */
-void drumKit (Mesh& m, V3 c, float side)
+/** The kit from the audience: a right-handed drummer's hi-hat and snare on the right (side = 1), as in the front view.
+    A 22" kick with a black front skin (the band's logo on it, `logoShape` its width over its height), two rack toms, a
+    floor tom, a snare, hi-hat, two crashes and a ride. */
+void drumKit (Mesh& m, V3 c, float side, float logoShape)
 {
     auto at = [&] (float x, float y, float z) { return c + V3 { x * side, y, z }; };
-    auto drum = [&] (V3 a, V3 b, float r)
+    auto chrome = [&] { m.colour (0.42f, 0.42f, 0.44f, 0.0f, 0.95f); };
+    auto steel = [&] { m.colour (0.10f, 0.10f, 0.11f, 0.0f, 0.5f); };
+    auto shell = [&] { m.colour (0.020f, 0.018f, 0.020f, 0.0f, 0.65f); };                 // black lacquer
+
+    // a drum from `bottom` along `axis`: the shell, a hoop and a skin at either end, lugs and rods round it
+    auto drum = [&] (V3 bottom, V3 axis, float radius, float deep, int lugs, bool top = true)
     {
-        m.colour (0.20f, 0.06f, 0.06f);
-        m.tube (a, b, r, r, 24, false);
-        const V3 ax = norm (b - a);
-        m.colour (0.62f, 0.62f, 0.60f);
-        m.tube (b, b + ax * 0.012f, r, r, 24);
-        m.tube (a, a - ax * 0.012f, r, r, 24);
+        axis = norm (axis);
+        const V3 end = bottom + axis * deep;
+        shell();
+        m.lathe (bottom, axis, { { radius, 0.0f }, { radius, deep } }, 36);
+        chrome();
+        for (const float h : { -0.012f, deep - 0.016f })
+            m.lathe (bottom + axis * h, axis, { { radius + 0.004f, 0.0f }, { radius + 0.013f, 0.002f }, { radius + 0.013f, 0.026f }, { radius + 0.004f, 0.028f } }, 36);
+        const V3 u = norm (std::abs (axis.y) < 0.95f ? cross (axis, { 0, 1, 0 }) : cross (axis, { 1, 0, 0 })), w = cross (axis, u);
+        for (int i = 0; i < lugs; ++i)
+        {
+            const float a = juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / (float) lugs;
+            const V3 e = u * std::cos (a) + w * std::sin (a);
+            m.tube (bottom + e * (radius + 0.012f), end + e * (radius + 0.012f), 0.0032f, 0.0032f, 5, false);
+            m.tube (bottom + e * (radius + 0.009f) + axis * (deep * 0.36f), bottom + e * (radius + 0.009f) + axis * (deep * 0.64f), 0.011f, 0.011f, 7);
+        }
+        m.colour (0.60f, 0.59f, 0.56f, 0.0f, 0.10f);                                        // coated white skins
+        if (top) m.lathe (end, axis, { { radius, 0.004f }, { 0.0f, 0.004f } }, 32);
+        m.lathe (bottom, axis, { { radius, -0.004f }, { 0.0f, -0.004f } }, 32);
     };
-    drum (at (0, 0.31f, 0.10f), at (0, 0.31f, 0.58f), 0.30f);                 // kick
-    drum (at (-0.22f, 0.66f, 0.20f), at (-0.24f, 0.88f, 0.14f), 0.17f);       // toms
-    drum (at (0.22f, 0.66f, 0.20f), at (0.24f, 0.88f, 0.14f), 0.16f);
-    drum (at (-0.62f, 0.30f, -0.10f), at (-0.62f, 0.64f, -0.10f), 0.21f);     // floor tom
-    drum (at (0.46f, 0.55f, -0.10f), at (0.46f, 0.69f, -0.10f), 0.18f);       // snare
-    for (const auto& y : { V3 { 0.82f, 0.88f, -0.02f }, V3 { 0.60f, 1.32f, 0.22f }, V3 { -0.70f, 1.22f, 0.10f }, V3 { -0.40f, 1.40f, 0.24f } })
+    auto tripod = [&] (V3 foot, float spread)
     {
-        const V3 top = at (y.x, y.y, y.z);
-        m.colour (0.25f, 0.25f, 0.27f);
-        m.tube ({ top.x, 0, top.z }, top, 0.012f, 0.012f, 6);
-        m.colour (0.62f, 0.50f, 0.22f);
-        m.tube (top, top + V3 { 0, 0.02f, 0.006f }, 0.22f, 0.03f, 20);
+        chrome();
+        for (int leg = 0; leg < 3; ++leg)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) leg / 3.0f + 0.4f;
+            const V3 out { spread * std::sin (a), 0.0f, spread * std::cos (a) };
+            m.tube (foot + V3 { 0, spread * 0.95f, 0 }, foot + out + V3 { 0, 0.012f, 0 }, 0.009f, 0.009f, 6);
+            m.tube (foot + V3 { 0, spread * 0.30f, 0 }, foot + out * 0.62f + V3 { 0, spread * 0.36f, 0 }, 0.007f, 0.007f, 5);
+            m.colour (0.02f, 0.02f, 0.02f);
+            m.ball (foot + out + V3 { 0, 0.012f, 0 }, { 0.016f, 0.012f, 0.016f }, 6);
+            chrome();
+        }
+    };
+    auto cymbal = [&] (V3 p, V3 axis, float radius)
+    {
+        m.colour (0.56f, 0.42f, 0.14f, 0.0f, 0.75f);
+        const float bow = radius * 0.11f;
+        m.lathe (p, axis, { { 0.010f, 0.030f }, { radius * 0.13f, 0.022f }, { radius * 0.20f, 0.004f }, { radius * 0.60f, -bow * 0.42f }, { radius, -bow }, { radius, -bow - 0.002f },
+                            { radius * 0.60f, -bow * 0.42f - 0.004f }, { radius * 0.20f, 0.0f }, { radius * 0.13f, 0.018f } }, 40);
+        m.colour (0.03f, 0.03f, 0.03f);
+        m.tube (p + norm (axis) * 0.026f, p + norm (axis) * 0.048f, 0.017f, 0.015f, 10);
+    };
+    auto boomStand = [&] (V3 foot, V3 top, V3 lean)
+    {
+        const V3 elbow { foot.x, top.y - 0.16f, foot.z };
+        tripod (foot, 0.27f);
+        m.tube (foot + V3 { 0, 0.05f, 0 }, { foot.x, elbow.y * 0.62f, foot.z }, 0.014f, 0.014f, 9);
+        m.tube ({ foot.x, elbow.y * 0.62f, foot.z }, elbow, 0.0105f, 0.0105f, 9);
+        m.tube (elbow + (elbow - top) * 0.35f, top, 0.0085f, 0.0085f, 8);
+        m.ball (elbow, { 0.024f, 0.028f, 0.024f }, 8);
+        m.tube (top, top + norm (lean) * 0.05f, 0.005f, 0.005f, 6);
+    };
+
+    // the kick: 22" by 18", its front to the audience
+    const float R = 0.285f, floorUp = 0.025f, front = 0.56f, deep = 0.44f;
+    const V3 kick = at (0, R + floorUp, front), fwd { 0, 0, 1 };
+    shell();
+    m.lathe (kick - fwd * deep, fwd, { { R, 0.0f }, { R, deep } }, 48);
+    for (const float h : { -deep - 0.01f, -0.035f })                                        // wooden hoops, black with a chrome edge
+    {
+        m.colour (0.015f, 0.015f, 0.016f, 0.0f, 0.55f);
+        m.lathe (kick + fwd * h, fwd, { { R, 0.0f }, { R + 0.018f, 0.0f }, { R + 0.018f, 0.045f }, { R - 0.006f, 0.045f } }, 48);
     }
+    chrome();
+    m.lathe (kick + fwd * 0.010f, fwd, { { R - 0.008f, 0.0f }, { R - 0.004f, 0.004f }, { R + 0.002f, 0.0f } }, 48);
+    for (int i = 0; i < 8; ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * ((float) i + 0.5f) / 8.0f;
+        const V3 e { std::cos (a), std::sin (a), 0 };
+        chrome();
+        m.tube (kick + e * (R + 0.022f) - fwd * 0.05f, kick + e * (R + 0.022f) + fwd * 0.016f, 0.0045f, 0.0045f, 6);
+        m.box (kick + e * (R + 0.020f) + fwd * 0.004f, { 0.034f, 0.034f, 0.020f });            // the claws
+        m.tube (kick + e * (R + 0.010f) - fwd * 0.18f, kick + e * (R + 0.010f) - fwd * 0.26f, 0.013f, 0.013f, 8);
+    }
+    for (float s : { -1.0f, 1.0f })                                                           // its spurs
+        m.tube (kick + V3 { s * R * 0.80f, -R * 0.52f, -0.10f }, { kick.x + s * (R + 0.11f), 0.01f, kick.z + 0.03f }, 0.009f, 0.007f, 7);
+    m.colour (0.010f, 0.010f, 0.011f, 0.0f, 0.28f);                                           // the black front skin
+    const float within = (R - 0.012f) * 2.0f * 0.80f / std::sqrt (1.0f + 1.0f / (logoShape * logoShape));   // (its corners inside the hoop)
+    m.logoDisc (kick + fwd * 0.004f, fwd, { 1, 0, 0 }, R - 0.004f, within, within / logoShape);
+    m.colour (0.60f, 0.59f, 0.56f, 0.0f, 0.1f);
+    m.lathe (kick - fwd * (deep + 0.002f), fwd, { { R, 0.0f }, { 0.0f, 0.0f } }, 32);
+
+    // the toms, leaning to the drummer, on a post out of the kick
+    steel();
+    m.tube (kick + V3 { 0, R * 0.9f, -0.22f }, kick + V3 { 0, R + 0.20f, -0.24f }, 0.016f, 0.016f, 9);
+    for (float s : { -1.0f, 1.0f })
+    {
+        const float r = s < 0 ? 0.152f : 0.127f;                                              // 12" and 10"
+        const V3 lean = norm ({ -s * 0.12f * side, 1.0f, -0.34f }), low = at (s * 0.19f, 0.68f, 0.30f);
+        chrome();
+        m.tube (kick + V3 { 0, R + 0.17f, -0.24f }, low + lean * 0.10f, 0.010f, 0.010f, 7);
+        drum (low, lean, r, s < 0 ? 0.20f : 0.18f, 6);
+    }
+    // the floor tom, 16", on three legs
+    {
+        const V3 low = at (-0.66f, 0.28f, -0.06f);
+        drum (low, { 0, 1, 0 }, 0.203f, 0.36f, 8);
+        chrome();
+        for (int i = 0; i < 3; ++i)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) i / 3.0f + 0.7f;
+            const V3 e { std::cos (a), 0, std::sin (a) };
+            m.tube (low + e * 0.222f + V3 { 0, 0.22f, 0 }, low + e * 0.222f + V3 { 0, -0.15f, 0 }, 0.007f, 0.007f, 6);
+            m.tube (low + e * 0.222f + V3 { 0, -0.15f, 0 }, { low.x + e.x * 0.25f, 0.012f, low.z + e.z * 0.25f }, 0.007f, 0.010f, 6);
+        }
+    }
+    // the snare, 14", on its stand
+    {
+        const V3 low = at (0.37f, 0.60f, -0.02f);
+        tripod ({ low.x, 0, low.z }, 0.22f);
+        m.tube ({ low.x, 0.05f, low.z }, low - V3 { 0, 0.05f, 0 }, 0.012f, 0.012f, 8);
+        for (int i = 0; i < 3; ++i)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) i / 3.0f;
+            m.tube (low - V3 { 0, 0.06f, 0 }, low + V3 { 0.185f * std::cos (a), 0.03f, 0.185f * std::sin (a) }, 0.007f, 0.007f, 6);
+        }
+        drum (low, { 0, 1, -0.06f }, 0.178f, 0.14f, 8);
+    }
+    // the hi-hat
+    {
+        const V3 p = at (0.70f, 0.90f, 0.02f);
+        tripod ({ p.x, 0, p.z }, 0.24f);
+        m.tube ({ p.x, 0.05f, p.z }, p + V3 { 0, -0.02f, 0 }, 0.012f, 0.010f, 8);
+        m.tube (p, p + V3 { 0, 0.20f, 0 }, 0.004f, 0.004f, 6);
+        cymbal (p, { 0, -1, 0 }, 0.178f);
+        cymbal (p + V3 { 0, 0.035f, 0 }, { 0, 1, 0 }, 0.178f);
+    }
+    // two crashes and the ride, tipped to the drummer
+    const struct { float x, y, z, footX, footZ, radius, tip; } cymbals[] = { { 0.56f, 1.30f, 0.22f, 0.86f, 0.36f, 0.215f, -0.20f }, { -0.42f, 1.34f, 0.26f, -0.66f, 0.46f, 0.23f, 0.18f },
+                                                                             { -0.82f, 1.06f, 0.16f, -1.02f, 0.30f, 0.265f, 0.24f } };
+    for (const auto& y : cymbals)
+    {
+        const V3 lean = norm ({ y.tip * side, 1.0f, -0.30f }), p = at (y.x, y.y, y.z);
+        boomStand (at (y.footX, 0, y.footZ), p, lean);
+        cymbal (p, lean, y.radius);
+    }
+    // the drummer's stool, and a kick pedal's beater would be out of sight
+    {
+        const V3 p = at (0.10f, 0.02f, -0.37f);
+        tripod (p - V3 { 0, 0.02f, 0 }, 0.20f);
+        m.tube (p + V3 { 0, 0.04f, 0 }, p + V3 { 0, 0.46f, 0 }, 0.016f, 0.016f, 9);
+        m.colour (0.02f, 0.02f, 0.022f, 0.0f, 0.15f);
+        m.lathe (p + V3 { 0, 0.45f, 0 }, { 0, 1, 0 }, { { 0.0f, 0.0f }, { 0.155f, 0.0f }, { 0.17f, 0.03f }, { 0.155f, 0.07f }, { 0.0f, 0.075f } }, 24);
+    }
+}
+} // namespace
+
+namespace
+{
+struct BandPlace { V3 at; Plays plays; const char* name; };
+std::vector<BandPlace> bandPlaces (const VisualSettings& vs, Size s)
+{
+    const V3 kit { xOf (vs.drumX, s), 0, zOf (kKitDepth, s) };
+    const float x = juce::jmin (1.6f, s.width * 0.18f);
+    std::vector<BandPlace> b;
+    const bool playing = BandFigures::get().there();         // (the ones that play: the drummer's feet at the pedals)
+    if (vs.showDrums) b.push_back ({ kit + V3 { 0.0f, 0, playing ? -0.36f : -0.52f }, Plays::Drums, "the drummer" });
+    // (the singer to the side: the logo on the kick shows; one that plays walks a metre to the right and back)
+    b.push_back ({ { (playing ? -0.62f : -0.40f) * x, 0, zOf (0.78f, s) }, Plays::Mic, "the singer" });
+    b.push_back ({ { -1.25f * x, 0, zOf (0.66f, s) }, Plays::Guitar, "the guitarist" });
+    b.push_back ({ { x, 0, zOf (0.66f, s) }, Plays::Bass, "the bass player" });
+    return b;
 }
 } // namespace
 
@@ -257,22 +545,27 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
     m.colour (0.06f, 0.055f, 0.055f);
     for (float x : { -W, W }) m.quad ({ x, -0.7f, -D }, { x, -0.7f, 0 }, { x, 0, 0 }, { x, 0, -D });
     m.colour (linear (vs.background) * 2.0f + V3 { 0.11f, 0.105f, 0.11f });
-    m.quad ({ -W - 20.0f, -0.7f, -D }, { W + 20.0f, -0.7f, -D }, { W + 20.0f, 12, -D }, { -W - 20.0f, 12, -D });   // (past the picture's edges)
+    m.quad ({ -W - 50.0f, -0.7f, -D }, { W + 50.0f, -0.7f, -D }, { W + 50.0f, 14, -D }, { -W - 50.0f, 14, -D });   // (past the picture's edges)
 
     if (vs.showDrums)
     {
+        // (the kit is made once: it's most of the picture, and it stands still)
         const V3 kit { xOf (vs.drumX, s), 0, zOf (kKitDepth, s) };
-        const float k = vs.drumLeftHanded ? -1.0f : 1.0f;
-        drumKit (m, kit, k);
-        if (vs.showBand) person (m, kit + V3 { 0.05f * k, 0, -0.38f }, Plays::Drums);
+        const float shape = scene.logo.width > 0 && scene.logo.height > 0 ? juce::jlimit (0.25f, 4.0f, (float) scene.logo.width / (float) scene.logo.height) : 1.0f;
+        const std::array<float, 4> key { kit.x, kit.z, vs.drumLeftHanded ? -1.0f : 1.0f, shape };
+        if (scene.kit.empty() || key != scene.kitKey)
+        {
+            scene.kitKey = key;
+            scene.kit.clear();
+            Mesh k { scene.kit };
+            drumKit (k, kit, key[2], shape);
+        }
     }
+    scene.showKit = vs.showDrums;
+    pic.logo = scene.logo.rgba.empty() ? nullptr : &scene.logo;
+    scene.band.clear();
     if (vs.showBand)
-    {
-        const float x = juce::jmin (1.6f, s.width * 0.18f);
-        person (m, { 0, 0, zOf (0.76f, s) }, Plays::Mic);
-        person (m, { -x, 0, zOf (0.66f, s) }, Plays::Guitar);
-        person (m, { x, 0, zOf (0.66f, s) }, Plays::Guitar);
-    }
+        for (const auto& b : bandPlaces (vs, s)) scene.band.push_back ({ (int) b.plays, b.at, b.plays == Plays::Drums && vs.drumLeftHanded });
 
     std::vector<V3> trusses;         // x unused: how high and how deep
     const V3 metal { 0.10f, 0.10f, 0.11f };
@@ -324,10 +617,10 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
             case FixtureShape::Bar:
             case FixtureShape::Strobe:
             {
-                const bool upright = std::abs (std::sin (juce::degreesToRadians (f.rotation))) > 0.7f;
-                const float len = (t->shape == FixtureShape::Bar ? 1.0f : 0.45f) * size;
-                const V3 along = upright ? V3 { 0, 1, 0 } : V3 { 1, 0, 0 };
-                const V3 c = upright && place.y < len * 0.5f + 0.05f ? V3 { place.x, len * 0.5f + 0.05f, place.z } : place;
+                const float len = (t->shape == FixtureShape::Bar ? 1.0f : 0.45f) * size, turn = juce::degreesToRadians (f.rotation);
+                const V3 along { std::cos (turn), -std::sin (turn), 0.0f };
+                const float reachDown = std::abs (along.y) * len * 0.5f + 0.05f;            // (none of it under the floor)
+                const V3 c { place.x, juce::jmax (place.y, reachDown), place.z };
                 m.tube (c - along * (len * 0.5f) - dir * 0.05f, c + along * (len * 0.5f) - dir * 0.05f, 0.05f, 0.05f, 10);
                 m.colour (colour, 1.6f * lit);
                 m.tube (c - along * (len * 0.49f), c + along * (len * 0.49f), 0.026f, 0.026f, 8);
@@ -398,6 +691,70 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
         }
 }
 
+Picture::Logo logoFor (const juce::Image& image, int version)
+{
+    Picture::Logo l;
+    if (! image.isValid()) return l;
+    l.width = image.getWidth();
+    l.height = image.getHeight();
+    l.version = version;
+    l.rgba.resize ((size_t) l.width * (size_t) l.height * 4);
+    const juce::Image::BitmapData d (image, juce::Image::BitmapData::readOnly);
+    double light = 0.0, weight = 0.0;
+    bool clear = false;                       // some of it is see-through
+    for (int y = 0; y < l.height; ++y)
+        for (int x = 0; x < l.width; ++x)
+        {
+            const auto c = d.getPixelColour (x, y);
+            auto* p = l.rgba.data() + ((size_t) y * (size_t) l.width + (size_t) x) * 4;
+            p[0] = c.getRed(); p[1] = c.getGreen(); p[2] = c.getBlue(); p[3] = c.getAlpha();
+            light += c.getPerceivedBrightness() * c.getFloatAlpha();
+            weight += c.getFloatAlpha();
+            clear = clear || c.getAlpha() < 128;
+        }
+    if (clear && weight > 0.0 && light / weight < 0.22)
+        for (size_t i = 0; i + 3 < l.rgba.size(); i += 4) l.rgba[i] = l.rgba[i + 1] = l.rgba[i + 2] = 235;
+    return l;
+}
+
+void finishScene (Scene& scene, double bandSeconds)
+{
+    auto& out = scene.picture.triangles;
+    if (scene.showKit) out.insert (out.end(), scene.kit.begin(), scene.kit.end());
+    const auto& figures = BandFigures::get();
+    Mesh m { out };
+    for (const auto& f : scene.band)
+    {
+        const auto plays = (Plays) f.plays;
+        if (! figures.there()) { person (m, f.at, plays == Plays::Bass ? Plays::Guitar : plays); continue; }
+        const auto clip = plays == Plays::Mic ? BandFigures::Clip::Sing : plays == Plays::Guitar ? BandFigures::Clip::Guitar
+                        : plays == Plays::Bass ? BandFigures::Clip::Bass : BandFigures::Clip::Drums;
+        figures.add (out, clip, bandSeconds, f.at, f.mirrored, {});
+    }
+}
+
+void fly (Look& look, double seconds, float dt)
+{
+    // it starts from any view: the same place, said as turned from the audience's
+    if (look.view == View::Side) { look.yaw += 60.0f; look.pitch += 8.0f; }
+    else if (look.view == View::Top) look.pitch += 75.0f;
+    else if (look.view == View::Drummer) { look.yaw += 174.0f; look.pitch += 7.5f; }
+    look.view = View::Audience;
+    look.yaw = std::remainder (look.yaw, 360.0f);
+
+    const double w = juce::MathConstants<double>::twoPi;
+    Look to;
+    to.yaw = 36.0f * (float) std::sin (w * seconds / 40.0);
+    to.pitch = 3.0f + 3.5f * (float) std::sin (w * seconds / 13.0);
+    to.zoom = 0.78f + 0.10f * (float) std::cos (w * seconds / 19.0);
+    to.pan = { 0.0f, -0.15f, 0.4f };
+    const float near1 = 1.0f - std::exp (-juce::jlimit (0.0f, 0.25f, dt) / 0.9f);
+    look.yaw += (to.yaw - look.yaw) * near1;
+    look.pitch += (to.pitch - look.pitch) * near1;
+    look.zoom += (to.zoom - look.zoom) * near1;
+    look.pan = look.pan + (to.pan - look.pan) * near1;
+}
+
 //==============================================================================
 Camera cameraFor (const Look& look, Size s, float width, float height)
 {
@@ -429,6 +786,7 @@ Camera cameraFor (const Look& look, Size s, float width, float height)
     }
     dist *= juce::jlimit (0.25f, 2.5f, look.zoom);
     const float y = juce::degreesToRadians (yaw), p = juce::degreesToRadians (pitch);
+    target = target + look.pan;
     c.target = target;
     c.eye = target + V3 { std::sin (y) * std::cos (p), std::sin (p), std::cos (y) * std::cos (p) } * dist;
     return c;
@@ -479,6 +837,64 @@ bool Lens::onSurface (juce::Point<float> p, Size s, V3& out) const
     return true;
 }
 
+bool Lens::onPlane (juce::Point<float> p, V3 at, V3 normal, V3& out) const
+{
+    const auto ray = through (p);
+    const float d = dot (ray.dir, normal);
+    if (std::abs (d) < 0.02f) return false;
+    const float t = dot (at - ray.from, normal) / d;
+    if (t < 0.05f || t > 80.0f) return false;
+    out = ray.from + ray.dir * t;
+    return true;
+}
+
+bool Lens::alongLine (juce::Point<float> p, V3 at, V3 direction, float& metres) const
+{
+    // the nearest the line of sight comes to the line
+    const auto ray = through (p);
+    const V3 d = norm (direction), w0 = at - ray.from;
+    const float b = dot (d, ray.dir), den = 1.0f - b * b;
+    if (den < 0.01f) return false;
+    metres = juce::jlimit (-40.0f, 40.0f, (b * dot (ray.dir, w0) - dot (d, w0)) / den);
+    return true;
+}
+
+
+juce::String whatIsAt (const Show& show, const Lens::Ray& ray, V3& out)
+{
+    const auto& vs = show.visual;
+    const auto s = stageSize (vs);
+    float best = 8.0f;
+    juce::String what = "the air";
+    auto take = [&] (float t, const juce::String& name) { if (t > 0.1f && t < best) { best = t; what = name; } };
+    if (ray.dir.y < -0.005f)
+    {
+        const float t = -ray.from.y / ray.dir.y;
+        if (t < 40.0f) { best = 40.0f; take (t, "the floor"); }
+    }
+    if (ray.dir.z < -0.005f && ray.from.z > -s.depth)
+        if (const float t = (-s.depth - ray.from.z) / ray.dir.z; t < 40.0f)
+        {
+            if (what == "the air") best = 40.0f;
+            take (t, "the back wall");
+        }
+    // someone standing there: a post as wide and as high as a person
+    auto post = [&] (V3 at, float radius, float height, const juce::String& name)
+    {
+        const V3 o = ray.from - at;
+        const float a = ray.dir.x * ray.dir.x + ray.dir.z * ray.dir.z, b = o.x * ray.dir.x + o.z * ray.dir.z, c = o.x * o.x + o.z * o.z - radius * radius;
+        const float disc = b * b - a * c;
+        if (a < 1.0e-5f || disc < 0.0f) return;
+        const float t = (-b - std::sqrt (disc)) / a;
+        if (const float y = o.y + ray.dir.y * t; y >= 0.0f && y <= height) take (t, name);
+    };
+    if (vs.showBand)
+        for (const auto& b : bandPlaces (vs, s)) post (b.at, 0.28f, b.plays == Plays::Drums ? 1.45f : 1.8f, b.name);
+    if (vs.showDrums) post ({ xOf (vs.drumX, s), 0, zOf (kKitDepth, s) + 0.1f }, 0.75f, 0.95f, "the drums");
+    out = ray.from + ray.dir * best;
+    return what;
+}
+
 //==============================================================================
 const std::vector<NamedDepth>& namedDepths()
 {
@@ -495,7 +911,7 @@ juce::String depthName (float depth)
     return best->name;
 }
 
-juce::String snapPlace (const Show& show, const std::vector<int>& dragged, float& x, float& depth, Size s, float reach)
+juce::String snapPlace (const Show& show, const std::vector<int>& dragged, float& x, float& depth, Size s, bool across, bool deep, float reach)
 {
     juce::StringArray what;
     // across: opposite another light (where its mirror image would stand), the middle, or in line with another light
@@ -515,8 +931,7 @@ juce::String snapPlace (const Show& show, const std::vector<int>& dragged, float
         tryX (1.0f - f.x, "opposite " + f.name);
         tryX (f.x, "in line with " + f.name);
     }
-    x = toX;
-    if (wordX.isNotEmpty()) what.add (wordX);
+    if (across && wordX.isNotEmpty()) { x = toX; what.add (wordX); }
 
     float bestD = reach / s.depth;
     juce::String wordD;
@@ -532,8 +947,7 @@ juce::String snapPlace (const Show& show, const std::vector<int>& dragged, float
         const float d = depthOf (f, *t);
         if (const float off = std::abs (depth - d); off < bestD) { bestD = off; toD = d; wordD = "level with " + f.name; }
     }
-    depth = toD;
-    if (wordD.isNotEmpty()) what.add (wordD);
+    if (deep && wordD.isNotEmpty()) { depth = toD; what.add (wordD); }
     return what.joinIntoString (", ");
 }
 
@@ -544,10 +958,12 @@ juce::String snapHeight (float& metres, float reach)
     return {};
 }
 
-void settlePlace (Fixture& f, const VisualSettings& vs)
+void settlePlace (Fixture& f, const FixtureType& t, const VisualSettings& vs)
 {
     if (f.depth < 0.0f) return;
     const auto s = stageSize (vs);
+    const V3 pointed = fixedDirection (f, t, s);
+    const juce::ScopeGuard keep { [&] { if (! isHead (t) && length (fixedDirection (f, t, s) - pointed) > 0.02f) setDirection (f, t, pointed, s); } };
     f.behindDrums = f.depth < kKitDepth - 0.05f && std::abs (xOf (f.x, s) - xOf (vs.drumX, s)) < 1.8f;
     if (f.faceBand && f.depth < 0.95f) f.faceBand = false;
 }

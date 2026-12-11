@@ -143,6 +143,7 @@ juce::var clipToVar (const AudioClip& c)
     d->setProperty ("length", c.length);
     d->setProperty ("offset", c.offset);
     d->setProperty ("rate", c.rate);
+    if (! c.keepPitch) d->setProperty ("keepPitch", false);
     d->setProperty ("gain", (double) c.gain);
     d->setProperty ("fadeIn", c.fadeIn);
     d->setProperty ("fadeOut", c.fadeOut);
@@ -160,6 +161,7 @@ AudioClip clipFromVar (const juce::var& v)
     c.length = getOr (v, "length", 0.0);
     c.offset = getOr (v, "offset", 0.0);
     c.rate = getOr (v, "rate", 1.0);
+    c.keepPitch = getOr (v, "keepPitch", true);   // (a set from before: REAPER's own way)
     c.gain = getOr (v, "gain", 1.0f);
     c.fadeIn = getOr (v, "fadeIn", 0.0);
     c.fadeOut = getOr (v, "fadeOut", 0.0);

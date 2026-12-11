@@ -1030,7 +1030,7 @@ juce::String importLineInWords (juce::String line)
     if (track) line = name + ": " + what;
     const char* pairs[][2] = {
         { "the app doesn't", "Hedron changes it with the speed" }, { "the app can't play", "Hedron can't play" }, { "(plays in the app)", "(it plays in Hedron)" },
-        { "the app", "Hedron" }, { "clip(s) with a play rate", "sound(s) sped up or slowed down" }, { "clip(s)", "sound(s)" }, { "audio item(s)", "sound(s)" },
+        { "the app", "Hedron" }, { "clip(s)", "sound(s)" }, { "audio item(s)", "sound(s)" },
         { "MIDI item(s)", "block(s) of MIDI changes" }, { "MIDI items", "MIDI changes" }, { "MIDI event(s)", "MIDI message(s)" },
         { "click-source items", "of REAPER's own clicks" }, { "click-source item(s)", "of REAPER's own clicks" }, { "(click source, video, empty)", "(REAPER's own click, video, empty)" },
         { "item(s)", "sound(s)" }, { "Only in the count-in", "Only to count the song in" } };

@@ -1148,10 +1148,18 @@ struct AppScript::Run final : private juce::Timer
         if (what == "light" && q.size() == 3 && q[2] == "place")
             return s.processor.readShow ([&] (const Show& sh)
             {
+                // (a fixed light's way, right, up and towards the audience: ", pointing 0.0 -0.1 1.0")
+                auto pointing = [&sh] (const Fixture& f, const FixtureType& t) -> juce::String
+                {
+                    if (stage3d::isHead (t)) return {};
+                    const auto d = stage3d::directionOf (f, t, stage3d::stageSize (sh.visual));
+                    auto n = [] (float v) { return juce::String (std::abs (v) < 0.05f ? 0.0f : v, 1); };
+                    return ", pointing " + n (d.x) + " " + n (d.y) + " " + n (d.z);
+                };
                 for (const auto& f : sh.fixtures)
                     if (const auto* t = sh.typeOf (f); t != nullptr && f.name == q[1])
                         return "x " + juce::String (f.x, 2) + ", " + juce::String (stage3d::heightOf (f.y), 1) + " m up, " + stage3d::depthName (stage3d::depthOf (f, *t))
-                               + (f.depth < 0.0f ? " (guessed)" : "") + (f.aimedAt ? ", aimed" : "") + (f.faceAudience ? ", facing the audience" : "");
+                               + (f.depth < 0.0f ? " (guessed)" : "") + (f.aimedAt ? ", aimed" : "") + (f.faceAudience ? ", facing the audience" : "") + pointing (f, *t);
                 return juce::String ("no such light");
             });
         if (what == "light" && q.size() == 3 && (q[2] == "curve" || q[2] == "out"))

@@ -3,6 +3,8 @@
 #include "Model.h"
 #include "StageRenderer.h"
 
+#include <array>
+
 namespace sl::stage3d
 {
 
@@ -34,15 +36,61 @@ V3 directionOf (const Fixture&, const FixtureType&, const DmxFrame&, Size);
 V3 spotOf (const Fixture&, const FixtureType&, Size);
 /** Aims a light that doesn't move at a spot, for both views (its angle in the front view, what it faces). */
 void aimAt (Fixture&, const FixtureType&, V3 spot, Size);
+/** Where the beam of a light that doesn't move meets the floor or the back wall (or 7 m out). */
+V3 landingOf (const Fixture&, const FixtureType&, Size);
+/** Does the show move it (pan, tilt)? Then it can't be aimed here, only mounted. */
+bool isHead (const FixtureType&);
+
+//==============================================================================
+// Editing, Blender's way. Its axes: X across the stage (to the audience's right), Y into it (away from the audience),
+// Z up.
+enum class Axis { X, Y, Z };
+V3 axisVector (Axis);
+/** A direction turned round an axis (degrees, counterclockwise seen from the axis's tip). */
+V3 turned (V3 v, V3 axis, float degrees);
+/** The way a light that doesn't move points. */
+V3 directionOf (const Fixture&, const FixtureType&, Size);
+/** Points it that way (both views). */
+void setDirection (Fixture&, const FixtureType&, V3 direction, Size);
+/** Moves a light by metres; it keeps pointing the same way. */
+void moveBy (Fixture&, const FixtureType&, V3 metres, Size);
+/** Turns a light round an axis through itself. A moving head only has its mounting to turn, round Y (false: that
+    axis does nothing to it). */
+bool turnBy (Fixture&, const FixtureType&, V3 axis, float degrees, Size);
+/** What editing changes about a light: copied from another state of the same light. */
+void copyPlace (Fixture& to, const Fixture& from);
+bool samePlace (const Fixture&, const Fixture&);
+/** The light on the other side of the stage that mirrors this one (the same type, the same height and depth), -1: none. */
+int partnerOf (const Show&, int light);
+/** Puts a light where the mirror image of another one is, pointing the mirrored way. */
+void mirrorPlace (Fixture& to, const Fixture& from);
 
 /** What a frame looks like on stage. places: one per light of the show, where it's drawn. */
-struct Scene { Picture picture; std::vector<V3> places; };
+struct Scene
+{
+    Picture picture;
+    std::vector<V3> places;
+    Picture::Logo logo;                  // the band's, for the kick (empty: none)
+    std::vector<Vertex> kit;             // the drum kit, kept from picture to picture
+    std::array<float, 4> kitKey {};
+    bool showKit = false;
+    /** The band: who stands where. */
+    struct Figure { int plays = 0; V3 at; bool mirrored = false; };
+    std::vector<Figure> band;
+};
+/** A logo for the kick's black skin: its pixels, and a dark one turned light (it couldn't be seen on black). */
+Picture::Logo logoFor (const juce::Image&, int version);
 void buildScene (const Show&, const DmxFrame&, double timeSeconds, Scene&);
+/** Then the rest of the picture, which needs nothing more of the show (so nobody waits for it): the drum kit and the
+    band, `bandSeconds` into what they play. */
+void finishScene (Scene&, double bandSeconds);
 
 //==============================================================================
 enum class View { Audience, Drummer, Side, Top };
 /** The way a view looks, turned by hand: yaw and pitch in degrees on top of the view's own, zoom (1 = the view's). */
-struct Look { View view = View::Audience; float yaw = 0.0f, pitch = 0.0f, zoom = 1.0f; bool turned() const { return yaw != 0.0f || pitch != 0.0f || zoom != 1.0f; } };
+struct Look { View view = View::Audience; float yaw = 0.0f, pitch = 0.0f, zoom = 1.0f; V3 pan {}; };
+/** The flying camera: slowly round the stage and back, `seconds` into it; it glides there from where it is. */
+void fly (Look&, double seconds, float dt);
 /** The camera for a picture that wide and high: the whole stage fits. */
 Camera cameraFor (const Look&, Size, float width, float height);
 
@@ -61,6 +109,13 @@ public:
     bool onFloor (juce::Point<float>, V3& out) const;
     /** Where a point in the picture meets the floor (the audience's too) or the back wall. */
     bool onSurface (juce::Point<float>, Size, V3& out) const;
+    /** Where a point in the picture is on a plane through `at`; false when it looks along it or it's behind. */
+    bool onPlane (juce::Point<float>, V3 at, V3 normal, V3& out) const;
+    /** How far along a line through `at` the point in the picture is (metres); false when it looks along the line. */
+    bool alongLine (juce::Point<float>, V3 at, V3 direction, float& metres) const;
+    V3 forward() const { return f; }
+    V3 right() const { return r; }
+    V3 up() const { return u; }
 
 private:
     V3 eye, f, r, u;
@@ -69,14 +124,18 @@ private:
 
 /** A dragged light clicks into place: x and depth near a place that makes sense (the middle, opposite another
     light, behind the drums, beside them, the front edge...), within `reach` metres. What it clicked to, in words. */
-juce::String snapPlace (const Show&, const std::vector<int>& dragged, float& x, float& depth, Size, float reach = 0.18f);
+juce::String snapPlace (const Show&, const std::vector<int>& dragged, float& x, float& depth, Size, bool across = true, bool deep = true, float reach = 0.18f);
 /** And a height (metres): the floor, a stand, the truss. */
 juce::String snapHeight (float& metres, float reach = 0.12f);
 /** A depth in words: "behind the drums", "at the front edge"... */
 juce::String depthName (float depth);
 struct NamedDepth { float depth; const char* name; };
 const std::vector<NamedDepth>& namedDepths();
-/** After a light was moved in depth: behind the drum kit or not, for the front view and its role. */
-void settlePlace (Fixture&, const VisualSettings&);
+/** After a light was moved in depth: behind the drum kit or not, for the front view and its role. It keeps pointing the
+    same way. */
+void settlePlace (Fixture&, const FixtureType&, const VisualSettings&);
+/** What a line of sight meets first: a band member, the drum kit, the floor, the back wall, or the air 8 m out. In
+    words: "the singer", "the floor". */
+juce::String whatIsAt (const Show&, const Lens::Ray&, V3& out);
 
 } // namespace sl::stage3d

@@ -382,7 +382,7 @@ Hedron's demo.</p>
 </tr>
 <tr>
 <td><strong>GIG CHECK</strong></td>
-<td>In the bar along the top, on every tab. Green when everything is ready; red with the number of things that won't work. Click it to read them (it shows the Set tab).</td>
+<td>In the bar along the top, on every tab. Green when everything is ready; red with the number of things that won't work. Click it to read them, over whatever tab you're on.</td>
 </tr>
 <tr>
 <td><strong>Songs</strong></td>
@@ -1317,7 +1317,7 @@ the parts as they play on Hedron's track; songs left out tonight aren't judged.<
 <p>Don't want this advice (the show is meant to be all red, or full of strobe)? Untick <strong>Light show advice</strong> at the bottom
 of the Gig check: these lines go, for this show. What won't work and the lines on the sound, the devices and the files
 stay. Tick it again to see them.</p>
-<p>If something won't work when you press PLAY, the check comes up first; <strong>Play anyway</strong> starts the set and doesn't ask
+<p>If something won't work when you press PLAY, the check comes up first, on whatever tab you are; <strong>Play anyway</strong> starts the set and doesn't ask
 again for the same things.</p>
 <h3 id="files-and-safety">Files and safety</h3>
 <ul>
@@ -1384,6 +1384,8 @@ where Hedron plays them (a counted number its vowel on the beat); their files, a
 <strong>Not tonight</strong> (the song is in the project and plays), the metronome's in-between clicks and its own sound (REAPER's
 click is a beep at the same pitches), the place's interface, the foot switch and Stage mode. A MIDI track that never
 was in REAPER has no MIDI output there yet: pick it on the track in REAPER (the report says which).</p>
+<p>A clip made faster or slower in REAPER (a guide or a click stretched to fit the grid) keeps its pitch in Hedron too, as
+long as REAPER's <em>Preserve pitch when changing rate</em> is on for it.</p>
 <p>Opening that project with <strong>Open your REAPER set...</strong> gives the set back: the songs, the tracks and their roles (from
 their names), the MIDI, the light show, which songs wait and which go on (a project with Hedron's stop markers: a
 song without one before the next song goes on into it).</p>
@@ -2327,12 +2329,26 @@ again: straight on, close enough that the chart fills the picture, in good light
 round; <strong>2D</strong> goes back. It's on the Mac for now. The rig is already standing there: Hedron knows your lights' places from
 the flat view and guesses only how deep on the stage each one stands.</p>
 <ul>
-<li><strong>Look around</strong>: drag anywhere; scroll (or pinch) to come closer. <strong>Audience</strong>, <strong>Drummer</strong>, <strong>Side</strong> and <strong>Top</strong> are
-  the fixed views; double-click beside the lights goes back to the one you picked.</li>
-<li><strong>Move lights</strong> (the same as <em>Edit layout</em>): drag a light and it slides along the floor; the dotted line shows the spot
-  under it. Its <strong>arrow</strong> lifts it, and the <strong>ring</strong> where its beam lands aims it (a moving head has no ring: the show
-  moves it). Lights click into place: opposite another light, behind the drums, at the front edge, on a stand. Hold
-  <strong>Alt</strong> to place one freely. <em>Top</em> is the easiest view for it, <em>Audience</em> for heights.</li>
+<li><strong>Look around</strong>: drag anywhere (while lights are moved: the middle button, Alt and drag, or the ball in the corner); two
+  fingers on a trackpad turn it, with Shift they push it sideways; a wheel or a pinch comes closer. <strong>Audience</strong>,
+  <strong>Drummer</strong>, <strong>Side</strong> and <strong>Top</strong> are the fixed views (keys 1, 9, 3 and 7), and so are the ends of the ball. <strong>Fly</strong>: the
+  camera goes slowly round the stage by itself, until you turn it or pick a view.</li>
+<li><strong>Move lights</strong> (the same as <em>Edit layout</em>) works <strong>as in Blender</strong>, and lights the room so you can see. Three tools:
+<ul>
+<li><strong>Move</strong> (key <strong>G</strong>): drag a light, or one of its arrows: red <strong>X</strong> across, green <strong>Y</strong> deeper, blue <strong>Z</strong> up. Lights
+    click into place: opposite another light, behind the drums, on a stand. Hold Ctrl to place one freely.</li>
+<li><strong>Rotate</strong> (key <strong>R</strong>): the coloured rings turn the beam, the yellow dot swings it.</li>
+<li><strong>Point</strong> (key <strong>T</strong>): press where the light should go: the singer, the drums, the floor, the wall. The ring where a
+    beam lands can be dragged with any tool.</li>
+<li><strong>S</strong> makes the beam wider or narrower. After a key, <strong>X</strong>, <strong>Y</strong> or <strong>Z</strong> keeps to one direction and a number does
+    exactly that much (<em>R Z 45</em>); a click or Return keeps it, Esc puts it back. <strong>A</strong> picks all the lights, a drag round
+    them picks those, <strong>.</strong> goes up close to them.</li>
+<li><strong>Mirror</strong>: the light on the other side of the stage does the same, mirrored.</li>
+<li>A moving head can't be pointed here, the show does that: <em>Rotate</em> only changes how it's mounted.</li>
+</ul>
+</li>
+<li><strong>The band</strong> plays while the set plays, in its tempo, and stands still when it stops. <strong>The drum kit</strong> has your logo on
+  its black front skin (<em>Kick logo...</em>).</li>
 <li><strong>Right-click a light</strong>: how it's mounted (standing, hanging, on its side), on a stand, where to put it, and <em>Where
   Hedron would put it</em> to start again.</li>
 <li><strong>One rig, two views</strong>: left to right and how high a light is are the same in 2D and 3D, so moving it in one moves it

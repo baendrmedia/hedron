@@ -61,6 +61,8 @@ target_sources(Hedron PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Visualizer.cpp
+    Source/Visualizer3D.cpp
+    Source/BandFigures.cpp
     Source/Stage3D.cpp
     Source/ShowPage.cpp
     Source/SongPanel.cpp
@@ -207,7 +209,13 @@ endif()
 
 # the CRT look's fonts (SIL Open Font License, see Resources/fonts), the user manual shown on the Help tab and
 # Steinberg's ASIO Compatible logo for the About box (unaltered, from the ASIO SDK; its licence asks for it there)
+# the band on the 3D stage (tools/band/bake.py; made from Adobe's Mixamo): a checkout without it has plain figures
+set(HEDRON_BAND_FILE)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/band.bin)
+    set(HEDRON_BAND_FILE Resources/band.bin)
+endif()
 juce_add_binary_data(HedronFonts SOURCES
+    ${HEDRON_BAND_FILE}
     Resources/fonts/VT323-Regular.ttf
     Resources/fonts/ShareTechMono-Regular.ttf
     Resources/fonts/FiraSans-Regular.ttf
@@ -217,6 +225,10 @@ juce_add_binary_data(HedronFonts SOURCES
     examples/band-show.hedron
     Resources/asio-compatible.png
     "Resources/demo/Hedron demo.hedronset")
+
+if(HEDRON_BAND_FILE)
+    target_compile_definitions(HedronFonts INTERFACE HEDRON_BAND_FIGURES=1)
+endif()
 
 target_link_libraries(Hedron
     PRIVATE
@@ -280,6 +292,7 @@ target_sources(HedronTests PRIVATE
     Source/AutoLook.cpp
     Source/LookPreview.cpp
     Source/Stage3D.cpp
+    Source/BandFigures.cpp
     Source/Model.cpp
     Source/RigLooks.cpp
     Source/Engine.cpp

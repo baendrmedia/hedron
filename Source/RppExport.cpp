@@ -533,12 +533,12 @@ juce::String rppExportText (const ShowSet& s, const juce::File& project, const R
         o.line ("NAME " + quote (name));
         o.line ("VOLPAN " + fmt (gain) + " 0 1 -1");
     };
-    auto audioItem = [&] (double pos, double len, double offset, double rate, bool loop, double fadeIn, double fadeOut, bool muted,
+    auto audioItem = [&] (double pos, double len, double offset, double rate, bool keepPitch, bool loop, double fadeIn, double fadeOut, bool muted,
                           const juce::String& name, double gain, const juce::File& file)
     {
         itemHead (pos, len, loop, fadeIn, fadeOut, muted, name, gain);
         o.line ("SOFFS " + fmt (offset));
-        o.line ("PLAYRATE " + fmt (rate) + " 0 0 -1 0 0.0025");   // 0: the pitch follows the rate, as in Hedron
+        o.line ("PLAYRATE " + fmt (rate) + (keepPitch ? " 1" : " 0") + " 0 -1 0 0.0025");   // 1: at its own pitch; 0: the pitch follows the rate
         o.line ("CHANMODE 0");
         o.line ("GUID " + guid());
         o.open ("SOURCE " + sourceType (file));
@@ -571,7 +571,7 @@ juce::String rppExportText (const ShowSet& s, const juce::File& project, const R
                 const auto f = s.resolve (c.file);
                 if (! f.existsAsFile() && std::find (report.missingFiles.begin(), report.missingFiles.end(), c.file) == report.missingFiles.end())
                     report.missingFiles.push_back (c.file);
-                audioItem (c.position, c.length, c.offset, c.rate > 0.0 ? c.rate : 1.0, c.loop, c.fadeIn, c.fadeOut, c.muted,
+                audioItem (c.position, c.length, c.offset, c.rate > 0.0 ? c.rate : 1.0, c.keepPitch, c.loop, c.fadeIn, c.fadeOut, c.muted,
                            c.name.isNotEmpty() ? c.name : f.getFileName(), c.gain, f);
                 ++report.audioClips;
             }
@@ -747,7 +747,7 @@ juce::String rppExportText (const ShowSet& s, const juce::File& project, const R
                     if (a == attacks.end()) a = attacks.insert ({ c.file.getFullPathName(), soundAttack (c.file) }).first;
                     at -= a->second;
                 }
-                audioItem (std::max (0.0, at), len, 0.0, 1.0, false, 0.0, 0.0, false, c.beep ? juce::String ("beep") : c.key, 1.0, file);
+                audioItem (std::max (0.0, at), len, 0.0, 1.0, true, false, 0.0, 0.0, false, c.beep ? juce::String ("beep") : c.key, 1.0, file);
                 ++(c.beep ? report.beepItems : report.cueItems);
             }
             o.close();
@@ -769,7 +769,7 @@ juce::String rppExportText (const ShowSet& s, const juce::File& project, const R
             {
                 const auto f = s.resolve (p->file);
                 const double len = std::max (0.5, fileSeconds (fm, f));
-                audioItem (at, len, 0.0, 1.0, false, 0.0, 0.0, false, p->name.isNotEmpty() ? p->name : f.getFileNameWithoutExtension(), p->gain, f);
+                audioItem (at, len, 0.0, 1.0, true, false, 0.0, 0.0, false, p->name.isNotEmpty() ? p->name : f.getFileNameWithoutExtension(), p->gain, f);
                 at += len + 1.0;
                 ++report.padItems;
             }

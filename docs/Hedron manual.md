@@ -239,7 +239,7 @@ Hedron's demo.
 | **Save set**, **Undo** | Saves the set. Takes back the last change (its tooltip says which). |
 | **Playing at** | Where are we playing? Pick the place when you set up: at home *Home*, at a gig the place you made for it. Its tooltip says what goes where there. **Edit...**, the box's last entry, opens the place editor. A note appears under the box when the place's interface is away or another place waits for the song to end. |
 | **Setup** | The five steps again. |
-| **GIG CHECK** | In the bar along the top, on every tab. Green when everything is ready; red with the number of things that won't work. Click it to read them (it shows the Set tab). |
+| **GIG CHECK** | In the bar along the top, on every tab. Green when everything is ready; red with the number of things that won't work. Click it to read them, over whatever tab you're on. |
 | **Songs** | The songs in order, and under them how many and how long together, and **+ Song**: a new song from audio files. The button in front of a song plays it from its start (the playing song shows a square: stop). Click a song to see its tracks; right-click for **Song settings...**, **Levels...** (see *A song's own levels*), rename, **Not tonight** and **Put on the shelf** (see below), **Export as a song file...**, move, take out, or say what happens after it (**Wait for PLAY** or **Go on into the next song**, see below). A long name is shown smaller on two lines; the tooltip has it in full. |
 | **Tracks** | The tracks of the selected song, and every track for a device. *What is it?* is the track's role, which decides where it goes; *Where it goes* shows the output. While no place is picked yet, one line over the table says that every track plays on 1/2 for now, and the rows say just *→ 1/2* (the tooltip says the rest). A muted track says **MUTED** next to its name. Volume and **Mute** per track, **Changes** on a device's track: always there. Double-click a name to rename; right-click it to delete the track. A track is the same in every song. **Edit tracks** (top right of the panel) turns the roles and the devices into boxes to pick from and shows **All tracks** (every track of the set, not only the selected song's) and **+ Track**, which adds audio files to the selected song, or a MIDI track for a Helix, an amp or an effect board. **Done** puts the plain words back; Hedron remembers which you had. A device track with no device yet, or one that isn't connected, keeps its red box also without Edit tracks: one click picks the device. |
 | **Sample pads** | Under the metronome and the spoken cues. While the set has no pads, their panel is folded away: **+ Sample pads** next to **Edit tracks** brings it; with pads, **Show** / **Hide** fold it. Eight pads for sounds you fire by hand. Drop an audio file on a pad, or click an empty one. A new pad gets the key with its number (1 to 8). Right-click a pad for its name, volume, **Hold to play**, a key on the computer's keyboard and a MIDI note (press **Learn a note**, then play it). They sound where the samples go. A **Hold to play** pad sounds while you hold the pad, its key or its note, and stops when you let go. |
@@ -1025,7 +1025,7 @@ Don't want this advice (the show is meant to be all red, or full of strobe)? Unt
 of the Gig check: these lines go, for this show. What won't work and the lines on the sound, the devices and the files
 stay. Tick it again to see them.
 
-If something won't work when you press PLAY, the check comes up first; **Play anyway** starts the set and doesn't ask
+If something won't work when you press PLAY, the check comes up first, on whatever tab you are; **Play anyway** starts the set and doesn't ask
 again for the same things.
 
 ### Files and safety
@@ -1095,6 +1095,9 @@ What doesn't: the **sample pads** (REAPER has none; their files are on a muted t
 **Not tonight** (the song is in the project and plays), the metronome's in-between clicks and its own sound (REAPER's
 click is a beep at the same pitches), the place's interface, the foot switch and Stage mode. A MIDI track that never
 was in REAPER has no MIDI output there yet: pick it on the track in REAPER (the report says which).
+
+A clip made faster or slower in REAPER (a guide or a click stretched to fit the grid) keeps its pitch in Hedron too, as
+long as REAPER's *Preserve pitch when changing rate* is on for it.
 
 Opening that project with **Open your REAPER set...** gives the set back: the songs, the tracks and their roles (from
 their names), the MIDI, the light show, which songs wait and which go on (a project with Hedron's stop markers: a
@@ -1812,12 +1815,23 @@ again: straight on, close enough that the chart fills the picture, in good light
 round; **2D** goes back. It's on the Mac for now. The rig is already standing there: Hedron knows your lights' places from
 the flat view and guesses only how deep on the stage each one stands.
 
-- **Look around**: drag anywhere; scroll (or pinch) to come closer. **Audience**, **Drummer**, **Side** and **Top** are
-  the fixed views; double-click beside the lights goes back to the one you picked.
-- **Move lights** (the same as *Edit layout*): drag a light and it slides along the floor; the dotted line shows the spot
-  under it. Its **arrow** lifts it, and the **ring** where its beam lands aims it (a moving head has no ring: the show
-  moves it). Lights click into place: opposite another light, behind the drums, at the front edge, on a stand. Hold
-  **Alt** to place one freely. *Top* is the easiest view for it, *Audience* for heights.
+- **Look around**: drag anywhere (while lights are moved: the middle button, Alt and drag, or the ball in the corner); two
+  fingers on a trackpad turn it, with Shift they push it sideways; a wheel or a pinch comes closer. **Audience**,
+  **Drummer**, **Side** and **Top** are the fixed views (keys 1, 9, 3 and 7), and so are the ends of the ball. **Fly**: the
+  camera goes slowly round the stage by itself, until you turn it or pick a view.
+- **Move lights** (the same as *Edit layout*) works **as in Blender**, and lights the room so you can see. Three tools:
+  - **Move** (key **G**): drag a light, or one of its arrows: red **X** across, green **Y** deeper, blue **Z** up. Lights
+    click into place: opposite another light, behind the drums, on a stand. Hold Ctrl to place one freely.
+  - **Rotate** (key **R**): the coloured rings turn the beam, the yellow dot swings it.
+  - **Point** (key **T**): press where the light should go: the singer, the drums, the floor, the wall. The ring where a
+    beam lands can be dragged with any tool.
+  - **S** makes the beam wider or narrower. After a key, **X**, **Y** or **Z** keeps to one direction and a number does
+    exactly that much (*R Z 45*); a click or Return keeps it, Esc puts it back. **A** picks all the lights, a drag round
+    them picks those, **.** goes up close to them.
+  - **Mirror**: the light on the other side of the stage does the same, mirrored.
+  - A moving head can't be pointed here, the show does that: *Rotate* only changes how it's mounted.
+- **The band** plays while the set plays, in its tempo, and stands still when it stops. **The drum kit** has your logo on
+  its black front skin (*Kick logo...*).
 - **Right-click a light**: how it's mounted (standing, hanging, on its side), on a stand, where to put it, and *Where
   Hedron would put it* to start again.
 - **One rig, two views**: left to right and how high a light is are the same in 2D and 3D, so moving it in one moves it

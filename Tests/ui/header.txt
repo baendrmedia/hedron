@@ -83,10 +83,10 @@ expect tab contains SET
 click "Lights state"
 expect sheet contains SETUP 4
 click "Close setup"
-# GIG CHECK is in the top bar on every tab: from the Lights tab it shows the Set tab with the check
+# GIG CHECK is in the top bar on every tab: the check comes up over the tab you're on (PLAY with a problem: gigtabs.txt)
 key "F4"
 expect tab contains LIGHTS
 expect visible "GIG CHECK" = yes
 click "GIG CHECK"
-expect tab contains SET
+expect tab contains LIGHTS
 expect sheet contains GIG CHECK

@@ -307,7 +307,8 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
         stageWidth.onValueChange = [this] { processor.editShow ([v = (float) stageWidth.getValue()] (Show& s) { s.visual.stageWidth = v; }); };
         for (auto [b, w] : { std::pair (&roomButton, 5.0), std::pair (&clubButton, 8.0), std::pair (&bigButton, 12.0) })
         {
-            b->onClick = [this, w = w] { stageWidth.setValue (w); };
+            // (at once: told a moment later, the page's own refresh could have put the old value back by then)
+            b->onClick = [this, w = w] { stageWidth.setValue (w, juce::sendNotificationSync); };
             sideContent.addAndMakeVisible (*b);
         }
         band.setTooltip ("Figures for the singer, two guitarists and the drummer, to see whom the lights hit.");

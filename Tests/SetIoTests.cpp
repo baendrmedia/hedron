@@ -33,7 +33,7 @@ bool sameItem (const TimelineItem& a, const TimelineItem& b)
 bool sameClip (const AudioClip& a, const AudioClip& b)
 {
     return a.file == b.file && a.name == b.name && a.position == b.position && a.length == b.length && a.offset == b.offset
-        && a.rate == b.rate && a.gain == b.gain && a.fadeIn == b.fadeIn && a.fadeOut == b.fadeOut && a.loop == b.loop
+        && a.rate == b.rate && a.keepPitch == b.keepPitch && a.gain == b.gain && a.fadeIn == b.fadeIn && a.fadeOut == b.fadeOut && a.loop == b.loop
         && a.muted == b.muted;
 }
 
@@ -102,7 +102,7 @@ ShowSet fullSet()
     SetTrack au; au.name = "Backing \xc3\xa4"; au.kind = SetTrack::Kind::Audio;
     AudioClip c;
     c.file = "Media/Song 1.wav"; c.name = "Song 1"; c.position = 12.3456789012345; c.length = 200.125; c.offset = 0.333;
-    c.rate = 0.9876; c.gain = 0.75f; c.fadeIn = 0.25; c.fadeOut = 1.5; c.loop = true; c.muted = true;
+    c.rate = 0.9876; c.keepPitch = false; c.gain = 0.75f; c.fadeIn = 0.25; c.fadeOut = 1.5; c.loop = true; c.muted = true;
     au.clips.push_back (c);
     c.file = "C:\\Gig\\abs.wav"; c.loop = false; c.muted = false; c.gain = 1.0f;
     au.clips.push_back (c);

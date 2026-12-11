@@ -2,6 +2,7 @@
 #include "AppTests.h"
 #include "../Source/Stage3D.h"
 #include "../Source/LookPreview.h"
+#include "../Source/BandFigures.h"
 
 using namespace sl;
 using namespace sl::stage3d;
@@ -154,14 +155,14 @@ void testPlaces (int& failures)
     // a light moved behind the kit is behind the drums for the front view too, and one moved out isn't
     auto& head = show.fixtures[(size_t) named (show, "Head L")];
     head.depth = 0.72f;
-    settlePlace (head, show.visual);
+    settlePlace (head, *show.typeOf (head), show.visual);
     APP_CHECK (! head.behindDrums);
     head.depth = 0.14f;
     head.x = 0.45f;
-    settlePlace (head, show.visual);
+    settlePlace (head, *show.typeOf (head), show.visual);
     APP_CHECK (head.behindDrums);
     head.x = 0.02f;                                        // at the back, but far out to the side: not hidden by the kit
-    settlePlace (head, show.visual);
+    settlePlace (head, *show.typeOf (head), show.visual);
     APP_CHECK (! head.behindDrums);
 }
 
@@ -196,6 +197,26 @@ void testCameras (int& failures)
     V3 q;
     APP_CHECK (! front.onFloor ({ 400, 5 }, q));
     APP_CHECK (front.onSurface ({ 400, 120 }, s, q) && std::abs (q.z + s.depth) < 0.01f && q.y > 1.0f);
+    // flying: from any view it glides (no jumps) to its way round, and goes on round both sides of the stage
+    for (auto v : { View::Audience, View::Drummer, View::Side, View::Top })
+    {
+        Look look;
+        look.view = v;
+        fly (look, 0.0, 0.0f);
+        auto before = cameraFor (look, s, 800, 450);
+        APP_CHECK (look.view == View::Audience);
+        float step = 0.0f, left = 0.0f, rightmost = 0.0f;
+        for (int i = 1; i < 60 * 60; ++i)
+        {
+            fly (look, i / 60.0, 1.0f / 60.0f);
+            const auto now = cameraFor (look, s, 800, 450);
+            step = juce::jmax (step, length (now.eye - before.eye));
+            before = now;
+            if (i > 600) { left = juce::jmin (left, now.eye.x); rightmost = juce::jmax (rightmost, now.eye.x); }
+            if (now.eye.y < 0.3f) { APP_CHECK (false); break; }
+        }
+        APP_CHECK (step < 0.6f && left < -3.0f && rightmost > 3.0f);
+    }
     // turned from underneath: never below the floor
     const auto low = cameraFor ({ View::Audience, 0.0f, -80.0f, 1.0f }, s, 800, 450);
     APP_CHECK (low.eye.y > 0.5f);
@@ -232,6 +253,7 @@ void testScene (int& failures)
     for (int look : { 0, 1 * 16 + 10, 2 * 16 + 10, 6 * 16 + 14 })
     {
         buildScene (show, lookFrame (show.presets[(size_t) look], 0.5), 0.0, scene);
+        finishScene (scene, 0.0);
         APP_CHECK (scene.places.size() == show.fixtures.size());
         APP_CHECK (scene.picture.triangles.size() > 3000 && scene.picture.triangles.size() % 3 == 0);
         APP_CHECK (scene.picture.beams.size() == 7 + 2 * 3);                   // seven lights and two bars of three parts
@@ -246,6 +268,174 @@ void testScene (int& failures)
     show.fixtures.clear();
     buildScene (show, DmxFrame {}, 0.0, scene);
     APP_CHECK (scene.places.empty() && scene.picture.beams.empty() && ! scene.picture.triangles.empty());
+}
+
+void testEditing (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const auto s = stageSize (show.visual);
+    auto light = [&] (const char* name) -> Fixture& { return show.fixtures[(size_t) named (show, name)]; };
+    auto type = [&] (const Fixture& f) -> const FixtureType& { return *show.typeOf (f); };
+
+    // Blender's axes, and turning counterclockwise seen from an axis's tip
+    APP_CHECK (near (axisVector (Axis::Y), { 0, 0, -1 }) && near (axisVector (Axis::Z), { 0, 1, 0 }));
+    APP_CHECK (near (turned ({ 0, 0, 1 }, { 0, 1, 0 }, 90.0f), { 1, 0, 0 }));
+    APP_CHECK (near (turned ({ 1, 0, 0 }, { 0, 0, 1 }, 90.0f), { 0, 1, 0 }));
+
+    // a par turned round Z (up): from the audience to their right; each turn can be taken back
+    auto par = light ("RGBW Par L");
+    const auto was = directionOf (par, type (par), s);
+    APP_CHECK (was.z > 0.9f);
+    APP_CHECK (turnBy (par, type (par), axisVector (Axis::Z), 90.0f, s));
+    APP_CHECK (directionOf (par, type (par), s).x > 0.9f && ! par.faceAudience);
+    turnBy (par, type (par), axisVector (Axis::Z), -90.0f, s);
+    APP_CHECK (near (directionOf (par, type (par), s), was) && par.faceAudience);
+    for (const V3 d : { V3 { 0, 1, 0 }, V3 { 0, -1, 0 }, V3 { 0, 0, -1 }, V3 { 0.6f, 0.5f, 0.62f } })
+    {
+        setDirection (par, type (par), d, s);
+        APP_CHECK (near (directionOf (par, type (par), s), norm (d)));
+    }
+
+    // moved, it keeps pointing the same way, aimed at something or not, and through a save
+    for (const char* name : { "RGBW Par L", "Drum back R", "Ignition" })
+        for (const bool aimed : { false, true })
+        {
+            auto f = light (name);
+            if (aimed) setDirection (f, type (f), { 0.5f, -0.7f, 0.5f }, s);
+            const auto d = directionOf (f, type (f), s);
+            const auto p = placeOf (f, type (f), s);
+            moveBy (f, type (f), { 0.5f, 0.2f, 0.8f }, s);
+            settlePlace (f, type (f), show.visual);
+            APP_CHECK (near (directionOf (f, type (f), s), d, 0.05f));
+            APP_CHECK (near (placeOf (f, type (f), s) - p, { 0.5f, 0.2f, 0.8f }, 0.05f));
+            auto copy = show;
+            copyPlace (copy.fixtures[(size_t) named (show, name)], f);
+            Show back;
+            juce::String err;
+            APP_CHECK (Show::fromVar (copy.toVar(), back, err));
+            APP_CHECK (near (directionOf (back.fixtures[(size_t) named (back, name)], type (f), s), d, 0.06f));
+        }
+
+    // a moving head has only its mounting to turn
+    auto head = light ("Head L");
+    APP_CHECK (! turnBy (head, type (head), axisVector (Axis::Z), 45.0f, s) && head.aim == light ("Head L").aim);
+    APP_CHECK (turnBy (head, type (head), axisVector (Axis::Y), 90.0f, s) && std::abs (std::abs (head.aim) - 90.0f) < 0.01f);
+
+    // a bar turned round Y leans as much, in the front view too
+    auto bar = light ("Bar L");                                    // upright: 90
+    turnBy (bar, type (bar), axisVector (Axis::Y), 30.0f, s);
+    APP_CHECK (std::abs (std::abs (bar.rotation) - 60.0f) < 0.5f);
+
+    // the mirror: the light opposite, and what it does
+    APP_CHECK (partnerOf (show, named (show, "Head L")) == named (show, "Head R"));
+    APP_CHECK (partnerOf (show, named (show, "RGBW Par R")) == named (show, "RGBW Par L"));
+    APP_CHECK (partnerOf (show, named (show, "Ignition")) == -1);
+    par = light ("RGBW Par L");
+    setDirection (par, type (par), { 0.5f, -0.5f, 0.7f }, s);
+    auto other = light ("RGBW Par R");
+    mirrorPlace (other, par);
+    const auto a = directionOf (par, type (par), s), b = directionOf (other, type (other), s);
+    APP_CHECK (near ({ -a.x, a.y, a.z }, b) && std::abs (other.x - (1.0f - par.x)) < 0.0001f);
+    APP_CHECK (other.name == "RGBW Par R");
+
+    // pointing at what the mouse is over
+    const Lens lens (cameraFor ({ View::Audience }, s, 800, 450), 800, 450);
+    juce::Point<float> p;
+    V3 hit;
+    const float mic = (BandFigures::get().there() ? -0.62f : -0.40f) * 8.0f * 0.18f;
+    APP_CHECK (lens.project ({ mic, 1.2f, zOf (0.76f, s) }, p) && whatIsAt (show, lens.through (p), hit) == "the singer" && std::abs (hit.y - 1.2f) < 0.15f);
+    APP_CHECK (lens.project ({ -1.0f, 0, -0.3f }, p) && whatIsAt (show, lens.through (p), hit) == "the floor" && near (hit, { -1.0f, 0, -0.3f }, 0.05f));
+    APP_CHECK (lens.project ({ 2.5f, 3.0f, -s.depth }, p) && whatIsAt (show, lens.through (p), hit) == "the back wall" && near (hit, { 2.5f, 3.0f, -s.depth }, 0.05f));
+    show.visual.showBand = false;
+    APP_CHECK (lens.project ({ mic, 1.2f, zOf (0.76f, s) }, p) && whatIsAt (show, lens.through (p), hit) != "the singer");
+
+    // along a line, and on a plane
+    float m = 0.0f;
+    V3 q;
+    const V3 at { 1.0f, 1.0f, -2.0f };
+    APP_CHECK (lens.project (at + V3 { 0.7f, 0, 0 }, p) && lens.alongLine (p, at, { 1, 0, 0 }, m) && std::abs (m - 0.7f) < 0.01f);
+    APP_CHECK (lens.project (at + V3 { 0, 0.5f, 0 }, p) && lens.alongLine (p, at, { 0, 1, 0 }, m) && std::abs (m - 0.5f) < 0.01f);
+    APP_CHECK (lens.project (at + V3 { -0.3f, 0.4f, 0 }, p) && lens.onPlane (p, at, { 0, 0, 1 }, q) && near (q, at + V3 { -0.3f, 0.4f, 0 }));
+}
+
+void testBand (int& failures)
+{
+    const auto& band = BandFigures::get();
+   #if HEDRON_BAND_FIGURES
+    APP_CHECK (band.there());
+    if (! band.there()) return;
+    using Clip = BandFigures::Clip;
+    for (const auto clip : { Clip::Guitar, Clip::Bass, Clip::Drums, Clip::Sing })
+    {
+        // as big as a person, standing (or sitting) on the floor, whole, the whole animation long
+        std::vector<Vertex> last;
+        float furthest = 0.0f;
+        for (double t = 0.0; t < band.length (clip); t += 0.31)
+        {
+            std::vector<Vertex> v;
+            band.add (v, clip, t, {}, false, {});
+            float low = 9.0f, high = -9.0f, wide = 0.0f;
+            bool fine = v.size() >= (size_t) band.numTriangles() * 3 && v.size() % 3 == 0;
+            for (size_t i = 0; i < (size_t) band.numTriangles() * 3; ++i)
+            {
+                const auto& p = v[i];
+                fine = fine && std::isfinite (p.px + p.py + p.pz + p.nx + p.ny + p.nz);
+                low = juce::jmin (low, p.py); high = juce::jmax (high, p.py);
+                wide = juce::jmax (wide, std::abs (p.px), std::abs (p.pz));
+            }
+            APP_CHECK (fine && low > -0.06f && low < 0.06f && high > (clip == Clip::Drums ? 1.2f : 1.4f) && high < 2.0f && wide < 2.0f);
+            if (last.size() == v.size())
+                for (size_t i = 0; i < v.size(); ++i) furthest = juce::jmax (furthest, length (V3 { v[i].px - last[i].px, v[i].py - last[i].py, v[i].pz - last[i].pz }));
+            last = v;
+        }
+        APP_CHECK (furthest > 0.02f);                                // it moves
+        // it starts again where it ends, and the mirrored one is its mirror image
+        std::vector<Vertex> a, b, m;
+        band.add (a, clip, 0.0, { 1, 0, 0 }, false, {});
+        band.add (b, clip, band.length (clip) - 0.001, { 1, 0, 0 }, false, {});
+        band.add (m, clip, 0.0, { 1, 0, 0 }, true, {});
+        APP_CHECK (a.size() == b.size() && a.size() == m.size());
+        float jump = 0.0f;
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            jump = juce::jmax (jump, length (V3 { a[i].px - b[i].px, a[i].py - b[i].py, a[i].pz - b[i].pz }));
+            if (std::abs ((a[i].px - 1.0f) + (m[i].px - 1.0f)) > 1.0e-4f) { APP_CHECK (false); break; }
+        }
+        APP_CHECK (jump < 0.05f);
+    }
+    std::printf ("  the band: %d vertices, %d triangles a figure\n", band.numVertices(), band.numTriangles());
+   #else
+    APP_CHECK (! band.there());
+   #endif
+}
+
+void testLogo (int& failures)
+{
+    juce::Image dark (juce::Image::ARGB, 40, 20, true), whole (juce::Image::ARGB, 40, 20, true);
+    { juce::Graphics g (dark); g.setColour (juce::Colours::black); g.fillRect (5, 5, 30, 10); }
+    { juce::Graphics g (whole); g.fillAll (juce::Colour (0xff202020)); }
+    const auto a = logoFor (dark, 3), b = logoFor (whole, 4);
+    APP_CHECK (a.width == 40 && a.height == 20 && a.version == 3 && a.rgba.size() == 40 * 20 * 4);
+    APP_CHECK (a.rgba[(10 * 40 + 20) * 4] > 200 && a.rgba[3] == 0);          // a black logo shows on the black skin
+    APP_CHECK (b.rgba[0] < 60);                                              // a picture without see-through stays as it is
+    APP_CHECK (logoFor ({}, 5).rgba.empty());
+    // the kick carries it, the right way round also for a left-handed drummer
+    auto show = bandShow3D (failures);
+    for (const bool left : { false, true })
+    {
+        show.visual.drumLeftHanded = left;
+        Scene scene;
+        scene.logo = a;
+        buildScene (show, DmxFrame {}, 0.0, scene);
+        finishScene (scene, 0.0);
+        APP_CHECK (scene.picture.logo != nullptr);
+        int n = 0;
+        bool right = true;
+        for (const auto& v : scene.picture.triangles)
+            if (v.logo > 0.5f) { ++n; right = right && (std::abs (v.u - 0.5f) < 0.01f || (v.u > 0.5f) == (v.px > 0.0f)) && (std::abs (v.v - 0.5f) < 0.01f || (v.v < 0.5f) == (v.py > 0.31f)); }
+        APP_CHECK (n > 60 && right);
+        std::printf ("  the 3D picture: %d triangles, the kit %d\n", (int) scene.picture.triangles.size() / 3, (int) scene.kit.size() / 3);
+    }
 }
 
 void testWheels (int& failures)
@@ -277,5 +467,8 @@ void runStage3DTests (int& failures)
     testCameras (failures);
     testDragging (failures);
     testScene (failures);
+    testEditing (failures);
+    testLogo (failures);
+    testBand (failures);
     testWheels (failures);
 }

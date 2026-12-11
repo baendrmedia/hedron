@@ -11,24 +11,42 @@ static const char* const kShaders = R"MSL(
 using namespace metal;
 struct L { float4 pos, dir, col, misc; };   // pos.w cos outer, dir.w tan, col.w level, misc: lens, reach, shaft, haze
 struct U { float4x4 vp, ivp; float4 cam, par, right, up; L l[60]; };   // par: haze, n, w, h; right.w: flare
-struct VI { float3 p [[attribute(0)]]; float3 n [[attribute(1)]]; float4 c [[attribute(2)]]; };
-struct VO { float4 pos [[position]]; float3 w, n; float4 c; };
-vertex VO sceneV (VI v [[stage_in]], constant U& u [[buffer(1)]]) { VO o; o.pos = u.vp * float4 (v.p, 1); o.w = v.p; o.n = v.n; o.c = v.c; return o; }
-fragment float4 sceneF (VO i [[stage_in]], constant U& u [[buffer(1)]])
+struct VI { float3 p [[attribute(0)]]; float3 n [[attribute(1)]]; float4 c [[attribute(2)]]; float4 m [[attribute(3)]]; };
+struct VO { float4 pos [[position]]; float3 w, n; float4 c, m; };   // m: logo u, v, gloss, logo
+vertex VO sceneV (VI v [[stage_in]], constant U& u [[buffer(1)]]) { VO o; o.pos = u.vp * float4 (v.p, 1); o.w = v.p; o.n = v.n; o.c = v.c; o.m = v.m; return o; }
+fragment float4 sceneF (VO i [[stage_in]], constant U& u [[buffer(1)]], texture2d<float> logo [[texture(0)]])
 {
+    constexpr sampler smooth (filter::linear, mip_filter::linear, address::clamp_to_edge);
     float3 n = normalize (i.n), view = normalize (u.cam.xyz - i.w);
     if (dot (n, view) < 0) n = -n;
-    float3 light = float3 (0.022, 0.024, 0.030) * (0.6 + 0.4 * n.y) + 0.02 * pow (1 - saturate (dot (n, view)), 3);
+    float3 base = i.c.rgb, shine = 0;
+    float self = i.c.a;
+    if (i.m.w > 0.5 && all (i.m.xy >= 0) && all (i.m.xy <= 1))
+    {
+        float4 t = logo.sample (smooth, i.m.xy);
+        base = mix (base, pow (t.rgb, 2.2) * 0.9, t.a);
+        self = max (self, t.a * 0.035);                       // (it can just be made out when nothing lights it)
+    }
+    float gloss = i.m.z, sharp = mix (6.0, 90.0, gloss);
+    float3 light = float3 (0.16, 0.165, 0.18) * u.cam.w * (0.55 + 0.45 * saturate (dot (n, normalize (float3 (0.3, 0.8, 0.5))))) + float3 (0.022, 0.024, 0.030) * (0.6 + 0.4 * n.y) + 0.02 * pow (1 - saturate (dot (n, view)), 3);
     for (int k = 0; k < int (u.par.y); ++k)
     {
         constant L& l = u.l[k];
         float3 d = i.w - l.pos.xyz; float dist = length (d); d /= max (dist, 1e-3);
         float spot = smoothstep (l.pos.w, mix (l.pos.w, 1.0, 0.6), dot (d, l.dir.xyz));
         float lam = saturate (dot (n, -d)) * 0.85 + 0.15;
-        light += l.col.rgb * l.col.w * spot * lam * 7.0 / (1 + 0.45 * dist * dist);
+        float3 hit = l.col.rgb * l.col.w * spot * 7.0 / (1 + 0.45 * dist * dist);
+        light += hit * lam;
+        if (gloss > 0)
+        {
+            // the light itself in it, and a little of it wherever it stands (a lamp's face glints on chrome from all sides)
+            float s = pow (saturate (dot (n, normalize (view - d))), sharp);
+            shine += (hit * 1.6 + l.col.rgb * l.col.w * 0.8 / (1 + 0.3 * dist * dist)) * s * gloss;
+        }
         light += l.col.rgb * l.col.w * 0.05 * l.misc.w / (1 + 0.6 * dist * dist);          // what the haze throws around
     }
-    return float4 (i.c.rgb * light + i.c.rgb * i.c.a, 1);
+    if (gloss > 0) shine += gloss * 0.035 * (pow (1 - saturate (dot (n, view)), 3) + 0.5 * saturate (n.y));      // a dark room round it
+    return float4 (base * light * (1 - 0.5 * gloss) + base * self + shine * mix (float3 (1), base * 1.5, saturate (gloss * 1.2 - 0.3)), 1);
 }
 struct BO { float4 pos [[position]]; float3 w; uint k [[flat]]; };
 vertex BO beamV (uint vid [[vertex_id]], uint iid [[instance_id]], constant U& u [[buffer(1)]])
@@ -174,9 +192,10 @@ struct Gpu
             {
                 auto* vd = [MTLVertexDescriptor new];
                 vd.attributes[0].format = vd.attributes[1].format = MTLVertexFormatFloat3;
-                vd.attributes[2].format = MTLVertexFormatFloat4;
+                vd.attributes[2].format = vd.attributes[3].format = MTLVertexFormatFloat4;
                 vd.attributes[1].offset = 12;
                 vd.attributes[2].offset = 24;
+                vd.attributes[3].offset = 40;
                 vd.layouts[0].stride = sizeof (Vertex);
                 d.vertexDescriptor = vd;
             }
@@ -219,7 +238,7 @@ public:
             const M4 proj { { k * (float) h / (float) w, 0, 0, 0, 0, k, 0, 0, 0, 0, farZ / (nearZ - farZ), -1, 0, 0, nearZ * farZ / (nearZ - farZ), 0 } };
             u.vp = mul (proj, view); u.ivp = inverse (u.vp);
             auto put = [] (float* d, V3 v, float last) { d[0] = v.x; d[1] = v.y; d[2] = v.z; d[3] = last; };
-            put (u.cam, cam.eye, 0); put (u.right, r, picture.flare); put (u.up, up, 0);
+            put (u.cam, cam.eye, picture.workLight); put (u.right, r, picture.flare); put (u.up, up, 0);
             int n = 0;
             for (const auto& b : picture.beams)
             {
@@ -238,6 +257,7 @@ public:
 
             id<MTLCommandBuffer> cb = [gpu->queue commandBuffer];
             if (cb == nil || pixels == nil) return false;
+            useLogo (picture.logo, cb);
             {
                 auto* p = [MTLRenderPassDescriptor renderPassDescriptor];
                 p.colorAttachments[0].texture = msColour; p.colorAttachments[0].resolveTexture = hdr;
@@ -249,6 +269,7 @@ public:
                 id<MTLRenderCommandEncoder> e = [cb renderCommandEncoderWithDescriptor:p];
                 [e setRenderPipelineState:gpu->scene]; [e setDepthStencilState:gpu->depthState];
                 [e setVertexBuffer:verts offset:0 atIndex:0];
+                [e setFragmentTexture:logo atIndex:0];
                 [e setVertexBytes:&u length:sizeof (u) atIndex:1]; [e setFragmentBytes:&u length:sizeof (u) atIndex:1];
                 [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:tris.size()];
                 [e endEncoding];
@@ -295,6 +316,26 @@ public:
     }
 
 private:
+    /** The logo as a texture, made again when it's another one; none: a clear dot. */
+    void useLogo (const Picture::Logo* l, id<MTLCommandBuffer> cb)
+    {
+        const int version = l != nullptr && ! l->rgba.empty() ? l->version : 0;
+        if (logo != nil && version == logoVersion) return;
+        logoVersion = version;
+        const uint8_t clear[4] {};
+        const int w = version != 0 ? l->width : 1, h = version != 0 ? l->height : 1;
+        auto* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:(NSUInteger) w height:(NSUInteger) h mipmapped:w > 1 && h > 1];
+        d.usage = MTLTextureUsageShaderRead;
+        logo = [gpu->device newTextureWithDescriptor:d];
+        [logo replaceRegion:MTLRegionMake2D (0, 0, (NSUInteger) w, (NSUInteger) h) mipmapLevel:0 withBytes:version != 0 ? l->rgba.data() : clear bytesPerRow:(NSUInteger) w * 4];
+        if (logo.mipmapLevelCount > 1)
+        {
+            id<MTLBlitCommandEncoder> e = [cb blitCommandEncoder];
+            [e generateMipmapsForTexture:logo];
+            [e endEncoding];
+        }
+    }
+
     void makeTargets (int w, int h)
     {
         width = w; height = h;
@@ -319,6 +360,8 @@ private:
     id<MTLBuffer> verts, pixels;
     size_t rowBytes = 0;
     id<MTLTexture> msColour, msDepth, hdr, depth, out;
+    id<MTLTexture> logo;
+    int logoVersion = 0;
     int width = 0, height = 0;
 };
 

@@ -823,7 +823,7 @@ bool importRpp (const juce::File& project, ShowSet& out, RppImportReport& report
         // items
         struct MidiItemSource { double pos, len; bool loop; Take take; };
         std::vector<MidiItemSource> midi;
-        int ratedClips = 0, otherSources = 0, clickSources = 0, takeFx = 0, mutedMidiItems = 0, beepItems = 0, beepFailed = 0, longClick = 0, multiTake = 0, stretched = 0, pitched = 0;
+        int otherSources = 0, clickSources = 0, takeFx = 0, mutedMidiItems = 0, beepItems = 0, beepFailed = 0, longClick = 0, multiTake = 0, stretched = 0, pitched = 0;
         const bool clickTrack = roleOfTrack (track.name) == Role::Click;
 
         for (const auto& ie : tn.entries)
@@ -950,7 +950,7 @@ bool importRpp (const juce::File& project, ShowSet& out, RppImportReport& report
                     }
                     c.loop = false;
                 }
-                if (std::abs (c.rate - 1.0) > 1.0e-4 && take->keepPitch) ++ratedClips;
+                c.keepPitch = take->keepPitch;
                 if (std::abs (take->pitch) > 1.0e-6) ++pitched;
                 track.clips.push_back (std::move (c));
             }
@@ -1002,7 +1002,6 @@ bool importRpp (const juce::File& project, ShowSet& out, RppImportReport& report
             track.role = roleOfTrack (track.name);
             if (hasMidi) skip (juce::String ((int) midi.size()) + " MIDI item(s) on an audio track");
             midi.clear();
-            if (ratedClips > 0) skip (juce::String (ratedClips) + " clip(s) with a play rate: REAPER keeps their pitch, the app doesn't");
         }
         else
         {

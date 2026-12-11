@@ -22,6 +22,9 @@
       playback rate), in chunks of kChunk frames, counted from the clip's start. The loader thread fills the chunks
       around the play head and at every song start (pins), and drops the rest. The audio thread only reads chunk
       pointers (atomics) and mixes. A chunk that isn't there yet is silence, and the clip fades in when it arrives.
+    - A clip played faster or slower at its own pitch (AudioClip::keepPitch) is put together from overlapping pieces of
+      the sound at its natural speed (Stretcher), each where the sound there goes on from the piece before; in silence
+      the next piece is exactly in time, so a click, a beep or a counted number starts on its beat, untouched.
     - Streams are shared between one Prepared and the next when the clip's file, offset, rate and length are the
       same, so changing a volume or the layout while playing doesn't re-read anything.
     - A chunk is dropped by taking its pointer out of the slot and freeing it once the audio thread has left the
@@ -218,12 +221,29 @@ struct Kernel
 };
 
 //==============================================================================
+/** Where the pieces of a clip that keeps its pitch come from. Piece j is centred on output frame j * hop and fades in
+    and out over a hop either side; it plays the sound round frame `at` (of the clip's sound at its natural speed, at the
+    device's rate, 0 = the clip's start). Every 4 s there's a piece (the quietest) that is exactly in time whatever came
+    before it, so any chunk can be made without all the ones before, and comes out the same. */
+struct Stretcher
+{
+    static constexpr int kBlock = 333;                  // pieces: about 4 s
+    int hop = 0, search = 0;
+    std::vector<std::pair<int64, int64>> done;          // piece, at: the last ones worked out, in order
+    std::map<int64, int64> anchors;                     // block -> its piece that is exactly in time
+    // a window of the sound
+    std::vector<float> data[2], mid;
+    int64 first = 0;
+    int count = 0;
+};
+
+//==============================================================================
 /** A clip's audio at the device's rate, in chunks counted from the clip's start. */
 struct Stream
 {
     std::shared_ptr<FileSource> src;
     double offset = 0.0, rate = 1.0, sr = 48000.0;
-    bool loop = false;
+    bool loop = false, keepPitch = true;
     int64 lenSamples = 0;
     int numChunks = 0;
 
@@ -236,6 +256,9 @@ struct Stream
     double ratio = 1.0, srcOff = 0.0;
     bool direct = true;
     Kernel kernel;
+    /** > 0: faster or slower by this at its own pitch (the rest of the stream then is the sound at its natural speed). */
+    double speed = 0.0;
+    Stretcher stretcher;
 
     explicit Stream (int64 len) : lenSamples (len), numChunks ((int) ((len + kChunk - 1) / kChunk))
     {
@@ -253,7 +276,9 @@ struct Stream
     {
         if (state.load() != 0) return state.load() == 1;
         if (! src->open (fm)) { state.store (2); return false; }
-        ratio = rate * src->rate / sr;
+        // (a hair off, a song lined up to the millisecond: 5 cents at most, nobody hears it, and the plain way is cleaner)
+        if (keepPitch && std::abs (rate - 1.0) > 0.003 && rate > 0.4 && rate < 2.6) speed = rate;
+        ratio = (speed > 0.0 ? 1.0 : rate) * src->rate / sr;
         srcOff = offset * src->rate;
         direct = std::abs (ratio - 1.0) < 1.0e-9 && std::abs (srcOff - std::round (srcOff)) < 1.0e-6;
         if (! direct) kernel.build (ratio);
@@ -285,10 +310,184 @@ struct ChunkPool
     }
 };
 
+/** Frames from .. from+num of a stream's sound at its natural speed, into the stretcher's window (more of it, so the next
+    ones are there too). */
+void fillWindow (Stream& s, int64 from, int num, std::vector<float>& tmp)
+{
+    auto& w = s.stretcher;
+    if (from >= w.first && from + num <= w.first + w.count) return;
+    auto& f = *s.src;
+    const int ch = f.channels, n = juce::jmax (num + 2 * kChunk, 4 * kChunk);
+    w.first = from - kChunk / 2;
+    w.count = n;
+    for (int c = 0; c < ch; ++c) w.data[c].resize ((size_t) n);
+    float* d[2] = { w.data[0].data(), ch > 1 ? w.data[1].data() : nullptr };
+    if (s.direct) f.readLooped (d, (int64) std::llround (s.srcOff) + w.first, n, s.loop);
+    else
+    {
+        const int64 a = (int64) std::floor (s.srcOff + (double) w.first * s.ratio) - (kHalf - 1);
+        const int64 b = (int64) std::floor (s.srcOff + (double) (w.first + n - 1) * s.ratio) + kHalf;
+        const int cnt = (int) (b - a + 1);
+        if (tmp.size() < (size_t) cnt * 2) tmp.resize ((size_t) cnt * 2);
+        float* in[2] = { tmp.data(), ch > 1 ? tmp.data() + cnt : nullptr };
+        f.readLooped (in, a, cnt, s.loop);
+        s.kernel.run (in[0], in[1], a, s.srcOff, s.ratio, w.first, n, d[0], d[1]);
+    }
+    w.mid.resize ((size_t) n);
+    for (int i = 0; i < n; ++i) w.mid[(size_t) i] = ch > 1 ? 0.5f * (w.data[0][(size_t) i] + w.data[1][(size_t) i]) : w.data[0][(size_t) i];
+}
+
+/** How loud the sound is round a frame (four hops either side), 0..1. */
+float loudness (Stream& s, int64 at, std::vector<float>& tmp)
+{
+    auto& w = s.stretcher;
+    const int wide = 4 * w.hop;
+    fillWindow (s, at - wide, 2 * wide, tmp);
+    const float* p = w.mid.data() + (at - wide - w.first);
+    float sum = 0.0f;
+    for (int i = 0; i < 2 * wide; i += 2) sum += std::abs (p[i]);
+    return sum / (float) wide;
+}
+
+/** The first frame in from .. to that isn't silence, -1: all of it is. */
+int64 firstSound (Stream& s, int64 from, int64 to, std::vector<float>& tmp)
+{
+    constexpr float kQuiet = 0.003f;                        // -50 dB
+    auto& w = s.stretcher;
+    while (from < to)
+    {
+        const int n = (int) juce::jmin ((int64) kChunk, to - from);
+        fillWindow (s, from, n, tmp);
+        const float* p = w.mid.data() + (from - w.first);
+        for (int i = 0; i < n; ++i) if (std::abs (p[i]) > kQuiet) return from + i;
+        from += n;
+    }
+    return -1;
+}
+
+/** The frame where piece `at` would best be taken from within `search` of `ideal`: where the sound looks most like what
+    comes after the piece before (round `goesOn`). */
+int64 bestPlace (Stream& s, int64 ideal, int64 goesOn, std::vector<float>& tmp)
+{
+    auto& w = s.stretcher;
+    const int H = w.hop, S = w.search;
+    const int64 lo = juce::jmin (ideal - S, goesOn) - H, hi = juce::jmax (ideal + S, goesOn) + H;
+    fillWindow (s, lo, (int) (hi - lo), tmp);
+    const float* base = w.mid.data() - w.first;
+    auto alike = [&] (int64 at, int step)
+    {
+        const float* a = base + goesOn;
+        const float* b = base + at;
+        double ab = 0.0, bb = 1.0e-9;
+        for (int i = -H; i < H; i += step) { ab += (double) a[i] * b[i]; bb += (double) b[i] * b[i]; }
+        return ab / std::sqrt (bb);
+    };
+    int64 best = ideal;
+    double most = -1.0e30;
+    for (int64 at = ideal - S; at <= ideal + S; at += 4) if (const double v = alike (at, 4); v > most) { most = v; best = at; }
+    const int64 near0 = best;
+    most = -1.0e30;
+    for (int64 at = juce::jmax (ideal - S, near0 - 4); at <= juce::jmin (ideal + S, near0 + 4); ++at) if (const double v = alike (at, 1); v > most) { most = v; best = at; }
+    return best;
+}
+
+/** The pieces from .. to, worked out (see Stretcher). */
+void workOutPieces (Stream& s, int64 from, int64 to, std::vector<float>& tmp)
+{
+    auto& w = s.stretcher;
+    if (w.hop == 0)
+    {
+        w.hop = juce::jmax (64, juce::roundToInt (s.sr * 0.012));
+        w.search = w.hop * 3 / 2;
+    }
+    auto ideal = [&] (int64 j) { return (int64) std::llround ((double) (j * w.hop) * s.speed); };
+    auto anchorOf = [&] (int64 block) -> int64
+    {
+        if (block <= 0) return 0;
+        if (auto it = w.anchors.find (block); it != w.anchors.end()) return it->second;
+        int64 best = block * Stretcher::kBlock;
+        float least = 1.0e9f;
+        for (int64 j = best; j < (block + 1) * Stretcher::kBlock; ++j)
+        {
+            const float v = loudness (s, ideal (j), tmp);
+            if (v < least) { least = v; best = j; }
+            if (v < 0.0002f) break;                         // (silence: no need to look for more of it)
+        }
+        w.anchors[block] = best;
+        return best;
+    };
+    auto blockOf = [] (int64 j) { return juce::jmax ((int64) 0, j / Stretcher::kBlock); };
+    const int H = w.hop;
+
+    from = juce::jmax ((int64) 0, from);
+    if (w.done.empty() || from < w.done.front().first || from > w.done.back().first + 1)
+    {
+        // from somewhere else: from the last piece before it that is exactly in time
+        int64 a = anchorOf (blockOf (from));
+        if (a > from) a = anchorOf (blockOf (from) - 1);
+        w.done.clear();
+        w.done.push_back ({ a, ideal (a) });
+    }
+    while (w.done.back().first < to)
+    {
+        const int64 j = w.done.back().first + 1, at = ideal (j), goesOn = w.done.back().second + w.hop;
+        int64 q = goesOn;                                    // as long as it's nearly in time it just goes on
+        if (j == anchorOf (blockOf (j))) q = at;
+        else if (firstSound (s, goesOn - H, goesOn, tmp) < 0)
+        {
+            // silence just now: whatever starts next (a click, a beep, a word) starts exactly when it should
+            const int64 sound = firstSound (s, goesOn, juce::jmax (at, goesOn) + (int64) (H * (1.0 + juce::jmax (1.0, s.speed))), tmp);
+            const int64 when = (int64) std::llround ((double) sound / s.speed);   // the output frame it belongs on
+            if (sound >= 0 && when < (j + 1) * H) q = j * H + sound - juce::jmax (j * H, when);
+            else if (firstSound (s, juce::jmin (at, goesOn) - H, juce::jmax (at, goesOn) + H, tmp) < 0) q = at;
+            else if (sound >= 0) q = juce::jmin (goesOn, sound - H);               // not yet: it waits in the silence before it
+        }
+        else if (std::abs (goesOn - at) > w.search) q = bestPlace (s, at, goesOn, tmp);
+        w.done.push_back ({ j, q });
+    }
+    if (w.done.size() > 600) w.done.erase (w.done.begin(), w.done.end() - 200);
+}
+
+/** Chunk k of a stream that keeps its pitch. */
+Chunk* makeStretchedChunk (Stream& s, int k, ChunkPool& pool, std::vector<float>& tmp)
+{
+    auto& w = s.stretcher;
+    auto& f = *s.src;
+    const int ch = f.channels;
+    const int64 o0 = (int64) k * kChunk;
+    const int n = (int) juce::jmin ((int64) kChunk, s.lenSamples - o0);
+    if (w.hop == 0) workOutPieces (s, 0, 0, tmp);
+    const int H = w.hop;
+    const int64 j0 = o0 / H, j1 = (o0 + n - 1) / H + 1;
+    if (! s.loop)
+    {
+        // past the file's end (or before its start): silence
+        const double a = s.srcOff + ((double) o0 * s.speed - 4.0 * H) * s.ratio, b = s.srcOff + ((double) (o0 + n) * s.speed + 4.0 * H) * s.ratio;
+        if (a >= (double) f.length || b < 0.0) return &silentChunk;
+    }
+    workOutPieces (s, j0, j1, tmp);
+    auto* c = pool.get (ch);
+    for (int i = 0; i < ch; ++i) juce::FloatVectorOperations::clear (c->ch (i), kChunk);
+    for (const auto& [j, at] : w.done)
+    {
+        if (j < j0 || j > j1) continue;
+        fillWindow (s, at - H, 2 * H, tmp);
+        for (int i = -H; i < H; ++i)
+        {
+            const int64 o = j * H + i - o0;
+            if (o < 0 || o >= n) continue;
+            const float g = 0.5f + 0.5f * std::cos (juce::MathConstants<float>::pi * (float) i / (float) H);
+            for (int x = 0; x < ch; ++x) c->ch (x)[o] += g * w.data[x][(size_t) (at + i - w.first)];
+        }
+    }
+    return c;
+}
+
 /** Makes chunk k of a stream (the loader, or process() itself when rendering offline). */
 Chunk* makeChunk (Stream& s, int k, ChunkPool& pool, std::vector<float>& tmp)
 {
     auto& f = *s.src;
+    if (s.speed > 0.0) return makeStretchedChunk (s, k, pool, tmp);
     const int64 o0 = (int64) k * kChunk;
     const int n = (int) juce::jmin ((int64) kChunk, s.lenSamples - o0);
     const int ch = f.channels;
@@ -668,7 +867,7 @@ struct AppPlayer::Impl
     double playStartSec = 0.0;
     double lightsLead = 0.0;
     bool paused = false;                     // pause, then play: stop still goes back to where play first started
-    std::map<std::tuple<juce::String, double, double, int64, bool, double>, std::weak_ptr<Stream>> streams;
+    std::map<std::tuple<juce::String, double, double, bool, int64, bool, double>, std::weak_ptr<Stream>> streams;
     std::map<juce::String, std::weak_ptr<FileSource>> files;
     struct CachedSample { juce::Time modified; int64 size = 0; std::shared_ptr<Sample> s; };
     std::map<std::pair<juce::String, double>, CachedSample> samples;
@@ -790,7 +989,7 @@ struct AppPlayer::Impl
     {
         const auto file = s.resolve (c.file);
         const auto path = file.getFullPathName();
-        const auto key = std::make_tuple (path, c.offset, c.rate, len, c.loop, sr);
+        const auto key = std::make_tuple (path, c.offset, c.rate, c.keepPitch, len, c.loop, sr);
         if (auto it = streams.find (key); it != streams.end())
             if (auto st = it->second.lock()) return st;
         std::shared_ptr<FileSource> src;
@@ -805,6 +1004,7 @@ struct AppPlayer::Impl
         st->src = src;
         st->offset = c.offset;
         st->rate = juce::jlimit (0.01, 16.0, c.rate);
+        st->keepPitch = c.keepPitch;
         st->sr = sr;
         st->loop = c.loop;
         streams[key] = st;

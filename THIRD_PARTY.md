@@ -25,3 +25,11 @@ AGPLv3.
 ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.
 VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+## The band on the 3D stage (Resources/band.bin)
+
+The figures and how they move are made from Adobe Mixamo's *Y Bot* and its animations *Guitar Playing* (two), *Playing
+Drums* and *Singing*, reduced and put in Hedron's own format by `tools/band/bake.py`. Adobe lets them be used royalty free
+in personal and commercial projects (<https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html>); they are Adobe's, not
+under Hedron's licence, and not to be passed on as figures or animations on their own. Hedron builds without this file
+too, with plain figures.

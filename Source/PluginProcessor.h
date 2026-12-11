@@ -224,6 +224,9 @@ public:
         std::function<void (bool)> lockMouse;                               // the header's Master and BLACKOUT don't take clicks
         // set by the editor while it is there: the light show alone to and from a .hedron file (the File menu)
         std::function<void()> exportLightShow, importLightShow;
+        // a sheet (the Gig check) over whatever tab is up, as if it were that tab's: for the Set tab's page while another
+        // tab shows (it's out of the window then)
+        std::function<void (juce::Component&)> showOver;
         // the light rigs: a set can hold several, each place plays with its own (the plugin plays the set's rig in use)
         std::function<juce::String()> placeName;                                       // the place in use ("": none picked yet)
         std::function<void (const juce::String& rig)> useRigHere;                      // the place in use plays with this rig now

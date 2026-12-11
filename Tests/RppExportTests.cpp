@@ -148,7 +148,7 @@ void sameClips (const ShowSet& sa, const SetTrack& a, const ShowSet& sb, const S
         const auto& x = a.clips[i];
         const auto& y = b.clips[i];
         const bool same = sa.resolve (x.file) == sb.resolve (y.file) && near (x.position, y.position) && near (x.length, y.length)
-                          && near (x.offset, y.offset) && near (x.rate, y.rate) && near (x.gain, y.gain) && near (x.fadeIn, y.fadeIn)
+                          && near (x.offset, y.offset) && near (x.rate, y.rate) && x.keepPitch == y.keepPitch && near (x.gain, y.gain) && near (x.fadeIn, y.fadeIn)
                           && near (x.fadeOut, y.fadeOut) && x.loop == y.loop && x.muted == y.muted;
         APP_CHECK (same);
         if (! same) std::printf ("  clip %s on %s: %s %.6f+%.6f off %.6f / %s %.6f+%.6f off %.6f\n", x.name.toRawUTF8(), a.name.toRawUTF8(),
@@ -234,7 +234,7 @@ void roundTrip (int& failures)
     backing.clips.push_back (clip ("Media/alpha.wav", 2.0, 5.5));
     backing.clips.back().offset = 0.25; backing.clips.back().fadeIn = 0.01; backing.clips.back().fadeOut = 0.5; backing.clips.back().gain = 0.7f;
     backing.clips.push_back (clip ("Media/bravo.wav", 42.0, 12.0));
-    backing.clips.back().loop = true; backing.clips.back().rate = 1.01;
+    backing.clips.back().loop = true; backing.clips.back().rate = 1.01; backing.clips.back().keepPitch = false;
     backing.clips.push_back (clip ("Media/charlie.wav", 72.0, 5.0));
     backing.clips.back().muted = true;
     backing.clips.push_back (clip (elsewhere.getChildFile ("far away.wav").getFullPathName(), 80.0, 2.0));

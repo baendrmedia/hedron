@@ -1,6 +1,7 @@
 **The stage in 3D (Mac)**
-- Press 3D in the corner of any stage view: your own rig as a stage you can look round, from the audience, the drummer, the side or the top. Windows still shows the flat view.
-- Move lights: drag a light and it snaps to useful spots (opposite another light, behind the drums, on a stand). Its arrow lifts it, the ring aims it. Moving a light in one view moves it in the other.
+- Press 3D in the corner of any stage view: your own rig as a stage you can look round, from the audience, the drummer, the side or the top. Fly moves the camera round it by itself. Windows still shows the flat view.
+- A band plays on it while your set does, and the drum kit has your logo on the kick.
+- Move lights works as in Blender: G moves, R rotates, T points a light at whatever you click (the singer, the drums, the floor), or use the Move, Rotate and Point tools with their coloured handles. Lights snap to useful spots, Mirror does the same on the other side, and the room lights up so you can see what you're doing.
 - In both views: moving heads stop at their pan and tilt limits like the real ones, moving a light can be undone, and heads with a colour wheel show their own colours.
 
 **Easier to read**
@@ -20,6 +21,8 @@
 - Gig check: untick Light show advice and it only lists what won't work, plus the sound, devices and files.
 
 **Also**
+- Clips you sped up or slowed down in REAPER (a guide or click stretched to fit the grid) keep their pitch, as they do there.
+- The Gig check opens on whatever tab you're on, so Play anyway is always one click away.
 - Fixed: a song copied from another set, or moved to another place in the set, could play another song's lights in some parts, or go dark. Sets with this fault are repaired when you open them. The demo's MAGA Quark had it.
 - A new Hedron starts with one place, Home, with everything on outputs 1/2. Places you already have stay.
 - Fixed: after switching the theme, the Gig check and Setup menu items did nothing.
