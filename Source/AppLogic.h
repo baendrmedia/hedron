@@ -238,9 +238,10 @@ juce::StringArray soundsLeftBehind (const ShowSet& before, const SongMove&);
     by its old one (the value of the song select control change on Hedron's track); empty when nothing changes. */
 std::vector<int> moveShowSongs (std::vector<Song>&, const std::vector<int>& regionNumbers, const SongMove&);
 
-/** Hedron's track says which song its part changes belong to (control change songCC, value = the song's index in
-    the setlist): after the setlist changed places, the values follow. */
-void remapSongSelects (ShowSet&, int songCC, const std::vector<int>& newIndexByOld);
+/** Hedron's track says which song its part changes belong to, twice: a program change, and control change songCC
+    (a VST3 host passes only that one on), both the song's index in the setlist. After the setlist changed places, both
+    follow. programs: program changes pick songs in this show (picksSongs); else they pick looks and are left alone. */
+void remapSongSelects (ShowSet&, int songCC, const std::vector<int>& newIndexByOld, bool programs = true);
 
 //==============================================================================
 // A song on its own: the shelf, song files, songs from another set

@@ -888,6 +888,24 @@ void runAppShellTests (int& failures)
             APP_CHECK (show[2].name == "C" && show[2].region == 3 && show[2].parts[0].seconds < 0.0);
             auto follows = show;
             APP_CHECK (! followRegions (follows, set.markers));   // the setlist and the regions agree: nothing to follow
+            {   // a part change names its song twice, as a program change too: both follow (not where programs pick looks)
+                auto both = set, looks = set;
+                for (auto* s : { &both, &looks })
+                    for (size_t i = 0; i < 3; ++i) s->tracks[0].midiItems[i].ccs.push_back ({ 5.0, s->tracks[0].midiItems[i].ccs[0].value, 0, 0xC0 });
+                const std::vector<int> was { both.tracks[0].midiItems[0].ccs.back().number, both.tracks[0].midiItems[1].ccs.back().number };
+                remapSongSelects (both, 23, map);
+                remapSongSelects (looks, 23, map, false);
+                for (size_t i = 0; i < 3; ++i) APP_CHECK (both.tracks[0].midiItems[i].ccs.back().number == both.tracks[0].midiItems[i].ccs[0].value);
+                APP_CHECK (looks.tracks[0].midiItems[0].ccs.back().number == was[0] && looks.tracks[0].midiItems[1].ccs.back().number == was[1] && was[0] != was[1]);
+                // a set an older build left wrong: repaired when it's opened (an item that names two songs is left alone)
+                APP_CHECK (repairSongSelects (looks, 23) && ! repairSongSelects (looks, 23) && ! repairSongSelects (both, 23));
+                APP_CHECK (looks.tracks[0].midiItems[0].ccs.back().number == looks.tracks[0].midiItems[0].ccs[0].value);
+                auto two = both;
+                two.tracks[0].midiItems[0].ccs.push_back ({ 6.0, 23, 2, 0xB0 });
+                two.tracks[0].midiItems[0].ccs[0].value = 1;
+                two.tracks[0].midiItems[0].ccs.push_back ({ 6.5, 0, 0, 0xC0 });
+                APP_CHECK (! repairSongSelects (two, 23));
+            }
             remapSongSelects (set, 23, map);
             APP_CHECK (hedron[0].ccs[0].value == 0 && hedron[1].ccs[0].value == 1 && hedron[2].ccs[0].value == 2);
             APP_CHECK (hedron[0].ccs[1].value == 100 && set.tracks[2].midiItems[0].ccs[0].number == 5);
@@ -1725,6 +1743,27 @@ void runAppShellTests (int& failures)
             ShowSet demo;
             juce::String error;
             APP_CHECK (demoSetText().isNotEmpty() && setFromText (demoSetText(), juce::File ("/demo/Hedron demo.hedronset"), demo, error));
+            {   // every part change in the demo names its own song, and the file is right as it is (nothing to repair)
+                int song = 0;
+                for (const auto& item : demo.tracks[(size_t) demo.hedronTrack()].midiItems)
+                {
+                    for (const auto& cc : item.ccs)
+                    {
+                        if (cc.status == 0xC0) APP_CHECK (cc.number == song);
+                        if (cc.status == 0xB0 && cc.number == 23) APP_CHECK (cc.value == song);
+                    }
+                    ++song;
+                }
+                APP_CHECK (song == 2);
+                auto root = juce::JSON::parse (demoSetText());
+                bool right = true;
+                for (auto& t : *root.getProperty ("tracks", {}).getArray())
+                    if (auto* items = t.getProperty ("midiItems", {}).getArray())
+                        for (int i = 0; i < items->size(); ++i)
+                            if (auto* ccs = (*items)[i].getProperty ("ccs", {}).getArray())
+                                for (int k = 0; k + 3 < ccs->size(); k += 4) right = right && ((int) (*ccs)[k + 3] != 0xC0 || (int) (*ccs)[k + 1] == i);
+                APP_CHECK (right);
+            }
             const auto songs = songsOf (demo);
             APP_CHECK (songs.size() == 2 && songs[0].name == "Whispers in the Void" && songs[1].name == "MAGA Quark");
             bool relative = true;

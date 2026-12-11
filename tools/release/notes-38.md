@@ -20,6 +20,7 @@
 - Gig check: untick Light show advice and it only lists what won't work, plus the sound, devices and files.
 
 **Also**
+- Fixed: a song copied from another set, or moved to another place in the set, could play another song's lights in some parts, or go dark. Sets with this fault are repaired when you open them. The demo's MAGA Quark had it.
 - A new Hedron starts with one place, Home, with everything on outputs 1/2. Places you already have stay.
 - Fixed: after switching the theme, the Gig check and Setup menu items did nothing.
 - Fixed: Stage mode could show two current songs in its list after going full screen.

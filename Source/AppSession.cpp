@@ -1678,7 +1678,7 @@ bool AppSession::moveSong (int from, int to)
     processor.editShow ([this] (Show& s) { followRegions (s.songs, set().markers); });
     std::vector<int> numbers;
     for (const auto& sg : songs) numbers.push_back (set().markers[(size_t) sg.marker].number);
-    const int songCC = processor.readShow ([] (const Show& s) { return s.midiIn.songCC; });
+    const auto [songCC, programs] = processor.readShow ([] (const Show& s) { return std::pair (s.midiIn.songCC, s.midiIn.notesSelectParts); });
 
     // what the move does to the setlist (worked out on copies: the set's change has to be one step)
     auto trial = set();
@@ -1712,10 +1712,10 @@ bool AppSession::moveSong (int from, int to)
         sendChangeMessage();
     };
 
-    doc.edit ("Move song", [&] (ShowSet& s)
+    doc.edit ("Move song", [&, cc = songCC, pc = programs] (ShowSet& s)
     {
         app::moveSong (s, from, to);
-        remapSongSelects (s, songCC, map);
+        remapSongSelects (s, cc, map, pc);
     });
     if (! map.empty())
     {
@@ -1798,7 +1798,7 @@ bool AppSession::removeLeftoverSong (int showSong)
         sh.songs.erase (sh.songs.begin() + showSong);
         std::vector<int> map;
         for (int i = 0; i <= (int) sh.songs.size(); ++i) map.push_back (i <= showSong ? juce::jmax (0, i == showSong ? i - 1 : i) : i - 1);
-        remapSongSelects (s, sh.midiIn.songCC, map);
+        remapSongSelects (s, sh.midiIn.songCC, map, sh.midiIn.notesSelectParts);
         return true;
     });
 }

@@ -25,6 +25,18 @@ wait 2500
 snapshot playing
 key "spacebar"
 expect playing = no
+# MAGA Quark's part 4 (bars 205 to 212): its own, to its end (it once played Whispers' part 4, then went dark)
+seek 339.5
+key "spacebar"
+wait 4500
+expect playing = yes
+expect show song = 2
+expect show part = 4
+wait 5000
+expect show song = 2
+expect show part = 4
+key "spacebar"
+expect playing = no
 # a demo the user changed and saved is kept: Try the demo again opens it as it is
 key "F1"
 mouse rclick "Songs list" 120,69

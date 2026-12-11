@@ -936,16 +936,20 @@ std::vector<int> moveShowSongs (std::vector<Song>& songs, const std::vector<int>
     return map;
 }
 
-void remapSongSelects (ShowSet& set, int songCC, const std::vector<int>& newIndexByOld)
+void remapSongSelects (ShowSet& set, int songCC, const std::vector<int>& newIndexByOld, bool programs)
 {
-    if (songCC < 0 || newIndexByOld.empty()) return;
+    if (newIndexByOld.empty()) return;
     for (auto& t : set.tracks)
     {
         if (t.kind != SetTrack::Kind::Hedron) continue;
         for (auto& item : t.midiItems)
             for (auto& cc : item.ccs)
-                if (cc.status == 0xB0 && cc.number == songCC && juce::isPositiveAndBelow (cc.value, (int) newIndexByOld.size()))
+            {
+                if (songCC >= 0 && cc.status == 0xB0 && cc.number == songCC && juce::isPositiveAndBelow (cc.value, (int) newIndexByOld.size()))
                     cc.value = newIndexByOld[(size_t) cc.value];
+                else if (programs && cc.status == 0xC0 && juce::isPositiveAndBelow (cc.number, (int) newIndexByOld.size()))
+                    cc.number = newIndexByOld[(size_t) cc.number];
+            }
     }
 }
 
@@ -964,7 +968,7 @@ std::vector<SongInfo> toTheEnd (ShowSet& set, Show& show, int song)
     for (const auto& sg : songs) numbers.push_back (set.markers[(size_t) sg.marker].number);
     const auto move = moveSong (set, song, n - 1);
     const auto map = moveShowSongs (show.songs, numbers, move);
-    remapSongSelects (set, show.midiIn.songCC, map);
+    remapSongSelects (set, show.midiIn.songCC, map, show.midiIn.notesSelectParts);
     return songsOf (set);
 }
 
@@ -987,12 +991,14 @@ int showSongFor (const Show& show, int region)
     return -1;
 }
 
-/** Hedron's track says which song its part changes belong to (control change songCC, value = the song's index in
-    the setlist). */
-void setSongSelects (TimelineItem& item, int songCC, int value)
+/** Hedron's track says which song its part changes belong to: all of an item's say this one (see remapSongSelects). */
+void setSongSelects (TimelineItem& item, const MidiInSettings& midiIn, int value)
 {
-    if (songCC < 0) return;
-    for (auto& cc : item.ccs) if (cc.status == 0xB0 && cc.number == songCC) cc.value = value;
+    for (auto& cc : item.ccs)
+    {
+        if (midiIn.songCC >= 0 && cc.status == 0xB0 && cc.number == midiIn.songCC) cc.value = value;
+        else if (midiIn.notesSelectParts && cc.status == 0xC0) cc.number = value;
+    }
 }
 }
 
@@ -1035,7 +1041,7 @@ ShowSet songAlone (const ShowSet& from, const Show& fromShow, int song)
                 it.start += d; it.end += d;
                 for (auto& note : it.notes) { note.start += d; note.end += d; }
                 for (auto& cc : it.ccs) cc.time += d;
-                if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn.songCC, 0);
+                if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn, 0);
                 copy.midiItems.push_back (it);
             }
         if (! copy.clips.empty() || ! copy.midiItems.empty() || t.kind == SetTrack::Kind::Hedron) out.tracks.push_back (std::move (copy));
@@ -1082,6 +1088,7 @@ ShowSet songAlone (const ShowSet& from, const Show& fromShow, int song)
     {
         Show light;
         light.midiIn.songCC = show.midiIn.songCC;
+        light.midiIn.notesSelectParts = show.midiIn.notesSelectParts;
         for (int i = kNumPresets; i < kAllPresets && i < (int) show.presets.size() && i < (int) light.presets.size(); ++i)
             light.presets[(size_t) i] = show.presets[(size_t) i];
         light.handLooks = show.handLooks;
@@ -1197,7 +1204,7 @@ int putSong (ShowSet& set, Show& show, const ShowSet& alone, int place, juce::St
             it.start += d; it.end += d;
             for (auto& note : it.notes) { note.start += d; note.end += d; }
             for (auto& cc : it.ccs) cc.time += d;
-            if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn.songCC, juce::jmax (0, showIndex));
+            if (t.kind == SetTrack::Kind::Hedron) setSongSelects (it, show.midiIn, juce::jmax (0, showIndex));
             into.midiItems.push_back (it);
         }
         std::stable_sort (into.clips.begin(), into.clips.end(), [] (const AudioClip& a, const AudioClip& b) { return a.position < b.position; });
@@ -1235,7 +1242,7 @@ int putSong (ShowSet& set, Show& show, const ShowSet& alone, int place, juce::St
         for (const auto& sg : songsOf (set)) numbers.push_back (set.markers[(size_t) sg.marker].number);
         const auto move = moveSong (set, n, at);
         const auto map = moveShowSongs (show.songs, numbers, move);
-        remapSongSelects (set, show.midiIn.songCC, map);
+        remapSongSelects (set, show.midiIn.songCC, map, show.midiIn.notesSelectParts);
     }
     return at;
 }
@@ -1274,7 +1281,7 @@ void takeOutSong (ShowSet& set, Show& show, int song)
         show.songs.erase (show.songs.begin() + k);
         std::vector<int> map;
         for (int i = 0; i <= (int) show.songs.size(); ++i) map.push_back (i < k ? i : juce::jmax (0, i - 1));
-        remapSongSelects (set, show.midiIn.songCC, map);
+        remapSongSelects (set, show.midiIn.songCC, map, show.midiIn.notesSelectParts);
     }
 }
 

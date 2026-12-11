@@ -459,6 +459,31 @@ bool setFromText (const juce::String& text, const juce::File& file, ShowSet& out
     return setFromVar (root, file, out, error);
 }
 
+bool repairSongSelects (ShowSet& set, int songCC)
+{
+    bool wrong = false;
+    if (songCC < 0) return wrong;
+    for (auto& t : set.tracks)
+    {
+        if (t.kind != SetTrack::Kind::Hedron) continue;
+        for (auto& item : t.midiItems)
+        {
+            int song = -1;
+            bool one = true;
+            for (const auto& cc : item.ccs)
+                if (cc.status == 0xB0 && cc.number == songCC)
+                {
+                    one = one && (song < 0 || song == cc.value);
+                    song = cc.value;
+                }
+            if (song < 0 || ! one) continue;
+            for (auto& cc : item.ccs)
+                if (cc.status == 0xC0 && cc.number != song) { cc.number = song; wrong = true; }
+        }
+    }
+    return wrong;
+}
+
 namespace
 {
 bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, juce::String& error)
@@ -562,6 +587,8 @@ bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, ju
     auto show = root.getProperty ("show", juce::var());
     if (show.isObject() || show.isArray()) s.show = juce::JSON::toString (show, true);
     else if (! show.isVoid()) s.show = show.toString();
+    if (const auto in = show.getProperty ("midiIn", {}); show.isObject() && getOr (in, "notesSelectParts", true))
+        repairSongSelects (s, getOr (in, "songCC", 23));
 
     if (auto* a = root.getProperty ("shelf", juce::var()).getArray())
         for (auto& e : *a)

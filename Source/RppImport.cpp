@@ -1137,6 +1137,9 @@ bool importRpp (const juce::File& project, ShowSet& out, RppImportReport& report
     }
 
     report.tracks = (int) out.tracks.size();
+    // (REAPER never passed the program changes on to the plugin: wrong ones went unnoticed there)
+    if (const auto in = juce::JSON::parse (out.show).getProperty ("midiIn", {}); in.isObject() && (bool) in.getProperty ("notesSelectParts", true))
+        repairSongSelects (out, (int) in.getProperty ("songCC", 23));
     error.clear();
     return true;
 }

@@ -304,6 +304,12 @@ bool saveSet (const ShowSet&, const juce::File&, juce::String& error);
 juce::String setToText (const ShowSet&);
 bool writeSetText (const juce::String& text, const juce::File&, juce::String& error, bool keepBak = true);
 bool loadSet (const juce::File&, ShowSet&, juce::String& error);
+
+/** Repairs which song the part changes on Hedron's track say they belong to. Up to build 37 a song that was moved, or
+    copied from another set, had its control changes (songCC) renumbered but not the program changes that say the same:
+    a part change without a control change next to it then played another song's part. In an item whose control changes
+    all name one song, the program changes name it too. True when something was wrong. */
+bool repairSongSelects (ShowSet&, int songCC);
 /** A set from its text (a song file's set, read from the zip): `file` is where its media paths count from. */
 bool setFromText (const juce::String& text, const juce::File& file, ShowSet&, juce::String& error);
 
