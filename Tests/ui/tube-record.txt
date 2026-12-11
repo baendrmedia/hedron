@@ -1,0 +1,153 @@
+# The tube's record sheets (TubeSheetsRecord.cpp): what to record here (the inputs ticked and named, Check levels, the
+# folder, the whole rehearsal), Save as a REAPER project (the place, what doesn't go over, the file, the report), the
+# recordings (a take and what take.txt says) and a take's files as drum tracks. The inputs are made up (no mixer).
+# Without an audio interface the made-up inputs stay silent and nothing can be recorded: record.txt records real
+# takes. Here a take is put together from what the scripts can write: a REAPER project (saved by the sheet) and a
+# take.txt in a folder under the recordings folder.
+demo
+click "Close setup"
+wait 500
+window 1440x900
+wait 300
+inputs 4
+expect inputs = 4
+tube on
+tube tab Set
+
+# what to record here (File > Record...)
+tube click "file"
+tube click "menu:Record..."
+expect tube shown = yes
+expect sheet = none
+expect tube sheet contains Record:
+expect rec = off
+expect tube text "rc_name0" contains Input 1
+expect tube text "rc_name3" contains Input 4
+tube click "rc_tick0"
+expect tube on "rc_tick0" = yes
+tube click "rc_name0"
+tube type "Kick"
+tube key "return"
+tube click "rc_tick1"
+tube click "rc_name1"
+tube type "Snare"
+tube key "return"
+tube click "rc_tick3"
+expect tube on "rc_tick2" = no
+expect tube text "rc_disk" contains 3 inputs
+# a 10 second listen (without an audio interface, all of them are silent)
+tube click "rc_check"
+expect tube text contains Listening
+wait 10600
+expect tube tip "rc_checksays" contains Silent: Kick, Snare, Input 4
+# where the takes go
+files $TMP/Takes
+tube click "rc_choose"
+expect recordings folder contains /Takes
+expect tube text "rc_folder" contains Takes
+# the whole rehearsal
+expect rec whole = no
+tube click "rc_whole"
+expect rec whole = yes
+tube click "rc_whole"
+expect rec whole = no
+tube shot record-sheet
+tube click "sheetclose"
+expect tube sheet = none
+
+# the old interface's sheet shows the same: it's the same setup
+tube off
+appmenu Set > Record... (what to record here)
+expect text "Name of input 1" = Kick
+expect text "Name of input 2" = Snare
+expect visible "3 inputs ticked" = yes
+click "Close"
+expect sheet = none
+tube on
+tube tab Set
+
+# Save as a REAPER project (File menu): the place whose outputs, what doesn't go over, the file
+tube click "file"
+tube click "menu:Save as REAPER project..."
+expect tube sheet = Save as a REAPER project
+expect sheet = none
+tube click "rx_place"
+tube click "menu:Rehearsal X32"
+expect tube text "rx_place" contains Rehearsal X32
+expect tube text "rx_losses" !=
+tube shot rpp-sheet
+# cancelled: nothing written, the sheet stays
+files
+tube click "rx_save"
+expect tube sheet = Save as a REAPER project
+expect file $TMP/Takes/Take 1/Take 1.RPP = no
+# the file's ending is added
+files $TMP/Takes/Take 1/Take 1
+tube click "rx_save"
+expect tube sheet = What came over to REAPER
+expect file $TMP/Takes/Take 1/Take 1.RPP = yes
+expect tube text "rx_report" contains Written:
+expect tube text "rx_report" contains Rehearsal X32
+tube shot rpp-report
+tube click "sheetclose"
+expect tube sheet = none
+# the set itself isn't changed by it
+expect undo =
+
+# the recordings (File > Recordings...): a take is a folder with a take.txt (here a made-up one)
+tone "$TMP/Takes/Take 1/take.txt" 0.1
+tube click "file"
+tube click "menu:Recordings..."
+expect tube sheet = Recordings
+expect tube text "rc_take0" contains Take 1
+tube click "rc_take0"
+expect tube on "rc_take0" = yes
+tube shot takes-sheet
+# its files as drum tracks
+tube click "rc_drums"
+expect tube sheet contains Drum tracks from
+expect tube text "rc_drumfiles" contains .wav
+expect tube text "rc_drumkind0" contains Not a drum
+tube click "rc_adddrums"
+expect tube text contains Pick which drum
+expect undo =
+tube click "rc_drumkind0"
+tube click "menu:Kick"
+expect tube text "rc_drumkind0" contains Kick
+tube shot drums-sheet
+tube click "rc_adddrums"
+expect tracks contains Kick (drum stem)
+expect track "Kick (drum stem)" muted = yes
+expect undo = Drum stems from a recording
+expect tube text contains Undo takes them out again
+# the pages: back to the takes and the inputs
+tube click "rc_pagetakes"
+expect tube sheet = Recordings
+tube click "rc_pagerecord"
+expect tube sheet contains Record:
+tube click "sheetclose"
+expect tube sheet = none
+appmenu Edit > Undo
+expect tracks lacks Kick (drum stem)
+
+# at the small window
+window 1180x720
+wait 300
+tube click "file"
+tube click "menu:Record..."
+expect tube sheet contains Record:
+tube shot record-sheet-small
+tube click "rc_pagetakes"
+tube click "rc_take0"
+tube shot takes-sheet-small
+tube click "rc_drums"
+expect tube sheet contains Drum tracks from
+tube shot drums-sheet-small
+tube click "sheetclose"
+tube click "file"
+tube click "menu:Save as REAPER project..."
+expect tube sheet = Save as a REAPER project
+tube shot rpp-sheet-small
+tube click "sheetclose"
+expect tube sheet = none
+inputs 0

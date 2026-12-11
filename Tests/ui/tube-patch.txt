@@ -1,0 +1,263 @@
+# The tube's Lights page, Patch section (TubePatch.cpp): which lights there are, their types and DMX addresses, where
+# they stand. An empty rig says so with Add and Load; the Add sheet finds the type (the show's, by name, by channel
+# count: the cheap pars' modes, the same count again for the next kind), how many, from where, their name; the
+# picked light's settings (name, type, role, universe, address, curve, aim, beam, size, turn, which way it faces,
+# stand, house light) each change the show; Duplicate, Delete, Test each light; the stage (pick, a box drawn, drag
+# with Move on). The rigs, the types and the library are in tube-patch-2.txt. (The demo set has no lights.)
+demo
+click "Close setup"
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+expect tube on "lightsec0" = yes
+expect show fixtures = 0
+
+# no lights yet: what to do, plainly
+expect tube text contains No lights yet.
+expect tube has "emptyadd" = yes
+expect tube has "emptydemo" = yes
+expect tube has "lightdup" = no
+expect tube has "lighttest" = no
+tube shot patch-empty
+
+# Add: a plain RGB par to start with, its channels and mode spelled out
+tube click "emptyadd"
+expect tube sheet = Add lights
+expect tube on "addch3" = yes
+expect tube text contains RGB Par (3ch)
+expect tube text "addchannels" contains 1 Red, 2 Green, 3 Blue
+expect tube text "addname" = Par
+# by channel count: 4 channels, again for the other 4-channel kind, and back
+tube click "addch4"
+expect tube on "addch4" = yes
+expect tube on "addch3" = no
+expect tube text "addchannels" contains 1 Dimmer, 2 Red, 3 Green, 4 Blue
+expect tube text "addchannels" contains Not this order?
+tube click "addch4"
+expect tube text "addchannels" contains 4 White
+tube click "addch4"
+expect tube text "addchannels" contains 1 Dimmer, 2 Red
+tube click "addch7"
+expect tube text "addchannels" contains 6 Mode
+tube click "addch10"
+expect tube text contains Dim RGBWA UV Strobe Mode Speed Par (10ch)
+# found by name in the list
+tube click "addsearch"
+tube type "strobe par"
+tube key "return"
+expect tube text contains Dim RGB Strobe Par (5ch)
+tube click "Dim RGB Strobe Par (5ch)"
+expect tube on "addch5" = yes
+expect tube text "addchannels" contains 5 Strobe
+tube click "addsearch"
+tube key "backspace"
+tube key "return"
+tube click "addch4"
+expect tube text "addname" = Par
+expect tube text "addaddr" contains 1
+tube shot patch-add
+
+# Add: the next free address; the line under the list says what to set on the light
+tube click "addgo"
+expect tube sheet = none
+expect show fixtures = 1
+expect light names = Par
+expect light "Par" type = Dim RGB Par (4ch)
+expect light "Par" address = 1
+expect light "Par" curve = led
+expect tube on "light0" = yes
+expect tube text "lighthint" contains Set Par's display to d001 and the
+expect tube text lacks No lights yet.
+# three at once, named and from an address typed
+tube click "lightadd"
+tube click "addch3"
+tube click "addcount"
+tube type "3"
+tube key "return"
+tube click "addaddr"
+tube type "20"
+tube key "return"
+tube click "addname"
+tube type "Wash"
+tube key "return"
+tube click "addgo"
+expect light names = Par, Wash 1, Wash 2, Wash 3
+expect light "Wash 1" type = RGB Par (3ch)
+expect light "Wash 1" address = 20
+expect light "Wash 2" address = 23
+expect light "Wash 3" address = 26
+expect light "Wash 1" place = 0.10 0.15
+expect light "Wash 3" place = 0.90 0.15
+expect tube on "light1" = yes
+expect tube on "light3" = yes
+expect tube text "lighthint" contains Set the displays: Wash 1 to d020,
+# the add form kept how many: one again, from the next free address
+tube click "lightadd"
+expect tube text "addcount" = 3
+expect tube text "addaddr" = 29
+tube click "addcount"
+tube type "1"
+tube key "return"
+tube click "addgo"
+expect light names = Par, Wash 1, Wash 2, Wash 3, Wash 4
+expect light "Wash 4" address = 29
+tube shot patch-added
+
+# the picked light: its name
+tube click "light0"
+expect tube on "light0" = yes
+expect tube on "light4" = no
+expect tube text "lname" = Par
+tube click "lname"
+tube type "Front L"
+tube key "return"
+expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4
+# its type
+tube click "ltype"
+expect tube menu contains RGBW Par (4ch)
+tube click "menu:RGBW Par (4ch)"
+expect light "Front L" type = RGBW Par (4ch)
+# its role
+tube click "lrole"
+expect tube menu contains Auto (Front)
+tube click "menu:Back (behind the drummer)"
+expect light "Front L" role = back
+tube click "lrole"
+tube click "menu:Auto (Back (behind the drummer))"
+expect light "Front L" role = auto
+# the universe and the address
+tube click "luni"
+tube click "menu:U2"
+expect light "Front L" address = 2/1
+tube click "laddr"
+tube type "100"
+tube key "return"
+expect light "Front L" address = 2/100
+expect tube text "lighthint" contains display to d100 on
+tube click "luni"
+tube click "menu:U1"
+expect light "Front L" address = 100
+# the dimmer curve
+expect tube text "lcurve" contains LED
+tube click "lcurve"
+tube click "menu:Linear"
+expect light "Front L" curve = linear
+tube click "lcurve"
+tube click "menu:S-curve"
+expect light "Front L" curve = s-curve
+# how it stands: aim, beam, size, turn (to the ends, and back with a double-click)
+tube drag "laim" to 1
+expect light "Front L" aim = 180
+tube dblclick "laim"
+expect light "Front L" aim = 0
+tube drag "laim" to 0
+expect light "Front L" aim = -180
+tube drag "lbeam" to 1
+expect light "Front L" beam = 3.00
+tube dblclick "lbeam"
+expect light "Front L" beam = 1.00
+tube drag "lsize" to 0
+expect light "Front L" size = 0.30
+tube drag "lsize" to 1
+expect light "Front L" size = 3.00
+tube drag "lrot" to 1
+expect light "Front L" rotation = 90
+tube dblclick "lrot"
+expect light "Front L" rotation = 0
+expect tube tip "laim" contains Where the beam points
+# which way it faces: audience and band are one or the other
+tube click "lfaceaud"
+expect light "Front L" faces = audience
+expect tube on "lfaceaud" = yes
+tube click "lfaceband"
+expect light "Front L" faces = band
+expect tube on "lfaceaud" = no
+tube click "lfaceband"
+expect light "Front L" faces = no
+tube click "lstand"
+expect light "Front L" stand = yes
+tube click "lstand"
+expect light "Front L" stand = no
+tube click "lhouse"
+expect light "Front L" house = yes
+tube shot patch-picked
+
+# Duplicate and Delete
+tube click "lightdup"
+expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4, Front L copy
+expect light "Front L copy" type = RGBW Par (4ch)
+expect light "Front L copy" house = yes
+expect light "Front L copy" address = 104
+expect tube on "light5" = yes
+tube click "lightdel"
+expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4
+expect tube has "lightdel" = no
+
+# Test each light: one light after the other in white, picked here
+tube click "lighttest"
+expect tube on "lighttest" = yes
+expect tube text contains Lit now: 1 of 5
+expect tube on "light0" = yes
+expect light "Front L" out = 255 255 255 255
+timeout 4000
+expect tube text contains Lit now: 2 of 5
+timeout 2000
+tube click "lighttest"
+expect tube on "lighttest" = no
+expect tube text lacks Lit now
+
+# the stage: a click picks the light, a box drawn picks what is in it
+tube click "stagelight2"
+expect tube on "light2" = yes
+expect tube on "stagelight2" = yes
+expect tube text "lname" = Wash 2
+tube drag "stagemap" from 0.02 to 0.99,0.02
+expect tube on "light0" = yes
+expect tube on "light1" = yes
+expect tube on "light4" = yes
+expect tube text contains 5 picked
+# settings for all of them at once
+tube click "lcurve"
+tube click "menu:Linear"
+expect light "Wash 1" curve = linear
+expect light "Wash 4" curve = linear
+# a light dragged: only with Move on (it is the stage view's Edit layout)
+tube click "stagelight1"
+expect light "Wash 1" place = 0.10 0.15
+tube drag "stagelight1" by 30,40
+expect light "Wash 1" place = 0.10 0.15
+expect tube on "stagemove" = no
+tube click "stagemove"
+expect tube on "stagemove" = yes
+tube drag "stagelight1" by 30,40
+expect light "Wash 1" place lacks 0.10 0.15
+expect tube on "light1" = yes
+tube click "stagemove"
+expect tube on "stagemove" = no
+tube shot patch-stage
+
+# no light picked: Duplicate and Delete aren't there
+tube drag "stagemap" from 0.02 to 0.03,0.6
+expect tube has "lightdel" = no
+expect tube text contains Pick a light in the list or on the
+
+# the demo rig, asked first when there are lights
+tube click "lightadd"
+tube click "adddemo"
+expect tube sheet = Load the demo rig?
+tube click "answer1"
+expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4
+tube click "lightadd"
+tube click "adddemo"
+tube click "answer0"
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+expect tube sheet = none
+
+# at the smallest window everything is still there
+window 1180x720
+tube click "light2"
+expect tube has "lname" = yes
+expect tube has "lhouse" = yes
+expect tube has "lightdup" = yes
+tube shot patch-small

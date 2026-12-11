@@ -1,0 +1,290 @@
+# The tube's Lights page, Calibrate section (TubeCalibrate.cpp, TubeCalibrateMore.cpp; the old Lights tab's Calibrate
+# section): the stage to pick lights; Color (the test in a color, each color channel out, the most the dimmer gives,
+# Copy to the type, Reset); Head (the test position, range, centers with Use, invert, limits); Brightness per kind of
+# light, kept per place; Positions (aim each head with Tilt and Pan, a head picked by its button or on the stage, Pad,
+# rename, remove asked first, add); Align (the guided steps: tilt, pan, Turn, the other side, the check, Back, Finish);
+# Timing (the lights and the stage view). The test stops when the section is left. Nothing goes to real lights.
+demo
+click "Close setup"
+rig demo
+# a place picked (the old Set tab): the brightness is kept for it
+key "F1"
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec2"
+expect tube on "lightsec2" = yes
+expect tube on "calface0" = yes
+expect tube text contains Pick lights on the stage
+expect tube has "caltest" = no
+expect test mode = off
+tube shot cal-start
+
+# Color: a par's channels (it has no white, amber or UV: those are dim and can't be moved)
+tube click "callight0"
+expect tube on "callight0" = yes
+expect tube has "calred" = yes
+expect tube has "calwhite" = no
+expect tube has "caluv" = no
+expect light "Par 1" calibration contains red 100, green 100
+tube drag "calred" to 0
+expect light "Par 1" calibration contains red 0, green 100
+tube drag "calgreen" to 0.5
+expect light "Par 1" calibration lacks green 100,
+tube dblclick "calgreen"
+expect light "Par 1" calibration contains green 100,
+tube drag "caldimmer" to 0
+expect light "Par 1" calibration contains dimmer 0,
+tube dblclick "caldimmer"
+expect light "Par 1" calibration contains dimmer 100,
+# the test: white, then red; what goes out has the calibration in it (no red out of Par 1 now)
+tube click "caltest"
+expect tube on "caltest" = yes
+expect test mode = white
+expect light "Par 1" out = 255 0 255 255 0
+tube click "calmode"
+expect tube menu = White | Red | Green | Blue
+tube click "menu:Green"
+expect test mode = green
+expect light "Par 1" out = 255 0 255 0 0
+tube dblclick "calred"
+expect light "Par 1" out = 255 0 255 0 0
+tube click "calmode"
+tube click "menu:Red"
+expect light "Par 1" out = 255 255 0 0 0
+tube shot cal-color
+# Copy to every light of its type, Reset only the picked one
+tube drag "calblue" to 0
+tube click "calcopy"
+expect light "Par 2" calibration contains blue 0,
+expect light "Par 4" calibration contains blue 0,
+tube click "calreset"
+expect light "Par 1" calibration contains blue 100,
+expect light "Par 2" calibration contains blue 0,
+# the test follows the picked lights; nothing picked: it stops
+tube click "callight1"
+expect light "Par 2" out = 255 255 0 0 0
+tube click "calmap"
+expect test mode = off
+expect tube on "callight1" = no
+
+# Head: a par isn't a moving head
+tube click "callight0"
+tube click "calface1"
+expect tube text contains Not a moving head
+expect tube has "calpanrange" = no
+# Head L
+tube click "callight4"
+expect tube text contains Moving head
+expect tube has "calpanrange" = yes
+expect tube menu = none
+tube drag "calpanrange" to 0
+expect light "Head L" calibration contains pan range 90,
+tube dblclick "calpanrange"
+expect light "Head L" calibration contains pan range 540,
+tube drag "caltiltrange" to 1
+expect light "Head L" calibration contains tilt range 360,
+tube drag "calpancenter" to 0
+expect light "Head L" calibration contains pan center 0,
+tube dblclick "calpancenter"
+expect light "Head L" calibration contains pan center 128,
+# the test position, and Use: the center is where the test is
+tube drag "caltestpan" to 1
+expect test mode = position
+expect tube on "caltest" = yes
+tube click "calusepan"
+expect light "Head L" calibration contains pan center 255,
+tube drag "caltesttilt" to 0
+tube click "calusetilt"
+expect light "Head L" calibration contains tilt center 0,
+tube click "calinvpan"
+expect light "Head L" calibration contains invert pan yes, invert tilt no
+tube click "calinvtilt"
+expect light "Head L" calibration contains invert pan yes, invert tilt yes
+tube click "calinvpan"
+expect light "Head L" calibration contains invert pan no
+# the limits: either end dragged, a double-click lets it go everywhere again
+tube drag "calpanlimits" from 0.0 to 0.25
+expect light "Head L" calibration lacks pan limits 0-255
+expect light "Head L" calibration contains -255, tilt limits
+tube drag "calpanlimits" from 1.0 to 0.75
+expect light "Head L" calibration lacks -255, tilt limits
+tube shot cal-head
+tube dblclick "calpanlimits"
+expect light "Head L" calibration contains pan limits 0-255
+tube drag "caltiltlimits" from 1.0 to 0.5
+expect light "Head L" calibration lacks tilt limits 0-255
+tube click "calreset"
+expect light "Head L" calibration contains pan range 540, tilt range 270, pan center 128, tilt center 128, invert pan no, invert tilt no, pan limits 0-255, tilt limits 0-255
+tube click "caltest"
+expect test mode = off
+
+# Brightness: one row per kind of light, for the place picked
+tube click "calface2"
+expect tube text contains Brightness at Concert (2 outputs)
+expect tube has "caltrim1" = yes
+expect tube has "caltrim3" = yes
+expect tube has "caltrim4" = yes
+expect tube has "caltrim2" = no
+expect tube text contains Par 1, Par 2, Par 3, Par 4
+expect trims = none
+tube drag "caltrim1" to 0
+expect trims = front 0
+expect place trims = front 0
+tube drag "caltrim3" to 1
+expect trims = front 0, bar 150
+expect place trims = front 0, bar 150
+tube dblclick "caltrim1"
+expect trims = bar 150
+tube dblclick "caltrim3"
+expect trims = none
+expect place trims = none
+tube shot cal-bright
+
+# Positions: aim the heads at the singer
+tube click "calface3"
+expect head positions = Singer, Drummer, Guitar L, Guitar R, Audience, Floor, Up
+expect tube text contains not aimed yet
+expect aim "Head L" "Singer" = guess 116 165
+tube click "calposaim0"
+expect tube text contains Aiming:
+expect tube on "calaimhead4" = yes
+expect test mode = white
+tube click "calaimtilt+10"
+expect aim "Head L" "Singer" = 116 175
+tube click "calaimpan-1"
+expect aim "Head L" "Singer" = 115 175
+expect tube text "calaimreadout" contains Head L: pan 115, tilt 175
+# the other head by its button, then picked on the stage
+tube click "calaimhead5"
+expect tube on "calaimhead5" = yes
+tube click "calaimpan+10"
+expect aim "Head R" "Singer" = 150 165
+tube click "calmap"
+tube click "callight4"
+expect tube on "calaimhead4" = yes
+tube click "calaimtilt-1"
+expect aim "Head L" "Singer" = 115 174
+tube shot cal-aim
+tube click "calaimdone"
+expect test mode = off
+expect tube text contains aimed 2/2
+# a pad that points the heads at the singer
+tube click "calpospad0"
+expect tube text "calposnote" contains points the heads at Singer
+# renamed: the aims go with it
+tube click "calposname0"
+tube type "Vocals"
+tube key "return"
+expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Floor, Up
+expect aim "Head L" "Vocals" = 115 174
+# removed, asked first
+tube click "calposdel5"
+expect tube sheet = Remove the head position "Floor"?
+tube click "answer1"
+expect head positions contains Floor
+tube click "calposdel5"
+tube click "answer0"
+expect tube sheet = none
+expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up
+# a new one, named at once
+tube click "calposadd"
+expect tube typing = yes
+tube type "Bass"
+tube key "return"
+expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up, Bass
+tube shot cal-positions
+
+# Align: Head L, step by step
+tube click "calface4"
+expect tube text contains Pick a head:
+tube click "calalignhead4"
+expect tube on "calalignhead4" = yes
+expect tube text contains Step 1 of 3: straight up
+expect test mode = position
+tube click "calaligntilt+10"
+expect light "Head L" calibration contains tilt offset 10
+tube click "calaligntilt-1"
+expect light "Head L" calibration contains tilt offset 9
+expect tube text "calalignreadout" contains tilt offset +9
+tube click "calalignnext"
+expect tube text contains Step 2 of 3: towards the audience
+tube click "calalignpan-1"
+expect light "Head L" calibration contains pan offset -1,
+tube click "calalignturn"
+expect light "Head L" calibration contains pan offset 84,
+tube click "calalignnext"
+expect tube text contains Step 3 of 3: left or right
+# the other side: the pan flips (and stays facing the audience); look again
+tube click "calalignother"
+expect light "Head L" calibration contains invert pan yes
+expect light "Head L" calibration contains pan offset 85,
+expect tube text contains Step 3 of 3
+tube click "calalignsame"
+expect tube text contains The head sweeps from side to side
+tube shot cal-align
+tube click "calalignback"
+expect tube text contains Step 3 of 3
+tube click "calalignsame"
+expect tube text "calalignnext" contains Finish
+tube click "calalignnext"
+expect test mode = off
+expect tube on "calalignhead4" = no
+expect tube text contains Pick a head:
+
+# Timing
+tube click "calface5"
+expect light timing = 0
+tube drag "callighttiming" to 1
+expect light timing = 250
+expect tube text contains 250 ms later than the sound
+tube dblclick "callighttiming"
+expect light timing = 0
+tube drag "callighttiming" to 0
+expect light timing = -250
+tube dblclick "callighttiming"
+tube drag "calstagetiming" to 1
+expect stage timing = 250
+tube dblclick "calstagetiming"
+expect stage timing = 0
+tube shot cal-timing
+
+# the test stops when the section is left, and stays off when it's back
+tube click "calface0"
+tube click "callight0"
+tube click "caltest"
+expect test mode = white
+tube click "lightsec0"
+wait 800
+expect test mode = off
+tube click "lightsec2"
+expect tube on "caltest" = no
+expect test mode = off
+
+# the smallest window: Copy and Reset move up beside Test, nothing overlaps
+window 1180x720
+tube click "callight4"
+tube click "calface1"
+expect tube has "caltiltlimits" = yes
+expect tube has "calcopy" = yes
+tube shot cal-small-head
+tube click "calface0"
+tube shot cal-small-color
+tube click "calface3"
+tube shot cal-small-positions
+
+# the manual at this face: Help opens at Head positions, and at Aligning the moving heads
+tube tab Lights
+tube click "calface3"
+expect tube tip "calhelp" contains Head positions
+tube click "calhelp"
+expect tube tab = Help
+expect tube text contains Head positions
+tube tab Lights
+tube click "calface4"
+tube click "calhelp"
+expect tube tab = Help
+expect tube text contains Aligning the moving heads

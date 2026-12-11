@@ -1,0 +1,217 @@
+# The tube's Lights page, MIDI section (TubeMidi.cpp): MIDI in (what plays the lights: the channel, the notes for the
+# parts or looks and the flash pads, Master, Blackout and Tap CCs, the tempo, program change), MIDI out (how DMX goes
+# to a MIDI-to-DMX box: notes, CCs or an own table, the numbering, the box's setup file), the mapping sheet and the own
+# table (each channel's message by hand, Fill, Load and Save as text). Every control changes the show (lights midi ...,
+# dmx <n> midi). Nothing goes to real lights (the output is off; this computer can't make up MIDI devices, so what
+# comes in and goes out over MIDI isn't played here: see miditable.txt for the old page).
+demo
+click "Close setup"
+rig demo
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec3"
+expect tube on "lightsec3" = yes
+expect tube has "midichannel" = yes
+expect tube has "midiencode" = yes
+expect tube has "sheetcopy" = yes
+expect tube text contains Mapping sheet
+expect tube text contains Par 1
+expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
+tube shot midi-wide
+
+# MIDI in
+expect lights midi channel = 0
+tube click "midichannel"
+tube click "menu:Channel 5"
+expect lights midi channel = 5
+expect tube text "midichannel" = Channel 5
+tube click "midinotes"
+tube click "menu:Library looks"
+expect lights midi notes = looks
+tube click "midinotes"
+tube click "menu:Parts of the song"
+expect lights midi notes = parts
+tube click "midifirst+"
+expect lights midi first note = 1
+tube click "midifirst"
+tube type "60"
+tube key "return"
+expect lights midi first note = 60
+expect tube text contains C4
+tube click "midifirst-"
+expect lights midi first note = 59
+# a CC is off below zero: emptied, it is off; + from off is 0
+expect lights midi flash note = 96
+tube click "midiflash"
+tube key "backspace"
+tube key "return"
+expect lights midi flash note = -1
+expect tube text "midiflash" = off
+tube click "midiflash+"
+expect lights midi flash note = 0
+tube click "midimaster-"
+expect lights midi master cc = 6
+tube click "midiblackout"
+tube type "99"
+tube key "return"
+expect lights midi blackout cc = 99
+# (above the highest: the highest)
+tube click "miditap"
+tube type "200"
+tube key "return"
+expect lights midi tap cc = 127
+tube click "miditempo"
+tube click "menu:Tapped / fixed"
+expect lights midi tempo = fixed
+tube click "midibpm+"
+expect lights midi bpm = 120.5
+tube click "miditempo"
+tube click "menu:Follow the set"
+expect lights midi tempo = set
+expect lights midi program change = yes
+tube click "midipc"
+expect lights midi program change = no
+expect tube on "midipc" = no
+tube click "midipc"
+expect lights midi program change = yes
+
+# (the old MIDI page's changes have no undo either: Cmd+Z is the set's, and leaves these as they are)
+tube click "midimaster-"
+expect lights midi master cc = 5
+
+# MIDI out: the numbering the sheet shows
+tube click "midibase+"
+expect lights midi first channel = 2
+expect dmx 1 midi = MIDI ch 2, note 0 (C-1)
+tube click "midioffset"
+tube type "10"
+tube key "return"
+expect lights midi dmx 1 = 10
+expect dmx 1 midi = MIDI ch 2, note 10 (A#-1)
+tube click "midiu2"
+tube click "menu:Channel 3"
+expect lights midi universe 2 = 3
+tube click "midirate-"
+expect lights midi rate = 39
+tube click "midiencode"
+tube click "menu:Control change"
+expect lights midi encode = cc
+expect dmx 1 midi = MIDI ch 2, CC 10
+expect tube text contains No table yet
+
+# the own table: it starts as the numbering that was on
+tube click "midiencode"
+tube click "menu:Own table"
+expect lights midi encode = table
+expect lights midi table size > 40
+expect dmx 1 midi = MIDI ch 2, CC 10
+expect tube has "tablefill" = yes
+expect tube has "sheetcopy" = no
+expect tube text contains Table: 49 channels mapped, covers
+tube shot midi-table
+# DMX 1 by hand: a note on channel 14, number 20
+tube click "tkind1"
+tube click "menu:Note"
+expect dmx 1 midi = MIDI ch 2, note 10 (A#-1)
+tube click "tch1"
+tube click "menu:Channel 14"
+expect dmx 1 midi = MIDI ch 14, note 10 (A#-1)
+tube click "tnum1"
+tube type "20"
+tube key "return"
+expect dmx 1 midi = MIDI ch 14, note 20 (G#0)
+# DMX 2 off: not sent, and the status says one is missing
+tube click "tkind2"
+tube click "menu:Off"
+expect dmx 2 midi = !! not in the table
+expect tube text contains Table: 48 channels mapped. 1 patched
+tube click "tkind2"
+tube click "menu:CC"
+expect dmx 2 midi contains CC
+
+# saved as text and read back after a change
+files $TMP/table.txt
+tube click "tablesave"
+expect file $TMP/table.txt = yes
+tube click "tnum1"
+tube type "21"
+tube key "return"
+expect dmx 1 midi = MIDI ch 14, note 21 (A0)
+files $TMP/table.txt
+tube click "tableload"
+expect dmx 1 midi = MIDI ch 14, note 20 (G#0)
+expect lights midi table = table
+
+# Fill asks first (Keep leaves the table), then numbers every channel anew
+tube click "tablefill"
+tube click "menu:Control changes"
+expect tube sheet = Fill the table again?
+tube click "answer1"
+expect tube sheet = none
+expect dmx 1 midi = MIDI ch 14, note 20 (G#0)
+tube click "tablefill"
+tube click "menu:Notes"
+tube click "answer0"
+expect dmx 1 midi = MIDI ch 2, note 10 (A#-1)
+expect lights midi table = none
+
+# the DoReMiDi's own setup file: saved, then sent exactly as it says; loaded back
+files $TMP/box.txt
+tube click "boxsave"
+expect file $TMP/box.txt = yes
+expect lights midi table = box
+expect lights midi encode = table
+tube click "midiencode"
+tube click "menu:Note + velocity"
+files $TMP/box.txt
+tube click "boxload"
+expect lights midi table = box
+expect lights midi encode = table
+
+# back to plain notes: the sheet again (Copy, Export the note names), the table kept for later
+tube click "midiencode"
+tube click "menu:Note + velocity"
+expect lights midi encode = notes
+expect tube has "sheetexport" = yes
+expect lights midi table size > 40
+files $TMP/names.txt
+tube click "sheetexport"
+expect file $TMP/names.txt = yes
+tube click "sheetcopy"
+
+# over the network the universe shows (Art-Net counts from 0, sACN from 1)
+expect tube has "midinet" = no
+tube click "outmode"
+tube click "menu:sACN"
+expect tube has "midinet" = yes
+tube click "midinet+"
+expect lights midi sacn universe = 2
+tube click "outmode"
+tube click "menu:Art-Net"
+tube click "midinet"
+tube type "7"
+tube key "return"
+expect lights midi art-net universe = 7
+tube click "outmode"
+tube click "menu:Lights off"
+expect tube has "midinet" = no
+
+# the smallest window: one pane at a time, chosen in its frame
+window 1180x720
+wait 300
+expect tube has "midiview0" = yes
+expect tube on "midiview0" = yes
+expect tube has "midichannel" = yes
+expect tube has "midiencode" = no
+tube shot midi-small-in
+tube click "midiview1"
+expect tube has "midiencode" = yes
+expect tube has "boxload" = yes
+expect tube has "midichannel" = no
+tube shot midi-small-out
+tube click "midiview2"
+expect tube has "sheetcopy" = yes
+tube shot midi-small-map
+tube click "midiview0"

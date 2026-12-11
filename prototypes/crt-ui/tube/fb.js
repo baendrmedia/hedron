@@ -40,7 +40,7 @@ T.pat = (x, y, w, h, c, level) => {
   for (let r = y0; r < y1; r++) for (let q = x0; q < x1; q++) if (BAYER[((r & 3) << 2) | (q & 3)] < level) buf[r * W + q] = c;
 };
 // corners are steps: how far each of the first rows is set in. Radius 0, 1, 2 or 4.
-const INS = { 0: [], 1: [1], 2: [2, 1], 4: [4, 2, 1, 1] };
+const INS = { 0: [], 1: [1], 2: [1], 4: [4, 2, 1, 1] }; // 2, a control's corner: one pixel missing. 4: a pane's
 T.block = (x, y, w, h, c, r = 0) => { // a filled box
   const ins = INS[r]; T.fill(x, y + ins.length, w, h - 2 * ins.length, c);
   ins.forEach((a, i) => { T.fill(x + a, y + i, w - 2 * a, 1, c); T.fill(x + a, y + h - 1 - i, w - 2 * a, 1, c); });
@@ -86,10 +86,11 @@ uniform float hardPix;   // how tight it is along the line
 uniform float scanMix;   // 0: no scan lines, 1: full
 uniform float bloomAmount;
 uniform float bloomSize;  // its Gaussian's sigma, in tube pixels
-uniform float mask;      // 0: one-colour tube, 1: colour tube (aperture grille)
+uniform float mask;      // how strong the colour tube's aperture grille is; 0 on a one-colour tube
 uniform float phase;     // puts a scan line's middle on a screen pixel
 uniform float time;
 uniform float hum;
+uniform float gain;      // the monitor's brightness knob
 vec3 ToLinear(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 vec3 ToSrgb(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(.41666)) - .055, step(.0031308, c)); }
 vec3 Fetch(vec2 pos, vec2 off) {
@@ -108,8 +109,9 @@ float Scan(vec2 pos, float off, float h) { return Gaus(Dist(pos).y + off, h); }
 vec3 Tri(vec2 pos) { // the three nearest scan lines light this point
   vec3 a = Horz3(pos, -1., hardPix), b = Horz3(pos, 0., hardPix), c = Horz3(pos, 1., hardPix);
   float wa = Scan(pos, -1., hardScan), wb = Scan(pos, 0., hardScan), wc = Scan(pos, 1., hardScan);
-  vec3 lines = a * wa + b * wb + c * wc;
-  return mix(lines / (wa + wb + wc), lines, scanMix);
+  // without scan lines the rows blend only as much as the pixels along a line do (the softness)
+  float sa = Scan(pos, -1., hardPix), sb = Scan(pos, 0., hardPix), sc = Scan(pos, 1., hardPix);
+  return mix((a * sa + b * sb + c * sc) / (sa + sb + sc), a * wa + b * wb + c * wc, scanMix);
 }
 vec3 Bloom(vec2 pos) { // light spreading in the glass: a Gaussian of the picture, bloomSize tube pixels wide
   vec2 d = Dist(pos); vec3 sum = vec3(0.); float all = 0.;
@@ -126,16 +128,17 @@ vec3 Mask(vec2 p) {
   return m;
 }
 void main() {
-  if (plain > .5) { gl_FragColor = vec4(texture2D(src, (floor(uv * res) + .5) / res).rgb, 1.); return; }
+  if (plain > .5) { gl_FragColor = vec4(texture2D(src, (floor(uv * res) + .5) / res).rgb * gain, 1.); return; }
   vec2 pos = uv + vec2(0., phase / res.y);
   // glow is light that leaks into the dark around something bright; where nearly everything around is lit
   // already (a lit bar with dark writing on it) there is little dark left to leak into, so it fades out there
   vec3 bl = Bloom(pos); float full = max(bl.r, max(bl.g, bl.b));
   vec3 c = Tri(pos) + bl * bloomAmount * (1. - smoothstep(.25, .7, full));
   c *= mix(vec3(1.), Mask(gl_FragCoord.xy), mask);
-  float band = smoothstep(.0, .15, fract(uv.y - time * .11)) * smoothstep(.3, .15, fract(uv.y - time * .11));
-  c *= 1. + hum * (.03 * band + .01 * sin(time * 47.));
-  gl_FragColor = vec4(ToSrgb(clamp(c, 0., 1.)), 1.);
+  // the flicker: a soft darker band that drifts down the picture, slowly enough to follow, and a slow breathing
+  float band = .5 - .5 * cos(6.2832 * clamp(fract(uv.y - time * .16) / .4, 0., 1.));
+  c *= 1. - hum * (.07 * band + .012 * (.5 + .25 * (sin(time * 2.1) + sin(time * 3.7))));
+  gl_FragColor = vec4(ToSrgb(clamp(c, 0., 1.)) * gain, 1.);
 }`;
 
 let gl = null, g2 = null, U = {}, cv = null, texW = 0, texH = 0, image = null;
@@ -149,7 +152,7 @@ T.init = canvas => {
   const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FRAG)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p); gl.useProgram(p);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  ['res', 'plain', 'hardScan', 'hardPix', 'scanMix', 'bloomAmount', 'bloomSize', 'mask', 'phase', 'time', 'hum'].forEach(n => U[n] = gl.getUniformLocation(p, n));
+  ['res', 'plain', 'hardScan', 'hardPix', 'scanMix', 'bloomAmount', 'bloomSize', 'mask', 'phase', 'time', 'hum', 'gain'].forEach(n => U[n] = gl.getUniformLocation(p, n));
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST));
   [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(k => gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE));
@@ -165,16 +168,17 @@ T.fit = () => {
   cv.style.width = w * S / dpr + 'px'; cv.style.height = h * S / dpr + 'px';
   return true;
 };
+const dv = v => v === undefined ? 0.5 : v; // every tube setting runs 0 to 1 and comes at 0.5
 T.present = o => {
-  if (g2) { image.data.set(T.u8); g2.putImageData(image, 0, 0); return; }
+  if (g2) { image.data.set(T.u8); g2.putImageData(image, 0, 0); cv.style.filter = o.gain < 1 ? 'brightness(' + o.gain + ')' : ''; return; }
   gl.viewport(0, 0, cv.width, cv.height);
   if (texW !== W || texH !== H) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, T.u8); texW = W; texH = H; }
   else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, T.u8);
   gl.uniform2f(U.res, W, H); gl.uniform1f(U.plain, o.crt ? 0 : 1);
-  gl.uniform1f(U.hardScan, -8 - Math.max(0, o.scan - 0.5) * 16); gl.uniform1f(U.hardPix, -12);
-  gl.uniform1f(U.scanMix, Math.min(1, o.scan * 2)); gl.uniform1f(U.bloomAmount, o.glow * 0.4); gl.uniform1f(U.bloomSize, 0.4 + 2.2 * (o.glowSize === undefined ? 0.5 : o.glowSize) ** 2);
-  gl.uniform1f(U.mask, o.colour ? 1 : 0); gl.uniform1f(U.phase, T.scale === 2 ? 0.25 : 0);
-  gl.uniform1f(U.time, o.still ? 0 : o.time); gl.uniform1f(U.hum, o.still ? 0 : 1);
+  gl.uniform1f(U.hardScan, -8 - Math.max(0, o.scan - 0.5) * 16); gl.uniform1f(U.hardPix, -6 / Math.max(0.03, dv(o.soft)));
+  gl.uniform1f(U.scanMix, Math.min(1, o.scan * 2)); gl.uniform1f(U.bloomAmount, o.glow * 0.4); gl.uniform1f(U.bloomSize, 0.4 + 2.2 * dv(o.glowSize) ** 2);
+  gl.uniform1f(U.mask, o.colour ? dv(o.grille) * 2 : 0); gl.uniform1f(U.phase, T.scale === 2 ? 0.25 * Math.min(1, o.scan * 2) : 0); // the shift belongs to the scan lines
+  gl.uniform1f(U.gain, o.gain === undefined ? 1 : o.gain); gl.uniform1f(U.time, o.still ? 0 : o.time); gl.uniform1f(U.hum, o.still ? 0 : dv(o.flicker) * 2);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 };
 })();

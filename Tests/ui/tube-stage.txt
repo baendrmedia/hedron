@@ -1,0 +1,234 @@
+# The tube's Stage mode: the whole screen during the gig, drawn by the tube (the classic one is stage.txt). The
+# header's Stage mode and F12 bring it up; PLAY and STOP apart (STOP by the mouse needs a hold of a second, Space
+# stops at once), STOP + BLACKOUT held, the song keys and the songs (a jump while it plays keeps playing), the parts,
+# HELIX AGAIN, REC, the work light, the rehearsal lights, the brightness limit, the lock (the mouse does nothing, the
+# keys still work), what comes THEN, the dots, Esc and F12 only while the set stands still.
+demo
+click "Later"
+wait 1500
+# song 3 goes on into song 4 (the Set tab's right-click menu); the others wait for PLAY
+mouse rclick "Songs list" 120,115
+menu "Go on into the next song"
+expect song 3 goes on = yes
+key "home"
+tube on
+expect tube shown = yes
+expect stage up = no
+
+# the header's Stage mode
+expect tube tip "stagemode" contains F12
+tube click "stagemode"
+expect stage up = yes
+expect tube shown = yes
+expect tube has "stageplay" = yes
+expect tube has "tab0" = no
+expect tube has "blackout" = yes
+expect show song = 1
+# (this computer has no audio interface: the banner and the first dot say so)
+expect stage dots contains Helix Jan
+expect stage banner contains No sound
+expect stage then contains 2 Banshee: waits for PLAY
+expect tube text contains SONG 1 OF 5
+tube shot stage-stopped
+
+# PLAY and STOP are two keys
+expect tube text "stagestop" contains stopped
+tube click "stagestop"
+expect playing = no
+tube click "stageplay"
+expect playing = yes
+expect sheet = none
+expect tube text "stageplay" contains Playing
+# a click on STOP doesn't stop, a short press neither (it says to hold it); a hold of a second does
+tube click "stagestop"
+expect playing = yes
+expect tube text "stagestop" contains hold it
+tube press "stagestop"
+wait 300
+tube release
+wait 200
+expect playing = yes
+tube press "stagestop"
+wait 1400
+expect playing = no
+tube release
+expect song = 1
+expect position ~ 0
+
+# the song keys and the songs while standing still: they go there and wait
+tube click "stagenextsong"
+expect song = 2
+expect show song = 2
+expect playing = no
+tube click "stagenextsong"
+expect song = 3
+tube click "stageprevsong"
+expect song = 2
+tube click "stagesong4"
+expect song = 5
+expect show song = 5
+expect tube text "stagenextsong" contains the last song
+expect stage then = the end of the set
+tube click "stagesong0"
+expect song = 1
+
+# the keys: Space plays and stops at once; a song jump while it plays keeps playing
+tube key "spacebar"
+expect playing = yes
+tube key "cursor right"
+expect song = 2
+expect playing = yes
+tube click "stagenextsong"
+expect song = 3
+expect playing = yes
+tube click "stagesong1"
+expect song = 2
+expect playing = yes
+tube key "page down"
+expect song = 3
+# Esc and F12 leave only while the set is stopped
+tube key "escape"
+expect stage up = yes
+tube key "F12"
+expect stage up = yes
+expect playing = yes
+tube key "spacebar"
+expect playing = no
+
+# the parts of the lights: this set's songs have none (tube-stage-parts.txt has a set with them)
+expect tube text "stagenextpart" contains no light parts
+
+# the work light, the rehearsal lights, the brightness limit
+tube click "stagework"
+expect tube on "stagework" = yes
+tube key "shift + w"
+expect tube on "stagework" = no
+tube click "stagerehearsal"
+expect tube on "stagerehearsal" = yes
+tube key "w"
+expect tube on "stagerehearsal" = no
+tube click "stagelimit"
+expect tube menu contains Club 70 %
+tube click "menu:Club 70 %"
+expect tube text "stagelimit" contains Club 70 %
+tube click "stagelimit"
+tube click "menu:full"
+expect tube text "stagelimit" contains full
+
+# STOP + BLACKOUT: held; then it is "Lights on"
+tube click "stagepanic"
+expect tube on "blackout" = no
+tube press "stagepanic"
+wait 1400
+tube release
+expect tube on "blackout" = yes
+expect playing = no
+expect tube text "stagepanic" contains Lights on
+tube click "stagepanic"
+expect tube on "blackout" = no
+expect tube text "stagepanic" contains Stop + blackout
+# (B is this set's first sample pad's key: the pad has it, as in the classic Stage mode)
+tube key "b"
+expect tube on "blackout" = no
+
+# the sample pads (a click plays, a hold pad plays while held: they sound only with an audio interface, which
+# this computer hasn't, so pads.txt and stage.txt say more where there is one)
+expect tube text "stagepad0" contains Church bell
+expect tube tip "stagepad0" contains key B
+expect tube tip "stagepad1" contains while held
+tube click "stagepad0"
+tube press "stagepad1"
+tube release
+
+# the lock: clicks do nothing (the header's lights too), the keys still work; a hold of the lock unlocks
+expect song = 3
+tube click "stagelock"
+expect stage locked = yes
+expect tube text "stagelock" contains Locked
+tube click "stagenextsong"
+expect song = 3
+tube click "stageplay"
+expect playing = no
+tube click "blackout"
+expect tube on "blackout" = no
+tube click "stagesong0"
+expect song = 3
+tube press "stagepad1"
+tube release
+expect pad 2 sounding = no
+tube click "stageleave"
+expect stage up = yes
+tube key "page down"
+expect song = 4
+tube key "spacebar"
+expect playing = yes
+tube press "stagestop"
+wait 1400
+tube release
+expect playing = yes
+tube key "spacebar"
+expect playing = no
+# a short click on the lock doesn't unlock, a hold of a second does (and letting go doesn't lock again)
+tube click "stagelock"
+expect stage locked = yes
+tube press "stagelock"
+wait 1400
+expect stage locked = no
+tube release
+wait 300
+expect stage locked = no
+tube key "l"
+expect stage locked = yes
+tube key "l"
+expect stage locked = no
+
+# REC (it records only with an audio interface that has inputs: record.txt): its key and R
+expect tube text "stagerec" contains Rec
+expect tube text "stagerec" contains ready to record
+tube click "stagerec"
+expect rec != recording
+tube key "r"
+
+# F12 leaves while it stands still, and brings it up again
+tube key "F12"
+expect stage up = no
+expect tube has "tab0" = yes
+expect tube has "stageplay" = no
+tube key "F12"
+expect stage up = yes
+# Leave
+tube click "stageleave"
+expect stage up = no
+expect tube shown = yes
+expect tube tab = Set
+
+# "Lock the mouse?": offered on the lock when Stage mode opens on a set that plays (in the tube: Space plays, then
+# the header's Stage mode)...
+tube key "spacebar"
+expect playing = yes
+tube click "stagemode"
+expect stage up = yes
+expect stage lock offer = yes
+expect tube text "stagelock" contains Lock?
+tube key "l"
+expect stage locked = yes
+expect stage lock offer = no
+tube key "l"
+expect stage locked = no
+tube key "spacebar"
+expect playing = no
+expect stage lock offer = no
+# ...and ten seconds after PLAY when the set stood still
+tube key "spacebar"
+expect playing = yes
+wait 3000
+expect stage lock offer = no
+wait 7500
+expect stage lock offer = yes
+tube key "spacebar"
+expect playing = no
+# Esc leaves too
+tube key "escape"
+expect stage up = no
+tube off
+expect tube shown = no

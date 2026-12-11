@@ -1,0 +1,46 @@
+# starts: tube
+# The very first start with the tube as the interface (as the app starts by itself): the tube's own Setup is up, not
+# the old Set tab's; its steps to Done, the gig check after it, then the pages. Leave goes to the old interface and
+# the View menu comes back.
+expect tube shown = yes
+expect tube sheet = Setup 1: Your audio interface
+expect sheet = none
+expect setup done = no
+tube shot first-start
+tube click "s_next"
+expect tube sheet = Setup 2: Where are we playing?
+tube click "s_step4"
+tube click "s_next"
+expect setup done = yes
+expect tube sheet = Gig check
+tube click "gigdone"
+expect tube sheet = none
+expect tube shown = yes
+expect tube tab = Set
+tube key "F2"
+expect tube tab = Show
+tube key "F7"
+expect tube tab = Settings
+tube key "F1"
+expect tube tab = Set
+
+# a question of the app's is a sheet of the tube
+tube click "startdemo"
+expect songs != none
+tube rclick "song0"
+tube click "menu:Move down"
+expect dirty = yes
+appmenu File > New set
+expect tube sheet = Save the changes?
+tube key "escape"
+expect tube sheet = none
+expect songs != none
+
+# Leave: the old interface; the View menu: the tube again
+tube click "leave"
+wait 300
+expect tube shown = no
+appmenu View > The tube
+wait 300
+expect tube shown = yes
+expect tube tab = Set

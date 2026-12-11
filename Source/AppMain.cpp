@@ -16,6 +16,10 @@
 #include "DemoSet.h"
 #include "DemoData.h"
 #include "KeyText.h"
+#include "TubeView.h"
+#include "TubePages.h"
+#include "AppAsk.h"
+#include "TubeSheetsSetup.h"
 
 #include <juce_audio_plugin_client/detail/juce_CreatePluginFilter.h>
 
@@ -25,7 +29,7 @@ namespace sl::app
 using namespace sl::ui;
 
 /** The window's content: Hedron's editor (with the app's Set tab in front) and the transport along the bottom. */
-class Shell : public juce::Component
+class Shell : public juce::Component, private juce::Timer
 {
 public:
     Shell (AppSession& s, juce::AudioProcessorEditor& e) : session (s), editor (e), transport (s)
@@ -39,29 +43,145 @@ public:
     void resized() override
     {
         auto r = getLocalBounds();
+        if (tube != nullptr) tube->setBounds (r);
         if (transport.isVisible()) transport.setBounds (r.removeFromBottom (TransportBar::height));
         editor.setBounds (r);
     }
 
-    /** Stage mode has the whole window: its own PLAY and STOP are the transport, the bar along the bottom goes. */
+    /** The tube: the new interface, one picture over the whole window (TubeView.h). The editor and the transport stay
+        alive under it, out of sight: they keep what they keep going, and they are there again when the tube goes. */
+    bool tubeOn() const { return tube != nullptr; }
+    ~Shell() override { if (tube != nullptr) Boxes::shown = nullptr; }
+
+    void setTube (bool on)
+    {
+        if (on == tubeOn()) return;
+        if (on)
+        {
+            tube = std::make_unique<sl::tube::TubeView> (session, session.processor);
+            tube->appKeys = [this] (const juce::KeyPress& k) { return appKeys ? appKeys (k) : session.keyPressed (k); };
+            tube->onLeave = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Shell> (this)] { if (safe != nullptr) { safe->setTube (false); if (safe->onTubeChanged) safe->onTubeChanged(); } }); };
+            tube->frontend().onStage = [this] { if (stageKey) stageKey(); };
+            tube->frontend().onClassicSheet = [this] (std::unique_ptr<Sheet> s) { if (classicSheet) classicSheet (std::move (s)); };
+            tube->frontend().classicUp = [this] { return classicBusy && classicBusy(); };
+            // the app's questions and messages are sheets of the tube while it is the one on screen
+            Boxes::shown = [this] (const juce::MessageBoxOptions& box, std::function<void (int)> done)
+            {
+                if (tube == nullptr || ! tube->isVisible() || tube->frontend().stageMode()) return false;
+                const auto buttons = box.getButtons();
+                std::vector<sl::tube::Answer> answers;
+                int escape = -1;
+                for (int i = 0; i < (int) buttons.size(); ++i) if (buttons[(size_t) i].getCode() == 0) escape = i;
+                for (int i = 0; i < (int) buttons.size(); ++i)
+                {
+                    sl::tube::Answer a;
+                    const int code = buttons[(size_t) i].getCode();
+                    a.label = buttons[(size_t) i].getText();
+                    a.icon = code == 0 ? "close" : "check";
+                    a.esc = i == escape;
+                    a.act = [done, code] { if (done) done (code); };
+                    answers.push_back (a);
+                }
+                if (escape < 0 && ! answers.empty())
+                {
+                    // (Esc on an alert window gives 0, whatever its buttons are)
+                    sl::tube::Answer a; a.label = "Cancel"; a.icon = "close"; a.esc = true; a.act = [done] { if (done) done (0); };
+                    answers.push_back (a);
+                }
+                tube->frontend().askOver (box.getTitle(), box.getMessage(), std::move (answers));
+                return true;
+            };
+            addAndMakeVisible (*tube);
+            tube->setVisible (! stageUp);
+            startTimerHz (15);
+        }
+        else { stopTimer(); Boxes::shown = nullptr; tube = nullptr; }
+        editor.setVisible (! on);
+        transport.setVisible (! on && ! stageUp);
+        resized();
+        if (tube != nullptr && tube->isVisible()) tube->grabKeyboardFocus(); else editor.grabKeyboardFocus();
+    }
+    std::function<void()> onTubeChanged;
+    sl::tube::TubeView* tubeView() { return tube.get(); }
+    /** The old interface has something up that the tube doesn't have yet (a sheet of the Set tab): the tube steps
+        aside for it and is back when it is closed. */
+    std::function<bool()> classicBusy;
+    std::function<void()> onClassicShown;
+    /** Opens a sheet of the old interface's Set tab for the tube (which then steps aside for it). */
+    std::function<void (std::unique_ptr<Sheet>)> classicSheet;
+
+    void timerCallback() override
+    {
+        if (tube == nullptr || stageUp) return;
+        const bool busy = classicBusy && classicBusy();
+        if (busy != tube->isVisible()) return;
+        tube->setVisible (! busy);
+        editor.setVisible (busy);
+        transport.setVisible (busy);
+        resized();
+        if (busy) { if (onClassicShown) onClassicShown(); editor.grabKeyboardFocus(); } else tube->grabKeyboardFocus();
+    }
+
+    /** Stage mode has the whole window: its own PLAY and STOP are the transport, the bar along the bottom goes.
+        With the tube on, the tube draws it (TubeStage.cpp); the editor holds a stand-in for it (TubeStageHost). */
     void setStage (bool up)
     {
-        transport.setVisible (! up);
+        stageUp = up;
+        transport.setVisible (! up && tube == nullptr);
+        editor.setVisible (tube == nullptr);
+        if (tube != nullptr)
+        {
+            tube->frontend().setStageMode (up);
+            tube->setVisible (true);
+        }
         resized();
+        if (tube != nullptr) tube->grabKeyboardFocus();
     }
+    /** Stage mode up or away, as F12 does it in the editor (the tube's Stage mode button and F12). */
+    std::function<void()> stageKey;
 
     void paint (juce::Graphics& g) override { g.fillAll (colours::bg); }
     bool keyPressed (const juce::KeyPress& k) override { return appKeys ? appKeys (k) : session.keyPressed (k); }
     /** The app's keys (Space, the song jumps, Save...), as the editor hears them too. */
     std::function<bool (const juce::KeyPress&)> appKeys;
     /** The keyboard to Hedron's editor, where F12, the F keys and the app's keys are heard. */
-    void focusEditor() { editor.grabKeyboardFocus(); }
+    void focusEditor() { if (tube != nullptr && tube->isVisible()) tube->grabKeyboardFocus(); else editor.grabKeyboardFocus(); }
     bool keyStateChanged (bool) override { session.keysChanged(); return false; }
 
 private:
     AppSession& session;
     juce::AudioProcessorEditor& editor;
     TransportBar transport;
+    std::unique_ptr<sl::tube::TubeView> tube;
+    bool stageUp = false;
+};
+
+/** Stage mode while the tube is on: the tube draws it (TubeStage.cpp), and the editor holds this in the place of the
+    classic AppStage (AppHooks::createStage). It does what AppStage does for the rest of the app: session.stageUp
+    while it lives, and the keys that reach it (AppHooks::keyPressed, the editor) go to the tube's Stage mode. */
+class TubeStageHost : public juce::Component
+{
+public:
+    TubeStageHost (AppSession& s, Shell& sh) : session (s), shell (&sh)
+    {
+        setTitle ("Stage mode");
+        session.stageUp = true;
+    }
+    ~TubeStageHost() override
+    {
+        session.stageUp = false;
+        session.stageSays = {};
+    }
+    bool keyPressed (const juce::KeyPress& k) override
+    {
+        auto* tube = shell != nullptr ? shell->tubeView() : nullptr;
+        return tube != nullptr && tube->frontend().keyPressed (k);
+    }
+    bool keyStateChanged (bool) override { session.keysChanged(); return false; }
+
+private:
+    AppSession& session;
+    juce::Component::SafePointer<Shell> shell;
 };
 
 /** Windows 10 and 11 draw a native title bar light, whatever the app looks like: Hedron's dark one asks for the dark
@@ -272,6 +392,8 @@ public:
                 sizes.addItem (cmdUiSize + pc, juce::String (pc) + " %", true, pc == uiSize());
             menu.addSubMenu ("UI size", sizes);
             addItem (menu, cmdFullScreen, fullScreenNow() ? "Exit Full Screen" : "Enter Full Screen");
+            menu.addSeparator();
+            menu.addItem (51, "The tube", ! session.stageUp, shell.tubeOn());
         }
         return menu;
     }
@@ -321,6 +443,7 @@ public:
             case 42: session.setDarkBeforeFirstSong (false); break;
             case 43: session.setDarkBeforeFirstSong (true); break;
             case 50: showAbout(); break;
+            case 51: if (! session.stageUp) { shell.setTube (! shell.tubeOn()); uiSettings().setValue ("tubeUi", shell.tubeOn()); uiSettings().saveIfNeeded(); } break;
             case cmdStage: if (onStageKey) onStageKey(); break;
             case cmdFullScreen: toggleFullScreen(); break;
             default:
@@ -554,10 +677,27 @@ public:
             return session->keyPressed (k);
         };
         // Stage mode in the app: its own screen; play, stop and the song jumps by the session's one set of rules
-        hooks.createStage = [this] (HedronProcessor& p) -> juce::Component* { stage = new AppStage (*session, p); return stage.getComponent(); };
+        hooks.createStage = [this] (HedronProcessor& p) -> juce::Component*
+        {
+            // with the tube on, the tube draws Stage mode itself: the editor holds a stand-in
+            if (window != nullptr && window->getShell().tubeOn()) stage = new TubeStageHost (*session, window->getShell());
+            else stage = new AppStage (*session, p);
+            return stage.getComponent();
+        };
         hooks.stageShown = [this] (bool up)
         {
             if (window != nullptr) window->getShell().setStage (up);
+            if (window != nullptr && window->getShell().tubeOn())
+            {
+                // the tube's Stage mode is the window's own picture: the window goes full screen (the editor's own full
+                // screen would show the editor, which is out of sight), and back when it goes
+                if (quitting) return;
+                const bool make = up && stageFullScreen() && ! window->isFullScreen(), back = ! up && stageMadeFull;
+                if (! make && ! back) return;
+                stageMadeFull = make;
+                juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainWindow> (window.get()), make] { if (safe != nullptr) safe->setFullScreen (make); });
+                return;
+            }
             // Stage mode takes the whole screen by itself (Set menu: it can be switched off), and gives it back when
             // it goes; a window that was full screen already stays so
             auto* full = dynamic_cast<HedronEditor*> (editor.get());
@@ -611,7 +751,12 @@ public:
         // (the header's More button is gone: the light show's setup is the Lights tab. What it had saved goes.)
         session->settings.file().removeValue ("showMore");
         hooks.lightsConnected = [this] { return session->engine.connectedOutput (session->engine.lightsDevice()).isNotEmpty(); };
-        hooks.showDevices = [this] { if (setPage != nullptr) { showSetTab(); if (session->onShowSetup) session->onShowSetup(); setPage->openSheet ("setup", 3); } };
+        hooks.showDevices = [this]
+        {
+            // (with the tube on: the tube's Setup, at the devices)
+            if (auto* t = window != nullptr ? window->getShell().tubeView() : nullptr) { sl::tube::openSetup (t->frontend(), 3); return; }
+            if (setPage != nullptr) { showSetTab(); if (session->onShowSetup) session->onShowSetup(); setPage->openSheet ("setup", 3); }
+        };
         processor->appHooks = &hooks;
 
         session->start();
@@ -627,6 +772,48 @@ public:
         editor->setResizable (true, false);   // the window resizes it; no corner grip inside
         window = std::make_unique<MainWindow> (*session, *editor);
         window->getShell().appKeys = hooks.keyPressed;
+        // the tube is the interface the app starts with; the View menu and its Leave button go to the old one (kept).
+        // HEDRON_APP_TUBE=1 or =0 says it for one run. The developer aids click through the old one unless they ask.
+        bool developerAid = false;
+        for (const auto* aid : { "HEDRON_APP_SCRIPT", "HEDRON_APP_PLAYTEST", "HEDRON_APP_STRESS", "HEDRON_APP_SNAPSHOTS", "HEDRON_APP_SHOT" })
+            developerAid = developerAid || juce::SystemStats::getEnvironmentVariable (aid, {}).isNotEmpty();
+        window->getShell().onTubeChanged = [] { uiSettings().setValue ("tubeUi", false); uiSettings().saveIfNeeded(); };
+        window->getShell().classicBusy = [this] { return setPage != nullptr && setPage->sheetTitle().isNotEmpty(); };
+        window->getShell().onClassicShown = [this] { showSetTab(); };
+        window->getShell().classicSheet = [this] (std::unique_ptr<Sheet> s) { if (setPage != nullptr) setPage->open (std::move (s)); };
+        if (const auto t = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_TUBE", {}); t.isNotEmpty() ? t != "0" : uiSettings().getBoolValue ("tubeUi", ! developerAid))
+        {
+            window->getShell().setTube (true);
+            // the first start with the tube on: the tube's Setup instead of the old Set tab's (which opens it a moment
+            // before this; not for the developer's pictures)
+            if (! session->settings.setupDone() && juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SHOT", {}).isEmpty())
+                juce::MessageManager::callAsync ([this]
+                {
+                    auto* t = window != nullptr ? window->getShell().tubeView() : nullptr;
+                    if (t == nullptr || session->settings.setupDone()) return;
+                    if (setPage != nullptr && setPage->sheetTitle().isNotEmpty()) setPage->closeSheet();
+                    sl::tube::openSetup (t->frontend(), 0);
+                });
+        }
+        // developer aid: HEDRON_TUBE_SHOT=<file.png> writes a picture of the tube and quits (TubeView.cpp); with
+        // HEDRON_APP_DEMO=1 the made-up set and the demo rig's lights are on it, HEDRON_TUBE_SIZE=<w>x<h> is the window
+        if (juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SHOT", {}).isNotEmpty())
+        {
+            if (juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_DEMO", {}).isNotEmpty())
+            {
+                loadDemoSet (juce::File (juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SHOT", {})).getParentDirectory());
+                if (processor->readShow ([] (const Show& sh) { return sh.fixtures.empty(); }))
+                {
+                    const auto rig = Show::demoRig();
+                    processor->editShow ([&rig] (Show& sh) { sh.types = rig.types; sh.fixtures = rig.fixtures; }, true);
+                }
+            }
+            if (const auto size = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SIZE", {}), "x", {}); size.size() == 2)
+                window->setBoundsConstrained (window->getBounds().withSize (size[0].getIntValue(), size[1].getIntValue()));
+            // (a first start opens Setup, which the old interface has: closed, so the picture is the tube's)
+            for (const int ms : { 50, 400, 900 })
+                juce::Timer::callAfterDelay (ms, [this] { if (setPage != nullptr) setPage->closeSheet(); });
+        }
         window->stageFullScreen = [this] { return stageFullScreen(); };
         window->setStageFullScreen = [this] (bool on) { session->settings.setStageFullScreen (on); };
         // the View menu: the tabs, Stage mode and full screen as their keys do them
@@ -645,6 +832,7 @@ public:
         };
         window->onTab = [tabsNow] (int i) { if (auto* tabs = tabsNow(); tabs != nullptr && i < tabs->getNumTabs()) tabs->setCurrentTabIndex (i); };
         window->onStageKey = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F12Key)); };
+        window->getShell().stageKey = window->onStageKey;
         window->toggleEditorFullScreen = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F11Key)); };
         window->editorFullScreen = [this] { auto* e = dynamic_cast<HedronEditor*> (editor.get()); return e != nullptr && e->isFullScreen(); };
        #if JUCE_MAC
@@ -654,7 +842,9 @@ public:
        #endif
         window->onShowFoot = [this]
         {
-            if (setPage == nullptr || session->stageUp) return;
+            if (session->stageUp) return;
+            if (auto* t = window->getShell().tubeView()) { sl::tube::openFootSwitch (t->frontend()); return; }
+            if (setPage == nullptr) return;
             showSetTab();
             setPage->openSheet ("foot");
         };
@@ -680,7 +870,8 @@ public:
                 ScriptHost host { *session, window->getShell(),
                                   [this] { return setPage != nullptr ? setPage->sheetTitle() : juce::String(); },
                                   [this] (const juce::File& folder) { loadDemoSet (folder); },
-                                  [this] (int failedSteps) { setApplicationReturnValue (failedSteps == 0 ? 0 : 1); quitting = true; quit(); } };
+                                  [this] (int failedSteps) { setApplicationReturnValue (failedSteps == 0 ? 0 : 1); quitting = true; quit(); },
+                                  [this] (bool on) -> sl::tube::TubeView* { window->getShell().setTube (on); return window->getShell().tubeView(); } };
                 script = std::make_unique<AppScript> (std::move (host), juce::File (steps));
             });
             return;
@@ -812,7 +1003,7 @@ public:
         // a slip on the window's close button or Cmd/Alt+Q mid-song mustn't end the show
         if (session->isPlaying())
         {
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+            sl::app::Boxes::ask (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::WarningIcon)
                                               .withTitle ("The set is playing")
                                               .withMessage ("Closing Hedron stops the sound, the MIDI and the lights.")

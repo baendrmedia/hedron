@@ -47,7 +47,9 @@ for script in "$@"; do
     dir="$out/$name"
     rm -rf "$dir"; mkdir -p "$dir"
     rm -f "$settings/$prefix-$name.settings" "$settings/$prefix-$name ui.settings"; rm -rf "$settings/$prefix-$name files"
+    rm -f "$HOME/Hedron/$prefix-$name.settings" "$HOME/Hedron/$prefix-$name ui.settings"   # (where Linux keeps them)
     import=
+    tubefirst=; grep -q "^# starts: tube" "$script" && tubefirst=1   # the tube from the start, as the app starts by itself
     if grep -q '^# needs: rpp' "$script"; then
         if [ -z "$HEDRON_UI_RPP" ] || [ ! -f "$HEDRON_UI_RPP" ]; then echo "SKIP  $name (set HEDRON_UI_RPP to a REAPER project)"; continue; fi
         mkdir -p "$dir/project"
@@ -55,7 +57,7 @@ for script in "$@"; do
         ln -s "$(dirname "$HEDRON_UI_RPP")/Media" "$dir/project/Media"
         import="$dir/project/Set.RPP"
     fi
-    HEDRON_APP_SETTINGS="$prefix-$name" HEDRON_APP_SCRIPT="$script" HEDRON_APP_SCRIPT_LOG="$dir/log.txt" HEDRON_APP_SCRIPT_TMP="$dir" \
+    HEDRON_APP_TUBE="$tubefirst" HEDRON_APP_SETTINGS="$prefix-$name" HEDRON_APP_SCRIPT="$script" HEDRON_APP_SCRIPT_LOG="$dir/log.txt" HEDRON_APP_SCRIPT_TMP="$dir" \
         HEDRON_GENERATED_DIR="$dir/generated" HEDRON_APP_IMPORT="$import" "$app" > "$dir/stdout.txt" 2>&1
     code=$?
     # <name>.2.txt: a second start with the same settings (what the app does when it's opened again)
@@ -67,5 +69,6 @@ for script in "$@"; do
     fi
     if [ $code -eq 0 ] && grep -q '^ALL PASSED' "$dir/log.txt" 2>/dev/null; then echo "PASS  $name"; else echo "FAIL  $name (exit $code): $dir/log.txt"; grep -A1 '^FAIL' "$dir/log.txt"; failed=1; fi
     rm -f "$settings/$prefix-$name.settings" "$settings/$prefix-$name ui.settings"; rm -rf "$settings/$prefix-$name files"
+    rm -f "$HOME/Hedron/$prefix-$name.settings" "$HOME/Hedron/$prefix-$name ui.settings"   # (where Linux keeps them)
 done
 exit $failed

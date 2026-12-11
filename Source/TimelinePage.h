@@ -500,7 +500,6 @@ private:
     void showSongMenu();
     /** Song > Flashes from the drums: hits found in a drum track become flash notes. */
     void showDrumFlashes();
-    void flashesFromDrums (const DrumSettings&);
     /** Flashes from the drums with the last settings, on the time selection when there is one. */
     void drumFlashesAgain();
     void placeOverlays();
@@ -592,7 +591,12 @@ private:
         juce::StringArray sections;        // "Intro", "Verse", ...
         bool drumTrack = false, padsMissing = false;
     };
+public:   // (the tube's Timeline page asks for these too)
     void buildPartsFromMarkers (double at = -1.0, std::vector<TimelineMarker> extra = {}, const StarterParts* starter = nullptr);
+    /** What showMessage says, for the tube's Timeline page (it shows it in its own place). */
+    std::function<void (const juce::String&)> onMessageShown;
+    void flashesFromDrums (const DrumSettings&);
+private:
     bool starterBusy = false;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);   // false once the page is gone
     void startRecording();

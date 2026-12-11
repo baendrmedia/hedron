@@ -129,7 +129,15 @@ target_compile_definitions(Hedron PUBLIC
 # The Hedron app: the standalone is our own application (it plays the set itself: audio interface, MIDI devices,
 # the Set tab, files) around the plugin's editor, instead of JUCE's stock standalone window.
 target_compile_definitions(Hedron_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp)
+target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp
+    Source/Tube.cpp Source/TubeView.cpp Source/TubePages.cpp
+    Source/TubeSet.cpp Source/TubeSetMore.cpp Source/TubeShow.cpp Source/TubeShowEdit.cpp Source/TubeShowLooks.cpp
+    Source/TubeTimeline.cpp Source/TubeTimelineLights.cpp Source/TubeTimelineShow.cpp Source/TubeTimelineSong.cpp Source/TubeLights.cpp Source/TubeMixer.cpp
+    Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp
+    Source/TubeCalibrate.cpp Source/TubeMidi.cpp Source/TubeStage.cpp
+    Source/TubeLightsStage.cpp Source/TubeCalibrateMore.cpp
+    Source/TubeSheetsSetup.cpp Source/TubeSheetsPlace.cpp Source/TubeSheetsGig.cpp
+    Source/TubeSheetsSong.cpp Source/TubeSheetsRecord.cpp)   # the tube: the new interface (the app only)
 if(APPLE)
     target_sources(Hedron_Standalone PRIVATE Source/AppScriptMac.mm)   # the scripted click-through (a developer aid)
 endif()
@@ -211,6 +219,7 @@ target_link_libraries(Hedron
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_extra
+        juce::juce_opengl
         juce::juce_osc
     PUBLIC
         juce::juce_recommended_config_flags

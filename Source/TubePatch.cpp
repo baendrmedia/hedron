@@ -1,0 +1,597 @@
+#include "TubePatch.h"
+#include "AppSession.h"
+#include "PluginProcessor.h"
+
+namespace sl::tube
+{
+
+using namespace sl::app;
+using namespace patch;
+
+namespace
+{
+    /** "1-4", "2/9-12": the channels a light takes. */
+    juce::String rangeText (const Fixture& f, int channels)
+    {
+        return f.addressText() + (channels > 1 ? "-" + juce::String (f.address + channels - 1) : juce::String());
+    }
+    /** What a light's display shows for its address: "d005". */
+    juce::String displayAddress (int address) { return "d" + juce::String (address).paddedLeft ('0', 3); }
+    double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() * 0.001; }
+
+    PaneTab paneTab (const char* tid, const char* label, const char* icon, std::function<void()> act, const juce::String& tip)
+    {
+        PaneTab t; t.id = tid; t.label = label; t.icon = icon; t.act = std::move (act); t.tip = tip;
+        return t;
+    }
+}
+
+/** The Lights page's Patch section: which lights there are, their types and DMX addresses, and where they stand.
+    Along the top the rig (a set can hold several; the place in use plays with its own). Below, left to right: the
+    lights in a list (Add, Duplicate, Delete in its frame; Test each walks them), the stage with the lights to pick and
+    drag, and the picked light's settings. Adding, the fixture types and the library are sheets (TubePatchSheets.cpp).
+    Every change goes through processor.editShow, as the old Patch tab's do. */
+class PatchSection final : public Page, private juce::Timer
+{
+public:
+    explicit PatchSection (Frontend& f) : Page (f) {}
+    ~PatchSection() override { stopTest(); }
+
+    void draw (Ui& u, int x, int y, int w, int h) override
+    {
+        lastDrawn = nowSeconds();
+        const auto v = read();
+        // the picked lights that are still there (another rig, a light deleted elsewhere)
+        sh.sel.erase (std::remove_if (sh.sel.begin(), sh.sel.end(), [n = (int) v.fx.size()] (int i) { return ! juce::isPositiveAndBelow (i, n); }), sh.sel.end());
+
+        int top = y;
+        if (showsRigs()) { rigPane (u, v, x, y, w); top += 36 + 12; }
+        const int ph = y + h - top, inner = ph - 18;
+        const bool twoColumns = inner < 210;   // the light's settings side by side when the page is low
+        const int Lw = juce::jlimit (216, 360, juce::roundToInt ((float) w * 0.355f / 6.0f) * 6);
+        int Pw = twoColumns ? 378 : juce::jlimit (234, 330, juce::roundToInt ((float) w * 0.24f / 6.0f) * 6);
+        int Sw = w - Lw - Pw - 12;
+        if (Sw < 150) { Sw = 0; Pw = w - Lw - 6; }   // no room for the stage: the list and the settings
+        listPane (u, v, x, top, Lw, ph);
+        if (Sw > 0) stagePane (u, v, x + Lw + 6, top, Sw, ph);
+        lightPane (u, v, x + w - Pw, top, Pw, ph, twoColumns);
+    }
+
+private:
+    Shared sh;
+    bool testing = false;
+    int testIndex = -1;
+    double testNextAt = 0.0, lastDrawn = 0.0;
+    juce::String testLine;
+    // the stage: a light dragged, or a box drawn around lights to pick them
+    bool moved = false, narrowOnUp = false, banding = false;
+    int lastX = 0, lastY = 0, bandX0 = 0, bandY0 = 0, bandX1 = 0, bandY1 = 0;
+    std::vector<int> bandFrom;
+
+    /** What the section shows of the show, read once a frame. */
+    struct View
+    {
+        std::vector<Fixture> fx;
+        std::vector<FixtureType> types;
+        std::vector<int> order;
+        juce::StringArray rigs;
+        int activeRig = 0;
+        juce::String problems;
+        bool move = false;
+        int channels (int i) const { const int t = fx[(size_t) i].typeIndex; return juce::isPositiveAndBelow (t, (int) types.size()) ? types[(size_t) t].numChannels() : 0; }
+        const FixtureType* type (int i) const { const int t = fx[(size_t) i].typeIndex; return juce::isPositiveAndBelow (t, (int) types.size()) ? &types[(size_t) t] : nullptr; }
+    };
+
+    View read() const
+    {
+        return processor.readShow ([] (const Show& s)
+        {
+            View v;
+            v.fx = s.fixtures; v.types = s.types; v.order = typeOrder (s);
+            for (const auto& r : s.rigs) v.rigs.add (r.name);
+            v.activeRig = s.activeRig;
+            v.problems = s.patchProblems();
+            v.move = s.visual.editLayout;
+            return v;
+        });
+    }
+
+    bool picked (int i) const { return std::find (sh.sel.begin(), sh.sel.end(), i) != sh.sel.end(); }
+    void pick (int i, const juce::ModifierKeys& mods)
+    {
+        if (mods.isShiftDown() || mods.isCommandDown())
+        {
+            if (picked (i)) sh.sel.erase (std::find (sh.sel.begin(), sh.sel.end(), i)); else sh.sel.push_back (i);
+        }
+        else sh.sel = { i };
+    }
+    /** A change to every picked light. patchChanged: the factory looks follow (types, addresses, roles...). */
+    void editPicked (std::function<void (Fixture&)> fn, bool patchChanged = false)
+    {
+        const auto sel = sh.sel;
+        processor.editShow ([&] (Show& s) { for (int i : sel) if (juce::isPositiveAndBelow (i, (int) s.fixtures.size())) fn (s.fixtures[(size_t) i]); }, patchChanged);
+    }
+
+    //==============================================================================
+    // the rig
+    bool showsRigs() const { return processor.appHooks != nullptr && processor.appHooks->useRigHere != nullptr; }
+
+    void useRig (const juce::String& name)
+    {
+        stopTest();
+        sh.sel.clear();
+        if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->useRigHere) hooks->useRigHere (name);
+    }
+
+    void deleteRig()
+    {
+        const auto current = processor.readShow ([] (const Show& s) { return s.rigName(); });
+        Answer del; del.label = "Delete"; del.icon = "trash"; del.danger = true;
+        del.act = [this, current]
+        {
+            stopTest();
+            sh.sel.clear();
+            processor.editShow ([&] (Show& s) { s.removeRig (s.rigIndex (current)); }, true);
+            if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->rigRenamed) hooks->rigRenamed (current, {});
+        };
+        Answer keep; keep.label = "Keep"; keep.icon = "close";
+        front.ask ("Delete the rig \"" + current + "\"?", "Its lights, their types and their calibration go. Looks, pads and songs stay. "
+                   "The places that played with it play with the set's first rig. This can't be undone.", { del, keep });
+    }
+
+    void rigPane (Ui& u, const View& v, int x, int y, int w)
+    {
+        const auto& c = u.c;
+        std::vector<PaneTab> tabs;
+        tabs.push_back (paneTab ("rignew", "New", "plus", [this] { openRigName (front, sh, false); }, "A new rig: the lights of another room or stage (the place you're in plays with it)"));
+        tabs.push_back (paneTab ("rigrename", "Rename", "pencil", [this] { openRigName (front, sh, true); }, "Rename this rig (the places that play with it keep it)"));
+        if (v.rigs.size() > 1) tabs.push_back (paneTab ("rigdelete", "Delete", "trash", [this] { deleteRig(); }, "Delete this rig, its lights and their calibration"));
+        const auto p = u.pane (x, y, w, 36, "Rig", {}, tabs);
+        const int cw = juce::jlimit (120, 222, p.w / 3);
+        u.choice ("rigpick", p.x, p.y, cw, v.rigs, v.activeRig, [this, names = v.rigs] (int i) { useRig (names[i]); },
+                  "The rig this place plays with. A set can hold several rigs: the lights of a room or a stage, with their types, places "
+                  "and calibration. Looks, pads and songs are shared by all of them.");
+        // where it plays: the place in use
+        auto* hooks = processor.appHooks;
+        const auto place = hooks->placeName ? hooks->placeName() : juce::String();
+        const auto missing = hooks->placeRigMissing ? hooks->placeRigMissing() : juce::String();
+        juce::String note;
+        if (missing.isNotEmpty())
+            note = (place.isNotEmpty() ? place : juce::String ("This place")) + " names the rig \"" + missing + "\", which this set doesn't have: this one plays.";
+        else if (place.isNotEmpty())
+            note = place + " plays with this rig.";
+        else
+            note = "No place picked yet: this rig plays.";
+        if (v.rigs.size() > 1) note << " Pick another rig here for this place.";
+        u.tx (p.x + cw + 12, p.y + 3, Ui::fit (note, (p.w - cw - 12) / 6), missing.isNotEmpty() ? c.warn : c.dim);
+        u.region ("rignote", p.x + cw + 12, p.y, p.w - cw - 12, 18).tip = note;
+    }
+
+    //==============================================================================
+    // the list
+    void duplicate()
+    {
+        const auto sel = sh.sel;
+        std::vector<int> added;
+        processor.editShow ([&] (Show& s)
+        {
+            std::array<int, kUniverses + 1> next {};
+            for (int un = 1; un <= kUniverses; ++un) next[(size_t) un] = s.nextFreeAddress (un);
+            for (int i : sel)
+            {
+                if (! juce::isPositiveAndBelow (i, (int) s.fixtures.size())) continue;
+                auto f = s.fixtures[(size_t) i];
+                f.name << " copy";
+                f.address = next[(size_t) f.universe];
+                f.x = juce::jmin (1.0f, f.x + 0.05f);
+                if (auto* t = s.typeOf (f)) next[(size_t) f.universe] += t->numChannels();
+                s.fixtures.push_back (f);
+                added.push_back ((int) s.fixtures.size() - 1);
+            }
+        }, true);
+        sh.sel = added;
+    }
+
+    void remove()
+    {
+        const auto sel = sh.sel;
+        stopTest();
+        processor.editShow ([&] (Show& s) { s.removeFixtures (sel); }, true);
+        sh.sel.clear();
+    }
+
+    /** The picked lights (the ones just added): what to set on their displays. */
+    juce::String addressHint (const View& v, bool& tip) const
+    {
+        tip = sh.sel.empty();
+        if (tip) return "Each light shows its DMX address on its display (d001 ...): pick a light to see what to set it to.";
+        auto where = [] (const Fixture& f) { return displayAddress (f.address) + (f.universe > 1 ? " on U" + juce::String (f.universe) : juce::String()); };
+        const int n = v.channels (sh.sel.front());
+        if (sh.sel.size() == 1)
+        {
+            const auto& f = v.fx[(size_t) sh.sel.front()];
+            juce::String text = "Set " + f.name + "'s display to " + where (f);
+            if (n > 0) text << " and the light to its " << n << "-channel mode (it uses DMX " << f.address << (n > 1 ? "-" + juce::String (f.address + n - 1) : juce::String()) << ").";
+            return text;
+        }
+        const bool sameMode = std::all_of (sh.sel.begin(), sh.sel.end(), [&] (int i) { return v.channels (i) == n; });
+        juce::String text = "Set the displays: ";
+        const size_t shown = juce::jmin ((size_t) 6, sh.sel.size());
+        for (size_t k = 0; k < shown; ++k) text << (k > 0 ? ", " : "") << v.fx[(size_t) sh.sel[k]].name << " to " << where (v.fx[(size_t) sh.sel[k]]);
+        if (sh.sel.size() > shown) text << " ...";
+        if (sameMode && n > 0) text << ". Each in its " << n << "-channel mode.";
+        return text;
+    }
+
+    void listPane (Ui& u, const View& v, int x, int y, int w, int h)
+    {
+        auto& s = u.s; const auto& c = u.c;
+        std::vector<PaneTab> tabs;
+        tabs.push_back (paneTab ("lightadd", "Add", "plus", [this] { openAdd (front, sh); }, "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many"));
+        if (! sh.sel.empty())
+        {
+            tabs.push_back (paneTab ("lightdup", "Duplicate", "copy", [this] { duplicate(); }, "A copy of the picked lights, at the next free addresses"));
+            tabs.push_back (paneTab ("lightdel", "Delete", "trash", [this] { remove(); }, "Delete the picked lights"));
+        }
+        int tabsW = 0;
+        for (const auto& t : tabs) tabsW += t.label.length() * 6 + 6 + 15 + 6;
+        // (the title only where the tabs leave it room)
+        const auto p = u.pane (x, y, w, h, w - 24 - tabsW >= 42 ? "Lights" : "", {}, tabs);
+        if (v.fx.empty()) { emptyState (u, p); return; }
+
+        // along the bottom: Test each light; above it what to set on the lights' displays, and what's wrong
+        int bottom = p.y + p.h - 18;
+        {
+            BtnOpts o; o.on = testing; o.act = [this] { if (testing) stopTest(); else startTest(); };
+            o.tip = testing ? "Stop the test" : "Light one light after the other in white (over whatever plays) and pick it here: walk the rig and check each one";
+            const int bw = u.btn ("lighttest", p.x, bottom, "Test each", o);
+            if (testing) u.tx (p.x + bw + 6, bottom + 3, Ui::fit (testLine, (p.w - bw - 6) / 6), c.hot);
+            else u.tx (p.x + bw + 6, bottom + 3, Ui::fit (juce::String ((int) v.fx.size()) + (v.fx.size() == 1 ? " light" : " lights"), (p.w - bw - 6) / 6), c.dim);
+        }
+        bottom -= 6;
+        bool tip = false;
+        const auto hint = addressHint (v, tip);
+        const int hh = u.wrap (p.x, 0, p.w, hint, 0, false);
+        if (bottom - hh - p.y >= 60)
+        {
+            bottom -= hh;
+            u.wrap (p.x, bottom, p.w, hint, tip ? c.dim : c.ink);
+            u.region ("lighthint", p.x, bottom, p.w, hh).tip = hint;
+            bottom -= 6;
+        }
+        if (v.problems.isNotEmpty())
+        {
+            const int ph = juce::jmin (36, u.wrap (p.x, 0, p.w, v.problems, 0, false));
+            if (bottom - ph - p.y >= 48)
+            {
+                bottom -= ph;
+                s.clip (p.x, bottom, p.w, ph);
+                u.wrap (p.x, bottom, p.w, v.problems, c.bad);
+                s.unclip();
+                u.region ("lightproblems", p.x, bottom, p.w, ph).tip = v.problems;
+                bottom -= 6;
+            }
+        }
+        u.list ("lights", p.x, p.y, p.w, bottom - p.y, (int) v.fx.size(), 12, [&] (int i, int rx, int ry, int rw)
+        {
+            const auto& f = v.fx[(size_t) i];
+            const bool on = picked (i);
+            const auto rid = id ("light", i);
+            const bool over = u.hot (rid);
+            if (on) s.block (rx, ry, rw, 12, over ? c.selhi : c.sel, 1); else if (over) s.block (rx, ry, rw, 12, c.faint, 1);
+            const auto* t = v.type (i);
+            const auto addr = rangeText (f, v.channels (i));
+            u.tx (rx + 3, ry, two (i + 1), on ? c.on : c.dim);
+            u.txr (rx + rw - 3, ry, addr, on ? c.on : c.num);
+            const int room = (rw - 3 - 18 - 6 - addr.length() * 6) / 6;
+            const int nameChars = room >= 26 ? juce::jmin (f.name.length(), juce::jmax (10, room * 2 / 5)) : room;
+            u.tx (rx + 21, ry, Ui::fit (f.name, nameChars), on ? c.on : c.ink);
+            if (room >= 26 && t != nullptr) u.tx (rx + 21 + (nameChars + 1) * 6, ry, Ui::fit (t->name, room - nameChars - 1), on ? c.on : c.dim);
+            auto& r = u.region (rid, rx, ry, rw, 12);
+            r.on = on;
+            r.tip = f.name + (t != nullptr ? ", " + t->name : juce::String()) + ", DMX " + addr + ": click to pick it, Shift-click to pick more";
+            r.down = [this, i] (const Pointer&, const juce::ModifierKeys& mods) { pick (i, mods); };
+        }, sh.sel.empty() ? -1 : sh.sel.back());
+    }
+
+    void emptyState (Ui& u, const Box& p)
+    {
+        const auto& c = u.c;
+        int cy = p.y + 6;
+        u.tx (p.x, cy, "No lights yet.", c.hi);
+        cy += 18;
+        cy += u.wrap (p.x, cy, p.w, "Each light has a DMX address (set on its display, e.g. d001) and a channel mode (how many channels it uses: in its manual).", c.dim) + 6;
+        BtnOpts a; a.icon = "plus"; a.act = [this] { openAdd (front, sh); }; a.tip = "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many";
+        u.btn ("emptyadd", p.x, cy, "Add", a);
+        cy += 27;
+        cy += u.wrap (p.x, cy, p.w, "Or the demo rig, to try things out: pars, moving heads, a strobe, a bar, a hazer, and five looks.", c.dim) + 6;
+        BtnOpts d; d.icon = "open"; d.act = [this] { loadDemo (front, sh); }; d.tip = "Load the demo rig: a small example rig and five looks";
+        u.btn ("emptydemo", p.x, cy, "Load", d);
+    }
+
+    //==============================================================================
+    // the light test: one light after the other in white
+    void startTest()
+    {
+        testing = true;
+        testIndex = -1;
+        stepTest();
+        startTimerHz (10);
+    }
+
+    void stepTest()
+    {
+        const auto [n, info, index] = processor.readShow ([i = testIndex] (const Show& s)
+        {
+            const int count = (int) s.fixtures.size();
+            if (count == 0) return std::tuple (0, juce::String(), -1);
+            const int at = (i + 1) % count;
+            const auto& f = s.fixtures[(size_t) at];
+            const auto* t = s.typeOf (f);
+            return std::tuple (count, "Lit now: " + juce::String (at + 1) + " of " + juce::String (count) + ", " + f.name + " (DMX " + rangeText (f, t != nullptr ? t->numChannels() : 1) + ")", at);
+        });
+        if (n == 0) { stopTest(); return; }
+        testIndex = index;
+        testLine = info;
+        processor.setTest ({ testIndex }, HedronProcessor::TestMode::White);
+        sh.sel = { testIndex };
+        testNextAt = nowSeconds() + 1.8;
+    }
+
+    void stopTest()
+    {
+        if (! testing) return;
+        testing = false;
+        testIndex = -1;
+        stopTimer();
+        processor.stopTest();
+    }
+
+    void timerCallback() override
+    {
+        // only while the section is on the screen (the old Patch tab's test stops when it is left, too)
+        if (nowSeconds() - lastDrawn > 0.5) { stopTest(); return; }
+        if (nowSeconds() >= testNextAt) stepTest();
+    }
+
+    //==============================================================================
+    // the stage: the lights where they stand, to pick and to drag
+    void stagePane (Ui& u, const View& v, int x, int y, int w, int h)
+    {
+        auto& s = u.s; const auto& c = u.c;
+        PaneTab mv; mv.id = "stagemove"; mv.label = "Move"; mv.on = v.move;
+        mv.act = [this, on = v.move] { processor.editShow ([on] (Show& sh2) { sh2.visual.editLayout = ! on; }); };
+        mv.tip = v.move ? "The lights can be dragged on the stage: click to lock them in place" : "Let the lights be dragged on the stage (as Edit layout on the stage view)";
+        const auto p = u.pane (x, y, w, h, "Stage", {}, { mv });
+        const int sx = p.x - 3, sy = p.y - 3, sw = p.w + 6, sh2 = p.h + 6;
+        auto X = [sx, sw] (float f) { return sx + juce::roundToInt ((float) sw * (0.04f + f * 0.92f)); };
+        auto Y = [sy, sh2] (float f) { return sy + juce::roundToInt ((float) sh2 * (0.05f + f * 0.9f)); };
+
+        // the floor: a click picks nothing, a box drawn picks what is in it
+        auto& bg = u.region ("stagemap", sx, sy, sw, sh2);
+        bg.tip = "The stage: click a light to pick it, Shift-click for more, or draw a box around lights";
+        bg.down = [this] (const Pointer& m, const juce::ModifierKeys& mods)
+        {
+            banding = true; bandX0 = bandX1 = m.x; bandY0 = bandY1 = m.y;
+            bandFrom = (mods.isShiftDown() || mods.isCommandDown()) ? sh.sel : std::vector<int>();
+            sh.sel = bandFrom;
+        };
+        bg.drag = [this, X, Y] (const Pointer& m, const juce::ModifierKeys&)
+        {
+            bandX1 = m.x; bandY1 = m.y;
+            auto sel = bandFrom;
+            const int x0 = juce::jmin (bandX0, bandX1), x1 = juce::jmax (bandX0, bandX1), y0 = juce::jmin (bandY0, bandY1), y1 = juce::jmax (bandY0, bandY1);
+            processor.readShow ([&] (const Show& s2)
+            {
+                for (int i = 0; i < (int) s2.fixtures.size(); ++i)
+                {
+                    const int lx = X (s2.fixtures[(size_t) i].x), ly = Y (s2.fixtures[(size_t) i].y);
+                    if (lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1 && std::find (sel.begin(), sel.end(), i) == sel.end()) sel.push_back (i);
+                }
+                return 0;
+            });
+            sh.sel = sel;
+        };
+        bg.up = [this] { banding = false; };
+
+        front.stage (u, sx, sy, sw, sh2);
+
+        s.clip (p.x - 3, p.y - 3, p.w + 6, p.h + 6);
+        for (int i = 0; i < (int) v.fx.size(); ++i)
+        {
+            const auto& f = v.fx[(size_t) i];
+            const int lx = X (f.x), ly = Y (f.y);
+            const auto rid = id ("stagelight", i);
+            const bool on = picked (i), over = u.hot (rid);
+            if (on || over) s.frame (lx - 6, ly - 6, 13, 13, on ? c.hi : c.ink, 1);
+            if (on)
+            {
+                const auto name = Ui::fit (f.name, 14);
+                const int tw = name.length() * 6, tx0 = juce::jlimit (p.x, juce::jmax (p.x, p.x + p.w - tw), lx - tw / 2), ty0 = ly + 9 + 12 <= p.y + p.h ? ly + 9 : ly - 21;
+                s.fill (tx0 - 1, ty0, tw + 2, 12, c.bg);
+                u.tx (tx0, ty0, name, c.hi);
+            }
+            auto& r = u.region (rid, lx - 6, ly - 6, 13, 13);
+            r.on = on;
+            r.cursor = v.move ? Region::cross : Region::arrow;
+            r.tip = f.name + (v.move ? ": drag it to where it stands" : ": click to pick it (switch Move on to drag the lights)");
+            r.down = [this, i] (const Pointer& m, const juce::ModifierKeys& mods)
+            {
+                narrowOnUp = false;
+                if (mods.isShiftDown() || mods.isCommandDown()) pick (i, mods);
+                else if (! picked (i)) sh.sel = { i };
+                else narrowOnUp = sh.sel.size() > 1;
+                moved = false; lastX = m.x; lastY = m.y;
+            };
+            r.drag = [this, sw, sh2] (const Pointer& m, const juce::ModifierKeys&)
+            {
+                if (! processor.readShow ([] (const Show& s2) { return s2.visual.editLayout; })) return;
+                const float dx = (float) (m.x - lastX) / ((float) sw * 0.92f), dy = (float) (m.y - lastY) / ((float) sh2 * 0.9f);
+                if (m.x == lastX && m.y == lastY) return;
+                lastX = m.x; lastY = m.y;
+                editPicked ([dx, dy] (Fixture& fx) { fx.x = juce::jlimit (0.0f, 1.0f, fx.x + dx); fx.y = juce::jlimit (0.0f, 1.0f, fx.y + dy); });
+                moved = true;
+            };
+            r.up = [this, i]
+            {
+                if (narrowOnUp && ! moved) sh.sel = { i };
+                // a light moved on stage can change side (and role): the factory looks follow the rig, so build them again
+                if (moved) processor.editShow ([] (Show&) {}, true);
+                narrowOnUp = moved = false;
+            };
+        }
+        if (banding) s.frame (juce::jmin (bandX0, bandX1), juce::jmin (bandY0, bandY1), std::abs (bandX1 - bandX0) + 1, std::abs (bandY1 - bandY0) + 1, c.ink, 0, true);
+        s.unclip();
+    }
+
+    //==============================================================================
+    // the picked light
+    void lightPane (Ui& u, const View& v, int x, int y, int w, int h, bool twoColumns)
+    {
+        const auto& c = u.c;
+        const int n = (int) sh.sel.size();
+        const juce::String title = n > 1 ? "Lights " : "Light ";
+        const juce::String hiTitle = n == 1 ? v.fx[(size_t) sh.sel.front()].name : n > 1 ? juce::String (n) + " picked" : juce::String();
+        const auto p = u.pane (x, y, w, h, title, Ui::fit (hiTitle, (w - 24) / 6 - title.length()));
+        if (n == 0)
+        {
+            u.wrap (p.x, p.y + 3, p.w, v.fx.empty() ? juce::String ("Add the lights first: their settings are here then.")
+                                                    : juce::String ("Pick a light in the list or on the stage: its name, type, DMX address and how it stands are here."), c.dim);
+            return;
+        }
+        const int first = sh.sel.front();
+        const auto& f = v.fx[(size_t) first];
+        auto same = [&] (auto get) { return std::all_of (sh.sel.begin(), sh.sel.end(), [&] (int i) { return get (v.fx[(size_t) i]) == get (f); }); };
+        const int lw = 42;
+        int cx = p.x, cw = twoColumns ? (p.w - 12) / 2 : p.w, cy = p.y;
+        auto label = [&] (const char* t, int dy) { u.tx (cx, cy + dy, t, c.dim); };
+
+        // name
+        label ("Name", 3);
+        if (n == 1)
+        {
+            FieldOpts o; o.tip = "The light's name (the flash pads and the stage view call it this)"; o.hint = "Name";
+            o.commit = [this, first] (const juce::String& t)
+            {
+                const auto name = t.trim();
+                if (name.isNotEmpty()) processor.editShow ([&] (Show& s2) { if (juce::isPositiveAndBelow (first, (int) s2.fixtures.size())) s2.fixtures[(size_t) first].name = name; });
+            };
+            u.field ("lname", cx + lw, cy, cw - lw, f.name, o);
+        }
+        else u.tx (cx + lw, cy + 3, juce::String (n) + " lights", c.ink);
+        cy += 21;
+
+        // type: the show's types, the cheap pars first; the pencil opens its channels
+        {
+            label ("Type", 3);
+            juce::StringArray items; std::vector<int> at;
+            for (int t : v.order) { items.add (t < 0 ? juce::String() : v.types[(size_t) t].name); at.push_back (t); }
+            const bool sameType = same ([] (const Fixture& q) { return q.typeIndex; });
+            int cur = -1;
+            for (size_t k = 0; k < at.size(); ++k) if (sameType && at[k] == f.typeIndex) cur = (int) k;
+            u.choice ("ltype", cx + lw, cy, cw - lw - 21, items, cur, [this, at] (int k)
+            {
+                const int t = at[(size_t) k];
+                if (t >= 0) editPicked ([t] (Fixture& q) { q.typeIndex = t; }, true);
+            }, "What kind of light it is: its type says which channel does what");
+            BtnOpts e; e.icon = "pencil"; e.tip = "The channels of this type, in DMX order: change them to match the light's manual";
+            e.act = [this, t = f.typeIndex] { openType (front, sh, t); };
+            u.btn ("ltypeedit", cx + cw - 18, cy, {}, e);
+            cy += 21;
+        }
+
+        // role: what the factory looks use it as
+        {
+            label ("Role", 3);
+            juce::StringArray items;
+            items.add ("Auto (" + roleLabel (effectiveRole (f, v.type (first))) + ")");
+            for (int r = 1; r < (int) FixtureRole::NumRoles; ++r) items.add (roleLabel ((FixtureRole) r));
+            u.choice ("lrole", cx + lw, cy, cw - lw, items, same ([] (const Fixture& q) { return q.role; }) ? (int) f.role : -1,
+                      [this] (int r) { editPicked ([r] (Fixture& q) { q.role = (FixtureRole) r; }, true); },
+                      "What the light is for. The factory looks are written for roles (\"front left red\", \"heads sway\"), so Hedron builds them "
+                      "for your lights. Auto picks it from the type and the place on stage.");
+            cy += 21;
+        }
+
+        // DMX: the universe (which output, which cable run) and the address
+        {
+            label ("DMX", 3);
+            juce::StringArray uni; for (int un = 1; un <= kUniverses; ++un) uni.add ("U" + juce::String (un));
+            u.choice ("luni", cx + lw, cy, 48, uni, same ([] (const Fixture& q) { return q.universe; }) ? f.universe - 1 : -1,
+                      [this] (int k) { editPicked ([k] (Fixture& q) { q.universe = k + 1; }, true); },
+                      "DMX universe: which of the box's outputs (cable runs) the light is on. U2 = DMX 513+");
+            const int ax = cx + lw + 51;
+            if (n == 1)
+            {
+                FieldOpts o; o.numeric = true; o.maxChars = 3; o.tip = "The DMX address: set the light's display to it (1 to 512)";
+                o.commit = [this, first] (const juce::String& t)
+                {
+                    if (t.trim().isEmpty()) return;
+                    const int a = juce::jlimit (1, kUniverse, t.getIntValue());
+                    processor.editShow ([&] (Show& s2) { if (juce::isPositiveAndBelow (first, (int) s2.fixtures.size())) s2.fixtures[(size_t) first].address = a; }, true);
+                };
+                u.field ("laddr", ax, cy, 42, juce::String (f.address), o);
+                const int ch = v.channels (first);
+                u.tx (ax + 48, cy + 3, Ui::fit (displayAddress (f.address) + ", " + juce::String (ch) + " ch", (cx + cw - ax - 48) / 6), c.dim);
+            }
+            cy += 21;
+        }
+
+        // the dimmer curve
+        {
+            label ("Curve", 3);
+            juce::StringArray items; for (int k = 0; k < (int) DimmerCurve::NumCurves; ++k) items.add (curveLabel ((DimmerCurve) k));
+            u.choice ("lcurve", cx + lw, cy, cw - lw, items, same ([] (const Fixture& q) { return q.curve; }) ? (int) f.curve : -1,
+                      [this] (int k) { editPicked ([k] (Fixture& q) { q.curve = (DimmerCurve) k; }, true); },
+                      "How its brightness goes out to it. LED (square law) evens out an LED's fade, S-curve eases in and out, Linear sends the show's values as they are");
+            cy += 21;
+        }
+
+        if (twoColumns) { cx = p.x + cw + 12; cy = p.y; }
+        cy += 3;
+        // how it stands: the beam's angle and width, its size and turn
+        struct Num { const char* sid; const char* name; float lo, hi, step, def; float Fixture::* m; const char* unit; int decimals; const char* tip; };
+        const Num nums[] = {
+            { "laim", "Aim", -180.0f, 180.0f, 1.0f, 0.0f, &Fixture::aim, "\xc2\xb0", 0, "Where the beam points: 0 straight down, positive to the right" },
+            { "lbeam", "Beam", 0.2f, 3.0f, 0.05f, 1.0f, &Fixture::beamWidth, "\xc3\x97", 2, "How wide its beam is, times the stage view's beam width" },
+            { "lsize", "Size", 0.3f, 3.0f, 0.05f, 1.0f, &Fixture::size, "\xc3\x97", 2, "How big it is drawn on the stage, times its type's own size" },
+            { "lrot", "Turn", -90.0f, 90.0f, 1.0f, 0.0f, &Fixture::rotation, "\xc2\xb0", 0, "Its body turned (90: a bar standing upright)" } };
+        for (const auto& k : nums)
+        {
+            label (k.name, 0);
+            const float now = f.*(k.m), range = k.hi - k.lo;
+            SliderOpts o; o.def = (k.def - k.lo) / range; o.snap = o.def; o.tip = juce::String (k.tip) + ": drag, Shift for fine, double-click for " + juce::String (k.def, k.decimals);
+            const auto m = k.m; const float lo = k.lo, step = k.step;
+            u.slider (k.sid, cx + lw, cy, cw - lw - 42, (now - lo) / range, [this, m, lo, range, step] (float val)
+            {
+                const float to = lo + std::round (val * range / step) * step;
+                editPicked ([m, to] (Fixture& q) { q.*m = to; });
+            }, o);
+            u.txr (cx + cw, cy, juce::String (now, k.decimals) + juce::String::fromUTF8 (k.unit), c.num);
+            cy += 15;
+        }
+        cy += 3;
+
+        // which way it faces, a stand, a house light
+        {
+            label ("Faces", 3);
+            BtnOpts a; a.on = f.faceAudience; a.tip = "It points at the audience (on stands behind the band): drawn as a glowing face, no beam";
+            a.act = [this, on = f.faceAudience] { editPicked ([on] (Fixture& q) { q.faceAudience = ! on; if (! on) q.faceBand = false; }); };
+            const int used = u.btn ("lfaceaud", cx + lw, cy, "Audience", a);
+            BtnOpts b; b.on = f.faceBand; b.tip = "It stands in front of the stage pointing back at the band (a front wash): drawn from behind, lighting the band";
+            b.act = [this, on = f.faceBand] { editPicked ([on] (Fixture& q) { q.faceBand = ! on; if (! on) q.faceAudience = false; }); };
+            u.btn ("lfaceband", cx + lw + used + 3, cy, "Band", b);
+            cy += 21;
+            BtnOpts st; st.on = f.onStand; st.tip = "It stands on a stand: drawn with the stand down to the floor";
+            st.act = [this, on = f.onStand] { editPicked ([on] (Fixture& q) { q.onStand = ! on; }); };
+            const int used2 = u.btn ("lstand", cx + lw, cy, "On stand", st);
+            BtnOpts hs; hs.on = f.houseLight; hs.tip = "A house light: its color stays a warm white whatever the looks do, only its brightness follows the show";
+            hs.act = [this, on = f.houseLight] { editPicked ([on] (Fixture& q) { q.houseLight = ! on; }); };
+            u.btn ("lhouse", cx + lw + used2 + 3, cy, "House", hs);
+        }
+    }
+};
+
+std::unique_ptr<Page> makePatchSection (Frontend& f) { return std::make_unique<PatchSection> (f); }
+
+}

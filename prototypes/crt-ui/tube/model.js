@@ -76,11 +76,11 @@ const ROWS = [ // timeline: groups of pad rows
   ['All lights', ['Big hit', 'Blackout to the 1', 'Blinder', 'Strobe 1/16']], ['Drum', ['Kick', 'Snare']],
   ['Back', ['Bars hit', 'White back', 'Swell']], ['Heads', ['Heads cross', 'Heads red', 'Gobo star']],
 ];
-// one-colour tubes: id, name, colour, phosphor type
+// the tube's colors: id, the phosphor's name, color, phosphor type, and the name of the color monitor's theme
 const PHOS = [
-  ['amber', 'Amber', '#ffb000', 'P3'], ['deep', 'Deep amber', '#ff8a00', 'P134'], ['red', 'Red-orange', '#ff5a2a', 'P27'], ['yellow', 'Yellow-green', '#d8ff5a', 'P28'],
-  ['green', 'Green', '#41ff70', 'P1'], ['soft', 'Soft green', '#8cff7a', 'P39'], ['sea', 'Blue-green', '#4dffa6', 'P31'], ['cyan', 'Cyan', '#4fe6e6', 'P15'],
-  ['blue', 'Blue', '#6fb6ff', 'P11'], ['violet', 'Violet', '#9d8cff', 'P16'], ['white', 'Cool white', '#dfe7ff', 'P4'], ['neutral', 'Neutral white', '#f2f2ea', 'P45'], ['paper', 'Paper white', '#ffe6bd', 'P104']];
+  ['amber', 'Amber', '#ffb000', 'P3', 'Marquee'], ['deep', 'Deep amber', '#ff8a00', 'P134', 'Ember'], ['red', 'Red-orange', '#ff5a2a', 'P27', 'Magma'], ['yellow', 'Yellow-green', '#d8ff5a', 'P28', 'Citron'],
+  ['green', 'Green', '#41ff70', 'P1', 'Terminal'], ['soft', 'Soft green', '#8cff7a', 'P39', 'Meadow'], ['sea', 'Blue-green', '#4dffa6', 'P31', 'Lagoon'], ['cyan', 'Cyan', '#4fe6e6', 'P15', 'Glacier'],
+  ['blue', 'Blue', '#6fb6ff', 'P11', 'Skyline'], ['violet', 'Violet', '#9d8cff', 'P16', 'Ultraviolet'], ['white', 'Cool white', '#dfe7ff', 'P4', 'Moonlight'], ['neutral', 'Neutral white', '#f2f2ea', 'P45', 'Chalk'], ['paper', 'Paper white', '#ffe6bd', 'P104', 'Parchment']];
 const D = M.D = { LOOKS, SONGS, FIX, PADS, TRACKS, OUTS, CHANS, MIXES, EDIT, FXS, SAMPLES, ROWS, PHOS, setName: 'Winter tour 2026', place: 'Rehearsal X32' };
 
 function rnd(seed) { let s = seed * 9301 + 49297; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
@@ -103,7 +103,7 @@ SONGS.forEach((song, si) => { // the flashes drawn on the timeline, made up from
 });
 
 /* ---- state */
-const DEFAULTS = { mode: 'mono', phosphor: 'amber', crt: true, contrast: 1, scan: 0.5, glow: 0.5, glowSize: 0.5, hue: 0.08, sat: 0.8 };
+const DEFAULTS = { mode: 'colour', phosphor: 'amber', crt: true, contrast: 1, bright: 1, scan: 0.5, soft: 0.5, grille: 0.5, glow: 0.5, glowSize: 0.5, flicker: 0.5, hue: 0.08, sat: 0.8 };
 const S = M.S = Object.assign({
   tab: 'show', song: 0, playing: false, pos: 0, blackout: false, brightness: 0.8, still: false,
   library: false, libPage: 'starter', mood: 'all', selLook: -1, padPage: 0, fix: [12, 13, 14, 15], held: {},
@@ -113,9 +113,9 @@ const S = M.S = Object.assign({
   mutes: MIXES.map(() => ({})), edit: EDIT.map(e => e[2]), fxOf: EDIT.map((e, i) => i === 0 ? 1 : 0), sampleHit: {},
 }, DEFAULTS);
 M.resetLook = () => { Object.assign(S, DEFAULTS); M.save(); };
-M.save = () => { try { const o = {}; for (const k in DEFAULTS) o[k] = S[k]; localStorage.setItem('hedron-tube', JSON.stringify(o)); } catch (e) { } };
+M.save = () => { try { const o = {}; for (const k in DEFAULTS) o[k] = S[k]; localStorage.setItem('hedron-tube-2', JSON.stringify(o)); } catch (e) { } };
 M.load = () => {
-  try { Object.assign(S, JSON.parse(localStorage.getItem('hedron-tube') || '{}')); } catch (e) { }
+  try { Object.assign(S, JSON.parse(localStorage.getItem('hedron-tube-2') || '{}')); } catch (e) { }
   // #tab=mixer&play=1&pos=120&library=1 opens the prototype in that state (for screenshots and links)
   new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k === 'play') S.playing = v === '1'; else if (k === 'pad') S.held[v] = 1; else if (k === 'still' || k === 'library' || k === 'crt') S[k] = v === '1'; else S[k] = isNaN(+v) ? v : +v; });
   if (S.mode === 'color') S.mode = 'colour';

@@ -1,0 +1,160 @@
+# The tube's sheets on the Set page that belong to a pad or a device track (TubeSheetsSong.cpp): a sample pad (its
+# name, sound, volume, hold, key, MIDI note, the inputs that fire pads, Clear) and a device track's MIDI changes (the
+# song, device, channel, timing; adding, changing and deleting a change). This machine can't make up MIDI devices,
+# so learning a note and sending a change aren't played through here. The made-up five song set.
+demo
+click "Close setup"
+wait 500
+window 1440x900
+wait 300
+tube on
+tube tab Set
+tone "$TMP/bell.wav" 1
+
+# an empty pad: a click opens its sheet
+expect pad 6 file =
+tube click "smp5"
+expect tube shown = yes
+expect sheet = none
+expect tube sheet = Sample pad 6
+expect tube text "sp_file" contains None yet
+expect tube on "sp_clear" = no
+tube shot pad-sheet-empty
+
+# its sound: Choose (a file picker), the pad gets the key with its number too
+files $TMP/bell.wav
+tube click "sp_choose"
+expect pad 6 file contains bell.wav
+expect pad 6 name = bell
+expect pad 6 key = 6
+expect tube text "sp_file" contains bell.wav
+expect undo = Pad sound
+
+# its name
+tube click "sp_name"
+tube type "Church bell"
+tube key "return"
+expect pad 6 name = Church bell
+expect undo = Name the pad
+
+# Hold to play
+expect pad 6 hold = no
+tube click "sp_hold"
+expect pad 6 hold = yes
+expect tube on "sp_hold" = yes
+tube click "sp_hold"
+expect pad 6 hold = no
+
+# its key: Learn, then the key; Space is Hedron's own and doesn't count
+tube click "sp_key"
+expect tube on "sp_key" = yes
+expect tube text contains Press the key now
+tube key "spacebar"
+expect pad 6 key = 6
+tube key "g"
+expect pad 6 key = G
+expect tube on "sp_key" = no
+# Esc leaves it as it was
+tube click "sp_key"
+tube key "escape"
+expect pad 6 key = G
+expect tube sheet = Sample pad 6
+tube click "sp_keyoff"
+expect pad 6 key = none
+appmenu Edit > Undo
+expect pad 6 key = G
+
+# its MIDI note: Learn waits for one (none comes here); the inputs that fire the pads
+expect pad 6 note = -1
+tube click "sp_note"
+expect tube text contains Play the note now
+tube click "sp_note"
+expect tube on "sp_note" = no
+tube click "sp_from"
+expect tube menu contains None (pads by click and key only)
+tube click "menu:None (pads by click and key only)"
+expect pad inputs =
+tube shot pad-sheet
+
+# its volume: a fader, double-click for 0 dB
+tube drag "sp_vol" to 0.25
+expect undo = Pad volume
+tube dblclick "sp_vol"
+expect tube text contains 0 dB
+
+# Clear: all of it goes, the sheet closes; Undo brings it back
+tube click "sp_clear"
+expect tube sheet = none
+expect pad 6 file =
+expect pad 6 name =
+expect undo = Clear the pad
+tube click "undo"
+expect pad 6 name = Church bell
+expect pad 6 key = G
+
+# a pad with a sound: right-click opens its sheet (a click plays it)
+tube rclick "smp0"
+expect tube sheet = Sample pad 1
+tube click "sheetclose"
+expect tube sheet = none
+
+# a device track's MIDI changes: the Helix track of the demo
+tube click "tchg5"
+expect tube sheet = MIDI changes: Helix Jan
+expect sheet = none
+tube shot midi-sheet
+expect tube text "mc_device" contains Helix (demo)
+expect changes "Helix Jan" = 3
+expect tube menu = none
+# a change at bar 3: a preset (the Helix's own words)
+tube click "mc_bar"
+tube type "3"
+tube key "return"
+tube click "mc_kind"
+expect tube menu contains Snapshot
+tube click "menu:Program change"
+tube click "mc_number"
+tube type "12"
+tube key "return"
+tube click "mc_add"
+expect changes "Helix Jan" = 4
+expect undo = Add MIDI change
+tube click "mc_number"
+tube type "13"
+tube key "return"
+tube click "mc_change"
+expect changes "Helix Jan" = 4
+expect undo = Change MIDI change
+tube click "mc_delete"
+expect changes "Helix Jan" = 3
+# past the song's end: said, nothing added
+tube click "mc_bar"
+tube type "999"
+tube key "return"
+tube click "mc_add"
+expect tube text "mc_status" contains The song ends at bar
+expect changes "Helix Jan" = 3
+# the channel and the timing go with the track
+tube click "mc_channel"
+tube click "menu:Channel 3"
+expect track "Helix Jan" channel = 3
+appmenu Edit > Undo
+expect track "Helix Jan" channel != 3
+# Send: the demo's Helix isn't plugged in
+tube click "mc_send"
+expect tube text "mc_status" !=
+tube click "sheetclose"
+expect tube sheet = none
+
+# both at the small window
+window 1180x720
+wait 300
+tube click "tchg5"
+expect tube sheet = MIDI changes: Helix Jan
+tube shot midi-sheet-small
+tube click "sheetclose"
+tube rclick "smp0"
+expect tube sheet = Sample pad 1
+tube shot pad-sheet-small
+tube click "sheetclose"
+expect tube sheet = none

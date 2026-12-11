@@ -16,31 +16,43 @@ rule, not a look put on afterwards:
   fill, ordered-dither pattern, box and frame with stepped corners, line, bitmap text.
 - **One tube pixel is 2 x 2 screen pixels** at 100% display scaling (3 x 3 at 150%, 4 x 4 at 200%, so the picture
   is the same size everywhere). A 2560 x 1440 screen is a 1280 x 720 tube; a 1920 x 1080 one is 960 x 540.
-- **Type is one bitmap font**, Spleen: 6 x 12 a character, and 12 x 24 (exactly two by two cells) for the clock,
-  PLAY and the name. There are no other sizes and no bold.
-- **The grid is 6 pixels.** A text row is 12 high, a button 18, a big button 30. Lines are 1 pixel. Corners are
-  steps: 2 pixels on controls, 4 on panes. A control is an exact square or at least twice as long as high.
+- **Type is one bitmap font**, Spleen: 6 x 12 a character, and 12 x 24 (exactly two by two cells) for the name
+  and the clock only. There are no other sizes and no bold.
+- **The grid is 6 pixels.** A text row is 12 high, a button 18. Lines are 1 pixel. Corners are steps: one missing
+  pixel on controls, 4 pixels on panes and on the play key. A control is an exact square or at least twice as long as high.
 - **Brightness comes in a few levels** of the one phosphor; anything in between is a pattern. The stage light is
   ordered dither in the lights' own colors.
 - **Emphasis is brightness, or a half-bright bar under the brightest writing** (the current song, the part that
-  plays, a switch that is on). Thin dark writing on a full-bright field does not survive a tube, so only the big
-  type (STOP) is in true inverse video.
+  plays, a switch that is on). Thin dark writing on a full-bright field does not survive a tube.
 - **A button is a sign and a word, the sign first.** The sign is a 9 x 9 picture of what the button does, or a
-  lamp where it switches something (hollow: off, filled: on). Where only a square fits (the mixer's - and +, Mute
-  on a narrow strip), the sign stands alone. Buttons are 18 high; the one big button is PLAY / STOP. The states
-  are the same everywhere, selected rows and tabs included: idle is a frame, the pointer over it fills it faintly,
-  on is a half-bright bar, on with the pointer over it a brighter bar, pressed is full bright.
+  lamp where it chooses or switches something (hollow: off, filled: on). A button that does something says so
+  with a verb, and only the verb (Save, Add, Edit, Set up): what it works on is said by where it stands. One that
+  chooses names what it chooses. Things to do that sit in a pane's frame (Add in Songs, Reset in Monitor) follow
+  the same rule; a choice there is a tab. Where only a
+  square fits, the sign stands alone: the mixer's - and +, Mute on a narrow strip, and the transport's keys.
+  Play is the one larger key, green while it would play and red while it would stop. A switch is the same width
+  whether it says On or Off. The states are the same everywhere, selected rows and tabs included: idle is a
+  frame, the pointer over it fills it faintly, on is a half-bright bar, on with the pointer over it a brighter
+  bar, pressed is full bright. Every control says what it does in the bottom line while the pointer is over it.
+- **A slider can have a place it sticks to**, marked above and below its track: 50% on the tube's settings, 0 dB
+  on volumes. Shift lets the handle pass.
 - **The mouse pointer is drawn by the tube** too, and what a control does is shown in the bottom line while the
   pointer is over it.
 - **The picture tube is one shader over the finished picture** (scan lines with a Gaussian beam, a little blend
   along the line, glow, an aperture grille on the color monitor; after Timothy Lottes' public domain shader,
-  without the curvature). Off shows the very same pixels, flat.
+  without the curvature). Each of its parts has its own setting, and with all of them at 0 the picture is the
+  same as with the tube off. Off shows the very same pixels, flat.
 
-**Settings (F7)** has two groups. *Monitor*: Monochrome (one phosphor in a few brightness levels) or Color (white
-writing; color says what something is), and Contrast. *Picture tube*: the simulation's switch, and under it, as
-its children, Scanlines, Glow and Glow size; they go dim and stop reacting when the simulation is off. The
-thirteen colors (and one of your own) are the phosphor of the monochrome monitor and the theme of the color one:
-there the chosen color is the accent (what is selected, numbers, titles) and tints the screen.
+**Settings (F7)** is three panes that fill the page. *Monitor* runs top to bottom: Type (Color, the default: white
+text, color shows meaning; or Monochrome: one phosphor in a few brightness levels), Brightness, Contrast, then
+Tube simulation with its switch and, as its children, Scanlines, Grille (color monitor only), Softness, Glow,
+Glow size and Flicker; they go dim and stop reacting when the simulation is off. The explanations are written
+out where the window has room for them and are the tips in the bottom line otherwise. *Theme* (on the
+monochrome monitor: *Phosphor*) has thirteen colors and one of your own; Hue and Strength show only while Custom
+is chosen. On the color monitor the chosen color is the accent (what is selected, numbers, titles) and tints the
+screen. *Preview* shows the clock, the roles, the buttons, a slider, a meter and the stage in the room that is
+left. On the monochrome monitor nothing has a color of its own: blackout, mute and the lights of the stage are
+brightness levels of the phosphor; only the swatches you pick a phosphor from keep their colors.
 
 Pages: **Set, Show, Timeline, Mixer, Settings**, with the header and the transport. Lights and Help are
 placeholders. The layout follows the window: columns narrow, labels shorten, low screens drop explanations and
@@ -49,10 +61,12 @@ let lists scroll. Smallest window tried: 1280 x 720 (a 640 x 360 tube).
 What works: Space (play/stop), F1 to F7 or Ctrl+1 to 7 (pages), Page Up/Down (song), Alt+Left/Right (part),
 1 to 8 (flash pads, hold; pads marked L latch). Click songs, parts, the part strip, the timeline. Sliders and
 faders: drag (Shift: ten times finer), wheel, double-click for the default, click the track to jump. Click lights
-in the stage view (Shift adds). Library, BLACKOUT, mutes, mixes, and everything on the Settings page.
+in the stage view (Shift adds). Library, the lights' level (a bar to drag in the header, next to Blackout), Blackout, mutes, mixes,
+and everything on the Settings page.
 
 A link can open a state: `tube/index.html#tab=mixer&play=1&pos=150&mode=color&phosphor=green&crt=0&library=1`
-(`mode=mono|color`, `glow`, `glowSize`, `scan`, `contrast` from 0 to 1; `still=1` stops the animation).
+(`mode=mono|color`, `scan`, `grille`, `soft`, `glow`, `glowSize`, `flicker`, `contrast`, `bright` from 0 to 1;
+`still=1` stops the animation).
 
 **Checked** in headless Chromium on Linux (software GL): 64 mouse and keyboard actions against the state they
 should produce; every page at 2560 x 1340, 1920 x 1000, 1440 x 900 and 1280 x 720, at 150% and 200% scaling, for
@@ -76,7 +90,7 @@ The app stays native JUCE, and this design maps onto it directly:
   drawing set sits behind ordinary `Component`s whose bounds are in tube pixels.
 - The image goes to the window through the fragment shader in `fb.js` (`juce::OpenGLContext`), or, with the CRT
   effect off or without OpenGL, as a nearest-neighbour 2x blit.
-- Monitor type, color, contrast and the picture tube's switch, scanlines, glow and glow size become settings
+- Monitor type, color, contrast and the picture tube's switch, scanlines, grille, softness, glow, glow size and flicker become settings
   next to Terminal / Plain. The signs are the 9 x 9 bit rows in `ui.js`.
 
 ---

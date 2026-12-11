@@ -1661,6 +1661,8 @@ private:
 };
 
 //==============================================================================
+} // namespace
+
 /** Which setup steps have nothing open any more: the interface is the chosen one and open, a place is picked, the
     set has a song, no device is missing, and Setup was finished once. */
 std::array<bool, 5> setupStepsDone (AppSession& session)
@@ -1676,6 +1678,9 @@ std::array<bool, 5> setupStepsDone (AppSession& session)
     done[4] = session.settings.setupDone();
     return done;
 }
+
+namespace
+{
 
 struct SetupSheet final : Sheet
 {

@@ -1,0 +1,9 @@
+# The second start (see tube-lights.txt): the Lights page opens on the section it was left on, MIDI.
+# (the setup steps were never finished: they are up again)
+click "Close setup"
+wait 500
+tube on
+tube tab Lights
+expect tube on "lightsec3" = yes
+expect tube on "lightsec0" = no
+expect tube has "midichannel" = yes

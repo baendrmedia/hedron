@@ -1,0 +1,98 @@
+# The tube's other sheets from the old Set tab: the foot switch (its input, a command's pedal cleared, Learn and Cancel,
+# Reset to the usual numbers), the place editor on its own (the Set page's place menu, Edit...), what came over from
+# REAPER (a small project from Tests/data: the tracks' roles, the save offer). No MIDI devices on a test machine: no
+# pedal is pressed here (foot.txt does that with the old sheet).
+demo
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+
+# the foot switch, from the menu bar
+appmenu Set > Foot switch...
+expect tube sheet = Foot switch
+expect foot input = none
+expect tube text "ft_input" contains No foot switch
+expect tube tip "ft_status" contains pick the input first
+tube click "ft_input"
+expect tube menu contains No foot switch
+tube click "menu:No foot switch"
+expect foot input = none
+expect foot Play / stop = CC 24
+expect tube text "ft_trig0" contains CC 24
+expect tube tip "ft_trig0" contains Nothing listens for this yet
+expect tube has "ft_pedal0" = yes
+tube shot foot
+# Clear: no pedal for it
+tube click "ft_clear0"
+expect foot Play / stop = -
+expect tube has "ft_pedal0" = no
+# Learn: it listens; Cancel keeps what it had
+tube click "ft_learn3"
+expect tube text "ft_learn3" contains Cancel
+expect tube text "ft_trig3" contains press the pedal now
+tube click "ft_learn3"
+expect tube text "ft_learn3" contains Learn
+expect foot Next song = CC 25
+# Reset: the usual numbers again
+tube click "ft_reset"
+expect foot Play / stop = CC 24
+expect foot Play / stop pedal = held
+tube click "ft_pedal0"
+tube click "menu:switches on every press"
+expect foot Play / stop pedal = every press
+tube click "ft_reset"
+expect foot Play / stop pedal = held
+window 1180x720
+tube shot foot-small
+window 1440x900
+tube key "escape"
+expect tube sheet = none
+
+# the place editor on its own: the Set page's place menu, Edit...
+tube click "place"
+tube click "menu:Edit..."
+expect tube sheet contains Place:
+expect tube has "pe_role0" = yes
+expect tube has "s_next" = no
+tube click "pe_new"
+expect place = New place
+tube type "Stage"
+tube key "return"
+expect place = Stage
+expect tube sheet = Place: Stage
+tube click "pe_role1"
+tube click "menu:Off (not played)"
+expect place role Samples = Off
+tube shot place
+window 1180x720
+tube shot place-small
+window 1440x900
+tube click "pe_delete"
+expect places lacks Stage
+tube click "sheetclose"
+expect tube sheet = none
+
+# what came over from REAPER: shown right after an import, again from the File menu's REAPER report
+import $SCRIPTS/../data/tube-report.RPP
+expect songs = First, Second
+expect tube sheet = What came over from REAPER
+tube click "sheetclose"
+expect tube sheet = none
+tube click "file"
+tube click "menu:REAPER report"
+expect tube sheet = What came over from REAPER
+expect tube has "rp_savehere" = yes
+expect tube tip "rp_savehere" contains in the REAPER project's folder
+expect tube has "rp_saveas" = yes
+expect tube text "rp_role1" contains Original song
+tube click "rp_role1"
+tube click "menu:Backing track"
+expect track "Track" role = Backing track
+expect tube text "rp_role1" contains Backing track
+tube shot report
+window 1180x720
+tube shot report-small
+window 1440x900
+tube click "sheetclose"
+expect tube sheet = none

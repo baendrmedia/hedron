@@ -1,0 +1,224 @@
+# The tube's sheets of a song (TubeSheetsSong.cpp): its settings (name, tempo, time signature, count-in, Apply and
+# Undo, what the lights do at its end, its colors, the tempo changes inside it, its tracks, Mix), its levels (a
+# track's own level, Match loudness), a new song from audio files (roles, name, tempo, Tap, count-in) and more files
+# for a song. All of them are the tube's own sheets: the tube never steps aside. The made-up five song set.
+demo
+click "Close setup"
+wait 500
+window 1440x900
+wait 300
+tube on
+tube tab Set
+expect tube shown = yes
+
+# a song's settings, from its menu
+tube rclick "song1"
+tube click "menu:Settings..."
+expect tube shown = yes
+expect sheet = none
+expect tube sheet = Song: Banshee
+expect tube text contains Tempo changes inside the song
+tube shot song-sheet
+expect song "Banshee" tempo = 120.0
+expect song "Banshee" signature = 4/4
+expect song "Banshee" count-in = 2.00
+expect tube on "sg_apply" = no
+
+# name, tempo, time signature and count-in: typed, then Apply sets them, one step for Undo
+tube click "sg_tempo"
+tube type "140"
+tube key "return"
+tube click "sg_num"
+tube type "3"
+tube key "return"
+tube click "sg_countin"
+tube click "menu:4 bars"
+tube click "sg_name"
+tube type "Banshee Two"
+tube key "return"
+expect tube on "sg_apply" = yes
+expect song "Banshee" tempo = 120.0
+tube click "sg_apply"
+expect songs = Blutmond, Banshee Two, Jekyll and Hyde, Post Void, Nachtfalter
+expect song "Banshee Two" tempo = 140.0
+expect song "Banshee Two" signature = 3/4
+expect song "Banshee Two" count-in = 4.00
+expect undo = Song settings
+expect tube sheet = Song: Banshee Two
+expect tube text "sg_status" contains Set.
+# Undo while the sheet is up (the menu bar): the sheet shows the song as it was again
+appmenu Edit > Undo
+expect song "Banshee" tempo = 120.0
+expect song "Banshee" count-in = 2.00
+expect tube sheet = Song: Banshee
+expect tube text "sg_tempo" contains 120
+# a tempo out of range is said, nothing changes
+tube click "sg_tempo"
+tube type "900"
+tube key "return"
+tube key "return"
+expect tube text "sg_status" contains between 20 and 400
+expect song "Banshee" tempo = 120.0
+tube click "sg_tempo"
+tube type "120"
+tube key "return"
+
+# Tap: one tap asks for more
+tube press "sg_tap"
+tube release
+expect tube text "sg_status" contains Tap again
+
+# what the lights do at its end
+expect end of song 2 = between
+tube click "sg_end"
+tube click "menu:Blackout"
+expect end of song 2 = blackout
+tube click "sg_end"
+tube click "menu:Hold the last look"
+expect end of song 2 = hold
+
+# its colors: a palette, then its own colors again
+tube click "sg_colors"
+tube click "menu:Crimson & amber"
+expect tube text "sg_colors" contains Crimson
+expect palette 2 != none
+tube click "sg_colors"
+tube click "menu:Own colors (no palette)"
+expect palette 2 = none
+
+# a tempo change inside the song: from bar 9, 150 BPM; picked from the list, deleted
+tube click "sg_bar"
+tube type "9"
+tube key "return"
+tube click "sg_newtempo"
+tube type "150"
+tube key "return"
+tube click "sg_addchange"
+expect song "Banshee" tempo changes = bar 9: 150.0
+expect tube text contains 150
+tube click "sg_bar"
+tube type "1"
+tube key "return"
+tube click "sg_addchange"
+expect tube text "sg_status" contains From which bar
+tube click "sg_change0"
+expect tube on "sg_change0" = yes
+tube click "sg_delchange"
+expect song "Banshee" tempo changes = none
+expect tube text "sg_tracks" contains Backing track
+
+# Mix: the song's own levels
+tube click "sg_levels"
+expect tube sheet = Levels: Banshee
+expect tube text contains Backing track
+tube shot levels-sheet
+expect song "Banshee" level "Backing track" = 0 dB
+tube drag "lv_track1" to 0.2
+expect song "Banshee" level "Backing track" contains -
+expect song "Blutmond" level "Backing track" = 0 dB
+expect undo = Song level
+appmenu Edit > Undo
+expect song "Banshee" level "Backing track" = 0 dB
+tube dblclick "lv_track1"
+expect song "Banshee" level "Backing track" = 0 dB
+tube click "lv_match"
+wait 3000
+expect tube text contains the set's songs
+expect song "Banshee" level "Click" = 0 dB
+expect tube text contains LUFS
+tube key "escape"
+expect tube sheet = none
+# Levels... from the song's menu too
+tube rclick "song0"
+tube click "menu:Levels..."
+expect tube sheet = Levels: Blutmond
+tube click "sheetclose"
+expect tube sheet = none
+
+# a new song from audio files: what each file is, its name, tempo, time signature and count-in
+tone "$TMP/audio/One.wav" 3
+tone "$TMP/audio/One click.wav" 3
+files $TMP/audio/One.wav ; $TMP/audio/One click.wav
+tube click "addsong"
+tube click "menu:From audio files..."
+expect tube sheet = New song
+expect tube shown = yes
+expect sheet = none
+expect tube text contains One click.wav
+tube shot newsong-sheet
+tube click "ns_role0"
+tube click "menu:Samples"
+expect tube text "ns_role0" contains Samples
+tube click "ns_role0"
+tube click "menu:Backing track"
+tube click "ns_name"
+tube type "One"
+tube key "return"
+tube click "ns_tempo"
+tube type "133"
+tube key "return"
+tube click "ns_num"
+tube type "6"
+tube key "return"
+tube click "ns_den"
+tube type "8"
+tube key "return"
+tube click "ns_countin"
+tube click "menu:1 bar"
+tube click "ns_starter"
+expect tube on "ns_starter" = no
+tube click "ns_add"
+expect tube sheet = none
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter, One
+expect song "One" tempo = 133.0
+expect song "One" signature = 6/8
+expect song "One" count-in = 1.00
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+# a bad time signature is said, nothing is added; Close leaves it
+files $TMP/audio/One.wav
+tube click "addsong"
+tube click "menu:From audio files..."
+expect tube sheet = New song
+tube click "ns_den"
+tube type "5"
+tube key "return"
+tube click "ns_add"
+expect tube text "ns_status" contains A time signature like
+expect tube sheet = New song
+tube click "sheetclose"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# more files for a song: what each is, Add puts them on its tracks
+expect track "Click" clips = 5
+files $TMP/audio/One click.wav
+tube rclick "song1"
+tube click "menu:Add files..."
+expect tube sheet = More files for Banshee
+tube shot morefiles-sheet
+expect tube text "ns_role0" contains Click
+tube click "ns_add"
+expect tube sheet = none
+expect undo = Add files to the song
+# the song's click file takes the place of the one it had
+expect track "Click" clips = 5
+
+# every sheet at the small window
+window 1180x720
+wait 300
+expect tube shown = yes
+tube rclick "song1"
+tube click "menu:Settings..."
+expect tube sheet = Song: Banshee
+tube shot song-sheet-small
+tube click "sg_levels"
+expect tube sheet = Levels: Banshee
+tube shot levels-sheet-small
+tube click "sheetclose"
+files $TMP/audio/One.wav ; $TMP/audio/One click.wav
+tube click "addsong"
+tube click "menu:From audio files..."
+expect tube sheet = New song
+tube shot newsong-sheet-small
+tube click "sheetclose"
+expect tube sheet = none

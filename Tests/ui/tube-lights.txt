@@ -1,0 +1,118 @@
+# The tube's Lights page itself (TubeLights.cpp): the row of its four sections and, as the old Lights tab has on every
+# section, the strip: the lights' output (how Hedron reaches them, the device or the network address, Scan), the
+# lights' tempo with Tap, and the light show alone as a file (Save, Load). At the smallest window the strip has a
+# row of its own. Nothing goes to real lights: a test run sends over the network to 127.0.0.1 only, and this
+# computer has no DMX cable or MIDI box (no device is found; the device boxes say so).
+demo
+click "Close setup"
+rig demo
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+
+# the sections, each lit when chosen, the strip on every one
+expect tube tip "lightsec0" contains Which lights there are
+tube click "lightsec1"
+expect tube on "lightsec1" = yes
+expect tube on "lightsec0" = no
+expect tube has "outmode" = yes
+tube click "lightsec2"
+expect tube on "lightsec2" = yes
+expect tube has "lightstap" = yes
+tube click "lightsec3"
+expect tube on "lightsec3" = yes
+expect tube has "showsave" = yes
+# left and opened again: the same section
+tube tab Show
+tube tab Lights
+expect tube on "lightsec3" = yes
+tube click "lightsec0"
+expect tube on "lightsec0" = yes
+tube shot lights-wide
+
+# the output: off, then over the network (sACN, Art-Net) to an address typed, then the USB and MIDI ones
+expect lights = 0
+expect tube text "outmode" = Lights off
+tube click "outmode"
+tube click "menu:sACN"
+expect lights = 5
+expect tube text "outdevice" = Every receiver
+tube click "outdevice"
+tube type "127.0.0.1"
+tube key "return"
+expect lights = 5 127.0.0.1
+expect lights status = sACN to 127.0.0.1, universe 1
+expect tube tip "outmode" contains sACN to 127.0.0.1
+tube click "outmode"
+tube click "menu:Art-Net"
+expect lights = 4 127.0.0.1
+expect lights status = Art-Net to 127.0.0.1, universe 0
+expect tube text "outdevice" = 127.0.0.1
+# back to everyone: the field emptied
+tube click "outdevice"
+tube key "backspace"
+tube key "return"
+expect lights = 4
+tube click "outmode"
+tube click "menu:DMX USB Pro"
+expect lights = 6
+expect tube text "outdevice" = None found
+tube click "outscan"
+expect lights = 6
+tube click "outmode"
+tube click "menu:Open DMX (USB)"
+expect lights = 3
+tube click "outmode"
+tube click "menu:DoReMiDi (MIDI)"
+expect lights = 2
+expect tube text "outmode" = DoReMiDi (MIDI)
+tube click "outmode"
+tube click "menu:Lights off"
+expect lights = 0
+expect tube text "outdevice" = No device
+
+# the tempo: Tap (on the press) switches the lights to the tapped tempo; the MIDI section's Tempo back to the set's
+expect lights tempo = set
+expect tube text "lightstempo" contains set
+tube press "lightstap"
+tube release
+wait 400
+tube press "lightstap"
+tube release
+expect lights tempo = tapped
+expect tube text "lightstempo" contains tap
+tube click "lightsec3"
+tube click "miditempo"
+tube click "menu:Follow the set"
+expect lights tempo = set
+
+# the light show alone as a file: saved, changed, loaded back
+files $TMP/show.hedron
+tube click "showsave"
+expect file $TMP/show.hedron = yes
+expect lights midi master cc = 7
+tube click "midimaster+"
+expect lights midi master cc = 8
+files $TMP/show.hedron
+tube click "showload"
+expect lights midi master cc = 7
+# (nothing picked: nothing happens)
+files
+tube click "showload"
+expect lights midi master cc = 7
+
+# the smallest window: the strip on a row of its own, under the sections, words and all
+window 1180x720
+wait 300
+expect tube has "lightsec3" = yes
+expect tube has "outmode" = yes
+expect tube text "showsave" = Save
+expect tube text "outscan" = Scan
+tube shot lights-small
+tube click "lightsec0"
+tube shot lights-small-patch
+
+# left on MIDI for the next start (tube-lights.2.txt)
+tube click "lightsec3"
+expect tube on "lightsec3" = yes

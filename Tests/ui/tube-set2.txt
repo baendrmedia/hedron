@@ -1,0 +1,262 @@
+# The tube's Set page, part 2: the tracks (what each is, where it goes, volume, mute, rename, delete, a device
+# track, its device and changes, All), the sample pads (play, hold, their sheet, a sound dropped on one), files
+# dropped on a track and on a song, the metronome, the spoken cues, the outputs (volume, limiter). The made-up set.
+demo
+click "Close setup"
+tone "$TMP/long.wav" 6
+tone "$TMP/bell.wav" 1
+wait 2500
+window 1440x900
+wait 300
+tube on
+tube tab Set
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan
+expect tube has "tname1" = yes
+
+# mute, and Undo
+tube click "tmute1"
+expect track "Backing track" muted = yes
+expect tube on "tmute1" = yes
+tube click "tmute1"
+expect track "Backing track" muted = no
+tube click "undo"
+expect track "Backing track" muted = yes
+tube click "undo"
+expect track "Backing track" muted = no
+
+# the volume: a drag is one step to undo, double-click is 0 dB
+tube drag "trk1" to 0.2
+expect track "Backing track" volume < 0.5
+expect undo = Track volume
+tube dblclick "trk1"
+expect track "Backing track" volume = 1.00
+tube wheel "trk2" -3
+expect track "Click" volume < 1.00
+tube dblclick "trk2"
+expect track "Click" volume = 1.00
+
+# what it is: its role (the track's menu), or outputs of its own
+expect track "Backing track" role = Backing track
+tube rclick "tname1"
+tube click "menu:What is it..."
+expect tube menu contains Own outputs...
+tube click "menu:Samples"
+expect track "Backing track" role = Samples
+expect undo = Track role
+tube rclick "tname1"
+tube click "menu:What is it..."
+tube click "menu:Own outputs..."
+expect tube menu contains Off (not played)
+tube click "menu:Off (not played)"
+expect track "Backing track" role = own outputs
+tube click "undo"
+tube click "undo"
+expect track "Backing track" role = Backing track
+expect tube tip "tgoes1" contains goes to
+
+# rename: double-click the name; Esc leaves it
+tube dblclick "tname1"
+expect tube typing = yes
+tube type "Backing"
+tube key "return"
+expect tracks = Hedron, Backing, Click, Samples, Guide, Helix Jan
+tube rclick "tname1"
+tube click "menu:Rename"
+tube type "Nope"
+tube key "escape"
+expect tracks = Hedron, Backing, Click, Samples, Guide, Helix Jan
+tube click "undo"
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan
+
+# delete (it has sounds: asked first), and back
+tube rclick "tname3"
+tube click "menu:Delete..."
+expect tube sheet contains Delete the track
+tube click "answer1"
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan
+tube rclick "tname3"
+tube click "menu:Delete..."
+tube click "answer0"
+expect tracks = Hedron, Backing track, Click, Guide, Helix Jan
+tube click "undo"
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan
+
+# every track of the set, or the song's
+expect tube has "tname0" = no
+tube click "alltracks"
+expect tube has "tname0" = yes
+tube click "alltracks"
+expect tube has "tname0" = no
+
+# a device track: its name, then it's there; its device; its changes (the old interface's sheet)
+tube click "addtrack"
+tube click "menu:Device track..."
+expect tube sheet = Device track
+expect tube typing = yes
+tube type "Amp"
+tube key "return"
+tube click "devadd"
+expect tube sheet = none
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan, Amp
+expect track "Amp" kind contains MIDI
+tube click "undo"
+expect tracks = Hedron, Backing track, Click, Samples, Guide, Helix Jan
+tube click "tdev5"
+expect tube menu contains Helix (demo)
+tube click "menu:(none)"
+expect track "Helix Jan" device =
+tube click "undo"
+expect track "Helix Jan" device = Helix (demo)
+tube rclick "tname5"
+tube click "menu:Device..."
+tube click "menu:(none)"
+expect track "Helix Jan" device =
+tube click "undo"
+tube click "tchg5"
+expect tube shown = yes
+expect sheet = none
+expect tube sheet = MIDI changes: Helix Jan
+tube click "sheetclose"
+expect tube sheet = none
+tube rclick "tname5"
+tube click "menu:Changes..."
+expect tube sheet = MIDI changes: Helix Jan
+tube click "sheetclose"
+expect tube sheet = none
+# audio files for the selected song (the Add tab): the tube's sheet asks what each is
+files $TMP/bell.wav
+tube click "addtrack"
+tube click "menu:Audio files..."
+expect tube shown = yes
+expect tube sheet = More files for Blutmond
+tube click "sheetclose"
+expect tube sheet = none
+
+# the missing file: Find asks for the folder
+expect tube text contains file missing
+files
+tube click "findmissing"
+expect dialog contains folder
+
+# files dropped: on a track's row (onto that track, in the selected song), on a song (more files for it)
+expect track "Samples" clips = 5
+tube drop $TMP/bell.wav on "tname3"
+expect track "Samples" clips = 6
+tube click "undo"
+expect track "Samples" clips = 5
+tube drop $TMP/bell.wav on "song2"
+expect tube shown = yes
+expect tube sheet = More files for Jekyll and Hyde
+tube click "sheetclose"
+expect tube sheet = none
+
+# the sample pads: pad 1 plays to its end, pad 2 while it is held. Whether they sound needs an audio interface
+# (pads.txt checks that with the old interface); here only the press and the release go through
+tube press "smp0"
+tube release
+tube press "smp1"
+tube release
+expect pad 2 sounding = no
+# a pad's sheet (right-click; an empty pad: a click)
+tube rclick "smp1"
+expect tube shown = yes
+expect tube sheet = Sample pad 2
+tube click "sheetclose"
+expect tube sheet = none
+tube click "smp5"
+expect tube sheet = Sample pad 6
+tube click "sheetclose"
+expect tube sheet = none
+# a sound dropped on an empty pad: its sound, its name, the key with its number
+tube drop $TMP/long.wav on "smp4"
+expect pad 5 file contains long.wav
+expect pad 5 name = long
+expect pad 5 key = 5
+expect tube text "smp4" contains long
+tube click "undo"
+expect pad 5 file =
+
+# the metronome: on / off, its volume, the rest in its sheet
+expect metronome on = yes
+tube click "metroon"
+expect metronome on = no
+tube click "metroon"
+expect metronome on = yes
+tube drag "metrovol" to 0.1
+expect metronome volume contains -
+tube dblclick "metrovol"
+expect metronome volume = 0 dB
+tube click "metroedit"
+expect tube sheet = Metronome
+tube click "m_sound"
+tube click "menu:Cowbell"
+expect metronome sound = 3
+tube click "m_sub"
+tube click "menu:Triplets"
+expect metronome beats = 3
+tube click "m_count"
+expect metronome count-in = yes
+tube click "m_accent"
+expect metronome accent = yes
+tube dblclick "m_vol"
+expect metronome volume = 0 dB
+tube click "m_on"
+expect metronome on = no
+tube key "escape"
+expect tube sheet = none
+expect tube text contains Off
+tube click "undo"
+expect metronome on = yes
+
+# the spoken cues: on / off, the volume, what is said, the folder, Listen
+expect cues on = yes
+tube click "cueson"
+expect cues on = no
+tube click "cueson"
+expect cues on = yes
+tube drag "cuesvol" to 0.3
+expect cues volume contains -
+tube click "cuesedit"
+expect tube sheet = Spoken cues
+tube click "c_names"
+expect cues names = no
+tube click "c_count"
+expect cues count-in = no
+tube click "c_parts"
+expect cues parts = yes
+tube dblclick "c_vol"
+expect cues volume = 0 dB
+tube click "c_listen"
+files $TMP
+tube click "c_folder"
+tube click "menu:Your recordings..."
+expect cues folder !=
+tube click "c_folder"
+tube click "menu:Hedron's own files"
+expect cues folder =
+tube click "c_voice"
+expect tube menu contains Default voice
+tube click "menu:Default voice"
+expect voice =
+tube click "sheetclose"
+expect tube sheet = none
+
+# the outputs: the volume of everything (in dB), the limiter
+expect volume = 0.0 dB
+tube drag "allvol" to 0.5
+expect volume contains -2
+tube dblclick "allvol"
+expect volume = 0.0 dB
+expect limiter = yes
+tube click "limiter"
+expect limiter = no
+tube click "limiter"
+expect limiter = yes
+# no audio interface here: Set up picks one
+expect tube text contains No audio interface
+tube click "metersetup"
+expect tube shown = yes
+expect tube sheet contains Setup 1
+tube click "sheetclose"
+expect tube sheet = none
+tube shot set2-end

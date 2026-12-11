@@ -1,0 +1,185 @@
+# The tube's Patch section, part two: the rigs (New: empty or a copy, the place plays with it; pick another; Rename,
+# a name that is taken; Delete, asked first), a fixture type's channels (the type sheet: add, choose, move, remove,
+# as text, Save, Add as a new type, Delete, New), the fixture library (search, a light and its mode, Use), and a photo
+# of a DMX chart (the old interface's chart reader over the tube). Nothing goes to real lights.
+demo
+click "Close setup"
+wait 500
+window 1440x900
+rig demo
+tube on
+tube tab Lights
+expect rig = Our rig
+expect rigs = Our rig
+expect tube text "rigpick" = Our rig
+expect tube tip "rignote" contains plays
+expect tube has "rigdelete" = no
+
+# a new rig, an empty one: the place in use plays with it
+tube click "rignew"
+expect tube sheet = A new rig
+expect tube text "rigname" contains New rig
+tube click "rigname"
+tube type "Club"
+tube key "return"
+tube click "rigempty"
+expect tube sheet = none
+expect rigs = Our rig, Club
+expect rig = Club
+expect place rig = Club
+expect show fixtures = 0
+expect tube text "rigpick" = Club
+expect tube tip "rignote" contains plays with this rig. Pick another rig here for this place.
+expect tube text contains No lights yet.
+tube shot patch-rig-club
+# another rig picked for this place
+tube click "rigpick"
+expect tube menu = Our rig | Club
+tube click "menu:Our rig"
+expect rig = Our rig
+expect place rig = Our rig
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+# a copy of the one in use
+tube click "rignew"
+tube click "rigname"
+tube type "Festival"
+tube key "return"
+tube click "rigcopy"
+expect rigs = Our rig, Club, Festival
+expect rig = Festival
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+# renamed; a name that is taken says so
+tube click "rigrename"
+expect tube sheet = Rename the rig
+tube click "rigname"
+tube type "Club"
+tube key "return"
+tube click "rigok"
+expect tube sheet = Rename the rig
+expect tube text contains This set has a rig called "Club" already.
+expect rigs = Our rig, Club, Festival
+tube click "rigname"
+tube type "Big stage"
+tube key "return"
+tube click "rigok"
+expect tube sheet = none
+expect rigs = Our rig, Club, Big stage
+expect place rig = Big stage
+# deleted, asked first: the place plays with the set's first rig
+tube click "rigdelete"
+expect tube sheet = Delete the rig "Big stage"?
+tube click "answer1"
+expect rigs = Our rig, Club, Big stage
+tube click "rigdelete"
+tube click "answer0"
+expect rigs = Our rig, Club
+expect rig = Our rig
+expect place rig = none
+
+# the picked light's type: its channels
+tube click "light0"
+expect light "Par 1" type = Dim RGB Strobe Par (5ch)
+tube click "ltypeedit"
+expect tube sheet = Fixture type
+expect tube text "typename" = Dim RGB Strobe Par (5ch)
+expect tube text "typetext" contains Dimmer, Red, Green, Blue, Strobe
+tube shot patch-type
+# one more channel at the end, what it does, moved up, removed
+tube click "tchadd"
+expect tube has "tch5" = yes
+tube click "tch5"
+tube click "menu:UV  -  ultraviolet"
+expect tube text "tch5" contains UV
+tube click "tchup5"
+expect tube text "tch4" contains UV
+expect tube text "tch5" contains Strobe
+tube click "typesave"
+expect show type "Dim RGB Strobe Par (5ch)" = Dimmer, Red, Green, Blue, UV, Strobe
+expect tube text contains Saved. Lights of this type use the new channel layout.
+tube click "tchdown4"
+tube click "tchdel5"
+tube click "typesave"
+expect show type "Dim RGB Strobe Par (5ch)" = Dimmer, Red, Green, Blue, Strobe
+# as text; a word it doesn't know says so
+tube click "typetext"
+tube type "Dimmer, Red, Green, Blue, Wobble"
+tube key "return"
+expect tube text contains Wobble
+expect show type "Dim RGB Strobe Par (5ch)" = Dimmer, Red, Green, Blue, Strobe
+tube click "typetext"
+tube type "Red, Green, Blue, White"
+tube key "return"
+expect tube text "typetext" contains Red, Green, Blue, White
+# a new type from it: Add (it becomes the type to add)
+tube click "typename"
+tube type "My RGBW (4ch)"
+tube key "return"
+tube click "typeshape"
+tube click "menu:Bar"
+tube click "typeadd"
+expect show types contains My RGBW (4ch)
+expect show type "My RGBW (4ch)" = Red, Green, Blue, White
+expect show type "My RGBW (4ch)" shape = Bar
+expect show type "Dim RGB Strobe Par (5ch)" = Dimmer, Red, Green, Blue, Strobe
+expect tube text contains Added "My RGBW (4ch)"
+# a type that a light uses can't go; one that none uses can
+tube click "typepick"
+tube click "menu:Dim RGB Strobe Par (5ch)"
+tube click "typedelete"
+expect tube text contains is still used by Par 1.
+expect show types contains Dim RGB Strobe Par (5ch)
+tube click "typepick"
+tube click "menu:My RGBW (4ch)"
+tube click "typedelete"
+expect tube text contains Type deleted.
+expect show types lacks My RGBW (4ch)
+# a blank one
+tube click "typenew"
+expect tube sheet = New fixture type
+expect tube text "typename" = My new light
+expect tube has "typedelete" = no
+tube key "escape"
+expect tube sheet = none
+
+# the type of a light, from the list of the show's types
+tube click "ltype"
+tube click "menu:Strobe (2ch)"
+expect light "Par 1" type = Strobe (2ch)
+
+# the fixture library: search, a light, its mode, Use; Add puts it in the show
+tube click "lightadd"
+tube click "addlib"
+expect tube sheet = Fixture library
+timeout 30000
+expect tube text contains lights (built in
+timeout 2000
+tube click "libsearch"
+tube type "stairville par"
+tube key "return"
+expect tube has "lib0" = yes
+tube click "lib0"
+timeout 10000
+expect tube has "libuse" = yes
+timeout 2000
+expect tube has "libmode" = yes
+expect tube text contains Ch 1
+tube shot patch-library
+tube click "libuse"
+expect tube sheet = New fixture type
+expect tube text contains From the library
+tube click "typeadd"
+expect show types contains Stairville
+expect tube text contains Added
+tube key "escape"
+
+# a photo of the DMX chart: the old interface's chart reader comes up over the tube, Cancel takes it away
+files $SCRIPTS/../data/charts/chart-spot.png
+tube click "lightadd"
+tube click "addphoto"
+expect dialog = Pick a photo of the DMX chart
+expect visible "Cancel" = yes
+snapshot patch-chart
+click "Cancel"
+expect visible "Cancel" = no
+expect tube shown = yes
+expect tube sheet = none
