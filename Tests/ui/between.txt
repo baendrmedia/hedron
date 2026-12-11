@@ -4,6 +4,7 @@
 # goes to the between-songs look too, PLAY brings the show back. A part picked by hand shows that part. Stage mode's
 # Work light (a clean white, latched) and the place's brightness limit (Rehearsal 35 % / Club 70 % / Full), kept per
 # place. The demo rig's Par 1-4 are Dim RGB Strobe pars at the front: dimmer, red, green, blue, strobe.
+places examples
 demo
 # (whatever is up at the start: the Setup sheet, or the question about a copy another run left)
 wait 1500

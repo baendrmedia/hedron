@@ -2,6 +2,7 @@
 # input..., Pick the place..., Find missing files...), what's fine folded into one line, the header's lights line
 # (no green ONLINE without a device); a MIDI device unplugged and back. Made-up MIDI devices stand in for the
 # Helix, the lights' box and a pad controller (nothing is sent to real devices).
+places examples
 demo
 click "Close setup"
 midi out "Fake Helix"

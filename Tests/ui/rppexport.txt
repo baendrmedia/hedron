@@ -1,6 +1,7 @@
 # needs: rpp
 # Set > Save as a REAPER project: the place whose outputs, what doesn't go over, where (the file dialog); the report,
 # the file; then the written project opened again in Hedron with "Open your REAPER set...".
+places examples
 expect sheet contains SETUP
 click "Later"
 expect songs contains Redshift

@@ -50,7 +50,7 @@ void PartList::paint (juce::Graphics& g)
         if (! juce::isPositiveAndBelow (song, (int) s.songs.size()))
         {
             g.setColour (colours::dim);
-            g.setFont (juce::FontOptions (13.0f));
+            g.setFont (fonts::mono (13.0f));
             g.drawFittedText ("Add a song with + Song.", getLocalBounds().reduced (10), juce::Justification::centredTop, 3);
             return 0;
         }
@@ -59,7 +59,7 @@ void PartList::paint (juce::Graphics& g)
         if (parts.empty())
         {
             g.setColour (colours::dim);
-            g.setFont (juce::FontOptions (13.0f));
+            g.setFont (fonts::mono (13.0f));
             g.drawFittedText ("No parts yet.\nOpen the Library and drag looks in here.", getLocalBounds().reduced (10).withHeight (60),
                               juce::Justification::centred, 3);
         }
@@ -82,7 +82,7 @@ void PartList::paint (juce::Graphics& g)
 
             auto inner = r.reduced (8, 0);
             g.setColour (dimCol);
-            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.setFont (fonts::mono (12.0f));
             // the part that's on: a marker in the margin too, not only the orange
             if (isCurrent) drawCurrentMarker (g, r.withWidth (8).toFloat().withSizeKeepingCentre (6.0f, 10.0f).translated (1.0f, 0.0f), textCol);
             g.setColour (dimCol);
@@ -91,13 +91,13 @@ void PartList::paint (juce::Graphics& g)
             const auto& part = parts[(size_t) i];
             const auto look = lookName (s, part.preset);
             g.setColour (dimCol);
-            g.setFont (juce::FontOptions (11.0f));
+            g.setFont (fonts::mono (11.0f));
             const auto lookText = look + "  " + presetLabel (part.preset);
-            const int lookW = juce::jmin (inner.getWidth() / 2, juce::GlyphArrangement::getStringWidthInt (juce::Font (juce::FontOptions (11.0f)), lookText) + 6);
+            const int lookW = juce::jmin (inner.getWidth() / 2, juce::GlyphArrangement::getStringWidthInt (fonts::mono (11.0f), lookText) + 6);
             g.drawText (lookText, inner.removeFromRight (lookW), juce::Justification::centredRight, true);
 
             g.setColour (textCol);
-            g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.setFont (fonts::mono (13.0f));
             g.drawText (part.label.isNotEmpty() ? part.label : look, inner, juce::Justification::centredLeft, true);
         }
 
@@ -245,9 +245,9 @@ void GettingStarted::layout()
     const int w = std::max (120, getWidth() - 12);
     for (const auto& st : steps)
     {
-        const int lines = std::max (1, juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (juce::Font (juce::FontOptions (11.5f)), st.how)
-                                                                 / (float) std::max (60, w - 34))));
-        const int h = 22 + lines * 14 + 8;
+        const int lines = std::max (1, juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (fonts::mono (11.5f), st.how)
+                                                                 / (float) std::max (60, w - 40))));
+        const int h = 22 + lines * std::max (14, juce::roundToInt (fonts::mono (11.5f).getHeight() + 0.5f)) + 8;
         rows.push_back ({ 6, y, w, h });
         y += h + 4;
     }
@@ -269,11 +269,11 @@ void GettingStarted::paint (juce::Graphics& g)
 {
     if ((int) rows.size() != (int) steps.size()) layout();
     g.setColour (colours::bright);
-    g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+    g.setFont (fonts::mono (14.0f));
     g.drawText ("Getting started", 8, 6, getWidth() - 16, 20, juce::Justification::centredLeft);
     const int done = (int) std::count_if (steps.begin(), steps.end(), [] (const Step& s) { return s.done; });
     g.setColour (colours::dim);
-    g.setFont (juce::FontOptions (11.5f));
+    g.setFont (fonts::mono (11.5f));
     g.drawText (juce::String (done) + " of " + juce::String ((int) steps.size()) + " done", 8, 6, getWidth() - 16, 20, juce::Justification::centredRight);
 
     for (size_t i = 0; i < steps.size() && i < rows.size(); ++i)
@@ -298,14 +298,14 @@ void GettingStarted::paint (juce::Graphics& g)
         else g.drawRoundedRectangle (box, 3.0f, 1.5f);
 
         g.setColour (st.done ? colours::dim : colours::text);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.setFont (fonts::mono (13.0f));
         g.drawText (juce::String ((int) i + 1) + ". " + st.title, r.getX() + 30, r.getY() + 4, r.getWidth() - 36, 18, juce::Justification::centredLeft, true);
         g.setColour (colours::dim);
-        g.setFont (juce::FontOptions (11.5f));
+        g.setFont (fonts::mono (11.5f));
         g.drawFittedText (st.how, r.getX() + 30, r.getY() + 22, r.getWidth() - 36, r.getHeight() - 26, juce::Justification::topLeft, 6, 1.0f);
     }
     g.setColour (hover == -1 ? colours::text : colours::dim);
-    g.setFont (juce::FontOptions (11.5f));
+    g.setFont (fonts::mono (11.5f));
     g.drawText ("Hide these steps", hideArea, juce::Justification::centredRight);
 }
 
@@ -504,7 +504,7 @@ SongPanel::SongPanel (HedronProcessor& p) : processor (p), parts (p), gettingSta
     hint.setText (runningAsApp() ? "Click a part to go there. Drag parts to reorder. From a controller: note C-1 = part 1; next / previous part are foot switch commands (Set > Foot switch...)."
                                  : "Click a part to go there. Drag parts to reorder. MIDI: note C-1 = part 1, program change = song, CC 20/21 = next/prev.",
                   juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (11.0f));
+    hint.setFont (fonts::mono (11.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hint);
@@ -553,7 +553,7 @@ void SongPanel::resized()
     r.removeFromTop (12);
 
     auto bottom = r.removeFromBottom (44 + 8 + 40);
-    hint.setBounds (bottom.removeFromBottom (40));
+    hint.setBounds (bottom.removeFromBottom (isPlain() ? 54 : 40));   // (Plain's letters are bigger: three lines)
     bottom.removeFromBottom (8);
     auto nav = bottom;
     prevButton.setBounds (nav.removeFromLeft (nav.getWidth() / 3).reduced (2, 0));
@@ -700,13 +700,13 @@ void SongPanel::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool
     {
         if (! juce::isPositiveAndBelow (row, (int) s.songs.size())) return 0;
         auto& song = s.songs[(size_t) row];
-        g.setFont (juce::FontOptions (12.0f));
+        g.setFont (fonts::mono (12.0f));
         g.setColour (colours::dim);
         g.drawText (juce::String (row + 1), 6, 0, 22, h, juce::Justification::centredLeft);
         const int n = (int) song.parts.size();
         g.drawText (juce::String (n) + (n == 1 ? " part" : " parts"), w - 70, 0, 64, h, juce::Justification::centredRight);
         g.setColour (colours::text);
-        g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        g.setFont (fonts::mono (13.0f));
         g.drawText (song.name, 28, 0, w - 100, h, juce::Justification::centredLeft, true);
         return 0;
     });

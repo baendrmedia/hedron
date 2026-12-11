@@ -1,5 +1,8 @@
 #pragma once
 
+#include <map>
+#include <set>
+
 #include "UiCommon.h"
 #include "Timeline.h"
 #include "Visualizer.h"
@@ -137,7 +140,7 @@ public:
     static constexpr int midiRowHeight = 16, midiLaneHeight = 2 * midiRowHeight + 6;
     /** The show lanes: the MIDI lanes, then the Count-ins lane (index midiLanes.size()) and the Say lane (the one after). */
     int showLaneCount() const { return showMode ? (int) midiLanes.size() + 2 : 0; }
-    int midiBandHeight() const { return showLaneCount() * midiLaneHeight + (showMode ? (int) audioLanes.size() * audioLaneHeight : 0); }
+    int midiBandHeight() const { return showLaneCount() * midiLaneHeight + (showMode ? (int) audioLanes.size() * audioHeight : 0); }
 
     /** The audio lanes (Show mode, under the others): one per audio track with clips, each clip a block with its
         waveform. Clips move on the grid (one undo step), and start at their first sound. */
@@ -150,7 +153,18 @@ public:
     };
     void setAudioLanes (std::vector<AudioLane>);
     const std::vector<AudioLane>& getAudioLanes() const { return audioLanes; }
-    static constexpr int audioLaneHeight = 30;
+    /** How tall an audio lane is: all of them alike, as the pad rows are (Alt + scroll, the ruler's menu, or drag a
+        lane's bottom edge in the column of names). */
+    static constexpr int minAudioHeight = 22, defaultAudioHeight = 30, maxAudioHeight = 240;
+    int getAudioHeight() const { return audioHeight; }
+    void setAudioHeight (int h);
+    std::function<void()> onAudioHeightChanged;
+    /** The sound as a spectrogram (the pitches over time) instead of its waveform. */
+    bool isSpectrogram() const { return spectrogram; }
+    void setSpectrogram (bool on);
+    std::function<void()> onSpectrogramChanged;
+    /** For the click-through scripts: how many of the clips on screen are drawn as spectrograms right now. */
+    int spectrogramsShown() const { return (int) spectrumImages.size(); }
     /** Picks every audio clip of the song the clip under (or the first picked) is in. */
     void pickSongAudio (int song);
     /** Start at the first sound for the picked clips (together: by the same amount). */
@@ -173,7 +187,7 @@ public:
     void openMidiEditor (int lane, int mark, double t);
 
     void paint (juce::Graphics&) override;
-    void resized() override { clampScroll(); }
+    void resized() override { clampScroll(); spectrumImages.clear(); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -211,7 +225,9 @@ private:
     double pixelsPerQN() const;
     int rowsTop() const { return rulerHeight + partsHeight + padsBarHeight; }
     /** Where the pad rows end and the MIDI lanes start (the bottom without lanes). */
-    int midiTop() const { return showMode ? partsBottom() : getHeight(); }
+    int midiTop() const { return showMode ? partsBottom() - showScroll : getHeight(); }
+    /** Show mode: on the lanes (they're scrolled up under the ruler and the parts when they don't all fit)? */
+    bool onShowLanes (float y) const { return showMode && y >= (float) partsBottom(); }
     int countLaneTop() const { return midiTop() + (int) midiLanes.size() * midiLaneHeight; }
     int sayLaneTop() const { return countLaneTop() + midiLaneHeight; }
     int audioTop() const { return sayLaneTop() + midiLaneHeight; }
@@ -224,7 +240,7 @@ private:
 
     // editing
     enum class Gesture { None, Pan, Seek, Marquee, Move, Resize, DrawNew, Paint, Erase, PartMove, PartFade, PartSelect, TimeSelect, HitMenu,
-                         MidiMove, MidiErase, MidiMarquee, MidiAdd, CountResize };
+                         MidiMove, MidiErase, MidiMarquee, MidiAdd, CountResize, AudioHeight };
     /** The fastest effect a look has on these lights (all lights when empty), in beats per cycle; < 0 when none. */
     double fastestEffect (int preset, const std::vector<int>& fixtures) const;
     /** Right-click on a hit whose look moves: its speed (the picked hits' with it), delete. */
@@ -337,10 +353,19 @@ private:
     int audioLaneAt (float y) const;                         // index into audioLanes, -1 if none
     int clipAt (juce::Point<float>, int& lane) const;       // index into the lane's clips, -1 if none
     void paintAudioLanes (juce::Graphics&);
+    int audioHeight = defaultAudioHeight;
+    int showScroll = 0;                                      // pixels the show lanes are scrolled up
+    int audioEdgeAt (juce::Point<float>) const;              // the audio lane whose bottom edge is there (in the names' column), -1 if none
+    int heightDragLane = -1, heightDragFrom = 0;
+    bool spectrogram = false, spectraHeard = false;
+    /** The clips' spectrograms as they were last drawn (by what's in view of them): made again when that changes. */
+    std::map<juce::String, juce::Image> spectrumImages;
+    std::set<juce::String> spectrumUsed;
+    const juce::Image* spectrumImage (const juce::File&, double fileFrom, double filePerPixel, int width, bool looped);
     juce::String audioTooltip (juce::Point<float>) const;
     void showClipMenu (int lane, int clip);
     bool overviewsHeard = false;
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { repaint(); }
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { spectrumImages.clear(); repaint(); }
     int countResizeBeats = 0;
     double moveAnchor = 0.0;                      // the time of the mark or count-in a move started on
     juce::String countTooltip (juce::Point<float>) const;
@@ -560,6 +585,7 @@ private:
     // in the timeline's left column
     juce::TextButton followButton { "Follow" };
     juce::ComboBox grid, padFilterBox;
+    juce::ComboBox soundBox;   // Show mode: the audio lanes' sound as a waveform or a spectrogram
     juce::Label toolHint;   // the app: the tool in use, in words, next to the tools
     juce::StringArray shownGroups;   // the group names in padFilterBox
     void updatePadFilterBox();

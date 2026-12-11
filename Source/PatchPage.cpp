@@ -45,7 +45,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
         else stopLightTest();
     };
     addAndMakeVisible (testLightsButton);
-    testInfo.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    testInfo.setFont (fonts::mono (13.0f));
     testInfo.setColour (juce::Label::textColourId, colours::hot);
     testInfo.setJustificationType (juce::Justification::centredLeft);
     addChildComponent (testInfo);
@@ -127,7 +127,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
     addAndMakeVisible (list);
 
     problems.setColour (juce::Label::textColourId, colours::bad);
-    problems.setFont (juce::FontOptions (12.0f));
+    problems.setFont (fonts::mono (12.0f));
     problems.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (problems);
     addressHint.setFont (fonts::mono (12.0f));
@@ -138,12 +138,12 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
 
     // --- no lights yet
     emptyTitle.setText ("No lights yet.", juce::dontSendNotification);
-    emptyTitle.setFont (juce::FontOptions (28.0f, juce::Font::bold));
+    emptyTitle.setFont (fonts::mono (28.0f));
     emptyTitle.setColour (juce::Label::textColourId, colours::text);
     emptyTitle.setJustificationType (juce::Justification::centred);
     emptyHelp.setText ("Each light has a DMX address (set on its display, e.g. d001) and a channel mode (how many channels it "
                        "uses: in its manual).", juce::dontSendNotification);
-    emptyHelp.setFont (juce::FontOptions (15.0f));
+    emptyHelp.setFont (fonts::mono (15.0f));
     emptyHelp.setColour (juce::Label::textColourId, colours::dim);
     emptyHelp.setJustificationType (juce::Justification::centred);
     emptyAddButton.setTooltip ("To the form on the right: find your light (in the library, from a photo of its DMX chart or by "
@@ -203,7 +203,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
         if (syncing) return;
         const float a = (float) aimSlider.getValue();
         const auto sel = state.selection;
-        processor.editShow ([&] (Show& sh) { for (int i : sel) if (i < (int) sh.fixtures.size()) sh.fixtures[(size_t) i].aim = a; });
+        processor.editShow ([&] (Show& sh) { for (int i : sel) if (i < (int) sh.fixtures.size()) { sh.fixtures[(size_t) i].aim = a; sh.fixtures[(size_t) i].aimedAt = false; } });
     };
     setupSlider (sizeSlider, 0.3, 3.0, 0.05);
     sizeSlider.setTextValueSuffix (juce::String::fromUTF8 (" \xc3\x97"));   // times as big as the type's own drawing
@@ -233,7 +233,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
         processor.editShow ([&] (Show& sh)
         {
             for (int i : sel)
-                if (i < (int) sh.fixtures.size()) { sh.fixtures[(size_t) i].faceAudience = v; if (v) sh.fixtures[(size_t) i].faceBand = false; }
+                if (i < (int) sh.fixtures.size()) { sh.fixtures[(size_t) i].faceAudience = v; sh.fixtures[(size_t) i].aimedAt = false; if (v) sh.fixtures[(size_t) i].faceBand = false; }
         });
         if (v) faceBandToggle.setToggleState (false, juce::dontSendNotification);
     };
@@ -247,7 +247,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
         processor.editShow ([&] (Show& sh)
         {
             for (int i : sel)
-                if (i < (int) sh.fixtures.size()) { sh.fixtures[(size_t) i].faceBand = v; if (v) sh.fixtures[(size_t) i].faceAudience = false; }
+                if (i < (int) sh.fixtures.size()) { sh.fixtures[(size_t) i].faceBand = v; sh.fixtures[(size_t) i].aimedAt = false; if (v) sh.fixtures[(size_t) i].faceAudience = false; }
         });
         if (v) faceToggle.setToggleState (false, juce::dontSendNotification);
     };
@@ -751,7 +751,7 @@ void PatchPage::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool
         auto* t = sh.typeOf (f);
         const int n = t ? t->numChannels() : 0;
 
-        g.setFont (juce::FontOptions (13.0f));
+        g.setFont (fonts::mono (13.0f));
         g.setColour (colours::dim);
         g.drawText (juce::String (row + 1), 0, 0, 26, h, juce::Justification::centredRight);   // numbers right-aligned
         g.setColour (colours::text);

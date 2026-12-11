@@ -1,6 +1,7 @@
 #include "LineUp.h"
 #include "AppLogic.h"
 #include "DrumHits.h"
+#include "AudioOverview.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -111,12 +112,11 @@ static bool readClip (const ShowSet& set, const AudioClip& c, int sr, std::vecto
     {
         const double x = srcStart + (double) i * step;
         auto k = (juce::int64) x;
-        if (k + 1 >= reader->lengthInSamples) { mono.resize (i); break; }
+        if (! c.loop && k + 1 >= reader->lengthInSamples) { mono.resize (i); break; }
         if (bufFrom < 0 || k < bufFrom || k + 1 >= bufFrom + kBlock)
         {
             bufFrom = k;
-            buf.clear();
-            reader->read (&buf, 0, kBlock + 2, bufFrom, true, chans > 1);
+            readLooped (*reader, buf, kBlock + 2, bufFrom, c.loop);
         }
         const auto j = (int) (k - bufFrom);
         const float f = (float) (x - (double) k);

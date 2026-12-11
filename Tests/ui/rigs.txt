@@ -3,6 +3,7 @@
 # tab's Patch section (New rig, an empty one, two made-up RGB pars on it); a place picking it and the looks built for
 # it (the lights' output), switching back; rename and delete; a place naming a rig the set doesn't have; the Gig
 # check's notes. Nothing goes to real lights (the show's output is off).
+places examples
 demo
 click "Close setup"
 rig demo

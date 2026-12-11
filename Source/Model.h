@@ -109,6 +109,15 @@ struct Calibration
     float rangedPanDeg (float lookValue) const  { return spread (lookValue, lookPanLo, lookPanHi, panFrom, panTo); }
     /** The same as a look value again (128 = up / at the audience), as the alignment's offsets expect. */
     float rangedTilt (float lookValue) const { return juce::jlimit (0.0f, 255.0f, 128.0f + rangedTiltDeg (lookValue) / juce::jmax (1.0f, tiltRange) * 255.0f); }
+    /** A pan / tilt value as the looks mean it, as far as the real head goes: what's sent (turned round, shifted by the
+        alignment) is held inside the limits; this is that, seen from the look's side again. */
+    float heldPan (float lookValue) const  { return held (lookValue, panInvert, panOffset, panMin, panMax); }
+    float heldTilt (float lookValue) const { return held (lookValue, tiltInvert, tiltOffset, tiltMin, tiltMax); }
+    static float held (float v, bool invert, int offset, int lo, int hi)
+    {
+        const float sent = juce::jlimit ((float) lo, (float) hi, (invert ? 255.0f - v : v) + (float) offset) - (float) offset;
+        return invert ? 255.0f - sent : sent;
+    }
     float rangedPan (float lookValue) const  { return juce::jlimit (0.0f, 255.0f, 128.0f + rangedPanDeg (lookValue) / juce::jmax (1.0f, panRange) * 255.0f); }
     static float spread (float v, int lo, int hi, float from, float to)
     {
@@ -153,6 +162,14 @@ struct Fixture
     /** How its brightness is sent out (the dimmer, or the colours of a light without one). Linear for lights from
         before curves (a show looks as it did); a light added now gets LED when its type mixes colour (defaultCurveFor). */
     DimmerCurve curve = DimmerCurve::Linear;
+    /** The 3D stage view: how far from the back wall it stands (0 the back wall, 1 the stage's front edge, up to 1.6 in
+        front of the stage); < 0: not set, Hedron guesses (stage3d::guessDepth). Left to right and how high are x and y:
+        the front view is what the audience sees of the same place. */
+    float depth = -1.0f;
+    /** A light that doesn't move, aimed in the 3D view: the spot its beam is on (x as `x`, metres above the stage, depth
+        as `depth`). Not aimed there: from its aim and what it faces. */
+    bool aimedAt = false;
+    float aimX = 0.5f, aimHeight = 0.0f, aimDepth = 0.5f;
 };
 
 /** The curve a newly added light of this type gets: LED for types that mix colour (red, green, blue, white, amber
@@ -393,6 +410,8 @@ struct VisualSettings
     juce::String kickLogo;      // the band's logo on the kick drum: an image (PNG), base64; "" = none
     bool drumLeftHanded = false; // the kit set up for a left-handed drummer (hi-hat on the audience's left)
     float drumSize    = 1.0f;
+    float stageWidth  = 8.0f;    // the 3D view's stage, metres across (it's 0.7 times that deep)
+    bool showBand     = true;    // figures for the band on the 3D stage
 };
 
 struct MidiInSettings

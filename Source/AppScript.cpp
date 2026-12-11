@@ -6,6 +6,8 @@
 #include "MidiGuard.h"
 #include "FilePick.h"
 #include "TimelinePage.h"
+#include "PluginEditor.h"
+#include "Stage3D.h"
 #include "KeyText.h"
 
 #include <set>
@@ -399,6 +401,19 @@ struct AppScript::Run final : private juce::Timer
         int i = 1;
         if (verb == "demo" && rest (w, 1) == "newcomer") { host.session.openDemo(); return {}; }   // the demo a user opens (Try the demo)
         if (verb == "demo") { host.loadDemo (juce::File (tmp)); return {}; }
+        if (verb == "theme" && rest (w, 1) == "picker")   // the first start's question (a script starts without it)
+        {
+            for (auto* child : host.shell.getChildren())
+                if (auto* editor = dynamic_cast<HedronEditor*> (child)) { editor->showThemePicker(); return {}; }
+            return "the editor isn't there";
+        }
+        if (verb == "places" && rest (w, 1) == "examples")   // three places instead of a new user's Home, none picked yet
+        {
+            host.session.settings.setLayouts (exampleLayouts());
+            host.session.settings.setLayoutName ({});
+            host.session.sendChangeMessage();
+            return {};
+        }
         if (verb == "rig" && rest (w, 1) == "demo")   // the demo set has no lights: the demo rig's (Par 1-4, Head L/R ...)
         {
             const auto rig = Show::demoRig();
@@ -937,6 +952,11 @@ struct AppScript::Run final : private juce::Timer
         if (all == "redo") return s.doc.redoName();
         if (all == "markers") return juce::String ((int) set.markers.size());
         // the Timeline's Show mode: lane "<name>" (its marks' words) | lane "<name>" times | lane "<name>" bars | picked | timeline mode
+        if (all == "audio height" || all == "spectrograms")   // how tall the Timeline's audio tracks are; how many clips are drawn as spectrograms
+        {
+            auto* view = timelineView();
+            return view == nullptr ? juce::String ("(no timeline)") : juce::String (all == "audio height" ? view->getAudioHeight() : view->spectrogramsShown());
+        }
         if (what == "lane" || all == "picked" || all == "timeline mode")
         {
             auto* view = timelineView();
@@ -1122,6 +1142,16 @@ struct AppScript::Run final : private juce::Timer
                            + ", looks tilt " + juce::String (c.lookTiltLo) + "-" + juce::String (c.lookTiltHi)
                            + " pan " + juce::String (c.lookPanLo) + "-" + juce::String (c.lookPanHi);
                 }
+                return juce::String ("no such light");
+            });
+        // where a light stands on stage: "light "Head L" place" = x 0.31, 0.3 m up, behind the drums (guessed) [, standing][, aimed]
+        if (what == "light" && q.size() == 3 && q[2] == "place")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures)
+                    if (const auto* t = sh.typeOf (f); t != nullptr && f.name == q[1])
+                        return "x " + juce::String (f.x, 2) + ", " + juce::String (stage3d::heightOf (f.y), 1) + " m up, " + stage3d::depthName (stage3d::depthOf (f, *t))
+                               + (f.depth < 0.0f ? " (guessed)" : "") + (f.aimedAt ? ", aimed" : "") + (f.faceAudience ? ", facing the audience" : "");
                 return juce::String ("no such light");
             });
         if (what == "light" && q.size() == 3 && (q[2] == "curve" || q[2] == "out"))
@@ -1381,6 +1411,7 @@ struct AppScript::Run final : private juce::Timer
                                                              + (item.group.isNotEmpty() ? "[" + item.group + "] " : juce::String()) + item.text);
             return lines.joinIntoString (" | ");
         }
+        if (all == "theme") return sl::ui::themeName (sl::ui::themeRef()) + (sl::ui::themePicked() ? "" : " (not picked)");
         if (all == "place") return s.placeChosen() ? s.layout().name : juce::String ("none");
         // brightness trims: the show's (what plays) and the place's ("front 70, back 120"; "none" when all are 100 %)
         if (all == "trims" || all == "place trims")

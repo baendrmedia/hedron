@@ -64,11 +64,15 @@ public:
     OutputNames outputNames (const juce::String& device) { return OutputNames::fromVar (json ("outputNames." + device)); }
     void setOutputNames (const juce::String& device, const OutputNames& n) { file().setValue ("outputNames." + device, juce::JSON::toString (n.toVar(), true)); }
 
-    /** The venue layouts; the ones Hedron comes with until the user changes them. */
+    /** The places; the one Hedron comes with until the user makes their own. (A computer that only ever picked one of
+        the three Hedron came with before keeps those: what it plays mustn't move to other outputs with an update.) */
     std::vector<OutputLayout> layouts()
     {
         auto l = layoutsFromVar (json ("layouts"));
-        return l.empty() ? defaultLayouts() : l;
+        if (! l.empty()) return l;
+        const auto before = exampleLayouts();
+        for (const auto& p : before) if (p.name == layoutName()) return before;
+        return defaultLayouts();
     }
     void setLayouts (const std::vector<OutputLayout>& l) { file().setValue ("layouts", juce::JSON::toString (layoutsToVar (l), true)); }
     /** The layout in use (its name), empty until one was picked. */

@@ -810,17 +810,17 @@ void testPlaces (int& failures)
     APP_CHECK (app::rigForPlace (s, "Festival", &missing) == 0 && missing == "Festival");
 
     // a place remembers its rig in the settings (a place without one writes nothing new)
-    auto places = defaultLayouts();
+    auto places = exampleLayouts();
     places[0].rig = "Club";
     const auto back = app::layoutsFromVar (app::layoutsToVar (places));
     APP_CHECK (back.size() == places.size() && back[0].rig == "Club" && back[1].rig.isEmpty());
-    APP_CHECK (! juce::JSON::toString (app::layoutsToVar (defaultLayouts())).contains ("\"rig\""));
+    APP_CHECK (! juce::JSON::toString (app::layoutsToVar (exampleLayouts())).contains ("\"rig\""));
     // and its brightness limit (full writes nothing)
     places[1].lightLimit = 0.7f;
     places[2].lightLimit = 0.35f;
     const auto limits = app::layoutsFromVar (app::layoutsToVar (places));
     APP_CHECK (limits[0].lightLimit == 1.0f && std::abs (limits[1].lightLimit - 0.7f) < 1.0e-4f && std::abs (limits[2].lightLimit - 0.35f) < 1.0e-4f);
-    APP_CHECK (! juce::JSON::toString (app::layoutsToVar (defaultLayouts())).contains ("lightLimit"));
+    APP_CHECK (! juce::JSON::toString (app::layoutsToVar (exampleLayouts())).contains ("lightLimit"));
 
     // the gig check: the place's rig the set doesn't have; looks made for another rig
     ShowSet set;

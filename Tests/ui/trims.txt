@@ -2,6 +2,7 @@
 # front down and the back up), and head positions: named spots (Singer, Drummer, Audience...) each moving head is aimed
 # at with the Tilt and Pan buttons, a pad that points the heads there, renamed and removed, kept in the set. Nothing
 # goes to real lights (the show's output is off).
+places examples
 demo
 click "Close setup"
 rig demo

@@ -1,0 +1,281 @@
+// The 3D stage view's geometry (Source/Stage3D): where the lights stand and point, the cameras, dragging, saving.
+#include "AppTests.h"
+#include "../Source/Stage3D.h"
+#include "../Source/LookPreview.h"
+
+using namespace sl;
+using namespace sl::stage3d;
+
+namespace
+{
+Show bandShow3D (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show band;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, band, err));
+    return band;
+}
+
+int named (const Show& s, const juce::String& name)
+{
+    for (int i = 0; i < (int) s.fixtures.size(); ++i) if (s.fixtures[(size_t) i].name == name) return i;
+    return -1;
+}
+
+bool near (V3 a, V3 b, float by = 0.03f) { return length (a - b) < by; }
+
+void testHeads (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const int h = named (show, "Head L");
+    APP_CHECK (h >= 0);
+    if (h < 0) return;
+    auto& head = show.fixtures[(size_t) h];
+    const auto& type = *show.typeOf (head);
+    const auto size = stageSize (show.visual);
+    auto frameFor = [&] (int pan, int tilt)
+    {
+        DmxFrame f {};
+        f[(size_t) (head.firstChannel() + type.indexOfKind (ChannelKind::Pan))] = (uint8_t) pan;
+        f[(size_t) (head.firstChannel() + type.indexOfKind (ChannelKind::Tilt))] = (uint8_t) tilt;
+        return f;
+    };
+    auto points = [&] (int pan, int tilt) { return directionOf (head, type, frameFor (pan, tilt), size); };
+
+    head.cal = {};
+    head.cal.tiltRange = 180.0f;
+    head.cal.panRange = 540.0f;
+    head.aim = 180.0f;                                                  // standing
+    APP_CHECK (near (points (128, 128), { 0, 1, 0 }));                  // straight up
+    APP_CHECK (near (points (128, 255), { 0, 0, 1 }));                  // flat at the audience
+    APP_CHECK (near (points (128, 0), { 0, 0, -1 }));                   // flat at the back wall
+    APP_CHECK (points (170, 255).x < -0.9f);                            // pan up from the middle: the audience's left
+    head.aim = 0.0f;                                                    // hanging
+    APP_CHECK (near (points (128, 128), { 0, -1, 0 }));
+    APP_CHECK (near (points (128, 255), { 0, 0, 1 }));
+    head.aim = 90.0f;                                                   // on its side
+    APP_CHECK (near (points (128, 128), { 1, 0, 0 }));
+    head.aim = 180.0f;
+
+    // its limits hold, in both views (as they hold the real head)
+    head.cal.tiltMax = 192;
+    const auto held = points (128, 255);
+    APP_CHECK (held.y > 0.65f && held.y < 0.75f && held.z > 0.65f);
+    APP_CHECK (std::abs (headAngles (head.cal, 128, 255).tilt - 45.2f) < 0.5f);
+    head.cal.tiltOffset = 20;                                           // the alignment shifts what's sent: held earlier
+    APP_CHECK (std::abs (headAngles (head.cal, 128, 255).tilt - (192 - 20 - 128) / 255.0f * 180.0f) < 0.5f);
+    head.cal.tiltInvert = true;                                         // sent 255 - v + 20: the limit now stops low values
+    APP_CHECK (std::abs (headAngles (head.cal, 128, 255).tilt - 89.6f) < 1.0f);
+    APP_CHECK (headAngles (head.cal, 128, 0).tilt > -89.0f);
+    head.cal.tiltInvert = false;
+    head.cal.tiltOffset = 0;
+    head.cal.tiltMax = 255;
+
+    // the movement range
+    head.cal.rangeOn = true;
+    head.cal.tiltFrom = 0.0f; head.cal.tiltTo = 90.0f;
+    head.cal.lookTiltLo = 100; head.cal.lookTiltHi = 156;
+    APP_CHECK (near (points (128, 100), { 0, 1, 0 }));
+    APP_CHECK (near (points (128, 156), { 0, 0, 1 }));
+
+    // the same way as the front view, whatever the values (seen nearly end-on an angle means little: left out)
+    juce::Random r (11);
+    float worst = 0.0f;
+    int n = 0;
+    for (int i = 0; i < 2000; ++i)
+    {
+        head.cal.rangeOn = r.nextBool();
+        head.cal.tiltRange = r.nextBool() ? 180.0f : 270.0f;
+        head.cal.tiltMin = r.nextInt (80);
+        head.cal.tiltMax = 170 + r.nextInt (86);
+        head.aim = (float) (r.nextInt (4) * 90 - 90);
+        const auto frame = frameFor (r.nextInt (256), r.nextInt (256));
+        const auto d = directionOf (head, type, frame, size);
+        if (std::sqrt (d.x * d.x + d.y * d.y) < 0.2f) continue;
+        float off = std::abs (juce::radiansToDegrees (std::atan2 (d.x, -d.y)) - lightLook (type, head, frame, 0.0).angle);
+        while (off > 180.0f) off = std::abs (off - 360.0f);
+        worst = juce::jmax (worst, off);
+        ++n;
+    }
+    APP_CHECK (n > 1000 && worst < 0.5f);
+    std::printf ("  3D and the front view agree on %d positions (worst %.2f degrees)\n", n, (double) worst);
+}
+
+void testPlaces (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const auto size = stageSize (show.visual);
+    auto place = [&] (const char* name) { const auto& f = show.fixtures[(size_t) named (show, name)]; return placeOf (f, *show.typeOf (f), size); };
+
+    // the band's rig, never placed in 3D: the heads and the drum pars behind the kit, the pars beside it, the Ignition up on the truss
+    APP_CHECK (place ("Head L").z < place ("RGBW Par L").z && place ("Drum back R").z < place ("Bar R").z);
+    APP_CHECK (place ("Head L").y < 0.01f);
+    APP_CHECK (std::abs (place ("Head L").x + place ("Head R").x) < 0.01f);     // either side of the middle
+    APP_CHECK (place ("Ignition").y > 2.5f && std::abs (place ("Ignition").x) < 0.01f);
+    APP_CHECK (isHanging (show.fixtures[(size_t) named (show, "Ignition")], *show.typeOf (show.fixtures[(size_t) named (show, "Ignition")])));
+    for (const auto& f : show.fixtures) APP_CHECK (f.depth < 0.0f && ! f.aimedAt);
+
+    // a height is the front view's y, both ways
+    for (float y : { 0.1f, 0.4f, 0.79f }) APP_CHECK (std::abs (showYOf (heightOf (y)) - y) < 0.001f);
+
+    // saved and read back, and an old show's file doesn't change
+    const auto before = juce::JSON::toString (show.toVar());
+    APP_CHECK (! before.contains ("\"depth\"") && ! before.contains ("aimedAt") && ! before.contains ("stageWidth") && ! before.contains ("showBand"));
+    auto& par = show.fixtures[(size_t) named (show, "RGBW Par L")];
+    par.depth = 0.97f;
+    aimAt (par, *show.typeOf (par), { 1.0f, 0.5f, -5.6f }, size);
+    show.visual.stageWidth = 12.0f;
+    show.visual.showBand = false;
+    Show back;
+    juce::String err;
+    APP_CHECK (Show::fromVar (show.toVar(), back, err));
+    const auto& p2 = back.fixtures[(size_t) named (back, "RGBW Par L")];
+    APP_CHECK (std::abs (p2.depth - 0.97f) < 0.001f && p2.aimedAt && std::abs (p2.aimHeight - 0.5f) < 0.001f);
+    APP_CHECK (back.visual.stageWidth == 12.0f && ! back.visual.showBand);
+    APP_CHECK (std::abs (stageSize (back.visual).depth - 8.4f) < 0.01f);
+
+    // aimed at a spot: that way in 3D, and the front view's angle and faces go along
+    const auto frame = DmxFrame {};
+    auto& bar = show.fixtures[(size_t) named (show, "Drum back L")];
+    const auto& bt = *show.typeOf (bar);
+    const auto s = stageSize (show.visual);
+    for (const V3 spot : { V3 { 2.0f, 0.0f, -3.0f }, V3 { -1.0f, 2.0f, -s.depth }, V3 { 0.0f, 0.0f, 6.0f } })
+    {
+        aimAt (bar, bt, spot, s);
+        APP_CHECK (near (directionOf (bar, bt, frame, s), norm (spot - placeOf (bar, bt, s))));
+        APP_CHECK (near (spotOf (bar, bt, s), spot));
+    }
+    APP_CHECK (bar.faceAudience && ! bar.faceBand);
+    aimAt (bar, bt, { -1.0f, 2.0f, -s.depth }, s);
+    APP_CHECK (! bar.faceAudience);
+
+    // a light moved behind the kit is behind the drums for the front view too, and one moved out isn't
+    auto& head = show.fixtures[(size_t) named (show, "Head L")];
+    head.depth = 0.72f;
+    settlePlace (head, show.visual);
+    APP_CHECK (! head.behindDrums);
+    head.depth = 0.14f;
+    head.x = 0.45f;
+    settlePlace (head, show.visual);
+    APP_CHECK (head.behindDrums);
+    head.x = 0.02f;                                        // at the back, but far out to the side: not hidden by the kit
+    settlePlace (head, show.visual);
+    APP_CHECK (! head.behindDrums);
+}
+
+void testCameras (int& failures)
+{
+    const Size sizes[] = { { 5.0f, 3.5f }, { 8.0f, 5.6f }, { 12.0f, 8.4f } };
+    for (const auto& s : sizes)
+        for (const auto& [w, h] : { std::pair (900.0f, 500.0f), std::pair (300.0f, 600.0f), std::pair (1600.0f, 300.0f) })
+            for (auto v : { View::Audience, View::Side, View::Top })
+            {
+                // the stage's corners and a light on the truss are in the picture
+                const Lens lens (cameraFor ({ v }, s, w, h), w, h);
+                juce::Point<float> p;
+                for (const V3 c : { V3 { -s.width * 0.45f, 0, 0 }, V3 { s.width * 0.45f, 0, 0 }, V3 { -s.width * 0.4f, 0, -s.depth }, V3 { s.width * 0.4f, 0, -s.depth }, V3 { 0, 3.0f, -s.depth * 0.5f } })
+                    if (v != View::Side)
+                        APP_CHECK (lens.project (c, p) && p.x > -2.0f && p.x < w + 2.0f && p.y > -2.0f && p.y < h + 2.0f);
+                // a point in the picture and the place on the floor it shows are each other's
+                for (const V3 c : { V3 { 0.5f, 0, -1.0f }, V3 { -1.0f, 0, -s.depth * 0.8f } })
+                {
+                    V3 q;
+                    APP_CHECK (lens.project (c, p) && lens.onFloor (p, q) && near (c, q, 0.02f));
+                }
+            }
+    // the audience's left is the picture's left; the drummer sees it the other way round
+    const Size s;
+    juce::Point<float> a, b;
+    const Lens front (cameraFor ({ View::Audience }, s, 800, 450), 800, 450), back (cameraFor ({ View::Drummer }, s, 800, 450), 800, 450);
+    const V3 left { -1.5f, 1.0f, -1.0f }, right { 1.5f, 1.0f, -1.0f };
+    APP_CHECK (front.project (left, a) && front.project (right, b) && a.x < b.x);
+    APP_CHECK (back.project (left, a) && back.project (right, b) && a.x > b.x);
+    // the sky is no floor; the back wall is a surface
+    V3 q;
+    APP_CHECK (! front.onFloor ({ 400, 5 }, q));
+    APP_CHECK (front.onSurface ({ 400, 120 }, s, q) && std::abs (q.z + s.depth) < 0.01f && q.y > 1.0f);
+    // turned from underneath: never below the floor
+    const auto low = cameraFor ({ View::Audience, 0.0f, -80.0f, 1.0f }, s, 800, 450);
+    APP_CHECK (low.eye.y > 0.5f);
+}
+
+void testDragging (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const auto size = stageSize (show.visual);
+    const int l = named (show, "Head L"), rr = named (show, "Head R");
+    // near where the other head's mirror image stands: exactly there
+    float x = 1.0f - show.fixtures[(size_t) rr].x + 0.01f, depth = 0.145f;
+    const auto words = snapPlace (show, { l }, x, depth, size);
+    APP_CHECK (std::abs (x - (1.0f - show.fixtures[(size_t) rr].x)) < 0.0001f && std::abs (depth - 0.14f) < 0.0001f);
+    APP_CHECK (words.contains ("opposite Head R") && words.contains ("behind the drums"));
+    // away from everything: left alone
+    x = 0.447f; depth = 0.62f;
+    APP_CHECK (snapPlace (show, { l }, x, depth, size).isEmpty() && x == 0.447f && depth == 0.62f);
+    // not to itself
+    x = show.fixtures[(size_t) l].x + 0.004f; depth = 0.62f;
+    APP_CHECK (! snapPlace (show, { l }, x, depth, size).contains ("Head L"));
+    float h = 1.64f;
+    APP_CHECK (snapHeight (h) == "on a stand" && h == 1.7f);
+    h = 2.3f;
+    APP_CHECK (snapHeight (h).isEmpty() && h == 2.3f);
+    APP_CHECK (depthName (0.95f) == "at the front edge" && depthName (0.0f) == "at the back wall");
+}
+
+void testScene (int& failures)
+{
+    auto show = bandShow3D (failures);
+    show.rebuildFactoryLooks();
+    Scene scene;
+    for (int look : { 0, 1 * 16 + 10, 2 * 16 + 10, 6 * 16 + 14 })
+    {
+        buildScene (show, lookFrame (show.presets[(size_t) look], 0.5), 0.0, scene);
+        APP_CHECK (scene.places.size() == show.fixtures.size());
+        APP_CHECK (scene.picture.triangles.size() > 3000 && scene.picture.triangles.size() % 3 == 0);
+        APP_CHECK (scene.picture.beams.size() == 7 + 2 * 3);                   // seven lights and two bars of three parts
+        bool fine = true;
+        for (const auto& v : scene.picture.triangles) fine = fine && std::isfinite (v.px + v.py + v.pz + v.nx + v.ny + v.nz + v.r + v.glow);
+        for (const auto& b : scene.picture.beams) fine = fine && std::isfinite (b.pos.x + b.dir.x + b.level) && std::abs (length (b.dir) - 1.0f) < 0.01f;
+        APP_CHECK (fine);
+    }
+    // dark: no light anywhere; no rig: still a stage
+    buildScene (show, DmxFrame {}, 0.0, scene);
+    for (const auto& b : scene.picture.beams) APP_CHECK (b.level <= 0.001f);
+    show.fixtures.clear();
+    buildScene (show, DmxFrame {}, 0.0, scene);
+    APP_CHECK (scene.places.empty() && scene.picture.beams.empty() && ! scene.picture.triangles.empty());
+}
+
+void testWheels (int& failures)
+{
+    // another band's head, whose type names its colour slots: those colours, not the ones measured on the band's heads
+    FixtureType t;
+    t.shape = FixtureShape::MovingHead;
+    t.channels = { ChannelKind::Dimmer, ChannelKind::ColorWheel };
+    t.wheel = { { "white", 5 }, { "red", 20 }, { "blue", 40 }, { "green", 60 } };
+    Fixture f;
+    DmxFrame frame {};
+    frame[0] = 255;
+    auto colour = [&] (int v) { frame[1] = (uint8_t) v; return lightLook (t, f, frame, 0.0).colour; };
+    APP_CHECK (colour (5).getSaturation() < 0.1f);
+    APP_CHECK (colour (20).getRed() > 200 && colour (20).getBlue() < 60);
+    APP_CHECK (colour (43).getBlue() > 200 && colour (43).getRed() < 60);
+    APP_CHECK (colour (60).getGreen() > 100 && colour (60).getRed() < 60);
+    // the band's own: as measured (64 is their pink)
+    t.wheel = { { "white", 4 }, { "red", 14 }, { "blue", 54 }, { "teal", 74 }, { "purple", 64 } };
+    APP_CHECK (colour (64).getRed() > 200 && colour (64).getBlue() > 100);
+}
+} // namespace
+
+void runStage3DTests (int& failures)
+{
+    std::printf ("3D stage...\n");
+    testHeads (failures);
+    testPlaces (failures);
+    testCameras (failures);
+    testDragging (failures);
+    testScene (failures);
+    testWheels (failures);
+}

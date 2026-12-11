@@ -15,6 +15,11 @@ struct LightLook
     float reach = 1.0f;       // 0..1 beam length factor
     bool hasBeam = true;
 };
+/** Where a moving head points, in degrees from facing the audience (pan) and from straight up (tilt), for the pan and
+    tilt of a frame (-1: the light has none): its movement range, then its limits, as the real head gets them. */
+struct HeadAngles { float pan = 0.0f, tilt = 0.0f; };
+HeadAngles headAngles (const Calibration&, int pan, int tilt);
+
 LightLook lightLook (const FixtureType&, const Fixture&, const DmxFrame&, double timeSeconds);
 
 /** A look's channels at a moment: its values with its effects where they are `beat` beats in (no fade, no strobe

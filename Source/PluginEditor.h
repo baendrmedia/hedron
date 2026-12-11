@@ -5,6 +5,7 @@
 #include "LookPage.h"
 #include "MidiPage.h"
 #include "CalibratePage.h"
+#include "ThemePicker.h"
 #include "HelpPage.h"
 #include "TimelinePage.h"
 #include "StageMode.h"
@@ -107,7 +108,8 @@ private:
 
     juce::SharedResourcePointer<sl::Updater> updater;
     juce::TextButton updateButton { "Update" };
-    juce::TextButton stageButton { "Stage" };
+    sl::ui::StageButton stageButton { "Stage" };        // drawn as an icon; its text is for scripts and screen readers
+    sl::ui::ThemeButton themeButton { "Theme" };     // the other theme, one click
     sl::ui::FullScreenButton fullButton { "Full" };   // drawn as an icon; its text says Full / Back for scripts and screen readers
     bool fullScreen = false;
     bool windowFullScreen = false;   // the app's window is full screen (AppHooks::isFullScreen)
@@ -193,6 +195,11 @@ public:
     /** The Hedron app: Stage mode takes the whole screen by itself (as the Full button and F11 do), and gives it back. */
     void showFullScreen (bool on) { setFullScreen (on); }
     bool isFullScreen() const { return fullWindow != nullptr; }
+    /** The window in this theme from now on (kept on this computer): everything in it is made again. */
+    void setTheme (sl::ui::Theme);
+    /** The app's first start: which look? (ThemePicker) */
+    void showThemePicker();
+    bool themePickerShown() const { return themePicker != nullptr; }
     /** The Hedron app's View menu: a key as the editor hears it (F12: Stage mode, F11: full screen). */
     bool pressKey (const juce::KeyPress& k) { return content != nullptr && content->keyPressed (k); }
     ~HedronEditor() override;
@@ -217,6 +224,7 @@ private:
     HedronProcessor& lights;
     juce::SharedResourcePointer<sl::ui::SharedLookAndFeel> sharedLnf;   // first: everything below draws with it
     std::unique_ptr<EditorContent> content;
+    std::unique_ptr<sl::ui::ThemePicker> themePicker;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HedronEditor)
 };

@@ -21,6 +21,44 @@ static juce::Colour colourWheel (uint8_t v, double time)
     return wheel[v / 10];
 }
 
+/** A type's own colour wheel: the colour of the slot a value is in, when the type names its slots. Not for the band's
+    heads, whose real colours were measured (above). False: not known. */
+static bool ownWheelColour (const FixtureType& t, int v, juce::Colour& out)
+{
+    auto slot = [&t] (const char* n) { const auto it = t.wheel.find (n); return it != t.wheel.end() ? it->second : -1; };
+    if (t.wheel.empty() || (slot ("red") == 14 && slot ("blue") == 54 && slot ("teal") == 74)) return false;
+    std::set<int> slots;
+    for (const auto& [name, at] : t.wheel) slots.insert (at);
+    int gap = 24;
+    for (auto it = slots.begin(); it != slots.end(); ++it)
+        if (const auto next = std::next (it); next != slots.end()) gap = juce::jmin (gap, *next - *it);
+    const juce::String* best = nullptr;
+    int bestOff = juce::jmax (2, gap / 2) + 1;
+    for (const auto& [name, at] : t.wheel)
+        if (const int off = std::abs (v - at); off < bestOff || (off == bestOff && best != nullptr && name == "white")) { bestOff = off; best = &name; }
+    std::array<int, 4> c {};
+    if (best == nullptr || ! lookColourRgbw (*best, c)) return false;
+    auto with = [&c] (int i) { return (juce::uint8) juce::jmin (255, c[(size_t) i] + c[3]); };
+    out = juce::Colour (with (0), with (1), with (2));
+    return out.getBrightness() > 0.0f;
+}
+
+HeadAngles headAngles (const Calibration& cal, int pan, int tilt)
+{
+    HeadAngles a;
+    if (pan >= 0)
+    {
+        const float v = cal.heldPan (cal.rangeOn ? cal.rangedPan ((float) pan) : (float) pan);
+        a.pan = (v - (float) (cal.rangeOn ? 128 : cal.panCentre)) / 255.0f * cal.panRange;
+    }
+    if (tilt >= 0)
+    {
+        const float v = cal.heldTilt (cal.rangeOn ? cal.rangedTilt ((float) tilt) : (float) tilt);
+        a.tilt = (v - (float) (cal.rangeOn ? 128 : cal.tiltCentre)) / 255.0f * cal.tiltRange;
+    }
+    return a;
+}
+
 LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& frame, double time)
 {
     auto value = [&] (ChannelKind k, int occurrence = 0) -> int
@@ -60,7 +98,8 @@ LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& fra
     if (! hasRgb && w < 0 && a < 0 && uv < 0)
     {
         // a plain dimmer, a strobe or a spot with a colour wheel
-        auto c = wheel >= 0 ? colourWheel ((uint8_t) wheel, time)
+        juce::Colour own;
+        auto c = wheel >= 0 ? (ownWheelColour (t, wheel, own) ? own : colourWheel ((uint8_t) wheel, time))
                             : (t.shape == FixtureShape::Strobe ? juce::Colours::white : juce::Colour (0xffffe2b8));
         fr = c.getFloatRed(); fg = c.getFloatGreen(); fb = c.getFloatBlue();
     }
@@ -102,10 +141,7 @@ LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& fra
         // and the part coming towards you shortened.
         const auto& cal = f.cal;
         // (with a movement range: the looks' span spread over it, as the real head gets it)
-        const float panDeg  = pan  < 0 ? 0.0f : cal.rangeOn ? cal.rangedPanDeg ((float) pan)
-                                                            : (float) (pan  - cal.panCentre)  / 255.0f * cal.panRange;
-        const float tiltDeg = tilt < 0 ? 0.0f : cal.rangeOn ? cal.rangedTiltDeg ((float) tilt)
-                                                            : (float) (tilt - cal.tiltCentre) / 255.0f * cal.tiltRange;
+        const auto [panDeg, tiltDeg] = headAngles (cal, pan, tilt);
         const float th = juce::degreesToRadians (tiltDeg), ph = juce::degreesToRadians (panDeg);
         // along the base axis (level, 90 degrees, is level: cos's rounding mustn't tip a beam pointing at the audience
         // over into pointing at the floor)

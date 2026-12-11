@@ -72,6 +72,10 @@ private:
         void mouseDown (const juce::MouseEvent& e) override { popup = e.mods.isPopupMenu(); if (popup && onPopup) onPopup(); }
     } themeClicks;
     juce::TextButton lineButton { "Line up" }, arcButton { "Arc" }, twoRowsButton { "Two rows" }, floorRowButton { "Put on floor" };
+    juce::Label stageTitle, stageWidthLbl;                 // the 3D stage's size
+    juce::TextButton roomButton { "Small" }, clubButton { "Club" }, bigButton { "Big" };
+    FineSlider stageWidth;
+    juce::ToggleButton band { "The band on stage" };
     // the panel on the right, in a view that scrolls when the page is too low for it
     juce::Component sideContent;
     juce::Viewport sideView;

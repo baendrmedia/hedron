@@ -5,6 +5,7 @@
 # when it's plugged in; another place while the set plays asks first (Switch now / After this song / Cancel). And a
 # track's "What is it?" box. The interfaces are made up ("interface plug"): "opening" one only changes the name
 # Hedron shows, the sound stays on the real interface, which is never closed or changed.
+places examples
 demo
 click "Close setup"
 expect place = none

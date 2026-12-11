@@ -37,7 +37,7 @@ void runSyncDiagnostic (const juce::File& project)
             player.setNonRealtime (! live);
             const int outs = 8;
             player.prepare (sr, block, outs);
-            player.setLayout (defaultLayouts()[0]);
+            player.setLayout (exampleLayouts()[0]);
             player.setSet (set);
             const double start = clip.position + 40.0;
             player.seek (start);
@@ -111,8 +111,8 @@ void runAppIntegrationTests (int& failures)
     APP_CHECK (report.missingFiles.empty());
     // the band's "Track" is the original song: the rehearsal room doesn't play it
     for (const auto& t : set.tracks) if (t.name == "Track") APP_CHECK (t.kind == SetTrack::Kind::Audio && t.role == Role::Original);
-    APP_CHECK (defaultLayouts()[0].outputs[(size_t) Role::Original].empty() && defaultLayouts()[1].outputs[(size_t) Role::Original].empty()
-               && ! defaultLayouts()[2].outputs[(size_t) Role::Original].empty());
+    APP_CHECK (exampleLayouts()[0].outputs[(size_t) Role::Original].empty() && exampleLayouts()[1].outputs[(size_t) Role::Original].empty()
+               && ! exampleLayouts()[2].outputs[(size_t) Role::Original].empty());
     // for what follows it's a backing track (on 5/6 with the samples)
     for (auto& t : set.tracks) if (t.name == "Track") t.role = Role::Song;
 
@@ -121,7 +121,7 @@ void runAppIntegrationTests (int& failures)
     AppPlayer player;
     player.setNonRealtime (true);
     player.prepare (sr, block, outs);
-    player.setLayout (defaultLayouts()[0]);   // Rehearsal X32
+    player.setLayout (exampleLayouts()[0]);   // Rehearsal X32
     player.setFirstPadNote (80);
     set.metronome.on = true;
     set.metronome.countInOnly = false;

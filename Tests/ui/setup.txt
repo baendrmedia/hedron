@@ -2,6 +2,7 @@
 # the steps' own buttons; the settings folded behind More; picking the place (it remembers the interface); the
 # place editor in step 2 (new place, rename, outputs, their names, Test says the role, Delete); the set's buttons
 # and the new song's sheet; the devices (a track for a Helix with a test, the lights, the foot switch); the try.
+places examples
 expect sheet contains SETUP 1
 expect setup done = no
 expect enabled "Back" = no

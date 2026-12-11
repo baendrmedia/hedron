@@ -3381,6 +3381,7 @@ int main (int argc, char** argv)
     runMixerTests (failures);
     runRigTests (failures);
     runLookPreviewTests (failures);
+    runStage3DTests (failures);
     runSectionTests (failures);
 
     if (failures == 0) std::printf ("All Hedron tests passed.\n");

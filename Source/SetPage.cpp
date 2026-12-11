@@ -1300,7 +1300,8 @@ SetPage::SetPage (AppSession& s) : session (s)
     startTimerHz (30);
 
     // the first time: straight into the setup steps
-    if (! session.settings.setupDone())
+    // (once a run: not again when the theme changes, which makes this page again, after it was closed)
+    if (! session.settings.setupDone() && ! session.setupSeen)
         juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SetPage> (this)] { if (safe != nullptr && safe->sheet == nullptr) safe->open (makeSetupSheet (safe->session, 0)); });
 }
 
@@ -1374,6 +1375,7 @@ void SetPage::closeSheet()
 {
     const int resume = setupToResume;
     sheet.reset();
+    session.setupSeen = true;
     if (resume >= 0) { open (makeSetupSheet (session, resume)); return; }
     refresh();
     grabKeyboardFocus();

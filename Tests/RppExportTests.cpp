@@ -301,7 +301,7 @@ void roundTrip (int& failures)
     s.optionsFor (3).notTonight = true;
     SamplePad pad; pad.name = "Speech"; pad.file = "Media/speech.wav"; s.samplePads.push_back (pad);
 
-    const auto place = defaultLayouts()[0];   // Rehearsal X32
+    const auto place = exampleLayouts()[0];   // Rehearsal X32
     RppExportOptions opt;
     opt.place = place;
     const auto project = dir.getChildFile ("My Set.RPP");
@@ -548,7 +548,7 @@ void realProjectRoundTrip (int& failures)
         // Post Void -> REAPER project -> Hedron: the same songs, tracks, clips and MIDI
         const auto dir = tempFolder ("rpp-export-pv");
         RppExportOptions opt;
-        opt.place = defaultLayouts()[2];   // the laptop: every role on 1/2
+        opt.place = exampleLayouts()[2];   // the laptop: every role on 1/2
         opt.writeCueFiles = true;
         const auto out = dir.getChildFile ("Post Void again.RPP");
         RppExportReport rep;
@@ -596,7 +596,7 @@ void realProjectRoundTrip (int& failures)
             for (int pl : { 2, 0 })
             {
                 RppExportOptions ko;
-                ko.place = defaultLayouts()[(size_t) pl];
+                ko.place = exampleLayouts()[(size_t) pl];
                 RppExportReport kr;
                 exportRpp (asApp, k.getChildFile ("Post Void from Hedron (" + juce::String (pl == 2 ? "Laptop" : "Rehearsal X32") + ").RPP"), ko, kr, error);
             }

@@ -1,0 +1,108 @@
+# The stage view in 3D: its buttons, the cameras, looking round, moving lights, the light's menu, and back to 2D.
+demo newcomer
+click "Close setup"
+wait 1000
+key "F2"
+click "3D"
+wait 800
+snapshot stage3d-show
+click "NEXT >>"
+click "NEXT >>"
+wait 1200
+snapshot stage3d-audience
+click "Drummer"
+wait 500
+snapshot stage3d-drummer
+click "Side"
+wait 500
+snapshot stage3d-side
+click "Top"
+wait 500
+snapshot stage3d-top
+key "F4"
+click "Layout"
+wait 800
+snapshot stage3d-layout
+click "Top"
+click "Move lights"
+wait 600
+snapshot stage3d-edit-top
+
+# a head dragged forwards along the floor (it stands behind the drums until then, as Hedron guessed), and back with Undo
+expect light "Head L" place contains 0.3 m up, behind the drums (guessed)
+mouse click "Lights on stage" 248,176
+expect visible "Head L" = yes
+mouse drag "Lights on stage" 248,176 to 248,346
+expect light "Head L" place contains in the middle of the stage
+expect light "Head L" place lacks guessed
+snapshot stage3d-moved
+key "cmd + z"
+expect light "Head L" place contains behind the drums (guessed)
+
+# a par from the audience's side: aimed with its ring, then lower with its arrow
+click "Audience"
+expect light "RGBW Par R" place contains 1.7 m up
+mouse click "Lights on stage" 544,321
+expect visible "RGBW Par R" = yes
+wait 400
+snapshot stage3d-handles
+mouse drag "Lights on stage" 683,435 to 300,470
+expect light "RGBW Par R" place contains aimed
+mouse drag "Lights on stage" 544,287 to 544,360
+expect light "RGBW Par R" place lacks 1.7 m up
+expect light "RGBW Par R" place contains x 0.81
+wait 400
+snapshot stage3d-aimed
+
+# the light's menu
+mouse rclick "Lights on stage" 544,394
+menu "Put it"
+menu "At the front edge"
+expect light "RGBW Par R" place contains at the front edge
+wait 400
+snapshot stage3d-front-edge
+
+# the stage's size
+key "cmd + z"
+expect light "RGBW Par R" place contains beside the drums
+key "cmd + shift + z"
+expect light "RGBW Par R" place contains at the front edge
+click "Big"
+expect value "Stage width" ~ 12
+wait 400
+snapshot stage3d-big
+click "Club"
+expect value "Stage width" ~ 8
+
+# looking round doesn't move a light or lose the selection; double-click goes back
+mouse drag "Lights on stage" 120,600 to 260,560
+wait 400
+snapshot stage3d-round
+expect light "RGBW Par R" place contains at the front edge
+mouse dblclick "Lights on stage" 120,600
+click "Move lights"
+
+# the other stage views have it too, and 2D again
+key "F3"
+wait 800
+snapshot stage3d-timeline
+key "F4"
+click "Calibrate"
+click "Head L"
+wait 800
+snapshot stage3d-calibrate
+key "F2"
+expect visible "Drummer" = yes
+click "2D"
+expect visible "Drummer" = no
+wait 400
+snapshot stage3d-flat
+
+# moving a light in 2D can be undone too
+key "F4"
+click "Layout"
+click "Edit layout"
+mouse drag "Lights on stage" 247,545 to 247,300
+expect light "Head L" place lacks 0.3 m up
+key "cmd + z"
+expect light "Head L" place contains 0.3 m up

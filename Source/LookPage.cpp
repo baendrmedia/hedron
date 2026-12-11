@@ -42,7 +42,7 @@ SelectedLightPanel::SelectedLightPanel (HedronProcessor& p, UiState& s) : proces
     styleSectionLabel (rotLbl, "Rotation");
     for (auto* l : { &title, &angleLbl, &widthLbl, &sizeLbl, &rotLbl }) addAndMakeVisible (*l);
 
-    nameLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    nameLabel.setFont (fonts::mono (13.0f));
     addAndMakeVisible (nameLabel);
 
     const auto degree = juce::String::fromUTF8 ("\xc2\xb0");
@@ -63,7 +63,7 @@ SelectedLightPanel::SelectedLightPanel (HedronProcessor& p, UiState& s) : proces
     {
         const float v = (float) angle.getValue();
         const bool mir = mirror.getToggleState();
-        applyToSelection ([v, mir] (Fixture& f) { f.aim = (mir && f.x > 0.5f) ? -v : v; });
+        applyToSelection ([v, mir] (Fixture& f) { f.aim = (mir && f.x > 0.5f) ? -v : v; f.aimedAt = false; });
     };
     width.onValueChange    = [this] { const float v = (float) width.getValue();    applyToSelection ([v] (Fixture& f) { f.beamWidth = v; }); };
     size.onValueChange     = [this] { const float v = (float) size.getValue();     applyToSelection ([v] (Fixture& f) { f.size = v; }); };
@@ -71,7 +71,7 @@ SelectedLightPanel::SelectedLightPanel (HedronProcessor& p, UiState& s) : proces
     face.onClick  = [this]
     {
         const bool v = face.getToggleState();
-        applyToSelection ([v] (Fixture& f) { f.faceAudience = v; if (v) f.faceBand = false; });
+        applyToSelection ([v] (Fixture& f) { f.faceAudience = v; f.aimedAt = false; if (v) f.faceBand = false; });
         if (v) faceBand.setToggleState (false, juce::dontSendNotification);
     };
     faceBand.setTooltip ("In front of the stage, pointing back at the band (a front wash): drawn from behind, lighting the band. "
@@ -79,7 +79,7 @@ SelectedLightPanel::SelectedLightPanel (HedronProcessor& p, UiState& s) : proces
     faceBand.onClick = [this]
     {
         const bool v = faceBand.getToggleState();
-        applyToSelection ([v] (Fixture& f) { f.faceBand = v; if (v) f.faceAudience = false; });
+        applyToSelection ([v] (Fixture& f) { f.faceBand = v; f.aimedAt = false; if (v) f.faceAudience = false; });
         if (v) face.setToggleState (false, juce::dontSendNotification);
     };
     stand.onClick = [this] { const bool v = stand.getToggleState(); applyToSelection ([v] (Fixture& f) { f.onStand = v; }); };
@@ -99,7 +99,7 @@ SelectedLightPanel::SelectedLightPanel (HedronProcessor& p, UiState& s) : proces
         addAndMakeVisible (c);
 
     hint.setText ("Click a light in the stage view, shift-click to add more. Changes show right away.", juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (11.0f));
+    hint.setFont (fonts::mono (11.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hint);
@@ -278,7 +278,7 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
 
     hint.setText (juce::String ("Select fixtures in the stage view, then arrange them, or turn on Edit layout and drag them. ")
                   + (runningAsApp() ? "Beam angle per fixture is in the Patch section too." : "Beam angle per fixture is on the Patch tab."), juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (11.0f));
+    hint.setFont (fonts::mono (11.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hint);
@@ -293,6 +293,27 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
     sideView.setViewedComponent (&sideContent, false);
     sideView.setScrollBarsShown (true, false);
     addAndMakeVisible (sideView);
+
+    // the 3D stage: how big it is
+    if (stage3d::Renderer::available())
+    {
+        styleHeading (stageTitle, "3D stage");
+        styleSectionLabel (stageWidthLbl, "Stage width");
+        stageWidth.setSliderStyle (juce::Slider::LinearBar);
+        stageWidth.setRange (3.0, 20.0, 0.5);
+        stageWidth.setTextValueSuffix (" m");
+        stageWidth.setTitle ("Stage width");
+        stageWidth.setTooltip ("How wide the stage in the 3D view is: the lights keep their places on it.");
+        stageWidth.onValueChange = [this] { processor.editShow ([v = (float) stageWidth.getValue()] (Show& s) { s.visual.stageWidth = v; }); };
+        for (auto [b, w] : { std::pair (&roomButton, 5.0), std::pair (&clubButton, 8.0), std::pair (&bigButton, 12.0) })
+        {
+            b->onClick = [this, w = w] { stageWidth.setValue (w); };
+            sideContent.addAndMakeVisible (*b);
+        }
+        band.setTooltip ("Figures for the singer, two guitarists and the drummer, to see whom the lights hit.");
+        band.onClick = [this] { processor.editShow ([on = band.getToggleState()] (Show& s) { s.visual.showBand = on; }); };
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &stageTitle, &stageWidthLbl, &stageWidth, &band }) sideContent.addAndMakeVisible (*c);
+    }
 
     loadFromShow();
 }
@@ -374,7 +395,21 @@ int LookPage::layoutSide (int width)
     twoRowsButton.setBounds (b2.removeFromLeft (b2.getWidth() / 2).reduced (2, 0));
     floorRowButton.setBounds (b2.reduced (2, 0));
     side.removeFromTop (8);
-    hint.setBounds (side.removeFromTop (60));
+    hint.setBounds (side.removeFromTop (isPlain() ? 76 : 60));
+    if (stage3d::Renderer::available())
+    {
+        side.removeFromTop (8);
+        stageTitle.setBounds (side.removeFromTop (18));
+        auto sizes = side.removeFromTop (28).reduced (0, 2);
+        const int w = sizes.getWidth() / 3;
+        roomButton.setBounds (sizes.removeFromLeft (w).reduced (2, 0));
+        clubButton.setBounds (sizes.removeFromLeft (w).reduced (2, 0));
+        bigButton.setBounds (sizes.reduced (2, 0));
+        side.removeFromTop (4);
+        stageWidthLbl.setBounds (side.removeFromTop (16));
+        stageWidth.setBounds (side.removeFromTop (24));
+        band.setBounds (side.removeFromTop (24));
+    }
     sideContent.setSize (width, side.getY());
     return side.getY();
 }
@@ -439,6 +474,8 @@ void LookPage::loadFromShow()
     crt.setToggleState (vs.crtOverlay, juce::dontSendNotification);
     drumX.setValue (vs.drumX, juce::dontSendNotification);
     drumSize.setValue (vs.drumSize, juce::dontSendNotification);
+    stageWidth.setValue (vs.stageWidth, juce::dontSendNotification);
+    band.setToggleState (vs.showBand, juce::dontSendNotification);
 }
 
 void LookPage::tick (const DmxFrame& f)
@@ -482,6 +519,7 @@ void LookPage::arrange (int how)
                     f.x = 0.5f + 0.42f * a;
                     f.y = 0.12f + 0.12f * a * a;
                     f.aim = -a * 25.0f;
+                    f.aimedAt = false;
                     break;
                 }
                 case 2:
@@ -494,7 +532,7 @@ void LookPage::arrange (int how)
                     f.y = second ? 0.38f : 0.12f;
                     break;
                 }
-                case 3: f.x = 0.08f + 0.84f * t; f.y = 0.86f; f.aim = 180.0f; break;
+                case 3: f.x = 0.08f + 0.84f * t; f.y = 0.86f; f.aim = 180.0f; f.aimedAt = false; break;
                 default: break;
             }
         }

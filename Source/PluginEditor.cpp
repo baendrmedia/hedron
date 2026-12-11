@@ -230,24 +230,13 @@ HedronEditor::~HedronEditor()
 
 void HedronEditor::build (int tab)
 {
+    content = nullptr;   // the old one first: going, it takes its hooks out of the app (the gig check, Setup, the file menu)
     content = std::make_unique<EditorContent> (lights);
     content->setCurrentTab (tab);
     content->onThemeChanged = [this] (Theme t)
     {
         // rebuild after this click has finished: the button that was clicked is inside the content
-        juce::Component::SafePointer<HedronEditor> safe (this);
-        juce::MessageManager::callAsync ([safe, t]
-        {
-            if (safe == nullptr) return;
-            safe->setFullScreen (false);
-            const int tab = safe->content != nullptr ? safe->content->currentTab() : 0;
-            applyTheme (t);
-            saveTheme (t);
-            safe->sharedLnf->lnf.applyColours();
-            safe->build (tab);
-            safe->resized();
-            safe->repaint();
-        });
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<HedronEditor> (this), t] { if (safe != nullptr) safe->setTheme (t); });
     };
     content->onToggleFullScreen = [this]
     {
@@ -266,6 +255,49 @@ void HedronEditor::build (int tab)
     addAndMakeVisible (*content);
     content->setBounds (getLocalBounds());
     content->grabKeyboardFocus();
+}
+
+void HedronEditor::setTheme (Theme t)
+{
+    saveTheme (t);
+    if (t == themeRef() || content == nullptr) return;
+    const bool wasFull = fullWindow != nullptr;
+    setFullScreen (false);
+    const int tab = content->currentTab();
+    applyTheme (t);
+    sharedLnf->lnf.applyColours();
+    build (tab);
+    resized();
+    if (wasFull) setFullScreen (true);
+    if (themePicker != nullptr)
+    {
+        themePicker->toFront (true);   // (its Start button stays in front of the new content)
+        themePicker->themeChanged();
+    }
+    repaint();
+}
+
+void HedronEditor::showThemePicker()
+{
+    if (themePicker != nullptr || fullWindow != nullptr) return;
+    themePicker = std::make_unique<ThemePicker>();
+    themePicker->onPick = [this] (Theme t)
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<HedronEditor> (this), t] { if (safe != nullptr) safe->setTheme (t); });
+    };
+    themePicker->onDone = [this]
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<HedronEditor> (this)]
+        {
+            if (safe == nullptr || safe->themePicker == nullptr) return;
+            saveTheme (themeRef());   // picked: not asked again
+            safe->themePicker = nullptr;
+            if (safe->content != nullptr) safe->content->grabKeyboardFocus();
+        });
+    };
+    addAndMakeVisible (*themePicker);
+    themePicker->setBounds (getLocalBounds());
+    themePicker->enterModalState (true);   // (the menus and the bar along the bottom wait too)
 }
 
 HedronEditor::FullWindow::FullWindow() : juce::DocumentWindow ("Hedron", colours::bg, 0)
@@ -313,7 +345,11 @@ void HedronEditor::setFullScreen (bool on)
     repaint();
 }
 
-void HedronEditor::resized() { if (content != nullptr && fullWindow == nullptr) content->setBounds (getLocalBounds()); }
+void HedronEditor::resized()
+{
+    if (content != nullptr && fullWindow == nullptr) content->setBounds (getLocalBounds());
+    if (themePicker != nullptr) themePicker->setBounds (getLocalBounds());
+}
 
 void HedronEditor::paint (juce::Graphics& g)
 {
@@ -321,10 +357,10 @@ void HedronEditor::paint (juce::Graphics& g)
     if (fullWindow == nullptr) return;
     // the content is in the full screen window: say where it went
     g.setColour (colours::text);
-    g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+    g.setFont (fonts::mono (20.0f));
     g.drawText ("Hedron is full screen", getLocalBounds().withSizeKeepingCentre (600, 30).translated (0, -20), juce::Justification::centred);
     g.setColour (colours::dim);
-    g.setFont (juce::FontOptions (14.0f));
+    g.setFont (fonts::mono (14.0f));
     g.drawText ("Click here to bring it back (or press Esc or F11 there, or its Full button).",
                 getLocalBounds().withSizeKeepingCentre (700, 24).translated (0, 16), juce::Justification::centred);
 }
@@ -496,6 +532,8 @@ EditorContent::EditorContent (HedronProcessor& p)
       showPage (p, state), timelinePage (p, state), patchPage (p, state), lookPage (p, state), midiPage (p), calibratePage (p, state)
 {
     lookPage.onThemeChanged = [this] (Theme t) { if (onThemeChanged) onThemeChanged (t); };
+    helpPage.onThemeChanged = lookPage.onThemeChanged;
+    if (auto* hooks = lights.appHooks) helpPage.setUiSizes (hooks->uiSize, hooks->stepUiSize);
     if (lights.appHooks != nullptr && lights.appHooks->createSetTab)
     {
         setTab.reset (lights.appHooks->createSetTab (lights));
@@ -660,6 +698,14 @@ EditorContent::EditorContent (HedronProcessor& p)
     fullButton.onClick = [this] { if (onToggleFullScreen) onToggleFullScreen(); };
     addAndMakeVisible (fullButton);
     fullButton.toBehind (&crt);   // under the monitor glass like everything else
+    themeButton.setButtonText ("Theme: " + themeName (themeRef()));
+    themeButton.setTitle ("Theme");
+    themeButton.setTooltip ("The look: " + themeName (themeRef()) + " now. Click for " + themeName (otherTheme())
+                            + (isPlain() ? " (amber on black, like an old screen)." : " (clear letters on dark grey, no effects: easier to read)."));
+    themeButton.setMouseClickGrabsKeyboardFocus (false);
+    themeButton.onClick = [this] { if (onThemeChanged) onThemeChanged (otherTheme()); };
+    addAndMakeVisible (themeButton);
+    themeButton.toBehind (&crt);
     stageButton.setTooltip (runningAsApp() ? "Stage mode: a few big buttons to play the set. F12 or " + keys::stage() + "."
                                            : "Stage mode: a few big buttons to play the set (REAPER plays, Hedron drives it). F12.");
     stageButton.onClick = [this] { showStage (! stageUp()); };
@@ -827,7 +873,7 @@ bool EditorContent::crtWanted() const
 void EditorContent::setHeaderForStage (bool reduced)
 {
     for (juce::Component* c : std::initializer_list<juce::Component*> { &outLabel, &statusLabel, &bpmLabel, &bpmSource, &outputMode, &device, &rescanButton,
-                                                                         &saveButton, &loadButton, &tapButton, &stageButton, &fullButton })
+                                                                         &saveButton, &loadButton, &tapButton, &stageButton, &fullButton, &themeButton })
         c->setVisible (! reduced);
     if (compactHeader())
     {
@@ -998,11 +1044,12 @@ void EditorContent::layoutOneBar (juce::Rectangle<int> bar)
     const int cy = bar.getCentreY() + 1;
     auto place = [cy] (juce::Component& c, juce::Rectangle<int> a, int h) { c.setBounds (a.getX(), cy - h / 2, a.getWidth(), h); };
 
-    // the right-hand group, from the right: Full, then BLACKOUT on its own (16 px of nothing either side), Stage, GIG CHECK
-    if (fullButton.isVisible()) { place (fullButton, row.removeFromRight (34), 28); row.removeFromRight (16); }
+    // the right-hand group, from the right: Full and the theme, then BLACKOUT on its own (16 px of nothing either side), Stage, GIG CHECK
+    if (fullButton.isVisible()) { place (fullButton, row.removeFromRight (34), 28); row.removeFromRight (themeButton.isVisible() ? 6 : 16); }
+    if (themeButton.isVisible()) { place (themeButton, row.removeFromRight (34), 28); row.removeFromRight (16); }
     place (blackout, row.removeFromRight (108), 32);
     row.removeFromRight (16);
-    if (stageButton.isVisible()) { place (stageButton, row.removeFromRight (62), 28); row.removeFromRight (8); }
+    if (stageButton.isVisible()) { place (stageButton, row.removeFromRight (38), 28); row.removeFromRight (8); }
     if (updateButton.isVisible()) { place (updateButton, row.removeFromRight (70), 28); row.removeFromRight (8); }
     if (gigCheck != nullptr && gigCheck->isVisible()) { place (*gigCheck, row.removeFromRight (124), 28); row.removeFromRight (12); }
 
@@ -1013,7 +1060,7 @@ void EditorContent::layoutOneBar (juce::Rectangle<int> bar)
     auto fits = [&] (int d, bool words) { return gemW + (words ? wordsW : 0) + gap + (tabsShown ? tabs.tabsWidth (d) : 0) + gap + lightsMin <= row.getWidth(); };
     int depth = 30;
     logoWords = false;
-    for (int d : { 36, 34 })        if (fits (d, true))  { depth = d; logoWords = true; break; }
+    for (int d : { 36, 34, 32 })    if (fits (d, true))  { depth = d; logoWords = true; break; }
     if (! logoWords)
         for (int d : { 36, 34, 32, 30 }) if (fits (d, false) || d == 30) { depth = d; break; }
     const int tabsW = tabsShown ? tabs.tabsWidth (depth) : 0;
@@ -1078,7 +1125,7 @@ void EditorContent::resized()
         saveButton.setBounds (right.removeFromRight (58).withSizeKeepingCentre (58, 32));
         right.removeFromRight (6);
     }
-    stageButton.setBounds (right.removeFromRight (64).withSizeKeepingCentre (64, 32));
+    stageButton.setBounds (right.removeFromRight (44).withSizeKeepingCentre (44, 32));
     if (updateButton.isVisible())
     {
         right.removeFromRight (6);
@@ -1128,8 +1175,9 @@ void EditorContent::resized()
     // BLACKOUT's banner: over the lights' state (and its dot)
     blackoutBanner.setBounds (statusLabel.getBounds().withTrimmedLeft (-18).expanded (0, 2));
     tabs.setBounds (r);
-    // Full: at the right end of the tab row, where the tabs leave room
+    // Full and the theme: at the right end of the tab row, where the tabs leave room
     fullButton.setBounds (r.getRight() - 16 - 34, r.getY() + 5, 34, 28);
+    themeButton.setBounds (fullButton.getX() - 6 - 34, r.getY() + 5, 34, 28);
     if (stageMode != nullptr) stageMode->setBounds (r);
     if (appStage != nullptr) appStage->setBounds (r);
 }

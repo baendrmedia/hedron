@@ -26,8 +26,35 @@ namespace
     }
 }
 
-float AudioOverview::peakBetween (double fromSeconds, double toSeconds) const
+void readLooped (juce::AudioFormatReader& reader, juce::AudioBuffer<float>& buf, int num, juce::int64 start, bool looped)
 {
+    buf.clear (0, 0, num);
+    for (int ch = 1; ch < buf.getNumChannels(); ++ch) buf.clear (ch, 0, num);
+    const auto length = reader.lengthInSamples;
+    if (length <= 0) return;
+    if (! looped)
+    {
+        // (JUCE fills what's outside the file with silence)
+        reader.read (&buf, 0, num, start, true, buf.getNumChannels() > 1);
+        return;
+    }
+    for (int done = 0; done < num;)
+    {
+        const auto at = (((start + done) % length) + length) % length;
+        const int n = (int) std::min<juce::int64> (num - done, length - at);
+        reader.read (&buf, done, n, at, true, buf.getNumChannels() > 1);
+        done += n;
+    }
+}
+
+float AudioOverview::peakBetween (double fromSeconds, double toSeconds, bool looped) const
+{
+    if (looped)
+    {
+        float m = 0.0f;
+        loopedParts (fromSeconds, toSeconds, lengthSeconds, [&] (double a, double b) { m = std::max (m, peakBetween (a, b)); });
+        return m;
+    }
     if (sampleRate <= 0.0 || peaks.empty() || toSeconds < fromSeconds) return 0.0f;
     const double perBlock = blockSize / sampleRate;
     const auto a = (long long) std::floor (fromSeconds / perBlock), b = (long long) std::floor (toSeconds / perBlock);

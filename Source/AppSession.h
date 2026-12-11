@@ -66,8 +66,10 @@ public:
     void acceptOffer (const juce::String& place);
     /** A new place (a copy of the one in use) with a name that isn't taken; returns the name. */
     juce::String newPlace();
-    /** Has the user said where they are? Until then the Laptop layout (everything on 1/2) is in use. */
+    /** Has the user said where they are? (With one place only, that's it.) Until then everything plays on 1/2. */
     bool placeChosen();
+    /** The first start's setup steps were closed in this run. */
+    bool setupSeen = false;
     void saveLayouts (const std::vector<OutputLayout>&, const juce::String& current);
     OutputNames outputNames() { return settings.outputNames (engine.deviceName()); }
     /** The mixer the place in use remembers (!isSet(): none). */

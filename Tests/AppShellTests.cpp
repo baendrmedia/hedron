@@ -6,6 +6,8 @@
 #include "../Source/GlowCache.h"
 #include "../Source/AppControl.h"
 #include "../Source/SongLevels.h"
+#include "../Source/AudioSpectrum.h"
+#include "../Source/AudioOverview.h"
 #include "../Source/ReleaseNotes.h"
 #include "../Source/DemoSet.h"
 #include "DemoData.h"
@@ -18,10 +20,12 @@ using namespace sl::app;
 static bool nearly (double a, double b, double tol = 1.0e-6) { return std::abs (a - b) < tol; }
 
 static void runSongLevelTests (int& failures);
+static void runSpectrumTests (int& failures);
 
 void runAppShellTests (int& failures)
 {
     runSongLevelTests (failures);
+    runSpectrumTests (failures);
 
     {   // output names: plain, named pairs, split pairs
         OutputNames n;
@@ -62,8 +66,14 @@ void runAppShellTests (int& failures)
 
         APP_CHECK (outputExists ({ 0, false, 1.0f }, 2) && ! outputExists ({ 1, false, 1.0f }, 2) && outputExists ({ 1, true, 1.0f }, 2));
     }
+    {   // a new user's one place: Home, every role (the original song too) on outputs 1/2
+        const auto home = defaultLayouts();
+        APP_CHECK (home.size() == 1 && home[0].name == "Home" && layoutLine (home[0], {}, 2, true) == "everything > Outputs 1/2");
+        for (const auto& role : home[0].outputs) APP_CHECK (role.size() == 1 && role[0].channel == 0 && ! role[0].mono);
+        APP_CHECK (outputsNeeded (home[0]) == 2 && startLayout (home, 2) == 0 && home[0].deviceName.isEmpty());
+    }
     {   // layouts: through the settings, and the one that fits an interface
-        const auto layouts = defaultLayouts();
+        const auto layouts = exampleLayouts();
         const auto back = layoutsFromVar (juce::JSON::parse (juce::JSON::toString (layoutsToVar (layouts))));
         APP_CHECK (back.size() == layouts.size());
         for (size_t i = 0; i < juce::jmin (back.size(), layouts.size()); ++i)
@@ -99,7 +109,7 @@ void runAppShellTests (int& failures)
         ShowSet set;
         SetTrack a;
         a.role = Role::Click;
-        const auto layouts = defaultLayouts();
+        const auto layouts = exampleLayouts();
         auto outs = trackOutputs (set, a, layouts[0]);
         APP_CHECK (outs.size() == 1 && outs[0].channel == 2 && outs[0].mono);
         a.ownOutputs = true;
@@ -404,7 +414,7 @@ void runAppShellTests (int& failures)
         helix.midiDevice = "HX Stomp";
         helix.midiItems.push_back ({ 0.0, 10.0, "x", {}, { { 1.0, 3, 0, 0xC0 } } });
         set.tracks.push_back (helix);
-        const auto layouts = defaultLayouts();
+        const auto layouts = exampleLayouts();
 
         GigInput in;
         in.deviceOpen = true;
@@ -667,7 +677,7 @@ void runAppShellTests (int& failures)
         in.midiOutputs = { "2- HELIX", "MTD (2)" };
         in.lightsMode = 1; in.lightsAppDevice = "MTD";
         in.exists = [] (const juce::File&) { return true; };
-        const auto layout = defaultLayouts()[2];
+        const auto layout = exampleLayouts()[2];
         auto find = [] (const std::vector<GigItem>& items, const juce::String& part) -> const GigItem*
         {
             for (const auto& i : items) if (i.text.contains (part)) return &i;
@@ -1388,7 +1398,7 @@ void runAppShellTests (int& failures)
     }
     // The first run: everything on 1/2 until the user says where they are; the mixer's layout is suggested
     {
-        const auto layouts = defaultLayouts();
+        const auto layouts = exampleLayouts();
         APP_CHECK (startLayout (layouts, 2) == 2 && startLayout (layouts, 32) == 2 && layouts[2].name.startsWith ("Laptop"));
         auto renamed = layouts;
         renamed[2].name = "At home";
@@ -1454,7 +1464,7 @@ void runAppShellTests (int& failures)
     }
 
     {   // a place remembers its interface; the words under the place's box; what Test says
-        auto layouts = defaultLayouts();
+        auto layouts = exampleLayouts();
         APP_CHECK (placeForInterface (layouts, "Scarlett 2i2") == -1 && placeForInterface (layouts, {}) == -1);
         layouts[1].deviceName = "Scarlett 2i2";
         layouts[1].deviceType = "CoreAudio";
@@ -1481,16 +1491,16 @@ void runAppShellTests (int& failures)
         APP_CHECK (juce::String (roleName (Role::Song)) == "Backing track" && juce::String (roleKey (Role::Song)) == "Song" && juce::String (roleWord (Role::Song)) == "song");
         APP_CHECK (juce::String (roleName (Role::Original)) == "Original song" && juce::String (roleKey (Role::Original)) == "Original");
         {   // places saved before the original song: the laptop (everything on 1/2) plays it, the others don't
-            auto old = juce::JSON::parse (juce::JSON::toString (layoutsToVar (defaultLayouts())));
+            auto old = juce::JSON::parse (juce::JSON::toString (layoutsToVar (exampleLayouts())));
             for (auto& e : *old.getArray()) e.getProperty ("roles", {}).getDynamicObject()->removeProperty ("Original");
             const auto back = layoutsFromVar (old);
             APP_CHECK (back.size() == 3 && back[0].outputs[(size_t) Role::Original].empty() && back[1].outputs[(size_t) Role::Original].empty()
                        && back[2].outputs[(size_t) Role::Original].size() == 1 && back[2].outputs[(size_t) Role::Original][0].channel == 0);
             // and one saved with it keeps what it says
-            auto withIt = defaultLayouts();
+            auto withIt = exampleLayouts();
             withIt[0].outputs[(size_t) Role::Original] = { TrackOutput { 0, false, 1.0f } };
             APP_CHECK (layoutsFromVar (layoutsToVar (withIt))[0].outputs[(size_t) Role::Original].size() == 1);
-            APP_CHECK (layoutsFromVar (layoutsToVar (defaultLayouts()))[0].outputs[(size_t) Role::Original].empty());
+            APP_CHECK (layoutsFromVar (layoutsToVar (exampleLayouts()))[0].outputs[(size_t) Role::Original].empty());
         }
         // plugged in: only what wasn't there, and not the interface in use or the chosen one coming back
         APP_CHECK (newInterfaces ({ "CoreAudio|Speakers" }, { "CoreAudio|Speakers", "CoreAudio|Scarlett 2i2" }, "Speakers", "Speakers") == juce::StringArray ("CoreAudio|Scarlett 2i2"));
@@ -1850,6 +1860,14 @@ static void runSongLevelTests (int& failures)
     const double quiet = songLoudness (set, 0), loud = songLoudness (set, 1);
     APP_CHECK (std::abs (quiet - (-20.0)) < 0.7 && std::abs (loud - (-6.0)) < 0.7);
     if (std::abs (quiet - (-20.0)) >= 0.7 || std::abs (loud - (-6.0)) >= 0.7) std::printf ("  song loudness: %.2f and %.2f LUFS\n", quiet, loud);
+    {   // a looped clip that starts at its file's very end (as REAPER items often do) is the whole file from its start
+        auto s = set;
+        s.tracks[1].clips = { s.tracks[1].clips[0] };
+        s.tracks[1].clips[0].offset = 5.99;
+        APP_CHECK (std::abs (songLoudness (s, 0) - quiet) > 3.0);                  // (not looped: nothing there to play)
+        s.tracks[1].clips[0].loop = true;
+        APP_CHECK (std::abs (songLoudness (s, 0) - quiet) < 0.7);
+    }
     // a song's level on a track: its clips there together (the one set apart stays apart), nothing of the other song
     {
         auto s = set;
@@ -1871,5 +1889,52 @@ static void runSongLevelTests (int& failures)
         APP_CHECK (std::abs (changeSongLoudness (t, 1, -6.0) - (-6.0)) < 1.0e-9 && std::abs (songLoudness (t, 1) - (loud - 6.0)) < 0.3);
     }
     APP_CHECK (loudnessChange (-std::numeric_limits<double>::infinity(), -14.0) == 0.0);
+    dir.deleteRecursively();
+}
+
+// The Timeline's spectrograms: a tone lands in its own band, silence is nothing, the far view keeps the loudest
+static void runSpectrumTests (int& failures)
+{
+    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hedron-spectrum-test");
+    dir.deleteRecursively();
+    dir.createDirectory();
+    const auto f = dir.getChildFile ("Tone.wav");
+    {   // a second of silence, a second of 1 kHz at half scale, a second of silence (stereo)
+        juce::AudioBuffer<float> buffer (2, 3 * 48000);
+        buffer.clear();
+        for (int i = 0; i < 48000; ++i)
+            for (int c = 0; c < 2; ++c) buffer.setSample (c, 48000 + i, 0.5f * std::sin ((float) (juce::MathConstants<double>::twoPi * 1000.0 * i / 48000.0)));
+        juce::WavAudioFormat wav;
+        if (auto out = std::unique_ptr<juce::OutputStream> (f.createOutputStream()))
+            if (auto writer = wav.createWriterFor (out, juce::AudioFormatWriterOptions().withSampleRate (48000.0).withNumChannels (2).withBitsPerSample (24)))
+                writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+    }
+    sl::AudioSpectrum s;
+    APP_CHECK (sl::makeAudioSpectrum (f, s) && s.columns == 150 && std::abs (s.secondsPerColumn - 0.02) < 1.0e-9 && s.coarseColumns == 19);
+    if (s.columns == 150)
+    {
+        const int tone = sl::AudioSpectrum::bandOf (1000.0);
+        int loudest = 0;
+        for (int b = 1; b < sl::AudioSpectrum::bands; ++b) if (s.at (75, b) > s.at (75, loudest)) loudest = b;
+        APP_CHECK (std::abs (loudest - tone) <= 1);
+        // half scale is -6 dB: 255 * (1 - 6 / 84)
+        APP_CHECK (std::abs ((int) s.at (75, loudest) - 237) <= 6);
+        APP_CHECK (s.at (75, sl::AudioSpectrum::bandOf (100.0)) < 40 && s.at (75, sl::AudioSpectrum::bandOf (8000.0)) < 40);
+        for (int b = 0; b < sl::AudioSpectrum::bands; ++b) APP_CHECK (s.at (20, b) == 0);
+        // from close and from far; nothing outside the file
+        APP_CHECK (s.loudestBetween (1.5, 1.51, loudest) == s.at (75, loudest) && s.loudestBetween (0.0, 3.0, loudest) >= s.at (75, loudest));
+        APP_CHECK (s.loudestBetween (0.0, 0.5, loudest) == 0 && s.loudestBetween (5.0, 9.0, loudest) == 0 && s.loudestBetween (-2.0, -1.0, loudest) == 0);
+    }
+    {   // a looped clip's waveform and spectrogram: the file again after its end (the tone is at 1 to 2 s of 3)
+        sl::AudioOverview ov;
+        APP_CHECK (sl::makeAudioOverview (f, ov));
+        APP_CHECK (ov.peakBetween (4.4, 4.6) == 0.0f && ov.peakBetween (4.4, 4.6, true) > 0.45f && ov.peakBetween (2.99, 3.5, true) == 0.0f);
+        APP_CHECK (ov.peakBetween (2.5, 4.5, true) > 0.45f && ov.peakBetween (0.0, 100.0, true) > 0.45f && ov.peakBetween (-1.6, -1.4, true) > 0.45f);
+        const int tone = sl::AudioSpectrum::bandOf (1000.0);
+        APP_CHECK (s.loudestBetween (4.4, 4.6, tone) == 0 && s.loudestBetween (4.4, 4.6, tone, true) > 150 && s.loudestBetween (5.2, 5.8, tone, true) == 0);
+    }
+    APP_CHECK (sl::AudioSpectrum::bandOf (1.0) == 0 && sl::AudioSpectrum::bandOf (90000.0) == sl::AudioSpectrum::bands - 1);
+    sl::AudioSpectrum none;
+    APP_CHECK (! sl::makeAudioSpectrum (dir.getChildFile ("missing.wav"), none) && ! sl::makeAudioSpectrum (f, none, [] { return true; }));
     dir.deleteRecursively();
 }

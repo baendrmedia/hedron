@@ -23,7 +23,7 @@ struct MidiPage::MappingTable final : juce::Component, private juce::ListBoxMode
     {
         explicit Row (MappingTable& t) : owner (t)
         {
-            info.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
+            info.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), isPlain() ? 14.0f : 12.0f, juce::Font::plain));
             info.setColour (juce::Label::textColourId, colours::text);
             info.setInterceptsMouseClicks (false, false);
             what.addItem ("Note", 1);
@@ -274,14 +274,14 @@ MidiPage::MidiPage (HedronProcessor& p) : processor (p)
     outHint.setText ("OWN TABLE: each channel's message by hand (on the right), for a box with its own layout. "
                      "LOAD / SAVE BOX SETUP: the DoReMiDi's own setup file. MIDI values are 0-127: each step is 2 DMX steps.",
                      juce::dontSendNotification);
-    outHint.setFont (juce::FontOptions (11.0f));
+    outHint.setFont (fonts::mono (11.0f));
     outHint.setColour (juce::Label::textColourId, colours::dim);
     outHint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (outHint);
 
     sheet.setMultiLine (true);
     sheet.setReadOnly (true);
-    sheet.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
+    sheet.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), isPlain() ? 14.0f : 12.0f, juce::Font::plain));
     addAndMakeVisible (sheet);
     styleHeading (stageTitle, runningAsApp() ? "Stage mode: foot switch" : "Stage mode (REAPER remote)");
     styleSectionLabel (oscLbl, "REAPER OSC port (-1 = off)");
@@ -320,7 +320,7 @@ MidiPage::MidiPage (HedronProcessor& p) : processor (p)
         appHint.setText ("Play / stop, next song, next part and the sample pads from a pedal: Set tab, Set menu > Foot switch... "
                          "(press Learn, then the pedal). The input chosen there also plays the lights with the numbers on the left: "
                          "flash pads, Master, Blackout and Tap.", juce::dontSendNotification);
-        appHint.setFont (juce::FontOptions (14.0f));
+        appHint.setFont (fonts::mono (14.0f));
         appHint.setColour (juce::Label::textColourId, colours::text);
         appHint.setJustificationType (juce::Justification::topLeft);
         appHint.setMinimumHorizontalScale (1.0f);
@@ -369,7 +369,7 @@ MidiPage::MidiPage (HedronProcessor& p) : processor (p)
     saveBox.setTooltip ("Write a DoReMiDi setup covering every patched channel, to load into the box");
     addAndMakeVisible (loadBox);
     addAndMakeVisible (saveBox);
-    boxStatus.setFont (juce::FontOptions (11.0f));
+    boxStatus.setFont (fonts::mono (11.0f));
     boxStatus.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (boxStatus);
 

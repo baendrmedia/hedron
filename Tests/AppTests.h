@@ -21,6 +21,7 @@ void runChartTests (int& failures);          // the chart reader: a light's DMX 
 void runMixerTests (int& failures);          // the X32 / XR18 mixer: fader law, OSC paths, Stage's rows, echo, throttle
 void runRigTests (int& failures);            // My looks follow the rig; a set with several rigs, one per place
 void runLookPreviewTests (int& failures);    // the library's look previews, "lights nothing here", the Starter page
+void runStage3DTests (int& failures);        // the 3D stage view: where lights stand and point, the cameras, dragging
 void runSectionTests (int& failures);        // the starter light show's section finder (Source/SongSections)
 int sectionsTool (const char* setPath);      // HedronTests --sections-set <set>: what it finds against the songs' own markers
 int chartTool (int argc, char** argv);        // HedronTests --chart-images <folder> | --ocr <picture>

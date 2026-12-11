@@ -1,0 +1,57 @@
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace sl::stage3d
+{
+
+struct V3
+{
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    V3 operator+ (V3 o) const { return { x + o.x, y + o.y, z + o.z }; }
+    V3 operator- (V3 o) const { return { x - o.x, y - o.y, z - o.z }; }
+    V3 operator* (float s) const { return { x * s, y * s, z * s }; }
+};
+inline float dot (V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+inline V3 cross (V3 a, V3 b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+inline float length (V3 a) { return std::sqrt (dot (a, a)); }
+inline V3 norm (V3 a) { const float l = length (a); return l > 1.0e-6f ? a * (1.0f / l) : V3 { 0.0f, 1.0f, 0.0f }; }
+
+struct Vertex { float px, py, pz, nx, ny, nz, r, g, b, glow; };
+
+/** A light's beam. Metres: x to the audience's right, y up from the stage, z towards the audience (0 = the stage's
+    front edge). shaft: how much of the beam shows in the air (0: only what it lands on). */
+struct Beam { V3 pos, dir; float r = 0.0f, g = 0.0f, b = 0.0f, level = 0.0f; float halfAngleDeg = 8.0f, lens = 0.06f, reach = 12.0f, shaft = 1.0f; };
+
+struct Camera { V3 eye { 0.0f, 1.8f, 6.0f }, target { 0.0f, 1.4f, -2.0f }; float fovDeg = 36.0f; };
+
+struct Picture
+{
+    std::vector<Vertex> triangles;
+    std::vector<Beam> beams;
+    Camera camera;
+    float haze = 0.5f;                       // 0..1
+    float flare = 1.0f;                      // the glow round a lamp
+    V3 background;                           // linear colour
+};
+
+/** Draws the 3D stage on the graphics chip, off-screen: the caller gets a picture and paints it like any other, so
+    menus and sheets lie over it as over everything else. Metal on the Mac; nothing yet on the others. */
+class Renderer
+{
+public:
+    virtual ~Renderer() = default;
+    /** nullptr when this computer can't (error says why). */
+    static std::unique_ptr<Renderer> create (std::string& error);
+    /** Is there one for this system at all? */
+    static bool available();
+    static constexpr int kMaxBeams = 60;      // lit at once (a bar is three); more aren't drawn
+    /** Into `bgra` (w x h pixels, `stride` bytes a row); waits until it's drawn. False: it didn't work. */
+    virtual bool render (const Picture&, int w, int h, uint8_t* bgra, size_t stride) = 0;
+};
+
+} // namespace sl::stage3d

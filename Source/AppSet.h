@@ -124,7 +124,7 @@ struct PlaceMixer
     bool operator!= (const PlaceMixer& o) const { return ! (*this == o); }
 };
 
-/** A place: where each role goes on one interface ("Rehearsal X32", "Concert"), and the interface it was last played
+/** A place: where each role goes on one interface ("Home", "Rehearsal room"), and the interface it was last played
     with there. The user picks one; kept in the app's settings, not in the set. */
 struct OutputLayout
 {
@@ -143,9 +143,13 @@ struct OutputLayout
                                                             // 0.35 a rehearsal room): every light scaled by it
 };
 
-/** Layouts to start from: Rehearsal X32, Concert (2 outputs), Laptop (everything on 1/2). Only the laptop plays the
-    original song. */
+/** The place a new user starts with: "Home", everything on outputs 1/2. More are the user's own to make. */
 std::vector<OutputLayout> defaultLayouts();
+
+/** The three places Hedron came with up to build 36: Rehearsal X32, Concert (2 outputs), Laptop (everything on 1/2).
+    Only for a computer that plays at one of them, and as examples in the tests (one that uses many outputs, one that
+    uses two, one that plays the original song). */
+std::vector<OutputLayout> exampleLayouts();
 
 struct SetTrack
 {

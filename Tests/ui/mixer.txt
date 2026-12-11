@@ -2,6 +2,7 @@
 # on the network and talks to nothing else): find and connect, MAIN and the in-ear mixes, a fader, - / +, mute, the
 # mix's own volume, the desk's own moves, Aux / FX, Mixer settings, MIXES in Stage mode with its keys and the mouse
 # lock, the desk gone and back, the XR18 by its address and its numbering.
+places examples
 demo
 click "Close setup"
 wait 1000

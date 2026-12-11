@@ -370,7 +370,7 @@ PresetPanel::PresetPanel (HedronProcessor& p, UiState& s) : processor (p), state
     for (auto* b : { &copyButton, &pasteButton, &clearButton }) addAndMakeVisible (*b);
 
     hint.setText ("Click a look to see and edit it. Drag looks into a song's parts. Right-click a pad for more.", juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (11.0f));
+    hint.setFont (fonts::mono (11.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::topLeft);
     addAndMakeVisible (hint);
@@ -837,7 +837,7 @@ struct ChannelPanel::Row : public juce::Component
     Row (ChannelPanel& o, int ci, ChannelKind k, const juce::String& labelText) : owner (o), channelIndex (ci), kind (k)
     {
         label.setText (labelText, juce::dontSendNotification);
-        label.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+        label.setFont (fonts::mono (12.0f));
         label.setInterceptsMouseClicks (false, false);
         label.setTooltip ("Click to select this channel, shift-click for a range, cmd/ctrl-click to add or remove one. "
                           "Changes to a selected channel go to all selected channels.");
@@ -972,7 +972,7 @@ ChannelPanel::ChannelPanel (HedronProcessor& p, UiState& s) : processor (p), sta
 
     styleHeading (title, "Channels");
     addAndMakeVisible (title);
-    selectionLabel.setFont (juce::FontOptions (12.0f));
+    selectionLabel.setFont (fonts::mono (12.0f));
     selectionLabel.setColour (juce::Label::textColourId, colours::text);
     addAndMakeVisible (selectionLabel);
 
@@ -1000,7 +1000,7 @@ ChannelPanel::ChannelPanel (HedronProcessor& p, UiState& s) : processor (p), sta
     for (auto* b : { &fullButton, &offButton, &spreadButton, &clearFxButton }) addAndMakeVisible (*b);
 
     channelsLabel.setText ("Select channels:", juce::dontSendNotification);
-    channelsLabel.setFont (juce::FontOptions (12.0f));
+    channelsLabel.setFont (fonts::mono (12.0f));
     channelsLabel.setColour (juce::Label::textColourId, colours::dim);
     addAndMakeVisible (channelsLabel);
     selColours.setTooltip ("Selects the colour channels (R, G, B, W, A, UV), so one change sets them all, e.g. a white fade.");

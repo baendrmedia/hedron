@@ -22,7 +22,11 @@ if [ -z "$SHOP" ]; then
 fi
 
 PREV=$(gh release list --repo "$PUB_REL" --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || true)
-N=$(( ${PREV#build-} + 1 ))
+LAST=${PREV#build-}; [ -n "$LAST" ] || LAST=0
+# (a build that was made but never announced has its number already: its tag is in the public repository)
+MADE=$(git ls-remote --tags "https://github.com/$PUB_SRC.git" 'build-*' | sed -n 's#.*refs/tags/build-\([0-9][0-9]*\)$#\1#p' | sort -n | tail -1)
+[ -n "$MADE" ] && [ "$MADE" -gt "$LAST" ] && LAST=$MADE
+N=$(( LAST + 1 ))
 SHA=$(git rev-parse HEAD)
 echo "Publishing build $N from $SHA"
 

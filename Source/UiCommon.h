@@ -54,6 +54,22 @@ namespace fonts
         static auto tf = juce::Typeface::createSystemTypefaceFor (BinaryData::VT323Regular_ttf, BinaryData::VT323Regular_ttfSize);
         return tf;
     }
+    /** Plain's text: Fira Sans, drawn for small screens (Share Tech Mono's thin, narrow letters were hard to read). */
+    inline juce::Typeface::Ptr plainFace()
+    {
+        static auto tf = juce::Typeface::createSystemTypefaceFor (BinaryData::FiraSansRegular_ttf, BinaryData::FiraSansRegular_ttfSize);
+        return tf;
+    }
+    inline juce::Typeface::Ptr plainBoldFace()
+    {
+        static auto tf = juce::Typeface::createSystemTypefaceFor (BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
+        return tf;
+    }
+    /** The theme's text face. */
+    inline juce::Typeface::Ptr bodyFace() { return isPlain() ? plainFace() : monoFace(); }
+    /** Plain's text is this much bigger than the size asked for: its letters are then a seventh taller than Share Tech
+        Mono's and still narrower, so everything fits where it did. */
+    constexpr float plainScale = 1.15f;
     /** The smallest text anywhere (stage-relevant text asks for 13 and more itself). */
     constexpr float minSize = 11.0f;
     /** VT323 only from here up: below it the pixel font's strokes break up. */
@@ -61,8 +77,14 @@ namespace fonts
     /** VT323 draws small for its height: body text of the same visual size is this much of it. */
     constexpr float pixelToBody = 0.8f;
 
-    /** Body text, tables, labels, small text: the legible mono. */
-    inline juce::Font mono (float h)    { return juce::Font (juce::FontOptions (monoFace()).withHeight (juce::jmax (minSize, h))); }
+    /** Body text, tables, labels, small text: the mono in Terminal; in Plain the sans, its digits all one width (the
+        time and the bar don't wobble as they count). */
+    inline juce::Font mono (float h)
+    {
+        h = juce::jmax (minSize, h);
+        if (isPlain()) return juce::Font (juce::FontOptions (plainFace()).withHeight (juce::jmax (minSize + 1.0f, h) * plainScale).withFeatureEnabled ("tnum"));
+        return juce::Font (juce::FontOptions (monoFace()).withHeight (h));
+    }
     /** The pixel font itself (the logo). */
     inline juce::Font pixel (float h)   { return juce::Font (juce::FontOptions (displayFace()).withHeight (h)); }
     /** Headings, button words, big numbers: VT323 at display sizes in Terminal, the body font below that and
@@ -241,6 +263,11 @@ inline Theme savedTheme()
     const auto t = uiSettings().getValue ("theme");
     return t == "plain" || t == "glass" ? Theme::Plain : Theme::Terminal;
 }
+/** Was a theme ever picked on this computer? (Not yet: the app asks at its first start, see ThemePicker.) */
+inline bool themePicked() { return uiSettings().containsKey ("theme"); }
+/** "Terminal", "Plain": what the themes are called. */
+inline juce::String themeName (Theme t) { return t == Theme::Plain ? "Plain" : "Terminal"; }
+inline Theme otherTheme() { return isPlain() ? Theme::Terminal : Theme::Plain; }
 inline void saveTheme (Theme t) { uiSettings().setValue ("theme", t == Theme::Plain ? "plain" : "terminal"); uiSettings().saveIfNeeded(); }
 
 /** Stage mode is up (in any window): the CRT effects are off, glow included, so the text is as sharp as it gets on
@@ -325,7 +352,7 @@ public:
     void applyColours()
     {
         using namespace colours;
-        setDefaultSansSerifTypeface (fonts::monoFace());
+        setDefaultSansSerifTypeface (fonts::bodyFace());
         setColourScheme ({ bg, panel, panelHi, outline, text, accent, ink, accent, text });
 
         setColour (juce::ResizableWindow::backgroundColourId, bg);
@@ -801,6 +828,62 @@ public:
         }
         g.setColour (findColour (on ? textColourOnId : textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
         g.strokePath (p, juce::PathStrokeType (1.8f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+    }
+};
+
+/** Stage mode as a picture: someone on a stage in two spotlights. Its word (Stage) stays its text, for the
+    screen reader and the scripts; it isn't drawn. */
+class StageButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const bool on = getToggleState();
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (on ? buttonOnColourId : buttonColourId), over, down);
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (24.0f, 19.0f);
+        const auto ink = findColour (on ? textColourOnId : textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f);
+        const float cx = r.getCentreX(), top = r.getY(), floor = r.getBottom() - 2.0f;
+        // a beam from each top corner, see-through, onto the middle of the stage
+        for (float side : { -1.0f, 1.0f })
+        {
+            juce::Path beam;
+            beam.startNewSubPath (cx + side * 11.5f, top);
+            beam.lineTo (cx + side * 8.5f, top);
+            beam.lineTo (cx - side * 4.5f, floor);
+            beam.lineTo (cx + side * 4.5f, floor);
+            beam.closeSubPath();
+            g.setColour (ink.withMultipliedAlpha (0.38f));
+            g.fillPath (beam);
+        }
+        // who stands there, and the stage
+        g.setColour (ink);
+        g.fillEllipse (cx - 2.4f, top + 3.6f, 4.8f, 4.8f);
+        juce::Path body;
+        body.addRoundedRectangle (cx - 3.8f, top + 9.4f, 7.6f, floor - top - 9.4f + 1.0f, 3.4f, 3.4f, true, true, false, false);
+        g.fillPath (body);
+        g.fillRect (juce::Rectangle<float> (r.getX(), floor, r.getWidth(), 2.0f));
+    }
+};
+
+/** The theme switch in the header: a disc, half of it filled (light and dark), as on other programs. Its words are its
+    text, for the screen reader and the scripts; they aren't drawn. */
+class ThemeButton : public juce::TextButton
+{
+public:
+    using juce::TextButton::TextButton;
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), over, down);
+        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (14.0f, 14.0f);
+        g.setColour (findColour (textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
+        g.drawEllipse (r.reduced (0.9f), 1.8f);
+        juce::Path half;
+        half.addPieSegment (r.reduced (0.9f), isPlain() ? 0.0f : juce::MathConstants<float>::pi,
+                            isPlain() ? juce::MathConstants<float>::pi : juce::MathConstants<float>::twoPi, 0.0f);
+        g.fillPath (half);
     }
 };
 

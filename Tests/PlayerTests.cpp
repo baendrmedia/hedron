@@ -146,7 +146,7 @@ TimelineMarker region (double a, double b, const juce::String& name)
 
 OutputLayout layoutNamed (const juce::String& start)
 {
-    for (const auto& l : defaultLayouts()) if (l.name.startsWith (start)) return l;
+    for (const auto& l : exampleLayouts()) if (l.name.startsWith (start)) return l;
     return {};
 }
 

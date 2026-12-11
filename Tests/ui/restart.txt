@@ -1,5 +1,6 @@
 # Two starts. This one: the setup steps to the end, a set saved, a place picked. The second (restart.2.txt): no
 # setup steps again, the set is back, the place too, the panels open or folded as they were left, and the keys work at once.
+places examples
 click "Next"
 click "Play at Laptop"
 click "Next"

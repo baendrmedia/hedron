@@ -459,14 +459,16 @@ OutputLayout AppSession::layout()
 {
     const auto all = layouts();
     const int i = layoutIndex();
-    return juce::isPositiveAndBelow (i, (int) all.size()) ? all[(size_t) i] : OutputLayout { "Laptop", {} };
+    return juce::isPositiveAndBelow (i, (int) all.size()) ? all[(size_t) i] : OutputLayout { "Home", {} };
 }
 
 bool AppSession::placeChosen()
 {
+    const auto all = layouts();
+    if (all.size() == 1) return true;   // there's only one place to be (a new user's Home)
     const auto name = settings.layoutName();
     if (name.isEmpty()) return false;
-    for (const auto& l : layouts()) if (l.name == name) return true;
+    for (const auto& l : all) if (l.name == name) return true;
     return false;
 }
 

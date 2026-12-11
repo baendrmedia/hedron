@@ -1576,6 +1576,8 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
         o->setProperty ("behindDrums", f.behindDrums);
         if (f.role != FixtureRole::Auto) o->setProperty ("role", roleName (f.role));
         if (f.curve != DimmerCurve::Linear) o->setProperty ("curve", curveName (f.curve));
+        if (f.depth >= 0.0f) o->setProperty ("depth", f.depth);
+        if (f.aimedAt) o->setProperty ("aimedAt", juce::Array<juce::var> { f.aimX, f.aimHeight, f.aimDepth });
         if (! f.cal.isDefault())
         {
             auto c = std::make_unique<juce::DynamicObject>();
@@ -1804,6 +1806,8 @@ juce::var Show::toVar() const
         o->setProperty ("drumSize", visual.drumSize);
         if (visual.kickLogo.isNotEmpty()) o->setProperty ("kickLogo", visual.kickLogo);
         if (visual.drumLeftHanded) o->setProperty ("drumLeftHanded", true);
+        if (visual.stageWidth != 8.0f) o->setProperty ("stageWidth", visual.stageWidth);
+        if (! visual.showBand) o->setProperty ("showBand", false);
         root->setProperty ("visual", o.release());
     }
     {
@@ -1940,6 +1944,14 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
             fx.behindDrums = getOr (f, "behindDrums", false);
             fx.role = roleFromName (getOr<juce::String> (f, "role", "auto"));
             fx.curve = curveFromName (getOr<juce::String> (f, "curve", "linear"));   // missing: linear, as before curves
+            fx.depth = juce::jlimit (-1.0f, 1.6f, getOr (f, "depth", -1.0f));
+            if (const auto* spot = f.getProperty ("aimedAt", {}).getArray(); spot != nullptr && spot->size() == 3)
+            {
+                fx.aimedAt = true;
+                fx.aimX      = juce::jlimit (-2.0f, 3.0f, (float) (*spot)[0]);
+                fx.aimHeight = juce::jlimit (-1.0f, 8.0f, (float) (*spot)[1]);
+                fx.aimDepth  = juce::jlimit (-0.5f, 4.0f, (float) (*spot)[2]);
+            }
             auto cv = f.getProperty ("calibration", {});
             if (cv.isObject())
             {
@@ -2098,6 +2110,8 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
         vs.drumSize    = juce::jlimit (0.3f, 2.5f, getOr (v, "drumSize", vs.drumSize));
         vs.kickLogo    = v.getProperty ("kickLogo", {}).toString();
         vs.drumLeftHanded = (bool) v.getProperty ("drumLeftHanded", false);
+        vs.stageWidth  = juce::jlimit (3.0f, 20.0f, getOr (v, "stageWidth", vs.stageWidth));
+        vs.showBand    = getOr (v, "showBand", vs.showBand);
     }
 
     auto m = root.getProperty ("midiIn", {});

@@ -216,6 +216,13 @@ const char* roleWord (Role r)
 
 std::vector<OutputLayout> defaultLayouts()
 {
+    OutputLayout home { "Home", {} };
+    for (auto& o : home.outputs) o = { TrackOutput { 0, false, 1.0f } };   // the original song too
+    return { home };
+}
+
+std::vector<OutputLayout> exampleLayouts()
+{
     auto mono = [] (int ch) { return TrackOutput { ch, true, 1.0f }; };
     auto stereo = [] (int ch) { return TrackOutput { ch, false, 1.0f }; };
     std::vector<OutputLayout> out;

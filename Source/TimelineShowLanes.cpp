@@ -4,6 +4,7 @@
 // are in AppLogic (the Changes sheet uses the same ones).
 
 #include "TimelinePage.h"
+#include "AudioSpectrum.h"
 #include "HostText.h"
 #include "AppHost.h"
 #include "AudioOverview.h"
@@ -492,7 +493,7 @@ int TimelineView::wordAt (juce::Point<float> p) const
 
 int TimelineView::midiLaneAt (float y) const
 {
-    if (! showMode || y < midiTop()) return -1;
+    if (! onShowLanes (y) || y < (float) midiTop()) return -1;
     const int i = (int) std::floor ((y - midiTop()) / midiLaneHeight);
     return juce::isPositiveAndBelow (i, (int) midiLanes.size()) ? i : -1;
 }
@@ -554,7 +555,7 @@ juce::Point<int> TimelineView::midiLanePoint (int lane, double t) const
 {
     if (lane == kPartsLane) return { juce::roundToInt (timeToX (t)) + 2, (rulerHeight + partsBottom()) / 2 };
     if (const int k = lane - (int) midiLanes.size() - 2; k >= 0)
-        return { juce::roundToInt (timeToX (t)) + 2, audioTop() + k * audioLaneHeight + audioLaneHeight / 2 };
+        return { juce::roundToInt (timeToX (t)) + 2, audioTop() + k * audioHeight + audioHeight / 2 };
     return { juce::roundToInt (timeToX (t)) + 2, midiTop() + lane * midiLaneHeight + 3 + midiRowHeight / 2 };
 }
 
@@ -594,6 +595,9 @@ juce::String TimelineView::midiLaneText (int lane, int what) const
 void TimelineView::paintMidiLanes (juce::Graphics& g, double t0, double t1)
 {
     juce::ignoreUnused (t0, t1);
+    // (scrolled up, they go under the ruler and the parts)
+    juce::Graphics::ScopedSaveState lanesOnly (g);
+    g.reduceClipRegion (0, partsBottom(), getWidth(), std::max (0, getHeight() - partsBottom()));
     const int w = getWidth(), top = midiTop(), n = (int) midiLanes.size();
     const auto font = markFont();
     const bool moving = gesture == Gesture::MidiMove && dragged && std::abs (midiMoveDt) > 1.0e-9;
@@ -860,6 +864,20 @@ juce::String TimelineView::countTooltip (juce::Point<float> p) const
 void TimelineView::midiMouseDown (const juce::MouseEvent& e)
 {
     gesture = Gesture::None;
+    if (const int edge = audioEdgeAt (e.position); edge >= 0 && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu())
+    {
+        // an audio lane's bottom edge, in the column of names: all of them taller or shorter (a double-click: as made)
+        if (e.getNumberOfClicks() > 1)
+        {
+            setAudioHeight (defaultAudioHeight);
+            if (onAudioHeightChanged) onAudioHeightChanged();
+            return;
+        }
+        heightDragLane = edge;
+        heightDragFrom = audioHeight;
+        gesture = Gesture::AudioHeight;
+        return;
+    }
     if (e.position.x < labelWidth) return;
     selection.clear();
     partSelection.clear();
@@ -1060,7 +1078,7 @@ void TimelineView::midiMouseDrag (const juce::MouseEvent& e)
         {
             if (! dragged) break;
             marquee = juce::Rectangle<float> (downPos, e.position)
-                          .getIntersection ({ (float) labelWidth, (float) midiTop(), (float) (getWidth() - labelWidth), (float) midiBandHeight() });
+                          .getIntersection ({ (float) labelWidth, (float) partsBottom(), (float) (getWidth() - labelWidth), (float) (midiBandHeight() - showScroll) });
             midiSelection = midiSelectionAtDown;
             countSelection = countSelectionAtDown;
             saySelection = saySelectionAtDown;
@@ -1068,8 +1086,8 @@ void TimelineView::midiMouseDrag (const juce::MouseEvent& e)
             const double a = xToTime (marquee.getX()), b = xToTime (marquee.getRight());
             for (int k = 0; k < (int) audioLanes.size(); ++k)
             {
-                const float y0 = (float) (audioTop() + k * audioLaneHeight);
-                if (marquee.getBottom() < y0 || marquee.getY() > y0 + audioLaneHeight) continue;
+                const float y0 = (float) (audioTop() + k * audioHeight);
+                if (marquee.getBottom() < y0 || marquee.getY() > y0 + audioHeight) continue;
                 const auto& lane = audioLanes[(size_t) k];
                 for (const auto& c : lane.clips)
                     if (c.clip.position + c.clip.length > a && c.clip.position < b)
@@ -1463,6 +1481,7 @@ void TimelineView::openSayEditor (int index, double t)
 TimelineView::~TimelineView()
 {
     if (overviewsHeard) AudioOverviews::instance().removeChangeListener (this);
+    if (spectraHeard) AudioSpectra::instance().removeChangeListener (this);
 }
 
 void TimelineView::setAudioLanes (std::vector<AudioLane> l)
@@ -1486,8 +1505,8 @@ void TimelineView::setAudioLanes (std::vector<AudioLane> l)
 
 int TimelineView::audioLaneAt (float y) const
 {
-    if (! showMode || y < audioTop()) return -1;
-    const int k = (int) std::floor ((y - audioTop()) / audioLaneHeight);
+    if (! onShowLanes (y) || y < (float) audioTop()) return -1;
+    const int k = (int) std::floor ((y - audioTop()) / audioHeight);
     return juce::isPositiveAndBelow (k, (int) audioLanes.size()) ? k : -1;
 }
 
@@ -1509,14 +1528,16 @@ void TimelineView::paintAudioLanes (juce::Graphics& g)
     const bool moving = gesture == Gesture::MidiMove && dragged && std::abs (midiMoveDt) > 1.0e-9;
     const float shift = (float) (midiMoveDt * pxPerSec);
     auto& overviews = AudioOverviews::instance();
+    spectrumUsed.clear();
     for (int k = 0; k < (int) audioLanes.size(); ++k)
     {
         const auto& lane = audioLanes[(size_t) k];
-        const int y0 = audioTop() + k * audioLaneHeight;
+        const int y0 = audioTop() + k * audioHeight;
+        if (y0 + audioHeight < partsBottom() || y0 > getHeight()) continue;
         if ((n + 2 + k) % 2 == 1)
         {
             g.setColour (colours::panelHi.withAlpha (0.35f));
-            g.fillRect (labelWidth, y0, w - labelWidth, audioLaneHeight);
+            g.fillRect (labelWidth, y0, w - labelWidth, audioHeight);
         }
         g.setColour (laneLine (k == 0 ? 0.9f : 0.5f));
         g.drawHorizontalLine (y0, 0.0f, (float) w);
@@ -1525,29 +1546,49 @@ void TimelineView::paintAudioLanes (juce::Graphics& g)
         g.drawText (lane.name, 10, y0 + 1, labelWidth - 16, 15, juce::Justification::centredLeft, true);
         g.setFont (fonts::mono (11.0f));
         g.setColour (colours::dim);
-        if (! lane.role.equalsIgnoreCase (lane.name)) g.drawText (lane.role, 10, y0 + 15, labelWidth - 16, 13, juce::Justification::centredLeft, true);
+        if (! lane.role.equalsIgnoreCase (lane.name) && audioHeight >= 28) g.drawText (lane.role, 10, y0 + 15, labelWidth - 16, 13, juce::Justification::centredLeft, true);
 
         juce::Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (labelWidth, y0 + 1, w - labelWidth, audioLaneHeight - 1);
+        g.reduceClipRegion (labelWidth, y0 + 1, w - labelWidth, audioHeight - 1);
         auto drawClip = [&] (const AudioLane::Clip& c, float dx, float alpha, bool picked, bool ghost)
         {
             const float x0 = timeToX (c.clip.position) + dx, x1 = std::max (x0 + 3.0f, timeToX (c.clip.position + c.clip.length) + dx);
             if (x1 < (float) labelWidth || x0 > (float) w) return;
-            const auto r = juce::Rectangle<float> (x0, (float) y0 + 2.0f, x1 - x0, (float) audioLaneHeight - 4.0f);
+            const auto r = juce::Rectangle<float> (x0, (float) y0 + 2.0f, x1 - x0, (float) audioHeight - 4.0f);
             g.setColour (showInk (2).withAlpha ((ghost ? 0.06f : 0.12f) * alpha));
             g.fillRect (r);
             // the waveform: the loudest sample under every pixel, from the middle up and down
-            if (auto ov = overviews.get (c.file); ov != nullptr && ! ghost)
+            const auto sound = r.withTrimmedTop (12.0f);   // (under the name, which stays on top)
+            if (spectrogram && ! ghost)
+            {
+                const int from = (int) std::floor (std::max (x0, (float) labelWidth)), to = (int) std::ceil (std::min (x1, (float) w));
+                const double perPixel = c.clip.rate / pxPerSec;
+                if (const auto* img = spectrumImage (c.file, c.clip.offset + (xToTime ((float) from - dx) - c.clip.position) * c.clip.rate, perPixel, to - from, c.clip.loop))
+                {
+                    juce::Graphics::ScopedSaveState clip (g);
+                    g.reduceClipRegion (sound.toNearestInt());
+                    g.setOpacity (alpha);
+                    g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+                    g.drawImage (*img, juce::Rectangle<float> ((float) from, sound.getY(), (float) (to - from), sound.getHeight()));
+                    g.setOpacity (1.0f);
+                }
+                else if (AudioSpectra::instance().busy())   // (still being made)
+                {
+                    g.setColour (showInk (2).withAlpha (alpha));
+                    g.setFont (fonts::mono (11.0f));
+                    g.drawText ("...", juce::Rectangle<float> ((float) from + 4.0f, sound.getY(), 40.0f, sound.getHeight()), juce::Justification::centredLeft);
+                }
+            }
+            else if (auto ov = overviews.get (c.file); ov != nullptr && ! ghost)
             {
                 g.setColour (showInk (1).withAlpha (0.8f * alpha));
-                const auto wave = r.withTrimmedTop (12.0f);   // (under the name, which stays on top)
-                const float mid = wave.getCentreY(), half = wave.getHeight() * 0.5f - 0.5f;
+                const float mid = sound.getCentreY(), half = sound.getHeight() * 0.5f - 0.5f;
                 const float from = std::max (x0, (float) labelWidth), to = std::min (x1, (float) w);
                 for (float px = std::floor (from); px < to; px += 1.0f)
                 {
                     const double ta = xToTime (px - dx), tb = xToTime (px + 1.0f - dx);
                     const double fa = c.clip.offset + (ta - c.clip.position) * c.clip.rate, fb = c.clip.offset + (tb - c.clip.position) * c.clip.rate;
-                    const float pk = ov->peakBetween (fa, fb);
+                    const float pk = ov->peakBetween (fa, fb, c.clip.loop);
                     if (pk <= 0.002f) continue;
                     const float hgt = std::max (1.0f, std::sqrt (pk) * half);   // (square root: quiet passages still show)
                     g.fillRect (px, mid - hgt, 1.0f, hgt * 2.0f);
@@ -1573,6 +1614,85 @@ void TimelineView::paintAudioLanes (juce::Graphics& g)
             if (moving && picked) drawClip (c, shift, 1.0f, false, true);
         }
     }
+    // the pictures of what went out of view go
+    std::erase_if (spectrumImages, [this] (const auto& i) { return spectrumUsed.count (i.first) == 0; });
+}
+
+void TimelineView::setAudioHeight (int h)
+{
+    h = juce::jlimit (minAudioHeight, maxAudioHeight, h);
+    if (h == audioHeight) return;
+    // the lanes scrolled out at the top stay as far out
+    const int before = audioHeight;
+    if (const int into = showScroll - showLaneCount() * midiLaneHeight; into > 0 && gesture != Gesture::AudioHeight) showScroll += into * (h - before) / before;
+    audioHeight = h;
+    clampScroll();
+    repaint();
+}
+
+int TimelineView::audioEdgeAt (juce::Point<float> p) const
+{
+    if (! onShowLanes (p.y) || p.x >= (float) labelWidth) return -1;
+    for (int k = 0; k < (int) audioLanes.size(); ++k)
+        if (std::abs (p.y - (float) (audioTop() + (k + 1) * audioHeight)) <= 4.0f) return k;
+    return -1;
+}
+
+void TimelineView::setSpectrogram (bool on)
+{
+    if (on == spectrogram) return;
+    spectrogram = on;
+    if (on && ! spectraHeard)
+    {
+        AudioSpectra::instance().addChangeListener (this);   // (they're made in the background)
+        spectraHeard = true;
+    }
+    spectrumImages.clear();
+    repaint();
+}
+
+namespace
+{
+    /** A spectrogram's colours: from the lane's dark over a dim red-brown and the amber to nearly white, every step
+        lighter than the one before (so it reads without the colours too). */
+    juce::PixelARGB spectrumInk (int level)
+    {
+        static const auto table = []
+        {
+            juce::ColourGradient ramp;
+            ramp.addColour (0.0, juce::Colour (0x00000000));
+            ramp.addColour (0.18, juce::Colour (0x803a1605));
+            ramp.addColour (0.45, juce::Colour (0xff8a3a08));
+            ramp.addColour (0.70, juce::Colour (0xffff9a10));
+            ramp.addColour (0.88, juce::Colour (0xffffd777));
+            ramp.addColour (1.0, juce::Colour (0xfffffaf0));
+            std::array<juce::PixelARGB, 256> t;
+            for (int i = 0; i < 256; ++i) t[(size_t) i] = ramp.getColourAtPosition (i / 255.0).getPixelARGB();
+            return t;
+        }();
+        return table[(size_t) juce::jlimit (0, 255, level)];
+    }
+}
+
+const juce::Image* TimelineView::spectrumImage (const juce::File& file, double fileFrom, double filePerPixel, int width, bool looped)
+{
+    if (width <= 0) return nullptr;
+    const auto key = file.getFullPathName() + "|" + juce::String (fileFrom, 4) + "|" + juce::String (filePerPixel, 7) + "|" + juce::String (width) + (looped ? "|loop" : "");
+    spectrumUsed.insert (key);
+    if (auto it = spectrumImages.find (key); it != spectrumImages.end()) return &it->second;
+    const auto spectrum = AudioSpectra::instance().get (file);
+    if (spectrum == nullptr) return nullptr;
+    juce::Image img (juce::Image::ARGB, width, AudioSpectrum::bands, true, juce::SoftwareImageType());
+    {
+        juce::Image::BitmapData px (img, juce::Image::BitmapData::writeOnly);
+        for (int x = 0; x < width; ++x)
+        {
+            const double a = fileFrom + x * filePerPixel, b = a + filePerPixel;
+            for (int band = 0; band < AudioSpectrum::bands; ++band)
+                *reinterpret_cast<juce::PixelARGB*> (px.getPixelPointer (x, AudioSpectrum::bands - 1 - band)) = spectrumInk (spectrum->loudestBetween (a, b, band, looped));
+        }
+    }
+    return &(spectrumImages[key] = img);
 }
 
 juce::String TimelineView::audioTooltip (juce::Point<float> p) const
@@ -1581,7 +1701,7 @@ juce::String TimelineView::audioTooltip (juce::Point<float> p) const
     const int ci = clipAt (p, lane);
     if (lane < 0) return {};
     const auto& l = audioLanes[(size_t) lane];
-    if (p.x < labelWidth) return l.name + " (" + l.role + "). Drag a clip to move it on the grid (Alt: freely), right-click it for its menu.";
+    if (p.x < labelWidth) return l.name + " (" + l.role + "). Drag a clip to move it on the grid (Alt: freely), right-click it for its menu.\nTaller or shorter: Alt + scroll, or drag a lane's bottom edge here.";
     if (ci < 0) return l.name + ": no clip here.";
     const auto& c = l.clips[(size_t) ci];
     juce::String t = c.label + "  (" + c.file.getFileName() + ")\nFrom bar " + barBeatText (data.grid, c.clip.position) + ", " + app::timeText (c.clip.length) + " long";

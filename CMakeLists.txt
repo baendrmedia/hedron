@@ -61,6 +61,7 @@ target_sources(Hedron PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/Visualizer.cpp
+    Source/Stage3D.cpp
     Source/ShowPage.cpp
     Source/SongPanel.cpp
     Source/FlashBar.cpp
@@ -95,6 +96,7 @@ target_sources(Hedron PRIVATE
     Source/LineUp.cpp
     Source/SongLevels.cpp
     Source/AudioOverview.cpp
+    Source/AudioSpectrum.cpp
     Source/AppAudio.cpp
     Source/AppSession.cpp
     Source/AppSheets.cpp
@@ -111,6 +113,15 @@ target_sources(Hedron PRIVATE
 if(APPLE)
     target_sources(Hedron PRIVATE Source/ChartOcrMac.mm)
     target_link_libraries(Hedron PRIVATE "-framework Vision" "-framework ImageIO")
+endif()
+
+# the 3D stage view's drawing: Metal on the Mac, none yet elsewhere (the stage view is then 2D only)
+if(APPLE)
+    target_sources(Hedron PRIVATE Source/StageRendererMac.mm)
+    set_source_files_properties(Source/StageRendererMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(Hedron PRIVATE "-framework Metal")
+else()
+    target_sources(Hedron PRIVATE Source/StageRendererNone.cpp)
 endif()
 
 # CI passes the GitHub run number, so every build knows which one it is (for the updater)
@@ -199,6 +210,8 @@ endif()
 juce_add_binary_data(HedronFonts SOURCES
     Resources/fonts/VT323-Regular.ttf
     Resources/fonts/ShareTechMono-Regular.ttf
+    Resources/fonts/FiraSans-Regular.ttf
+    Resources/fonts/FiraSans-Bold.ttf
     "docs/Hedron manual.md"
     Resources/fixture-library.zip
     examples/band-show.hedron
@@ -238,6 +251,7 @@ target_sources(HedronTests PRIVATE
     Tests/MixerTests.cpp
     Tests/RigTests.cpp
     Tests/LookPreviewTests.cpp
+    Tests/Stage3DTests.cpp
     Tests/SectionTests.cpp
     Source/Mixer.cpp
     Source/ChartOcr.cpp
@@ -247,6 +261,7 @@ target_sources(HedronTests PRIVATE
     Source/LineUp.cpp
     Source/SongLevels.cpp
     Source/AudioOverview.cpp
+    Source/AudioSpectrum.cpp
     Source/AppControl.cpp
     Source/AppSet.cpp
     Source/AppSetIO.cpp
@@ -264,6 +279,7 @@ target_sources(HedronTests PRIVATE
     Source/SongSections.cpp
     Source/AutoLook.cpp
     Source/LookPreview.cpp
+    Source/Stage3D.cpp
     Source/Model.cpp
     Source/RigLooks.cpp
     Source/Engine.cpp

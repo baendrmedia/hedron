@@ -1,4 +1,5 @@
 #include "SongLevels.h"
+#include "AudioOverview.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <algorithm>
 #include <array>
@@ -97,7 +98,9 @@ std::vector<double> clipBlocks (const ShowSet& set, const AudioClip& c, juce::Au
     const double fs = reader->sampleRate;
     const int channels = juce::jlimit (1, 2, (int) reader->numChannels);
     const auto start = (juce::int64) std::max (0.0, c.offset * fs);
-    const auto length = std::min ((juce::int64) (c.length * c.rate * fs), reader->lengthInSamples - start);
+    // (a looped clip plays on from its file's start)
+    const auto played = (juce::int64) (c.length * c.rate * fs);
+    const auto length = c.loop ? played : std::min (played, reader->lengthInSamples - start);
     if (length <= 0) return blocks;
     std::array<Biquad, 2> shelf, hp;
     for (int ch = 0; ch < 2; ++ch) kWeighting (fs, shelf[(size_t) ch], hp[(size_t) ch]);
@@ -106,7 +109,7 @@ std::vector<double> clipBlocks (const ShowSet& set, const AudioClip& c, juce::Au
     const double g2 = (double) c.gain * (double) c.gain;
     for (juce::int64 pos = 0; pos + block <= length; pos += block)
     {
-        reader->read (&buf, 0, block, start + pos, true, channels > 1);
+        readLooped (*reader, buf, block, start + pos, c.loop);
         double sum = 0.0;
         for (int ch = 0; ch < channels; ++ch)
         {

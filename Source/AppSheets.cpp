@@ -1098,7 +1098,7 @@ public:
                                                       : "goes to " + route, juce::dontSendNotification);
             row->note.setColour (juce::Label::textColourId, asGuessed ? adviceColour() : colours::dim);
             row->note.setTooltip (t.role == Role::Original ? "The original song: the song as recorded, to program the lights to and play along at home. "
-                                                             "The places for rehearsals and concerts don't play it; the Laptop place does." : juce::String());
+                                                             "At a place where the band plays it itself, switch it off: Edit... under the place, Original song goes to: Off." : juce::String());
         }
     }
 

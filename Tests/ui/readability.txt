@@ -1,0 +1,139 @@
+# Easier to read: the theme button in the header and View > Theme, the first start's question (theme picker), the
+# manual's text size and the app's on the Help tab, and the Timeline's audio tracks: taller, shorter, as a spectrogram.
+# And a new user's one place, Home.
+click "Close setup"
+expect places = Home
+expect place = Home
+demo
+expect place = Home
+expect track "Click" goes = Outputs 1/2
+expect track "Backing track" goes = Outputs 1/2
+
+# the first start asks which look (here by the script); a click tries it on, Start keeps it
+expect theme contains Terminal
+snapshot readability-set-terminal
+theme picker
+expect visible "Plain theme" = yes
+snapshot readability-picker-terminal
+click "Plain theme"
+wait 800
+expect theme contains Plain
+expect visible "Plain theme" = yes
+snapshot readability-picker-plain
+click "Start"
+wait 500
+expect visible "Plain theme" = no
+expect theme = Plain
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect sheet = none
+snapshot readability-set-plain
+
+# the header's button, on every tab, and the View menu; what the app does still works after it
+click "F2 SHOW"
+expect visible "Theme" = yes
+snapshot readability-show-plain
+click "Theme"
+wait 800
+expect theme = Terminal
+expect tab = F2 SHOW
+appmenu View > Theme > Plain
+wait 800
+expect theme = Plain
+appmenu Set > Gig check...
+expect sheet contains GIG CHECK
+key "escape"
+click "F4 LIGHTS"
+snapshot readability-lights-plain
+click "Layout"
+snapshot readability-layout-plain
+click "Calibrate"
+snapshot readability-calibrate-plain
+click "MIDI"
+snapshot readability-midi-plain
+click "Patch"
+click "F5 MIXER"
+snapshot readability-mixer-plain
+
+# Help: the manual's text, then everything
+click "F6 HELP"
+expect text "Manual's text size" = 100 %
+# (a wide window: the manual's lines stay short)
+window 1700x980
+snapshot readability-help-wide
+click "Light manual page"
+wait 400
+snapshot readability-help-light
+click "Dark manual page"
+window 1320x852
+click "Bigger manual text"
+click "Bigger manual text"
+expect text "Manual's text size" = 130 %
+snapshot readability-help-130
+click "Bigger manual text"
+click "Bigger manual text"
+click "Bigger manual text"
+expect text "Manual's text size" = 200 %
+expect enabled "Bigger manual text" = no
+snapshot readability-help-200
+click "Smaller manual text"
+expect text "Manual's text size" = 175 %
+expect text "Whole app's size" = 100 %
+click "Smaller app"
+wait 800
+expect ui size = 90 %
+expect text "Whole app's size" = 90 %
+# (back by the menu: a scripted click at 90 % lands beside the button)
+appmenu View > UI size > 100 %
+wait 800
+expect ui size = 100 %
+click "Terminal theme"
+wait 800
+expect theme = Terminal
+expect tab = F6 HELP
+expect text "Manual's text size" = 175 %
+click "Light manual page"
+snapshot readability-help-terminal-light
+click "Dark manual page"
+snapshot readability-help-terminal
+
+# the Timeline's audio tracks: dragged taller by their edge, from the ruler's menu, and as a spectrogram
+music "$TMP/audio/Loud.wav" 120
+files $TMP/audio/Loud.wav
+click "F1 SET"
+appmenu File > New song from audio files...
+click "Add the song"
+key "page down"
+key "page down"
+key "page down"
+key "page down"
+key "page down"
+expect song = 6
+click "F3 TIMELINE"
+click "Show mode"
+key "f"
+expect audio height = 30
+mouse drag "Timeline" 100,224 to 100,264
+expect audio height = 70
+# a double-click on the edge: as it was; and back
+mouse dblclick "Timeline" 100,264
+expect audio height = 30
+mouse drag "Timeline" 100,224 to 100,264
+expect audio height = 70
+mouse rclick "Timeline" 500,8
+menu "Taller audio tracks (Alt + scroll)"
+expect audio height = 82
+expect spectrograms = 0
+select "How the sound is drawn" = Sound: spectrogram
+wait 2500
+expect spectrograms = 1
+snapshot readability-spectrogram
+mouse rclick "Timeline" 500,8
+menu "The sound as a spectrogram"
+wait 300
+expect spectrograms = 0
+snapshot readability-waveform
+# made again in the other theme: as they were
+click "Theme"
+wait 1000
+expect audio height = 82
+snapshot readability-timeline-plain

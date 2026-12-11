@@ -38,7 +38,7 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
     styleHeading (moveTitle, "Moving head");
     for (auto* l : { &title, &testTitle, &colourTitle, &moveTitle }) content.addAndMakeVisible (*l);
 
-    selectionLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    selectionLabel.setFont (fonts::mono (13.0f));
     content.addAndMakeVisible (selectionLabel);
 
     testToggle.setTooltip ("While on, the selected lights show the test colour or position, over whatever is playing.");
@@ -407,7 +407,7 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
                   "from the manual (only for the stage view). Use the alignment steps above for where the heads point. Limits keep a head from pointing "
                   "somewhere it shouldn't. Invert and limits change what's sent to the head; range and centres only "
                   "change the stage view. Fine steps: hold Shift while dragging a slider, or click it and use the arrow keys.", juce::dontSendNotification);
-    hint.setFont (juce::FontOptions (11.0f));
+    hint.setFont (fonts::mono (11.0f));
     hint.setColour (juce::Label::textColourId, colours::dim);
     hint.setJustificationType (juce::Justification::topLeft);
     content.addAndMakeVisible (hint);
@@ -1066,7 +1066,7 @@ void CalibratePage::rebuildTrimRows()
         row->role = k.role;
         styleSectionLabel (row->label, trimRoleLabel (k.role));
         row->lights.setText (k.lights.joinIntoString (", "), juce::dontSendNotification);
-        row->lights.setFont (juce::FontOptions (11.0f));
+        row->lights.setFont (fonts::mono (11.0f));
         row->lights.setColour (juce::Label::textColourId, colours::dim);
         row->lights.setMinimumHorizontalScale (0.7f);
         barSlider (row->slider, 0.0, kMaxTrim * 100.0, 1.0);
@@ -1162,7 +1162,7 @@ void CalibratePage::rebuildPositionRows()
         auto* row = posRows.add (new PosRow());
         row->name = info.names[i];
         row->label.setText (row->name, juce::dontSendNotification);
-        row->label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        row->label.setFont (fonts::mono (13.0f));
         row->label.setColour (juce::Label::textColourId, row->name == aimingAt ? colours::accent : colours::text);
         row->label.setEditable (false, true);   // double-click: rename
         row->label.setTooltip ("Double-click to rename it (the looks and pads that use it follow).");

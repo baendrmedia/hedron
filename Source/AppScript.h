@@ -59,6 +59,8 @@ namespace sl::app
                                           the look that's on); "expect flash <n> lights = ..." asks them back
         slider "<slider>" = <value>       a slider (found by its title: "Front brightness") set, as a drag would
         wait <milliseconds>
+        theme picker                      the very first start's question (which look?); a script starts without it
+        places examples                   three places (Rehearsal X32, Concert, Laptop) instead of a new user's Home
         expect <what> <is> <value>        is: = != contains lacks < > ~ (about, within 0.3). Tried for 2 s.
         snapshot <name>                   <name>.png next to the log (and one per other window that's up)
     What `expect` can ask is listed in AppScript.cpp (query: set file, copying, saved as, clip files, tab, tabs (by their F keys:

@@ -127,7 +127,7 @@ public:
     /** The smallest window (inside its title bar): what the Set tab and the header need at 100 %. */
     static constexpr int minWidth = 1180, minHeight = 660 + TransportBar::height + 30;
     /** View > UI size: everything bigger or smaller (Desktop::setGlobalScaleFactor), kept in the app's settings. */
-    static constexpr int uiSizes[] = { 90, 100, 115, 130 };
+    static constexpr int uiSizes[] = { 90, 100, 115, 130, 150 };
 
     MainWindow (AppSession& s, juce::AudioProcessorEditor& editor)
         : juce::DocumentWindow ("Hedron", colours::bg, juce::DocumentWindow::allButtons), session (s), shell (s, editor)
@@ -269,8 +269,12 @@ public:
             menu.addSeparator();
             juce::PopupMenu sizes;
             for (const int pc : uiSizes)
-                sizes.addItem (cmdUiSize + pc, juce::String (pc) + " %", true, pc == uiSize());
+                sizes.addItem (cmdUiSize + pc, juce::String (pc) + " %", uiSizeFits (pc), pc == uiSize());
             menu.addSubMenu ("UI size", sizes);
+            juce::PopupMenu themes;
+            for (auto t : { sl::ui::Theme::Terminal, sl::ui::Theme::Plain })
+                themes.addItem (t == sl::ui::Theme::Plain ? cmdPlain : cmdTerminal, sl::ui::themeName (t), true, t == sl::ui::themeRef());
+            menu.addSubMenu ("Theme", themes, ! session.stageUp);
             addItem (menu, cmdFullScreen, fullScreenNow() ? "Exit Full Screen" : "Enter Full Screen");
         }
         return menu;
@@ -323,6 +327,7 @@ public:
             case 50: showAbout(); break;
             case cmdStage: if (onStageKey) onStageKey(); break;
             case cmdFullScreen: toggleFullScreen(); break;
+            case cmdTerminal: case cmdPlain: if (onTheme && ! session.stageUp) onTheme (id == cmdPlain ? sl::ui::Theme::Plain : sl::ui::Theme::Terminal); break;
             default:
                 if (id > cmdTab && id <= cmdTab + 9) { if (onTab && ! session.stageUp) onTab (id - cmdTab - 1); }
                 else if (id > cmdUiSize && id <= cmdUiSize + 200) setUiSize (id - cmdUiSize);
@@ -341,6 +346,7 @@ public:
     std::function<void (bool)> setStageFullScreen;
     std::function<juce::StringArray()> tabNames;     // the View menu's tabs ("Set", "Show"...)
     std::function<void (int)> onTab;                 // a tab by its place (0: Set)
+    std::function<void (sl::ui::Theme)> onTheme;     // View > Theme
     std::function<void()> onStageKey;                // Stage mode up or away, as F12
 
     void showAbout()
@@ -385,6 +391,22 @@ public:
 
     /** View > UI size, in percent (100: as made). */
     int uiSize() const { return juce::roundToInt (juce::Desktop::getInstance().getGlobalScaleFactor() * 100.0f); }
+    /** Is the window's layout still as wide as it needs at that size on this screen? (Up to 130 % always, as ever.) */
+    bool uiSizeFits (int percent) const
+    {
+        if (percent <= 130) return true;
+        const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds());
+        if (d == nullptr) return false;
+        const auto area = d->userArea.toFloat() * (juce::Desktop::getInstance().getGlobalScaleFactor() * 100.0f / (float) percent);
+        return area.getWidth() >= (float) minWidth && area.getHeight() >= (float) minHeight;
+    }
+    /** The next smaller (-1) or bigger (+1) size. */
+    void stepUiSize (int by)
+    {
+        const auto at = std::find (std::begin (uiSizes), std::end (uiSizes), uiSize());
+        const int i = at != std::end (uiSizes) ? (int) (at - std::begin (uiSizes)) + by : 1;
+        if (i >= 0 && i < (int) std::size (uiSizes) && uiSizeFits (uiSizes[i])) setUiSize (uiSizes[i]);
+    }
     void setUiSize (int percent)
     {
         if (std::find (std::begin (uiSizes), std::end (uiSizes), percent) == std::end (uiSizes) || percent == uiSize()) return;
@@ -417,7 +439,7 @@ private:
     // The menus' keys: the Mac shows a command's key next to it (from an ApplicationCommandManager, its only
     // way), Windows the text each item carries. The keys themselves are the window's (AppSession::keyPressed, the
     // editor's keyPressed); the Mac's menu only answers the ones nothing in the window took.
-    enum { cmdSettings = 60, cmdStage = 61, cmdFullScreen = 62, cmdTab = 70, cmdUiSize = 1000 };
+    enum { cmdSettings = 60, cmdStage = 61, cmdFullScreen = 62, cmdTerminal = 63, cmdPlain = 64, cmdTab = 70, cmdUiSize = 1000 };
     juce::ApplicationCommandManager commands;
     std::map<int, juce::KeyPress> menuKeys;
 
@@ -606,6 +628,8 @@ public:
         hooks.rigRenamed = [this] (const juce::String& from, const juce::String& to) { session->placesRigRenamed (from, to); };
         hooks.placeRigMissing = [this] { return session->placeRigMissing(); };
         hooks.trimsHere = [this] (const sl::Trims& t) { session->setPlaceTrims (t); };
+        hooks.uiSize = [] { return juce::roundToInt (juce::Desktop::getInstance().getGlobalScaleFactor() * 100.0f); };
+        hooks.stepUiSize = [this] (int by) { if (window != nullptr) window->stepUiSize (by); };
         hooks.lightsDevice = [this] { return session->engine.lightsDevice(); };
         hooks.setLightsDevice = [this] (const juce::String& d) { session->engine.setLightsDevice (d); };
         // (the header's More button is gone: the light show's setup is the Lights tab. What it had saved goes.)
@@ -618,6 +642,9 @@ public:
         openFromCommandLine (getCommandLineParameterArray());
 
         // developer aid: HEDRON_APP_THEME=glass shows this run in the Glass theme without changing the saved choice
+        // (the very first start on this computer: asked which look, once the window is there)
+        const bool firstStart = ! sl::ui::themePicked() && ! session->settings.setupDone() && session->settings.recentSets().isEmpty()
+                             && session->settings.windowState().isEmpty();
         const auto themeWas = uiSettings().getValue ("theme");
         const bool glassRun = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_THEME", {}) == "glass";
         if (glassRun) uiSettings().setValue ("theme", "glass");
@@ -644,6 +671,7 @@ public:
             return names;
         };
         window->onTab = [tabsNow] (int i) { if (auto* tabs = tabsNow(); tabs != nullptr && i < tabs->getNumTabs()) tabs->setCurrentTabIndex (i); };
+        window->onTheme = [this] (sl::ui::Theme t) { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->setTheme (t); };
         window->onStageKey = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F12Key)); };
         window->toggleEditorFullScreen = [this] { if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->pressKey (juce::KeyPress (juce::KeyPress::F11Key)); };
         window->editorFullScreen = [this] { auto* e = dynamic_cast<HedronEditor*> (editor.get()); return e != nullptr && e->isFullScreen(); };
@@ -664,6 +692,13 @@ public:
             auto* tabs = setPage != nullptr ? setPage->findParentComponentOfClass<juce::TabbedComponent>() : nullptr;
             return tabs != nullptr && tabs->getCurrentTabName().containsIgnoreCase ("TIMELINE");
         };
+
+        // (not in a run that clicks through the app by itself: `theme picker` in a script shows it)
+        bool byItself = glassRun;
+        for (const auto* name : { "HEDRON_APP_SCRIPT", "HEDRON_APP_SNAPSHOTS", "HEDRON_APP_PLAYTEST", "HEDRON_APP_STRESS" })
+            byItself = byItself || juce::SystemStats::getEnvironmentVariable (name, {}).isNotEmpty();
+        if (firstStart && ! byItself)
+            if (auto* e = dynamic_cast<HedronEditor*> (editor.get())) e->showThemePicker();
 
         const auto shots = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SNAPSHOTS", {});
         if (shots.isNotEmpty()) juce::Timer::callAfterDelay (1500, [this, shots] { runSnapshots (juce::File (shots)); });

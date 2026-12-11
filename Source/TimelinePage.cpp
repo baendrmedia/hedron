@@ -173,6 +173,7 @@ void TimelineView::clampScroll()
     const int total = layoutRows().total;
     const int room = std::max (0, midiTop() - rowsTop());
     rowScroll = juce::jlimit (0, std::max (0, total - room), rowScroll);
+    showScroll = showMode ? juce::jlimit (0, std::max (0, midiBandHeight() - std::max (0, getHeight() - partsBottom())), showScroll) : 0;
 }
 
 const PartBlock* TimelineView::partAt (double t) const
@@ -795,7 +796,8 @@ void TimelineView::updateCursor (juce::Point<float> p, juce::ModifierKeys mods)
     else if (gesture == Gesture::PartMove || (! showMode && partBoundaryAt (p) >= 0)) cursor = juce::MouseCursor::LeftRightResizeCursor;
     else if (gesture == Gesture::MidiMove) cursor = juce::MouseCursor::DraggingHandCursor;
     else if (gesture == Gesture::CountResize) cursor = juce::MouseCursor::LeftRightResizeCursor;
-    else if (showMode && p.y >= midiTop() && p.x >= labelWidth)
+    else if (gesture == Gesture::AudioHeight || audioEdgeAt (p) >= 0) cursor = juce::MouseCursor::UpDownResizeCursor;
+    else if (onShowLanes (p.y) && p.x >= labelWidth)
     {
         int lane = -1;
         const int mark = midiMarkUnder (p, lane);
@@ -855,13 +857,13 @@ void TimelineView::mouseDown (const juce::MouseEvent& e)
         gesture = Gesture::Pan;
         panFrom = e.getPosition();
         panViewStart = viewStart;
-        panRowScroll = rowScroll;
+        panRowScroll = showMode ? showScroll : rowScroll;
         updateCursor (e.position, e.mods);
         return;
     }
 
     ++midiPending;   // a click on a lane waiting to open the change editor: not any more
-    if (showMode && e.position.y >= midiTop())
+    if (onShowLanes (e.position.y))
     {
         midiMouseDown (e);
         return;
@@ -1077,9 +1079,14 @@ void TimelineView::mouseDrag (const juce::MouseEvent& e)
 
     switch (gesture)
     {
+        case Gesture::AudioHeight:
+            // (the edge stays under the mouse: every lane above it grows as well)
+            setAudioHeight (heightDragFrom + juce::roundToInt ((e.position.y - downPos.y) / (float) (heightDragLane + 1)));
+            return;
+
         case Gesture::Pan:
             viewStart = panViewStart - (e.x - panFrom.x) / pxPerSec;
-            rowScroll = panRowScroll - (e.y - panFrom.y);
+            (showMode ? showScroll : rowScroll) = panRowScroll - (e.y - panFrom.y);
             clampScroll();
             if (follow && playing) { follow = false; if (onFollowChanged) onFollowChanged(); }
             break;
@@ -1264,6 +1271,7 @@ void TimelineView::mouseUp (const juce::MouseEvent& e)
     {
         case Gesture::Paint:   commit (plan ("paint " + padName), false); break;
         case Gesture::Erase:   if (! ghostRemove.empty()) { selection.clear(); commit (plan ("erase hits"), false); } break;
+        case Gesture::AudioHeight: if (onAudioHeightChanged) onAudioHeightChanged(); break;
         case Gesture::HitMenu: if (downHit >= 0) showHitMenu (downHit); break;
         case Gesture::DrawNew: commit (plan ("draw " + padName), true); break;
         case Gesture::Resize:  commit (plan ("hit length"), true); break;
@@ -2348,8 +2356,14 @@ void TimelineView::showRulerMenu()
     m.addItem (2, "Zoom in (Cmd/Ctrl + scroll, pinch)");
     m.addItem (3, "Zoom out");
     m.addSeparator();
-    m.addItem (4, "Taller rows (Alt + scroll)");
-    m.addItem (5, "Shorter rows");
+    // (Lights: the flash pads' rows; Show: the audio lanes)
+    m.addItem (4, showMode ? "Taller audio tracks (Alt + scroll)" : "Taller rows (Alt + scroll)", ! showMode || (! audioLanes.empty() && audioHeight < maxAudioHeight));
+    m.addItem (5, showMode ? "Shorter audio tracks" : "Shorter rows", ! showMode || (! audioLanes.empty() && audioHeight > minAudioHeight));
+    if (showMode)
+    {
+        m.addSeparator();
+        m.addItem (8, "The sound as a spectrogram", ! audioLanes.empty(), spectrogram);
+    }
     m.addSeparator();
     m.addItem (6, "Follow the playhead", true, follow);
     m.addSeparator();
@@ -2364,8 +2378,11 @@ void TimelineView::showRulerMenu()
             case 1: v.fitSong(); break;
             case 2: v.zoom (1.5); break;
             case 3: v.zoom (1.0 / 1.5); break;
-            case 4: v.setRowHeight (v.rowHeight + 3); if (v.onRowHeightChanged) v.onRowHeightChanged(); break;
-            case 5: v.setRowHeight (v.rowHeight - 3); if (v.onRowHeightChanged) v.onRowHeightChanged(); break;
+            case 4: case 5:
+                if (v.showMode) { v.setAudioHeight (v.audioHeight + (r == 4 ? 12 : -12)); if (v.onAudioHeightChanged) v.onAudioHeightChanged(); }
+                else { v.setRowHeight (v.rowHeight + (r == 4 ? 3 : -3)); if (v.onRowHeightChanged) v.onRowHeightChanged(); }
+                break;
+            case 8: v.setSpectrogram (! v.spectrogram); if (v.onSpectrogramChanged) v.onSpectrogramChanged(); break;
             case 6: v.follow = ! v.follow; if (v.onFollowChanged) v.onFollowChanged(); break;
             case 7: v.markIn = -1.0; v.setTimeSelection (0.0, 0.0); if (v.onSetTimeSelection) v.onSetTimeSelection (0.0, 0.0); break;
             default: break;
@@ -2579,7 +2596,14 @@ void TimelineView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     if (e.mods.isAltDown())
     {
         const float d = wheel.deltaY != 0 ? wheel.deltaY : wheel.deltaX;
-        setRowHeight (rowHeight + (d > 0 ? 2 : d < 0 ? -2 : 0));
+        const int by = d > 0 ? 1 : d < 0 ? -1 : 0;
+        if (showMode)
+        {
+            setAudioHeight (audioHeight + by * 4);
+            if (onAudioHeightChanged) onAudioHeightChanged();
+            return;
+        }
+        setRowHeight (rowHeight + by * 2);
         if (onRowHeightChanged) onRowHeightChanged();
         return;
     }
@@ -2590,6 +2614,14 @@ void TimelineView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseW
     }
 
     const bool sideways = e.mods.isShiftDown() || std::abs (wheel.deltaX) > std::abs (wheel.deltaY);
+    if (! sideways && onShowLanes (e.position.y) && midiBandHeight() > getHeight() - partsBottom())
+    {
+        // Show mode: the lanes up and down, when they don't all fit
+        showScroll -= (int) std::round (wheel.deltaY * 200.0);
+        clampScroll();
+        repaint();
+        return;
+    }
     const bool inRows = e.y > rowsTop() && e.y < midiTop();
     if (! sideways && inRows && e.x < labelWidth)
     {
@@ -2624,7 +2656,7 @@ void TimelineView::mouseMagnify (const juce::MouseEvent& e, float scale)
 juce::String TimelineView::getTooltip()
 {
     const auto p = mousePos;
-    if (showMode && p.y >= midiTop()) return midiTooltip (p);
+    if (onShowLanes (p.y)) return midiTooltip (p);
     if (p.x < labelWidth) return {};
     const double t = xToTime (p.x);
     if (p.y < rulerHeight)
@@ -2632,8 +2664,8 @@ juce::String TimelineView::getTooltip()
         if (const int mk = markerAt (p); mk >= 0)
             return "Marker \"" + data.markers[(size_t) mk].name + "\" at bar " + barBeatText (data.grid, data.markers[(size_t) mk].time)
                    + ". Double-click to rename it, right-click to rename or remove it. Song > Parts from markers reads its words.";
-        return "Bar " + barBeatText (data.grid, t) + ". Click to move REAPER's cursor here, drag to select time (or I / O at the "
-               "cursor: in and out); right-click for the view.";
+        return forHost ("Bar " + barBeatText (data.grid, t) + ". Click to move REAPER's cursor here, drag to select time (or I / O at the "
+                        "cursor: in and out); right-click for the view.");
     }
     if (p.y >= partsBottom() && p.y < rowsTop()) return {};
     if (p.y < partsBottom())
@@ -3003,6 +3035,25 @@ TimelinePage::TimelinePage (HedronProcessor& p, UiState& s) : lights (p), view (
 
     view.setRowHeight (uiSettings().getIntValue ("timelineRowHeight", 17));
     view.onRowHeightChanged = [this] { uiSettings().setValue ("timelineRowHeight", view.getRowHeight()); };
+    view.setAudioHeight (uiSettings().getIntValue ("timelineAudioHeight", TimelineView::defaultAudioHeight));
+    view.onAudioHeightChanged = [this] { uiSettings().setValue ("timelineAudioHeight", view.getAudioHeight()); };
+
+    // --- Show mode: the sound as a waveform or a spectrogram (in the toolbar)
+    soundBox.addItem ("Sound: waveform", 1);
+    soundBox.addItem ("Sound: spectrogram", 2);
+    soundBox.setTitle ("How the sound is drawn");
+    soundBox.setTooltip ("How the audio tracks are drawn. Waveform: how loud. Spectrogram: which pitches when, low ones at the bottom, "
+                         "brighter is louder (a kick is a streak at the bottom, a cymbal one at the top). Taller tracks show more: Alt + scroll.");
+    soundBox.setMouseClickGrabsKeyboardFocus (false);
+    soundBox.onChange = [this]
+    {
+        view.setSpectrogram (soundBox.getSelectedId() == 2);
+        uiSettings().setValue ("timelineSpectrogram", view.isSpectrogram());
+    };
+    view.onSpectrogramChanged = [this] { soundBox.setSelectedId (view.isSpectrogram() ? 2 : 1, juce::dontSendNotification); uiSettings().setValue ("timelineSpectrogram", view.isSpectrogram()); };
+    view.setSpectrogram (uiSettings().getBoolValue ("timelineSpectrogram", false));
+    soundBox.setSelectedId (view.isSpectrogram() ? 2 : 1, juce::dontSendNotification);
+    addChildComponent (soundBox);
 
     // --- what floats over the timeline: the selection bar and messages
     selectionBar.cut.onClick = [this] { view.copySelection(); view.deleteSelection(); };
@@ -3103,10 +3154,10 @@ namespace
             : tracks (t)
         {
             title.setText ("Flashes from the drums", juce::dontSendNotification);
-            title.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            title.setFont (fonts::mono (15.0f));
             help.setText ("Finds the drum hits in a track and writes them as flash hits: an audio drum stem (the whole song "
                           "works roughly) or programmed MIDI drums. One step to undo.", juce::dontSendNotification);
-            help.setFont (juce::FontOptions (12.0f));
+            help.setFont (fonts::mono (12.0f));
             help.setColour (juce::Label::textColourId, colours::dim);
             help.setJustificationType (juce::Justification::topLeft);
             for (auto* l : { &title, &help }) addAndMakeVisible (l);
@@ -3193,10 +3244,10 @@ namespace
             padsLabel.setText ("Drum            Pads (tick several)", juce::dontSendNotification);
             columnLabel.setText ("MIDI notes / from", juce::dontSendNotification);
             columnLabel.setColour (juce::Label::textColourId, colours::dim);
-            columnLabel.setFont (juce::FontOptions (11.5f));
+            columnLabel.setFont (fonts::mono (11.5f));
             addAndMakeVisible (columnLabel);
             padsLabel.setColour (juce::Label::textColourId, colours::dim);
-            padsLabel.setFont (juce::FontOptions (11.5f));
+            padsLabel.setFont (fonts::mono (11.5f));
 
             whichBox.addItemList ({ "All of them", "The louder half", "The loudest quarter" }, 1);
             whichBox.setSelectedItemIndex (! last.used ? 0 : last.share > 0.9f ? 0 : last.share > 0.4f ? 1 : 2, juce::dontSendNotification);
@@ -4670,6 +4721,7 @@ void TimelinePage::setShowMode (bool show)
     view.setShowMode (show);
     for (juce::Component* c : std::initializer_list<juce::Component*> { &paintTool, &linkButton, &recButton, &recMenu, &markButton, &padFilterBox })
         c->setVisible (! show);
+    soundBox.setVisible (show);
     updateTools();
     resized();
     view.repaint();
@@ -4903,6 +4955,7 @@ void TimelinePage::resized()
     if (patternBox.isVisible()) { bar.removeFromLeft (4); patternBox.setBounds (bar.removeFromLeft (180).reduced (2, 4)); }
     bar.removeFromLeft (8);
     if (linkButton.isVisible()) slot (linkButton, 38);
+    if (soundBox.isVisible()) { soundBox.setBounds (bar.removeFromLeft (196).reduced (2, 4)); bar.removeFromLeft (4); }
     const int hintLeft = bar.getX() + 10;
 
     slot (stageButton, 86, true);

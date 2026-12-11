@@ -214,6 +214,9 @@ public:
         // the Full button and F11 in the app: the window's own full screen (the Mac's green button), not the editor's
         std::function<void()> toggleFullScreen;
         std::function<bool()> isFullScreen;
+        // View > UI size, for the Help tab: the size now in percent, and the next smaller (-1) or bigger (+1) one
+        std::function<int()> uiSize;
+        std::function<void (int)> stepUiSize;
         std::function<bool (StageCommand)> stage;                           // play, stop, song jumps by the app's rules (message thread)
         std::function<bool (int song)> stageGoToSong;
         // set by the editor while the app's Stage mode is up
