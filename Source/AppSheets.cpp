@@ -1957,6 +1957,25 @@ struct GigSheet final : Sheet, private juce::Timer
         play.setVisible (beforePlay);
         styleSmall (hint, {});
         addAndMakeVisible (hint);
+        // the light show's advice (Show health), for a band that knows what it wants (lots of strobe, one colour)
+        advice.setTooltip ("On: Gig check also says what a lighting designer would point at in the light show (full on all the way, "
+                           "too many colours, faces in hard colours, the same few looks, gaps, a lot of strobe). Off: those lines "
+                           "aren't shown; what won't work and the sound's and devices' lines still are. Saved with the show.");
+        advice.setToggleState (session.processor.readShow ([] (const Show& sh) { return sh.lightAdvice; }), juce::dontSendNotification);
+        advice.onClick = [this]
+        {
+            const bool on = advice.getToggleState();
+            auto set = [safe = juce::Component::SafePointer<GigSheet> (this), &p = session.processor] (bool v)
+            {
+                p.editShow ([v] (Show& sh) { sh.lightAdvice = v; });
+                if (safe != nullptr) { safe->advice.setToggleState (v, juce::dontSendNotification); safe->refresh(); }
+            };
+            set (on);
+            EditPlan step;
+            step.name = on ? "Light show advice on" : "Light show advice off";
+            session.processor.getReaper().applyEdit (step, 0, nullptr, [set, on] { set (! on); }, [set, on] { set (on); });
+        };
+        addAndMakeVisible (advice);
         refresh();
         startTimer (1000);
     }
@@ -1994,6 +2013,7 @@ struct GigSheet final : Sheet, private juce::Timer
         auto bottom = r.removeFromBottom (36);
         r.removeFromBottom (10);
         if (beforePlay) play.setBounds (bottom.removeFromRight (160));
+        advice.setBounds (bottom.removeFromLeft (220));
         hint.setBounds (bottom);
         view.setBounds (r);
         list.setSize (juce::jmax (100, view.getWidth() - 12), juce::jmax (10, list.totalHeight()));
@@ -2007,6 +2027,7 @@ struct GigSheet final : Sheet, private juce::Timer
     juce::Viewport view;
     List list;
     juce::TextButton play { "Play anyway" };
+    juce::ToggleButton advice { "Light show advice" };
 };
 
 //==============================================================================

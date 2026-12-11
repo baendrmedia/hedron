@@ -50,10 +50,14 @@ public:
     std::function<void()> onPress;           // a click, or the end of the hold
     std::function<void()> onDown, onUp;      // a sample pad: pressed and let go
     float scale = 1.0f;
+    float shownScale = 0.0f;                 // the scale it was last drawn for (set() repaints when it changes)
 
     void set (const juce::String& text, const juce::String& subText, Look l, bool on, bool hold, bool isLit = false)
     {
-        if (text == getButtonText() && subText == sub && l == look && on == isEnabled() && hold == needsHold && isLit == lit) return;
+        // (a new scale counts too: Stage mode sets it after a resize, and the button must be drawn again at it)
+        if (text == getButtonText() && subText == sub && l == look && on == isEnabled() && hold == needsHold && isLit == lit
+            && juce::exactlyEqual (scale, shownScale)) return;
+        shownScale = scale;
         setButtonText (text);
         sub = subText;
         look = l;
@@ -207,12 +211,17 @@ public:
     struct Row { juce::String name; double length = 0.0; bool leftOut = false; };
     std::function<void (int)> onPick;
     float scale = 1.0f;
+    float shownScale = 0.0f;   // the scale the rows were last drawn for
 
     void update (std::vector<Row> r, int nowCurrent, bool isPlaying, bool isLocked)
     {
+        // (a new scale counts too: Stage mode sets it after a resize, so the rows' size and fonts change with no new
+        // songs. Without this the list kept parts of the picture drawn at the old scale until a click redrew it.)
         const bool same = r.size() == rows.size() && nowCurrent == current && isPlaying == playing && isLocked == shownLocked
+                          && juce::exactlyEqual (scale, shownScale)
                           && std::equal (r.begin(), r.end(), rows.begin(), [] (const Row& a, const Row& b) { return a.name == b.name && std::abs (a.length - b.length) < 0.5 && a.leftOut == b.leftOut; });
         if (same) return;
+        shownScale = scale;
         rows = std::move (r);
         current = nowCurrent;
         playing = isPlaying;

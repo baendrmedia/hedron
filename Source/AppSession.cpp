@@ -2584,7 +2584,7 @@ std::vector<GigItem> AppSession::gigCheck()
             for (int k = 0; k < (int) sh.songs.size() && healthSongs[i].showSong < 0; ++k)
                 if (sh.songs[(size_t) k].name.equalsIgnoreCase (info.name)) healthSongs[i].showSong = k;
         }
-        in.health = showHealth (buildLanes (data, sh), sh, healthSongs);
+        if (sh.lightAdvice) in.health = showHealth (buildLanes (data, sh), sh, healthSongs);   // (switched off: no advice on the show)
         return 0;
     });
     return app::gigCheck (set(), layout(), outputNames(), in);

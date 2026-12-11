@@ -53,7 +53,7 @@ float Engine::channelValue (const Preset& p, int c, float speed, double strobeSe
     if (fx.shape != FxShape::None)
     {
         double cycle = juce::jmax (1.0 / 64.0, (double) fx.rate / juce::jmax (0.1, (double) speed));   // beats
-        if (flashes (fx.shape))
+        if (strobeLimitOn && flashes (fx.shape))
         {
             // the strobe limits: never more than 8 flashes a second; a strobe holds steady after a while
             const double beatsPerSecond = juce::jmax (1.0e-3, bpm.load() / 60.0);
@@ -192,6 +192,8 @@ float Engine::partLevel (const SongPart& part, const Clock& clock, double tempo)
 void Engine::compute (const Show& show, const ChannelMask& intensityMask,
                       float master, bool blackout, const Clock& clock, DmxFrame& out)
 {
+    strobeLimitOn = show.strobeLimit;
+
     // --- tempo and beat position
     const bool useHost = show.midiIn.followHost;
     const double tempo = useHost && clock.hostBpm.has_value() && *clock.hostBpm > 1.0 ? *clock.hostBpm

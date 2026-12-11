@@ -131,6 +131,8 @@ public:
     static constexpr double kMaxStrobeHz = 8.0;
     static constexpr double kStrobeHz = 4.0;
     static constexpr double kMaxStrobeSeconds = 8.0;
+    /** The show's choice (Show::strobeLimit), taken at each compute(). */
+    bool strobeLimitOn = true;
     /** Does an effect flash (on and off, rather than fade)? */
     static bool flashes (FxShape);
 

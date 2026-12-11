@@ -155,6 +155,34 @@ void testPreviewData (int& failures)
         const auto look = lightLook (*band.typeOf (band.fixtures[(size_t) f]), band.fixtures[(size_t) f], frame, 0.0);
         APP_CHECK (look.intensity > 0.9f && look.colour.getFloatRed() > 0.9f);
     }
+    // a head with a movement range (0-90 forwards, 45 either side): its looks' span spread over it, never below
+    // level, in the stage view as on the real head
+    {
+        auto show = band;
+        const int h = fixtureNamed (band, "Head L");
+        APP_CHECK (h >= 0);
+        if (h >= 0)
+        {
+            auto& f = show.fixtures[(size_t) h];
+            f.cal.rangeOn = true;
+            f.cal.tiltFrom = 0.0f; f.cal.tiltTo = 90.0f; f.cal.panFrom = -45.0f; f.cal.panTo = 45.0f;
+            f.cal.lookTiltLo = 40; f.cal.lookTiltHi = 200; f.cal.lookPanLo = 40; f.cal.lookPanHi = 216;
+            const int pc = channelOf (show, "Head L", ChannelKind::Pan), tc = channelOf (show, "Head L", ChannelKind::Tilt);
+            const int dc = channelOf (show, "Head L", ChannelKind::Dimmer);
+            const auto* type = show.typeOf (f);
+            for (int pan : { 40, 128, 216 })
+                for (int tilt : { 40, 120, 200 })
+                {
+                    DmxFrame frame {};
+                    frame[(size_t) pc] = (uint8_t) pan; frame[(size_t) tc] = (uint8_t) tilt; frame[(size_t) dc] = 255;
+                    const auto look = lightLook (*type, f, frame, 0.0);
+                    // standing up (aim 180): 180 is straight up, +-90 level; never pointing down (below level)
+                    const float fromUp = std::abs (std::remainder (look.angle - 180.0f, 360.0f));
+                    APP_CHECK (fromUp <= 90.5f);
+                    if (tilt == 40) APP_CHECK (fromUp < 0.5f);       // the bottom of the span: straight up
+                }
+        }
+    }
     // lookFrame runs a look's effects: a square on a dimmer is at its high value half the time
     {
         Preset p;

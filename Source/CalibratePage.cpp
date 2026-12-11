@@ -187,6 +187,32 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
     stageTiming.setValue (processor.getStageDelay(), juce::dontSendNotification);
     updateTimingHint();
 
+    // ---- the strobe limit (the show's) ----
+    styleHeading (strobeTitle, "Strobe");
+    strobeLimit.setTooltip ("On: no strobe or flashing effect faster than 8 flashes a second, and a strobe holds steady after 8 seconds "
+                            "(the next look or pad press strobes again). Off: they flash as the looks and pads say. Saved with the show.");
+    strobeLimit.onClick = [this]
+    {
+        const bool on = strobeLimit.getToggleState();
+        auto set = [this] (bool v)
+        {
+            processor.editShow ([v] (Show& s) { s.strobeLimit = v; });
+            strobeLimit.setToggleState (v, juce::dontSendNotification);
+            updateStrobeHint();
+        };
+        set (on);
+        EditPlan step;
+        step.name = on ? "Hedron: strobe limit on" : "Hedron: strobe limit off";
+        processor.getReaper().applyEdit (step, 0, nullptr, [set, on] { set (! on); }, [set, on] { set (on); });
+    };
+    strobeHint.setFont (fonts::mono (12.5f));
+    strobeHint.setJustificationType (juce::Justification::topLeft);
+    strobeHint.setMinimumHorizontalScale (1.0f);
+    for (auto* c : { (juce::Component*) &strobeTitle, (juce::Component*) &strobeLimit, (juce::Component*) &strobeHint })
+        content.addAndMakeVisible (c);
+    strobeLimit.setToggleState (processor.readShow ([] (const Show& s) { return s.strobeLimit; }), juce::dontSendNotification);
+    updateStrobeHint();
+
     // ---- guided alignment for moving heads ----
     styleHeading (alignTitle, "Align moving heads");
     styleHeading (fineTitle, "Fine tuning");
@@ -240,8 +266,81 @@ CalibratePage::CalibratePage (HedronProcessor& p, UiState& s) : processor (p), s
     alignHelp.setTooltip ("Open the manual at Aligning the moving heads.");
     alignHelp.onClick = [this] { if (onHelp) onHelp ("aligning-the-moving-heads"); };
     content.addAndMakeVisible (alignHelp);
+    // step 4: the movement range
+    styleSectionLabel (rangeTiltLbl, "Tilt");
+    styleSectionLabel (rangePanLbl, "Pan");
+    for (auto* l : { &rangeTiltText, &rangePanText })
+    {
+        l->setFont (fonts::mono (13.0f));
+        l->setColour (juce::Label::textColourId, colours::text);
+    }
+    for (auto* sl : { &rangeTilt, &rangePan })
+    {
+        sl->setSliderStyle (juce::Slider::TwoValueHorizontal);
+        sl->setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    }
+    rangeTilt.setTitle ("Tilt range of movement");
+    rangePan.setTitle ("Pan range of movement");
+    rangeTilt.setTooltip ("How far the head may lean: from (left handle) to (right handle), in degrees from straight up; "
+                          "more is further forwards, towards the audience. The looks' movement is spread over it.");
+    rangePan.setTooltip ("How far the head may turn: in degrees from facing the audience. One side only (0 to 90) or "
+                         "both (45 one way to 45 the other). The looks' movement is spread over it.");
+    rangeTilt.onValueChange = [this]
+    {
+        const float lo = (float) rangeTilt.getMinValue(), hi = (float) rangeTilt.getMaxValue();
+        setRange ([lo, hi] (Calibration& c) { c.tiltFrom = lo; c.tiltTo = hi; });
+    };
+    rangePan.onValueChange = [this]
+    {
+        const float lo = (float) rangePan.getMinValue(), hi = (float) rangePan.getMaxValue();
+        setRange ([lo, hi] (Calibration& c) { c.panFrom = lo; c.panTo = hi; });
+    };
+    fitLooks.setTooltip ("Reads how far this head's looks move it (every look, its effects, its aimed positions) and spreads that "
+                         "over the range: small sways then use all of it. Again after you've made new looks.");
+    fitLooks.onClick = [this]
+    {
+        const auto span = processor.readShow ([fi = alignFixture] (const Show& sh) { return sh.lookSpanOf (fi); });
+        setRange ([span] (Calibration& c) { c.lookTiltLo = span[0]; c.lookTiltHi = span[1]; c.lookPanLo = span[2]; c.lookPanHi = span[3]; });
+    };
+    rangeOff.setTooltip ("No movement range for this head: the looks move it exactly as they're written.");
+    rangeOff.onClick = [this]
+    {
+        const int fi = alignFixture;
+        processor.editShow ([fi] (Show& sh) { if (juce::isPositiveAndBelow (fi, (int) sh.fixtures.size())) sh.fixtures[(size_t) fi].cal.rangeOn = false; });
+        showRange();
+    };
+    rangeToAll.setTooltip ("Gives the other moving heads this range too (each fitted to its own looks; the pan turned round for a "
+                           "head on the other side, so both turn outwards).");
+    rangeToAll.onClick = [this]
+    {
+        const int fi = alignFixture;
+        const auto heads = movingHeads();
+        processor.editShow ([fi, heads] (Show& sh)
+        {
+            if (! juce::isPositiveAndBelow (fi, (int) sh.fixtures.size())) return;
+            const auto& from = sh.fixtures[(size_t) fi];
+            for (int h : heads)
+            {
+                if (h == fi || ! juce::isPositiveAndBelow (h, (int) sh.fixtures.size())) continue;
+                const auto span = sh.lookSpanOf (h);
+                auto& c = sh.fixtures[(size_t) h].cal;
+                c.rangeOn = from.cal.rangeOn;
+                c.tiltFrom = from.cal.tiltFrom; c.tiltTo = from.cal.tiltTo;
+                // a head on the other side of the stage turns the other way (mirrored), so both turn outwards
+                const bool mirrored = (from.x < 0.5f) != (sh.fixtures[(size_t) h].x < 0.5f);
+                c.panFrom = mirrored ? -from.cal.panTo : from.cal.panFrom;
+                c.panTo   = mirrored ? -from.cal.panFrom : from.cal.panTo;
+                c.lookTiltLo = span[0]; c.lookTiltHi = span[1]; c.lookPanLo = span[2]; c.lookPanHi = span[3];
+            }
+        });
+    };
+    for (juce::Component* c : { (juce::Component*) &rangeTiltLbl, (juce::Component*) &rangePanLbl, (juce::Component*) &rangeTiltText,
+                                (juce::Component*) &rangePanText, (juce::Component*) &rangeTilt, (juce::Component*) &rangePan,
+                                (juce::Component*) &fitLooks, (juce::Component*) &rangeOff, (juce::Component*) &rangeToAll })
+        content.addChildComponent (c);
+
     backStep.onClick = [this] { setStep (alignStep - 1); };
-    nextStep.onClick = [this] { setStep (alignStep >= 4 ? 0 : alignStep + 1); };
+    nextStep.onClick = [this] { setStep (alignStep >= 5 ? 0 : alignStep + 1); };
     for (auto* b : { &turnRound, &sameSide, &otherSide, &backStep, &nextStep })
         content.addAndMakeVisible (b);
     nextStep.setColour (juce::TextButton::buttonColourId, colours::accent);
@@ -367,7 +466,7 @@ void CalibratePage::resized()
     if (alignStep > 0)
     {
         stepTitle.setBounds (line (26));
-        stepText.setBounds (line (70));
+        stepText.setBounds (line (alignStep == 4 ? 100 : 70));
         auto nudgeRow = [&] (juce::Label& lbl, juce::OwnedArray<juce::TextButton>& bs, juce::TextButton* extra)
         {
             auto ln = line (30);
@@ -383,6 +482,21 @@ void CalibratePage::resized()
             auto ln = line (34);
             sameSide.setBounds (ln.removeFromLeft (ln.getWidth() / 2).reduced (2, 0));
             otherSide.setBounds (ln.reduced (2, 0));
+        }
+        if (rangeTilt.isVisible())
+        {
+            auto tl = line (20);
+            rangeTiltLbl.setBounds (tl.removeFromLeft (44));
+            rangeTiltText.setBounds (tl);
+            rangeTilt.setBounds (line (24).withTrimmedLeft (44));
+            auto pl = line (20);
+            rangePanLbl.setBounds (pl.removeFromLeft (44));
+            rangePanText.setBounds (pl);
+            rangePan.setBounds (line (24).withTrimmedLeft (44));
+            auto bl = line (30);
+            fitLooks.setBounds (bl.removeFromLeft (bl.getWidth() / 2).reduced (2, 0));
+            rangeOff.setBounds (bl.reduced (2, 0));
+            rangeToAll.setBounds (line (30).reduced (2, 0));
         }
         {
             auto ln = line (32);
@@ -456,6 +570,11 @@ void CalibratePage::resized()
     row (timingLbl, timing);
     row (stageTimingLbl, stageTiming);
     timingHint.setBounds (line (78));
+    a.removeFromTop (12);
+
+    strobeTitle.setBounds (line (22));
+    strobeLimit.setBounds (line (24));
+    strobeHint.setBounds (line (62));
     a.removeFromTop (12);
 
     fineTitle.setBounds (line (22));
@@ -578,8 +697,23 @@ void CalibratePage::updateTimingHint()
     timingHint.setText (s, juce::dontSendNotification);
 }
 
+void CalibratePage::updateStrobeHint()
+{
+    const bool on = strobeLimit.getToggleState();
+    strobeHint.setColour (juce::Label::textColourId, on ? colours::dim : adviceColour());
+    strobeHint.setText (on ? "Keeps strobes kind to the audience's eyes. Switch it off for a show that wants long, fast strobe."
+                           : "Off: strobes flash as fast and as long as the looks say. Fast, long strobe can set off seizures in "
+                             "photosensitive people: tell the venue, which may put a strobe warning at the door.",
+                        juce::dontSendNotification);
+}
+
 void CalibratePage::load()
 {
+    if (const bool limit = processor.readShow ([] (const Show& s) { return s.strobeLimit; }); limit != strobeLimit.getToggleState())
+    {
+        strobeLimit.setToggleState (limit, juce::dontSendNotification);
+        updateStrobeHint();
+    }
     const juce::ScopedValueSetter<bool> sv (loading, true);
     const auto sel = state.selection;
 
@@ -659,7 +793,7 @@ void CalibratePage::tick (const DmxFrame& f)
     showTrims();
     if (currentPositionsKey() != positionsKey) rebuildPositionRows();
 
-    if (alignStep == 4)   // the check: sweep side to side, the stage view and the real head should move together
+    if (alignStep == 4 || alignStep == 5)   // the range shown, then the check: the stage view and the real head move together
     {
         sweepPhase += 1.0 / 30.0;
         sendAlignPosition();
@@ -721,22 +855,79 @@ void CalibratePage::startAlign (int fixture)
     setStep (1);
 }
 
+void CalibratePage::showRange()
+{
+    struct R { Calibration cal; bool left = true; };
+    const auto r = processor.readShow ([fi = alignFixture] (const Show& sh)
+    {
+        R out;
+        if (! juce::isPositiveAndBelow (fi, (int) sh.fixtures.size())) return out;
+        const auto& f = sh.fixtures[(size_t) fi];
+        out.cal = f.cal;
+        out.left = std::cos (juce::degreesToRadians (f.aim)) < 0.0f;   // + pan is the audience's left (a head standing up)
+        return out;
+    });
+    const auto& c = r.cal;
+    const double tiltHalf = juce::jmax (10.0, (double) c.tiltRange * 0.5), panHalf = juce::jmax (10.0, (double) c.panRange * 0.5);
+    rangeTilt.setRange (-tiltHalf, tiltHalf, 5.0);
+    rangePan.setRange (-panHalf, panHalf, 5.0);
+    if (! rangeTilt.isMouseButtonDown()) rangeTilt.setMinAndMaxValues (c.tiltFrom, c.tiltTo, juce::dontSendNotification);
+    if (! rangePan.isMouseButtonDown())  rangePan.setMinAndMaxValues (c.panFrom, c.panTo, juce::dontSendNotification);
+    auto tiltWords = [] (float d)
+    {
+        const int a = juce::roundToInt (std::abs (d));
+        return a == 0 ? juce::String ("straight up") : juce::String (a) + (d > 0 ? "° forwards" : "° backwards");
+    };
+    auto panWords = [left = r.left] (float d)
+    {
+        const int a = juce::roundToInt (std::abs (d));
+        return a == 0 ? juce::String ("at the audience") : juce::String (a) + "° " + ((d > 0) == left ? "left" : "right");
+    };
+    rangeTiltText.setText (c.rangeOn ? tiltWords (c.tiltFrom) + " to " + tiltWords (c.tiltTo) : juce::String ("as the looks say"), juce::dontSendNotification);
+    rangePanText.setText (c.rangeOn ? panWords (c.panFrom) + " to " + panWords (c.panTo) + " (as the audience sees it)"
+                                    : juce::String ("as the looks say"), juce::dontSendNotification);
+    rangeOff.setEnabled (c.rangeOn);
+}
+
+void CalibratePage::setRange (std::function<void (Calibration&)> change)
+{
+    const int fi = alignFixture;
+    processor.editShow ([fi, change] (Show& sh)
+    {
+        if (! juce::isPositiveAndBelow (fi, (int) sh.fixtures.size())) return;
+        auto& c = sh.fixtures[(size_t) fi].cal;
+        if (! c.rangeOn && c.lookTiltLo == 0 && c.lookTiltHi == 255 && c.lookPanLo == 0 && c.lookPanHi == 255)
+        {
+            // the first time: fitted to the head's looks
+            const auto span = sh.lookSpanOf (fi);
+            c.lookTiltLo = span[0]; c.lookTiltHi = span[1]; c.lookPanLo = span[2]; c.lookPanHi = span[3];
+        }
+        c.rangeOn = true;
+        change (c);
+    });
+    showRange();
+}
+
 void CalibratePage::setStep (int step)
 {
-    alignStep = juce::jlimit (0, 4, step);
+    alignStep = juce::jlimit (0, 5, step);
     const bool on = alignStep > 0;
     struct S { const char* title; const char* text; bool tilt, pan, question; };
     static const S steps[] = {
         { "", "", false, false, false },
-        { "Step 1 of 3: straight up",
+        { "Step 1 of 4: straight up",
           "The head should now point straight up (like the stage view). Use the Tilt buttons until the real beam points "
           "straight up, or straight down if the head hangs from a truss.", true, false, false },
-        { "Step 2 of 3: towards the audience",
+        { "Step 2 of 4: towards the audience",
           "The head now leans forward. Use the Pan buttons until the real beam leans straight towards the audience "
           "(the middle of the room). If it leans backwards, press Turn round.", false, true, false },
-        { "Step 3 of 3: left or right",
+        { "Step 3 of 4: left or right",
           "Now it leans to one side. Compare the real beam with the stage view: does it lean to the same side of the "
           "stage (as seen from the audience)?", false, false, true },
+        { "Step 4 of 4: where it may move",
+          "How far may the head lean forwards and turn to the sides? Set its tilt and pan range (your head's own angles, "
+          "Tilt range and Pan range, come from its manual). Hedron spreads the movement your looks use over this range, "
+          "for the real head and the stage view alike. The head moves through the range now.", false, false, false },
         { "Done",
           "The head sweeps from side to side: the real beam and the stage view should move together. Next to finish, "
           "or pick the other head.", false, false, false },
@@ -755,7 +946,12 @@ void CalibratePage::setStep (int step)
     backStep.setVisible (on);
     backStep.setEnabled (alignStep > 1);
     nextStep.setVisible (on && ! st.question);
-    nextStep.setButtonText (alignStep == 4 ? "Finish" : "Next");
+    nextStep.setButtonText (alignStep == 5 ? "Finish" : "Next");
+    for (juce::Component* c : { (juce::Component*) &rangeTiltLbl, (juce::Component*) &rangePanLbl, (juce::Component*) &rangeTiltText,
+                                (juce::Component*) &rangePanText, (juce::Component*) &rangeTilt, (juce::Component*) &rangePan,
+                                (juce::Component*) &fitLooks, (juce::Component*) &rangeOff, (juce::Component*) &rangeToAll })
+        c->setVisible (alignStep == 4);
+    if (alignStep == 4) showRange();
 
     if (on)
     {
@@ -779,7 +975,15 @@ void CalibratePage::sendAlignPosition()
     int pan = 128, tilt = 128;
     if (alignStep == 2) tilt = 170;
     if (alignStep == 3) { pan = 168; tilt = 170; }
-    if (alignStep == 4) { pan = 128 + juce::roundToInt (40.0 * std::sin (sweepPhase * 1.3)); tilt = 170; }
+    if (alignStep == 4)
+    {
+        // through the range: the looks' span, as the looks would move it (the range spreads it)
+        const auto cal = processor.readShow ([this] (const Show& s) { return juce::isPositiveAndBelow (alignFixture, (int) s.fixtures.size()) ? s.fixtures[(size_t) alignFixture].cal : Calibration {}; });
+        const double a = 0.5 + 0.5 * std::sin (sweepPhase * 0.9), b = 0.5 + 0.5 * std::sin (sweepPhase * 0.55);
+        pan  = cal.rangeOn ? juce::roundToInt (cal.lookPanLo + a * (cal.lookPanHi - cal.lookPanLo)) : 128;
+        tilt = cal.rangeOn ? juce::roundToInt (cal.lookTiltLo + b * (cal.lookTiltHi - cal.lookTiltLo)) : 170;
+    }
+    if (alignStep == 5) { pan = 128 + juce::roundToInt (40.0 * std::sin (sweepPhase * 1.3)); tilt = 170; }
     testPan.setValue (pan, juce::dontSendNotification);
     testTilt.setValue (tilt, juce::dontSendNotification);
     processor.setTestPosition (pan, tilt);

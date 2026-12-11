@@ -97,6 +97,25 @@ struct Calibration
         straight up; the stage view draws that, and these make the real head match. */
     int panOffset = 0, tiltOffset = 0;
 
+    /** Where the head may move (the band's choice, Calibrate's step 4): the span its looks use (fitted once:
+        lookTiltLo..Hi, lookPanLo..Hi, look values) is spread over these angles, for the real head and the stage view
+        alike, so looks that only sway a little use the whole range. Off: the looks move it as written. */
+    bool rangeOn = false;
+    float tiltFrom = 0.0f, tiltTo = 90.0f;     // degrees from straight up, + = forwards (the way pan points)
+    float panFrom = -45.0f, panTo = 45.0f;     // degrees from facing the audience (+ = pan value above 128's side)
+    int lookTiltLo = 0, lookTiltHi = 255, lookPanLo = 0, lookPanHi = 255;
+    /** A look's tilt / pan value as an angle within the range (degrees from up / from the audience). */
+    float rangedTiltDeg (float lookValue) const { return spread (lookValue, lookTiltLo, lookTiltHi, tiltFrom, tiltTo); }
+    float rangedPanDeg (float lookValue) const  { return spread (lookValue, lookPanLo, lookPanHi, panFrom, panTo); }
+    /** The same as a look value again (128 = up / at the audience), as the alignment's offsets expect. */
+    float rangedTilt (float lookValue) const { return juce::jlimit (0.0f, 255.0f, 128.0f + rangedTiltDeg (lookValue) / juce::jmax (1.0f, tiltRange) * 255.0f); }
+    float rangedPan (float lookValue) const  { return juce::jlimit (0.0f, 255.0f, 128.0f + rangedPanDeg (lookValue) / juce::jmax (1.0f, panRange) * 255.0f); }
+    static float spread (float v, int lo, int hi, float from, float to)
+    {
+        const float t = hi > lo ? juce::jlimit (0.0f, 1.0f, (v - (float) lo) / (float) (hi - lo)) : 0.5f;
+        return from + t * (to - from);
+    }
+
     bool isDefault() const;
     float gainFor (ChannelKind) const;
 };
@@ -185,9 +204,17 @@ struct Corrections
     std::array<bool, kChannels> invert;
     std::array<int16_t, kChannels> offset;
     std::array<DimmerCurve, kChannels> curve;   // on the light's intensity channels (before the gain)
+    // a head's movement range (Calibration::rangeOn): spanLo..spanHi spread over rangeFrom..rangeTo (look values)
+    std::array<bool, kChannels> ranged;
+    std::array<uint8_t, kChannels> spanLo, spanHi;
+    std::array<float, kChannels> rangeFrom, rangeTo;
     bool any = false;
 
-    Corrections() { gain.fill (1.0f); lo.fill (0); hi.fill (255); invert.fill (false); offset.fill (0); curve.fill (DimmerCurve::Linear); }
+    Corrections()
+    {
+        gain.fill (1.0f); lo.fill (0); hi.fill (255); invert.fill (false); offset.fill (0); curve.fill (DimmerCurve::Linear);
+        ranged.fill (false); spanLo.fill (0); spanHi.fill (255); rangeFrom.fill (0.0f); rangeTo.fill (255.0f);
+    }
     void apply (DmxFrame&) const;
 };
 
@@ -556,6 +583,12 @@ struct Show
     /** The named head positions, in order (at most kMaxHeadPositions). Each moving head's aim for one is in its
         Fixture::aims. */
     juce::StringArray headPositions = defaultHeadPositions();
+    /** The strobe limits (Engine::kMaxStrobeHz, kMaxStrobeSeconds) for this show: on unless the band switched them
+        off (Lights > Calibrate), knowing that fast, long strobe can set off seizures in photosensitive people. */
+    bool strobeLimit = true;
+    /** Gig check's advice on the light show (Show health: full on all the way, too many colours, a lot of strobe...).
+        Off: those lines aren't shown; problems and the sound's and devices' lines still are. */
+    bool lightAdvice = true;
 
     juce::var toVar() const;
     static bool fromVar (const juce::var&, Show& out, juce::String& error);
@@ -601,6 +634,9 @@ struct Show
     // head positions
     /** Where a light points for a head position: its aim, else the first guess. */
     Fixture::Aim aimFor (int fixture, const juce::String& position) const;
+    /** The span of pan and tilt values a head's looks use (every look that moves it, its effects' tops, its aimed
+        positions), for its movement range: { tiltLo, tiltHi, panLo, panHi }, each at least 16 wide. */
+    std::array<int, 4> lookSpanOf (int fixture) const;
     /** Positions at least one moving head of the rig in use was aimed at (in the list's order). */
     juce::StringArray aimedPositions() const;
     /** A position's name as the list has it ("singer" -> "Singer"), "" when there's none by that name. */

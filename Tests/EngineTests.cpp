@@ -546,6 +546,43 @@ static void testStrobeLimits()
     c.dtSeconds = 0.001;
     for (int i = 0; i < 500; ++i) { e.compute (show, intensity, 1.0f, false, c, f); seen.insert (f[10] > 128 ? 1 : 0); }
     CHECK (seen.size() == 2);
+
+    // the limit switched off (the show's choice): 16 flashes a second, and still strobing after 8 seconds
+    {
+        auto off = show;
+        off.strobeLimit = false;
+        off.flashes[0] = {};
+        Engine o;
+        DmxFrame g {};
+        Engine::Clock k;
+        k.dtSeconds = 0.0;
+        o.compute (off, intensity, 1.0f, false, k, g);
+        o.requestPreset (1);
+        k.dtSeconds = 0.001;
+        int n = 0, was = -1;
+        for (int i = 0; i < 1000; ++i)
+        {
+            o.compute (off, intensity, 1.0f, false, k, g);
+            if (was == 0 && g[10] > 128) ++n;
+            was = g[10] > 128 ? 255 : 0;
+        }
+        CHECK (n >= 15 && n <= 16);
+        k.dtSeconds = 0.01;
+        for (int i = 0; i < 900; ++i) o.compute (off, intensity, 1.0f, false, k, g);
+        std::set<int> on;
+        k.dtSeconds = 0.001;
+        for (int i = 0; i < 300; ++i) { o.compute (off, intensity, 1.0f, false, k, g); on.insert (g[10] > 128 ? 1 : 0); }
+        CHECK (on.size() == 2);
+        // saved with the show (only when off), as the light show advice switch
+        off.lightAdvice = false;
+        juce::var parsed;
+        CHECK (juce::JSON::parse (juce::JSON::toString (off.toVar()), parsed).wasOk());
+        Show back;
+        juce::String err;
+        CHECK (Show::fromVar (parsed, back, err) && ! back.strobeLimit && ! back.lightAdvice);
+        CHECK (juce::JSON::parse (juce::JSON::toString (makeShow().toVar()), parsed).wasOk());
+        CHECK (Show::fromVar (parsed, back, err) && back.strobeLimit && back.lightAdvice);
+    }
 }
 
 static void testMidiEncoding()
@@ -815,6 +852,46 @@ static void testCalibration()
     Show back2;
     CHECK (Show::fromVar (parsed, back2, err));
     CHECK (back2.fixtures[1].cal.panOffset == -20 && back2.fixtures[1].cal.tiltOffset == 12);
+
+    // the movement range: the looks' span (tilt 110-150, pan 100-140) spread over 0-90 forwards and 0-90 to one side,
+    // on a head that tilts 180 and pans 540
+    hc = Calibration {};
+    hc.tiltRange = 180.0f;
+    hc.rangeOn = true;
+    hc.tiltFrom = 0.0f;  hc.tiltTo = 90.0f;
+    hc.panFrom = 0.0f;   hc.panTo = 90.0f;
+    hc.lookTiltLo = 110; hc.lookTiltHi = 150;
+    hc.lookPanLo = 100;  hc.lookPanHi = 140;
+    auto corr3 = show.buildCorrections();
+    DmxFrame r {};
+    r[9] = 100; r[10] = 77; r[11] = 110; r[12] = 99;    // the low ends: at the audience, straight up (fine channels 0)
+    corr3.apply (r);
+    CHECK (r[9] == 128 && r[11] == 128 && r[10] == 0 && r[12] == 0);
+    r[9] = 140; r[11] = 150;                            // the high ends: 90 to the side (540: +43), 90 forwards (180: +128)
+    corr3.apply (r);
+    CHECK (std::abs ((int) r[9] - (128 + 43)) <= 1 && r[11] == 255);
+    r[9] = 120; r[11] = 130;                            // a little sway in the looks: half way and more in the range
+    corr3.apply (r);
+    CHECK (std::abs ((int) r[9] - (128 + 21)) <= 1 && std::abs ((int) r[11] - (128 + 64)) <= 1);
+    r[11] = 20;                                         // beyond the span: the range's end, not further
+    corr3.apply (r);
+    CHECK (r[11] == 128);
+    CHECK (! hc.isDefault());
+    // the stage view sees the same angles
+    CHECK (std::abs (hc.rangedTiltDeg (130.0f) - 45.0f) < 0.01f && std::abs (hc.rangedPanDeg (140.0f) - 90.0f) < 0.01f);
+    // saved and loaded
+    CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+    Show back3;
+    CHECK (Show::fromVar (parsed, back3, err));
+    const auto& bc = back3.fixtures[1].cal;
+    CHECK (bc.rangeOn && bc.tiltTo == 90.0f && bc.panTo == 90.0f && bc.lookTiltLo == 110 && bc.lookPanHi == 140);
+    // the span a head's looks use: looks that move it, their effects' tops; looks that leave it alone don't count
+    for (auto& p : show.presets) p.clear();
+    show.presets[3].values[9] = 90;  show.presets[3].values[11] = 120;
+    show.presets[4].values[9] = 160; show.presets[4].values[11] = 128;
+    show.presets[4].fx[11] = { FxShape::Sine, 175, 8.0f, 0.0f };
+    const auto span = show.lookSpanOf (1);
+    CHECK (span[0] == 120 && span[1] == 175 && span[2] == 90 && span[3] == 160);
 }
 
 static void testUserLooks()

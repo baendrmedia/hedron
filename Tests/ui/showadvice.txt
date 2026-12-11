@@ -1,0 +1,32 @@
+# The show's two switches for a band that knows what it wants: the strobe limit (Lights > Calibrate; on by default,
+# off says why it's there) and Gig check's advice on the light show (off: those lines go, the rest stays). Both are
+# saved with the show and are a step each for Undo.
+demo
+click "Close setup"
+rig demo
+expect strobe limit = on
+expect light advice = on
+key "F4"
+click "Calibrate"
+expect on "Strobe limit: 8 flashes a second, 8 seconds at a time" = yes
+click "Strobe limit: 8 flashes a second, 8 seconds at a time"
+expect strobe limit = off
+expect visible "photosensitive" = yes
+snapshot showadvice-strobe-off
+key "cmd + z"
+expect strobe limit = on
+expect on "Strobe limit: 8 flashes a second, 8 seconds at a time" = yes
+key "cmd + shift + z"
+expect strobe limit = off
+
+# Gig check: the light show's advice can go
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+expect on "Light show advice" = yes
+click "Light show advice"
+expect light advice = off
+expect on "Light show advice" = no
+snapshot showadvice-gig-no-advice
+click "Light show advice"
+expect light advice = on
+key "escape"

@@ -1,0 +1,5 @@
+- Moving heads: a movement range. Say how far each head may lean forwards and turn (Lights > Calibrate, aligning the head, step 4), and Hedron spreads its looks over that whole range: straight up to the audience, for example, instead of a little sway around straight up. Same for the other heads copies it, mirrored; No range gives the looks back as they're written. Set the head's Tilt range and Pan range from its manual first.
+- The strobe limit can be switched off (Lights > Calibrate, Strobe), for a show that wants long, fast strobe. It's saved with the show and says why it's there. Fast, long strobe can set off seizures in photosensitive people: tell the venue.
+- Gig check: untick Light show advice and it only lists what won't work, plus the sound, devices and files.
+- Fixed: Stage mode could show two current songs in its list after going full screen.
+- Fixed: the stage view tipped a moving head's beam into the floor when it pointed exactly at the audience.

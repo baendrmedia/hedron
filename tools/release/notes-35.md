@@ -24,7 +24,8 @@ The light show
 
 The app
 - One top bar; clearer text; a Plain theme next to Terminal; Cmd/Ctrl keys for the tabs and menus; numbers you type or drag in Patch.
+- Per-song levels: right-click a song > Levels... (or in Song settings): a fader per track for that song only, and Match loudness, which brings a song to the loudness of the set's others (the click and the cues keep their level).
 - Lights brightness is on the Set tab, above the set's volume. Every level is a fader.
-- PLAY is green while playing, STOP orange (as in Stage mode); full screen is an icon.
+- While the set plays, its button says STOP in orange (as in Stage mode); full screen is an icon.
 - The demo's songs follow each other with no gap.
 - Fixed: Cmd+S while typing a name did nothing.

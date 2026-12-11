@@ -530,7 +530,7 @@ bool Calibration::isDefault() const
         && gainUV == d.gainUV && dimmerMax == d.dimmerMax && panRange == d.panRange && tiltRange == d.tiltRange
         && panCentre == d.panCentre && tiltCentre == d.tiltCentre && panInvert == d.panInvert && tiltInvert == d.tiltInvert
         && panMin == d.panMin && panMax == d.panMax && tiltMin == d.tiltMin && tiltMax == d.tiltMax
-        && panOffset == d.panOffset && tiltOffset == d.tiltOffset;
+        && panOffset == d.panOffset && tiltOffset == d.tiltOffset && ! rangeOn;
 }
 
 float Calibration::gainFor (ChannelKind k) const
@@ -554,6 +554,11 @@ void Corrections::apply (DmxFrame& f) const
     for (size_t c = 0; c < (size_t) kChannels; ++c)
     {
         float v = (float) f[c];
+        if (ranged[c])
+        {
+            const float t = spanHi[c] > spanLo[c] ? juce::jlimit (0.0f, 1.0f, (v - (float) spanLo[c]) / (float) (spanHi[c] - spanLo[c])) : 0.5f;
+            v = rangeFrom[c] + t * (rangeTo[c] - rangeFrom[c]);
+        }
         if (curve[c] != DimmerCurve::Linear) v = 255.0f * applyCurve (curve[c], v / 255.0f);
         if (gain[c] != 1.0f) v *= gain[c];
         if (invert[c]) v = 255.0f - v;
@@ -587,6 +592,18 @@ Corrections Show::buildCorrections() const
             if (k == ChannelKind::Tilt || k == ChannelKind::TiltFine) c.invert[(size_t) ch] = f.cal.tiltInvert;
             if (k == ChannelKind::Pan)  { c.lo[(size_t) ch] = (uint8_t) f.cal.panMin;  c.hi[(size_t) ch] = (uint8_t) f.cal.panMax;  c.offset[(size_t) ch] = (int16_t) f.cal.panOffset; }
             if (k == ChannelKind::Tilt) { c.lo[(size_t) ch] = (uint8_t) f.cal.tiltMin; c.hi[(size_t) ch] = (uint8_t) f.cal.tiltMax; c.offset[(size_t) ch] = (int16_t) f.cal.tiltOffset; }
+            // the movement range: the looks' span spread over it (first, in look values), the fine channels at 0
+            if (f.cal.rangeOn && (k == ChannelKind::Pan || k == ChannelKind::Tilt))
+            {
+                const bool tilt = k == ChannelKind::Tilt;
+                c.ranged[(size_t) ch] = true;
+                c.spanLo[(size_t) ch] = (uint8_t) (tilt ? f.cal.lookTiltLo : f.cal.lookPanLo);
+                c.spanHi[(size_t) ch] = (uint8_t) (tilt ? f.cal.lookTiltHi : f.cal.lookPanHi);
+                const int lo = c.spanLo[(size_t) ch], hi = c.spanHi[(size_t) ch];
+                c.rangeFrom[(size_t) ch] = tilt ? f.cal.rangedTilt ((float) lo) : f.cal.rangedPan ((float) lo);
+                c.rangeTo[(size_t) ch]   = tilt ? f.cal.rangedTilt ((float) hi) : f.cal.rangedPan ((float) hi);
+            }
+            if (f.cal.rangeOn && (k == ChannelKind::PanFine || k == ChannelKind::TiltFine)) c.gain[(size_t) ch] = 0.0f;
             c.any = true;
         }
     }
@@ -814,6 +831,40 @@ Fixture::Aim Show::aimFor (int fixture, const juce::String& position) const
     const auto& f = fixtures[(size_t) fixture];
     if (const auto it = f.aims.find (position); it != f.aims.end()) return it->second;
     return headPositionGuess (position, fixtureSide (f));
+}
+
+std::array<int, 4> Show::lookSpanOf (int fixture) const
+{
+    std::array<int, 4> span { 255, 0, 255, 0 };
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return { 0, 255, 0, 255 };
+    const auto& f = fixtures[(size_t) fixture];
+    const auto* t = typeOf (f);
+    const int pi = t != nullptr ? t->indexOfKind (ChannelKind::Pan) : -1, ti = t != nullptr ? t->indexOfKind (ChannelKind::Tilt) : -1;
+    const int pc = pi < 0 ? -1 : f.firstChannel() + pi, tc = ti < 0 ? -1 : f.firstChannel() + ti;
+    auto take = [&span] (int which, int v) { span[(size_t) which * 2] = juce::jmin (span[(size_t) which * 2], v); span[(size_t) which * 2 + 1] = juce::jmax (span[(size_t) which * 2 + 1], v); };
+    for (const auto& p : presets)
+    {
+        const bool panIn = juce::isPositiveAndBelow (pc, kChannels), tiltIn = juce::isPositiveAndBelow (tc, kChannels);
+        // a look that leaves the head alone has 0 and 0 there (and no effect): not a place it points
+        const bool moves = (panIn && (p.values[(size_t) pc] != 0 || p.fx[(size_t) pc].shape != FxShape::None))
+                        || (tiltIn && (p.values[(size_t) tc] != 0 || p.fx[(size_t) tc].shape != FxShape::None));
+        if (! moves) continue;
+        for (auto [which, c] : { std::pair (0, tc), std::pair (1, pc) })
+        {
+            if (! juce::isPositiveAndBelow (c, kChannels)) continue;
+            take (which, p.values[(size_t) c]);
+            if (p.fx[(size_t) c].shape != FxShape::None) take (which, p.fx[(size_t) c].high);
+        }
+    }
+    for (const auto& [name, aim] : f.aims) { take (0, aim.tilt); take (1, aim.pan); }
+    for (int which = 0; which < 2; ++which)
+    {
+        auto& lo = span[(size_t) which * 2];
+        auto& hi = span[(size_t) which * 2 + 1];
+        if (lo > hi) { lo = 120; hi = 136; }              // nothing moves it: around the middle
+        if (hi - lo < 16) { const int mid = (lo + hi) / 2; lo = juce::jmax (0, mid - 8); hi = juce::jmin (255, lo + 16); }
+    }
+    return span;
 }
 
 juce::StringArray Show::aimedPositions() const
@@ -1538,6 +1589,11 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
             c->setProperty ("panMin", k.panMin); c->setProperty ("panMax", k.panMax);
             c->setProperty ("tiltMin", k.tiltMin); c->setProperty ("tiltMax", k.tiltMax);
             c->setProperty ("panOffset", k.panOffset); c->setProperty ("tiltOffset", k.tiltOffset);
+            if (k.rangeOn)
+            {
+                c->setProperty ("range", juce::Array<juce::var> { k.tiltFrom, k.tiltTo, k.panFrom, k.panTo });
+                c->setProperty ("lookSpan", juce::Array<juce::var> { k.lookTiltLo, k.lookTiltHi, k.lookPanLo, k.lookPanHi });
+            }
             o->setProperty ("calibration", c.release());
         }
         if (! f.aims.empty())
@@ -1826,6 +1882,10 @@ juce::var Show::toVar() const
         for (const auto& n : headPositions) names.add (n);
         root->setProperty ("headPositions", names);
     }
+    {
+        if (! strobeLimit) root->setProperty ("strobeLimit", false);    // (only when off: older Hedrons ignore it)
+        if (! lightAdvice) root->setProperty ("lightAdvice", false);
+    }
 
     return juce::var (root.release());
 }
@@ -1900,6 +1960,20 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
                 k.tiltMax = juce::jlimit (k.tiltMin, 255, getOr (cv, "tiltMax", 255));
                 k.panOffset = juce::jlimit (-255, 255, getOr (cv, "panOffset", 0));
                 k.tiltOffset = juce::jlimit (-255, 255, getOr (cv, "tiltOffset", 0));
+                const auto* range = cv.getProperty ("range", {}).getArray();
+                const auto* span = cv.getProperty ("lookSpan", {}).getArray();
+                if (range != nullptr && span != nullptr && range->size() == 4 && span->size() == 4)
+                {
+                    k.rangeOn = true;
+                    k.tiltFrom = juce::jlimit (-180.0f, 180.0f, (float) (*range)[0]);
+                    k.tiltTo   = juce::jlimit (-180.0f, 180.0f, (float) (*range)[1]);
+                    k.panFrom  = juce::jlimit (-360.0f, 360.0f, (float) (*range)[2]);
+                    k.panTo    = juce::jlimit (-360.0f, 360.0f, (float) (*range)[3]);
+                    k.lookTiltLo = juce::jlimit (0, 255, (int) (*span)[0]);
+                    k.lookTiltHi = juce::jlimit (k.lookTiltLo, 255, (int) (*span)[1]);
+                    k.lookPanLo  = juce::jlimit (0, 255, (int) (*span)[2]);
+                    k.lookPanHi  = juce::jlimit (k.lookPanLo, 255, (int) (*span)[3]);
+                }
             }
             if (auto* aims = f.getProperty ("aims", {}).getDynamicObject())
                 for (const auto& a : aims->getProperties())
@@ -1925,6 +1999,8 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
     s.types = typesFromVar (root.getProperty ("types", {}));
     s.fixtures = fixturesFromVar (root.getProperty ("fixtures", {}), (int) s.types.size());
     s.trims = trimsFromVar (root.getProperty ("trims", {}));
+    s.strobeLimit = (bool) root.getProperty ("strobeLimit", true);
+    s.lightAdvice = (bool) root.getProperty ("lightAdvice", true);
     if (auto* names = root.getProperty ("headPositions", {}).getArray())
     {
         s.headPositions.clear();

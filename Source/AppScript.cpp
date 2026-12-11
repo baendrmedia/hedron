@@ -1108,6 +1108,22 @@ struct AppScript::Run final : private juce::Timer
         if (all == "light names") return s.processor.readShow ([&] (const Show& sh) { return names (sh.fixtures); });   // (the show's lights; "lights" is their output)
         // a light's dimmer curve: "light "Par 1" curve" = linear | led | s-curve; what goes out to it (after the curve
         // and calibration): "light "Par 1" out" = 64 255 0 0
+        // a moving head's movement range: "light "Head L" range" = off | tilt 0 to 90, pan -45 to 45, looks tilt 96-200 pan 40-216
+        if (what == "light" && q.size() == 3 && q[2] == "range")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures)
+                {
+                    if (f.name != q[1]) continue;
+                    const auto& c = f.cal;
+                    if (! c.rangeOn) return juce::String ("off");
+                    auto deg = [] (float d) { return juce::String (juce::roundToInt (d)); };
+                    return "tilt " + deg (c.tiltFrom) + " to " + deg (c.tiltTo) + ", pan " + deg (c.panFrom) + " to " + deg (c.panTo)
+                           + ", looks tilt " + juce::String (c.lookTiltLo) + "-" + juce::String (c.lookTiltHi)
+                           + " pan " + juce::String (c.lookPanLo) + "-" + juce::String (c.lookPanHi);
+                }
+                return juce::String ("no such light");
+            });
         if (what == "light" && q.size() == 3 && (q[2] == "curve" || q[2] == "out"))
         {
             DmxFrame frame {};
@@ -1139,6 +1155,9 @@ struct AppScript::Run final : private juce::Timer
                 return "in " + partFadeDescription (p) + ", out " + (p.fadeOutBeats > 0.0f ? fadeDescription (0.0f, p.fadeOutBeats) : juce::String ("none"))
                        + ", ramp " + (p.ramps() ? juce::String (juce::roundToInt (p.rampFrom * 100.0f)) + "-" + juce::String (juce::roundToInt (p.rampTo * 100.0f)) : juce::String ("none"));
             });
+        // the show's switches: "strobe limit" = on | off, "light advice" = on | off
+        if (all == "strobe limit") return s.processor.readShow ([] (const Show& sh) { return juce::String (sh.strobeLimit ? "on" : "off"); });
+        if (all == "light advice") return s.processor.readShow ([] (const Show& sh) { return juce::String (sh.lightAdvice ? "on" : "off"); });
         // "part colours 1 2": part 2 of song 1 plays its look in "own" colours or in the "song's"
         if (what == "part" && q[1] == "colours" && q.size() == 4)
             return s.processor.readShow ([&] (const Show& sh)

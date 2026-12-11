@@ -101,16 +101,22 @@ LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& fra
         // calibrated pan centre points it at the audience. The front view sees the sideways part at full length
         // and the part coming towards you shortened.
         const auto& cal = f.cal;
-        const float panDeg  = pan  >= 0 ? (float) (pan  - cal.panCentre)  / 255.0f * cal.panRange  : 0.0f;
-        const float tiltDeg = tilt >= 0 ? (float) (tilt - cal.tiltCentre) / 255.0f * cal.tiltRange : 0.0f;
+        // (with a movement range: the looks' span spread over it, as the real head gets it)
+        const float panDeg  = pan  < 0 ? 0.0f : cal.rangeOn ? cal.rangedPanDeg ((float) pan)
+                                                            : (float) (pan  - cal.panCentre)  / 255.0f * cal.panRange;
+        const float tiltDeg = tilt < 0 ? 0.0f : cal.rangeOn ? cal.rangedTiltDeg ((float) tilt)
+                                                            : (float) (tilt - cal.tiltCentre) / 255.0f * cal.tiltRange;
         const float th = juce::degreesToRadians (tiltDeg), ph = juce::degreesToRadians (panDeg);
-        const float axial = std::cos (th);                 // along the base axis
+        // along the base axis (level, 90 degrees, is level: cos's rounding mustn't tip a beam pointing at the audience
+        // over into pointing at the floor)
+        const float axial = std::abs (std::cos (th)) < 1.0e-4f ? 0.0f : std::cos (th);
         const float side  = std::sin (th) * std::sin (ph); // across the stage
         const float ang = juce::degreesToRadians (f.aim);
         const juce::Point<float> base (std::sin (ang), std::cos (ang)), across (std::cos (ang), -std::sin (ang));
         const auto d = base * axial + across * side;
         const float len = d.getDistanceFromOrigin();
-        look.angle = juce::radiansToDegrees (std::atan2 (d.x, d.y));
+        // straight at the audience (nothing across, nothing along): the short beam drawn the way the head stands
+        look.angle = len < 1.0e-3f ? f.aim : juce::radiansToDegrees (std::atan2 (d.x, d.y));
         look.reach = juce::jlimit (0.12f, 1.0f, len);     // pointing at the audience: a short beam
     }
 

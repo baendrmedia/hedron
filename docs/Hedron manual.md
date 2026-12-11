@@ -1013,6 +1013,10 @@ the parts as they play on Hedron's track; songs left out tonight aren't judged.
   strobe pads. Keep it for one big moment: give the other parts a look that doesn't strobe, or take strobe hits out on
   the Timeline.
 
+Don't want this advice (the show is meant to be all red, or full of strobe)? Untick **Light show advice** at the bottom
+of the Gig check: these lines go, for this show. What won't work and the lines on the sound, the devices and the files
+stay. Tick it again to see them.
+
 If something won't work when you press PLAY, the check comes up first; **Play anyway** starts the set and doesn't ask
 again for the same things.
 
@@ -1824,6 +1828,11 @@ second) **holds steady** at its average brightness once it has gone on for **8 s
 pad press. The next look, or the next press, strobes again. Long, fast strobe tires an audience and some people can't
 take it; the Gig check also says which songs have a lot of strobe.
 
+A show that wants long, fast strobe can switch the limits off: **Strobe** on Calibrate, untick **Strobe limit**. It's
+saved with the show (each set's show has its own), and Undo brings it back. Off, every strobe flashes as fast and as
+long as its look or pad says. Know why the limits are there: fast, long strobe can set off seizures in photosensitive
+people. Tell the venue; many put a strobe warning at the door.
+
 ### Aligning the moving heads
 
 The looks are written for heads that point straight up at "centre". Real heads are mounted differently, and one may
@@ -1837,10 +1846,28 @@ be mirrored in its own menu. The alignment makes each real head point where the 
 4. **Step 3, left or right:** the head leans to one side. Look at the stage view: does the real beam lean to the same
    side (seen from the audience)? Press **Yes, same side** or **No, the other side**. *No* flips the head's pan
    direction; this is what fixes a head that's mirrored in its own menu. Check again.
-5. **Done:** the head sweeps side to side; the real beam and the stage view should move together. Press **Finish**,
+5. **Step 4, where it may move:** how far the head may lean forwards and turn. Most looks only sway a head a little
+   around straight up; here you give it room. **Tilt** (from, to: degrees from straight up, more is further
+   forwards, towards the audience) and **Pan** (degrees from facing the audience, to the audience's left and right):
+   for example straight up to 90° forwards, and 45° either side, or 0 to 90 to one side only. Hedron reads how far
+   this head's looks move it (every look, their effects, its aimed positions) and spreads that over the range: the
+   lowest tilt any look uses becomes your *from*, the highest your *to*, everything else in between. So small sways
+   use the whole range, and nothing goes past it. A look that points straight up now sits where it falls in that span
+   (often half way forwards). The real head and the stage view get it alike; the head moves through the range now.
+   - **Fit my looks into it** reads the looks again (after you've made new ones). The first change to the range does
+     it by itself.
+   - **Same for the other heads** gives the other heads this range, each fitted to its own looks; a head on the
+     other side of the stage turns the other way (mirrored), so both turn outwards.
+   - **No range**: the looks move this head exactly as they're written again.
+   - Set **Tilt range** and **Pan range** (under *Fine tuning*) to your head's own angles first, from its manual
+     ("vertical scan angle 180°, horizontal 540°"): the range is in real degrees.
+6. **Done:** the head sweeps side to side; the real beam and the stage view should move together. Press **Finish**,
    then do the other head.
 
-The offsets show under the buttons (*Pan offset +12, tilt offset -5, pan flipped*).
+The offsets show under the buttons (*Pan offset +12, tilt offset -5, pan flipped*). Tilt has no "facing the
+audience" of its own: which way a tilt leans is pan's. After step 2, a look's tilt above 128 leans towards the
+audience, below 128 backwards. **Tilt limits** (under *Fine tuning*) only stop the real head going somewhere; the
+stage view still shows what the looks ask. Use the range in step 4 to change where the looks move it.
 
 ### Brightness per kind of light
 

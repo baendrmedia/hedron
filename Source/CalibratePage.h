@@ -65,10 +65,20 @@ private:
     juce::Label alignTitle, alignHint, stepTitle, stepText, alignReadout, fineTitle, tiltNudgeLbl, panNudgeLbl;
     // light timing: the lights earlier or later than the sound (the stage view stays with the sound)
     juce::Label timingTitle, timingLbl, timingHint, stageTimingLbl;
+    // the show's strobe limit (on by default; off says why it's there)
+    juce::Label strobeTitle, strobeHint;
+    juce::ToggleButton strobeLimit { "Strobe limit: 8 flashes a second, 8 seconds at a time" };
+    void updateStrobeHint();
     FineSlider timing, stageTiming;   // the lights; the stage view
     juce::OwnedArray<juce::TextButton> headButtons, tiltNudges, panNudges;
     juce::TextButton turnRound { "Turn round 180" }, sameSide { "Yes, same side" }, otherSide { "No, the other side" };
     juce::TextButton backStep { "Back" }, nextStep { "Next" }, alignHelp { "Help" };
+    // step 4: where the head may move (its movement range), the looks' span spread over it
+    juce::Label rangeTiltLbl, rangePanLbl, rangeTiltText, rangePanText;
+    juce::Slider rangeTilt, rangePan;
+    juce::TextButton fitLooks { "Fit my looks into it" }, rangeOff { "No range" }, rangeToAll { "Same for the other heads" };
+    void showRange();                                        // the head's range on the step 4 controls
+    void setRange (std::function<void (Calibration&)> change); // a change to the head's range (on, fitted if new)
     int alignFixture = -1, alignStep = 0;   // step 0 = not aligning
 
     // brightness per kind of light (the show's trims; the app keeps them per place)

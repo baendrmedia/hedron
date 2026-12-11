@@ -1,0 +1,50 @@
+# A moving head's movement range (Calibrate, the alignment's step 4): how far it may lean forwards and turn, and the
+# span its looks use spread over that (so small sways use all of it), for the real head and the stage view alike;
+# the same for the other head (mirrored), and off again. The demo's heads: the bands' looks move them.
+demo newcomer
+click "Close setup"
+wait 1000
+key "F4"
+click "Calibrate"
+expect light "Head L" range = off
+click "Head L"
+expect visible "Step 1 of 4: straight up" = yes
+click "Next"
+expect visible "Step 2 of 4: towards the audience" = yes
+click "Next"
+click "Yes, same side"
+expect visible "Step 4 of 4: where it may move" = yes
+expect light "Head L" range = off
+click "Fit my looks into it"
+expect light "Head L" range contains tilt 0 to 90, pan -45 to 45, looks tilt
+expect visible "straight up to 90° forwards" = yes
+snapshot headrange-step4
+wait 1500
+snapshot headrange-step4-later
+click "Same for the other heads"
+expect light "Head R" range contains tilt 0 to 90, pan -45 to 45, looks tilt
+click "Next"
+expect visible "Done" = yes
+click "Finish"
+
+# a part of the song with the range on: the bands' looks move the heads up and forwards
+key "F2"
+click "NEXT >>"
+click "NEXT >>"
+click "NEXT >>"
+wait 1500
+snapshot headrange-main-riff
+click "NEXT >>"
+click "NEXT >>"
+wait 1500
+snapshot headrange-verse
+key "F4"
+
+# off again for this head (the other keeps its range)
+click "Head L"
+click "Next"
+click "Next"
+click "Yes, same side"
+click "No range"
+expect light "Head L" range = off
+expect light "Head R" range contains tilt 0 to 90
