@@ -161,7 +161,7 @@ bool Visualizer::paint3D (juce::Graphics& g)
         }
     }
     const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-    processor.readShow ([&] (const Show& show)
+    ([&] (const Show& show)
     {
         const auto& vs = show.visual;
         size3D = stage3d::stageSize (vs);
@@ -190,7 +190,7 @@ bool Visualizer::paint3D (juce::Graphics& g)
             tags.push_back (std::move (tag));
         }
         return 0;
-    });
+    }) (paintCopy());
     // the band plays while the set does, in its tempo, and stands still with it
     if (bandSeenAt > 0.0 && processor.isHostPlaying())
         bandSeconds += juce::jlimit (0.0, 0.25, time - bandSeenAt) * juce::jlimit (0.6, 1.6, processor.getEngine().getBpm() / 120.0);
