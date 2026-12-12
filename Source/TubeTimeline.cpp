@@ -34,7 +34,7 @@ TimelinePage::TimelinePage (Frontend& f) : Page (f)
     audioH = juce::jlimit (minAudioH, maxAudioH, st.getIntValue ("tubeTimelineAudioHeight", usualAudioH));
     spectrogram = st.getBoolValue ("timelineSpectrogram", false);
     padRowH = juce::jlimit (12, 36, st.getIntValue ("tubeTimelineRowHeight", 12) / 6 * 6);
-    stageW = juce::jlimit (144, 336, st.getIntValue ("tubeTimelineStageWidth", 192) / 48 * 48);
+    stageW = juce::jlimit (minStageW, maxStageW, st.getIntValue ("tubeTimelineStageWidth", 192));
     padColours.fill (juce::Colours::white);
     thePage = this;
 }
@@ -566,7 +566,20 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
     if (stageShown && ! front.stageOut())
     {
         const int sw = juce::jmin (stageW, w - 6 - 400);
-        if (sw >= 120) { stagePane (u, x + w - sw, y, sw, h); w -= sw + 6; }
+        if (sw >= 120)
+        {
+            // its left edge (the gap between it and the timeline) is dragged to make it wider or narrower
+            const int right = x + w;
+            auto& edge = u.region ("stageedge", right - sw - 7, y, 8, h);
+            edge.cursor = Region::ew;
+            edge.tip = "Drag to make the visualizer wider or narrower (the timeline gets the rest)";
+            auto to = [this, right] (const Pointer& m, const juce::ModifierKeys&) { stageW = juce::jlimit (minStageW, maxStageW, right - m.x - 3); };
+            edge.down = [] (const Pointer&, const juce::ModifierKeys&) {};
+            edge.drag = to;
+            edge.up = [this] { sl::ui::uiSettings().setValue ("tubeTimelineStageWidth", stageW); };
+            stagePane (u, right - sw, y, sw, h);
+            w -= sw + 6;
+        }
     }
 
     // the pane: the song the playhead is in, the view's own controls in its frame
@@ -803,27 +816,16 @@ void TimelinePage::drawHover (Ui& u)
 
 void TimelinePage::stagePane (Ui& u, int x, int y, int w, int h)
 {
-    auto setWidth = [this] (int v)
-    {
-        stageW = juce::jlimit (144, 336, v);
-        sl::ui::uiSettings().setValue ("tubeTimelineStageWidth", stageW);
-    };
     std::vector<PaneTab> tabs;
     {
         // (a narrow pane has room for their signs only)
         const bool wordy = w >= 264;
-        PaneTab n; n.id = "stagewider"; n.icon = "plus"; n.label = wordy ? "Wider" : "";
-        n.act = [setWidth, v = stageW] { setWidth (v + 48); }; n.tip = "A wider visualizer (the timeline gets narrower)";
-        PaneTab m; m.id = "stagenarrower"; m.icon = "minus"; m.label = wordy ? "Narrower" : "";
-        m.act = [setWidth, v = stageW] { setWidth (v - 48); }; m.tip = "A narrower visualizer (the timeline gets wider)";
         PaneTab hide; hide.id = "stagehide"; hide.icon = "close"; hide.label = wordy ? "Hide" : "";
         hide.act = [this] { stageShown = false; sl::ui::uiSettings().setValue ("tubeTimelineStage", false); };
         hide.tip = "Hide the visualizer (the eye, at the top, brings it back)";
         PaneTab win; win.id = "stagewindow"; win.icon = "open"; win.label = wordy ? "Window" : "";
         win.act = [this] { front.setStageOut (true); };
         win.tip = "The visualizer in a window of its own, for a second screen (closing the window brings it back here)";
-        if (stageW < 336) tabs.push_back (n);
-        if (stageW > 144) tabs.push_back (m);
         tabs.push_back (win);
         tabs.push_back (hide);
     }

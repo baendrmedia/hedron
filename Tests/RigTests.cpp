@@ -846,6 +846,129 @@ void testPlaces (int& failures)
     items = app::gigCheck (set, here, {}, in);
     APP_CHECK (says ("It stays dark here."));
 }
+/** Groups of lights: the ones made from the kinds of lights, the band's own, renamed and removed lights, the set
+    file, and other rigs. */
+void testGroups (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show s;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, s, err));
+    const int n = (int) s.fixtures.size();
+    APP_CHECK (n >= 6);
+
+    // made from the kinds of lights: All (left to right), each kind and its sides
+    const auto autos = s.autoGroups();
+    APP_CHECK (! autos.empty() && autos.front().name == "All" && (int) autos.front().lights.size() == n);
+    for (size_t k = 1; k < autos.front().lights.size(); ++k)
+        APP_CHECK (s.fixtures[(size_t) autos.front().lights[k - 1]].x <= s.fixtures[(size_t) autos.front().lights[k]].x);
+    juce::StringArray autoNames;
+    for (const auto& a : autos) autoNames.add (a.name);
+    APP_CHECK (autoNames.contains ("Front") && autoNames.contains ("Front L") && autoNames.contains ("Front R"));
+    APP_CHECK (autoNames.contains ("Bars") && autoNames.contains ("Drums"));
+    APP_CHECK (! autoNames.contains ("Centre L"));
+    for (const auto& a : autos)
+        for (int i : a.lights)
+        {
+            const auto& f = s.fixtures[(size_t) i];
+            if (a.name == "Front L") APP_CHECK (effectiveRole (f, s.typeOf (f)) == FixtureRole::Front && fixtureSide (f) == 'L');
+        }
+    APP_CHECK (Show::isAutoGroupName ("front l") && Show::isAutoGroupName ("ALL") && Show::isAutoGroupName (" Heads R "));
+    APP_CHECK (! Show::isAutoGroupName ("Singer special") && ! Show::isAutoGroupName ("Front 2"));
+    APP_CHECK (s.groupLights ("Front L") == s.groupLights ("front l"));
+    APP_CHECK (s.groupLights ("nothing").empty());
+
+    // the band's own
+    APP_CHECK (s.groups.empty());
+    APP_CHECK (s.addGroup ("Front", { 0 }) == -1);            // a kinds-of-lights name
+    APP_CHECK (s.addGroup ("  ", { 0 }) == -1);
+    const int singer = s.addGroup ("Singer special", { 2, 0 });
+    APP_CHECK (singer == 0);
+    APP_CHECK (s.groupLights (singer) == (std::vector<int> { 2, 0 }));       // in the order given
+    APP_CHECK (s.addGroup ("singer SPECIAL", { 1 }) == -1);   // taken (case doesn't matter)
+    APP_CHECK (s.freeGroupName ("Singer special") == "Singer special 2" && s.freeGroupName ("Front") == "Front 2" && s.freeGroupName ("") == "Group");
+    APP_CHECK (s.groupsOf (0).contains ("Singer special") && ! s.groupsOf (1).contains ("Singer special"));
+    APP_CHECK (! s.groupsOf (0).contains ("All"));
+    const int outer = s.addGroup ("Outer", { n - 1, 0 });
+    APP_CHECK (outer == 1);
+    s.setGroupLights (outer, s.stageOrder (s.groupLights (outer)));
+    APP_CHECK (s.fixtures[(size_t) s.groupLights (outer)[0]].x <= s.fixtures[(size_t) s.groupLights (outer)[1]].x);
+    s.moveGroup (outer, 0);
+    APP_CHECK (s.groups[0].name == "Outer" && s.groups[1].name == "Singer special");
+    s.moveGroup (0, 1);
+    APP_CHECK (s.groups[0].name == "Singer special");
+    APP_CHECK (! s.renameGroup (0, "Outer") && ! s.renameGroup (0, "Bars") && ! s.renameGroup (0, ""));
+    APP_CHECK (s.renameGroup (0, "Singer") && s.groupIndex ("singer") == 0);
+    APP_CHECK (s.renameGroup (0, "Singer special"));
+
+    // a light renamed stays in its groups; one removed leaves them, and the rest keep their lights
+    const auto oldName = s.fixtures[0].name;
+    s.renameFixture (0, "Spot");
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 2, 0 }));
+    APP_CHECK (s.groups[0].lights[s.rigName()].contains ("Spot") && ! s.groups[0].lights[s.rigName()].contains (oldName));
+    s.renameFixture (0, oldName);
+    {
+        // two lights of one name: renaming one keeps both in the group
+        Show d = s;
+        const auto twin = d.fixtures[2].name;
+        d.renameFixture (0, twin);
+        APP_CHECK (d.groupLights (0) == (std::vector<int> { 0, 2 }) || d.groupLights (0) == (std::vector<int> { 2, 0 }));
+        d.renameFixture (0, "Spot");
+        const auto after = d.groupLights (0);
+        APP_CHECK (after.size() == 2 && std::find (after.begin(), after.end(), 0) != after.end() && std::find (after.begin(), after.end(), 2) != after.end());
+    }
+    {
+        Show r = s;
+        r.removeFixtures ({ 0 });
+        APP_CHECK (r.groupLights (r.groupIndex ("Singer special")) == (std::vector<int> { 1 }));   // light 2 is light 1 now
+        APP_CHECK (r.groupLights (r.groupIndex ("Outer")).size() == 1);
+    }
+
+    // the set file: the groups come back as they were; a show without any writes none
+    {
+        const auto text = juce::JSON::toString (s.toVar());
+        APP_CHECK (text.contains ("\"groups\""));
+        Show again;
+        APP_CHECK (Show::fromVar (s.toVar(), again, err));
+        APP_CHECK (again.groups.size() == 2 && again.groups[0].name == "Singer special" && again.groups[1].name == "Outer");
+        APP_CHECK (again.groupLights (0) == s.groupLights (0) && again.groupLights (1) == s.groupLights (1));
+        APP_CHECK (juce::JSON::toString (again.toVar()) == text);
+        Show none;
+        APP_CHECK (Show::fromVar (root, none, err));
+        APP_CHECK (! juce::JSON::toString (none.toVar()).contains ("\"groups\""));
+    }
+
+    // another rig: the same lights by name until the group is set up there; each rig keeps its own
+    const auto ours = s.rigName();
+    const int fest = s.addRig ("Festival", true);
+    s.useRig (fest);
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 2, 0 }));
+    s.setGroupLights (0, { 1 });
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 1 }));
+    s.useRig (s.rigIndex (ours));
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 2, 0 }));
+    APP_CHECK (s.renameRig (s.rigIndex ("Festival"), "Club"));
+    APP_CHECK (s.groups[0].lights.count ("Club") == 1 && s.groups[0].lights.count ("Festival") == 0);
+    {
+        // the plugin keeps the rig in use only: the groups as they are here
+        const auto alone = s.withRigInUseOnly();
+        APP_CHECK (alone.groups[0].lights.size() == 1 && alone.groups[0].lights.count (ours) == 1);
+        APP_CHECK (alone.groupLights (0) == (std::vector<int> { 2, 0 }));
+    }
+    s.useRig (s.rigIndex ("Club"));
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 1 }));
+    // a rig without some of the lights: the group holds the ones it has
+    s.removeFixtures ({ 1 });
+    APP_CHECK (s.groupLights (0).empty());
+    APP_CHECK (s.groupsOf (0).size() >= 1);
+    s.removeRig (s.rigIndex ("Club"));
+    APP_CHECK (s.rigName() == ours && s.groups[0].lights.count ("Club") == 0);
+    APP_CHECK (s.groupLights (0) == (std::vector<int> { 2, 0 }));
+    s.removeGroup (0);
+    APP_CHECK (s.groups.size() == 1 && s.groups[0].name == "Outer");
+}
+
 }
 
 void runRigTests (int& failures)
@@ -858,5 +981,6 @@ void runRigTests (int& failures)
     testPadsAndFiles (failures);
     testHandPadsOnAnotherRig (failures);
     testPlaces (failures);
+    testGroups (failures);
     reportRealSet();
 }

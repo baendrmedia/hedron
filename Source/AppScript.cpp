@@ -726,6 +726,14 @@ struct AppScript::Run final : private juce::Timer
             top->setBoundsConstrained (top->getBounds().withSize (size[0].trim().getIntValue(), size[1].trim().getIntValue()));
             return {};
         }
+        if (verb == "buffer")
+        {
+            // "buffer 2048": the audio interface's buffer that many samples (as Setup's buffer menu does it)
+            const int n = w.size() > 1 ? w[1].getIntValue() : 0;
+            if (n <= 0) return "buffer <samples>";
+            const auto err = host.session.engine.setBufferSize (n);
+            return err.isNotEmpty() ? "the buffer didn't change: " + err : juce::String();
+        }
         if (verb == "appmenu")
         {
             // the menu bar (the Mac's own, so it can't be clicked here): "appmenu File > Save as..."
@@ -1060,6 +1068,7 @@ struct AppScript::Run final : private juce::Timer
             if (tube == nullptr) return "the tube is off";
             if (q[1] == "fps") return juce::String (tube->framesPerSecond());          // (before the refresh below adds one)
             if (q[1] == "stagefps") return juce::String (tube->stagePicturesPerSecond());
+            if (q[1] == "lightfps") return juce::String (tube->lightChangesPerSecond());   // (how often the lights themselves changed)
             if (q[1] == "framems") return juce::String (tube->frameMs (false, q.size() > 2 && q[2] == "slowest"), 1);
             if (q[1] == "stagems") return juce::String (tube->frameMs (true, q.size() > 2 && q[2] == "slowest"), 1);
             tube->refresh();
@@ -1340,6 +1349,26 @@ struct AppScript::Run final : private juce::Timer
         }
         if (all == "dark before the first song") return yesNo (s.darkBeforeFirstSong());
         if (all == "light names") return s.processor.readShow ([&] (const Show& sh) { return names (sh.fixtures); });   // (the show's lights; "lights" is their output)
+        // groups of lights: "groups" = the band's own ("Singer special, Outer bars"), "auto groups" = the ones made from
+        // the kinds of lights ("All, Front, Front L ..."), "group "Outer bars" lights" = its lights on the rig in use in
+        // its order ("Bar L, Bar R"; "no such group"), "light "Par 1" groups" = the groups it's in ("Front, Front L, Singer special")
+        if (all == "groups") return s.processor.readShow ([&] (const Show& sh) { return names (sh.groups); });
+        if (all == "auto groups") return s.processor.readShow ([&] (const Show& sh) { return names (sh.autoGroups()); });
+        if (what == "group" && q.size() == 3 && q[2] == "lights")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                if (sh.groupIndex (q[1]) < 0 && ! Show::isAutoGroupName (q[1])) return juce::String ("no such group");
+                juce::StringArray n;
+                for (int i : sh.groupLights (q[1])) n.add (sh.fixtures[(size_t) i].name);
+                return n.joinIntoString (", ");
+            });
+        if (what == "light" && q.size() == 3 && q[2] == "groups")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (int i = 0; i < (int) sh.fixtures.size(); ++i)
+                    if (sh.fixtures[(size_t) i].name == q[1]) return sh.groupsOf (i).joinIntoString (", ");
+                return juce::String ("no such light");
+            });
         // Calibrate and the stage view's drawing (the Lights page's Look and Calibrate sections): a light's calibration
         // ("light "Head L" calibration" = "red 100, green 100, ... dimmer 100, pan range 540, tilt range 270, pan center 128,
         // tilt center 128, invert pan no, invert tilt no, pan limits 0-255, tilt limits 0-255, pan offset 0, tilt offset 0"),
@@ -1382,6 +1411,7 @@ struct AppScript::Run final : private juce::Timer
                      + ", haze " + two (v.hazeBoost) + ", names " + yesNo (v.showLabels) + ", addresses " + yesNo (v.showAddress) + ", beams " + yesNo (v.showBeams)
                      + ", truss " + yesNo (v.showTruss) + ", move " + yesNo (v.editLayout) + ", drums " + yesNo (v.showDrums) + ", left-handed " + yesNo (v.drumLeftHanded)
                      + ", drum place " + two (v.drumX) + ", drum size " + two (v.drumSize) + ", logo " + yesNo (v.kickLogo.isNotEmpty())
+                     + ", banner " + yesNo (v.showBanner) + ", banner place " + two (v.bannerX) + ", banner height " + two (v.bannerHeight) + ", banner size " + two (v.bannerSize)
                      + ", background " + hex (v.background) + ", floor " + hex (v.floor) + ", truss color " + hex (v.truss);
             });
         // a light's patch: "light "Par 1" type" (its type's name), address ("2/9" on universe 2), place ("0.10 0.15":

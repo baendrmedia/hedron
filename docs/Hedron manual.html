@@ -357,7 +357,10 @@ or Cmd/Ctrl+,).</p>
    of 512 samples when it has that size (safe for a show); after that <strong>every interface keeps its own buffer and
    sample rate</strong>: the X32 comes back with what you set for the X32, also after an evening on the laptop's own
    output. The sample rate and the buffer are behind <strong>More
-   settings</strong>: they are right as they are for most interfaces, and the Gig check says when they aren't.</li>
+   settings</strong>: they are right as they are for most interfaces, and the Gig check says when they aren't. On Linux with
+   <strong>JACK</strong> (Fedora's and Ubuntu's PipeWire offers it) the buffer is the sound server's: Hedron asks it for the size you
+   pick and opens the interface again. Under PipeWire that holds while Hedron is open and changes nothing for the other
+   programs; if another program wants a smaller one, PipeWire may run at that, and the line under the menu says so.</li>
 <li><strong>Where are we playing?</strong> Every sound has a <strong>role</strong>: <em>Backing track</em>, <em>Original song</em> (the song as recorded, to
    program the lights to: it plays at home, never at rehearsals and gigs), <em>Samples</em> (speeches, bells, effects, the
    sample pads), <em>Click</em>, <em>Cues</em> (spoken cues, the guide track) and <em>Other</em>. A <strong>place</strong> says which output each role
@@ -1973,7 +1976,7 @@ markers</em>), undo and redo, and at the right <strong>View: Lights | Show</stro
 <p>A <strong>click</strong> moves REAPER's cursor there, snapped to the grid (hold Alt for no snapping). While REAPER is stopped the
 lights also switch to the part you clicked, so you can see it.</p>
 <p>The <strong>eye sign</strong> at the top right of the toolbar (plugin: the <strong>Stage</strong> menu) shows the visualizer next to the timeline, all
-the way down (the frame beside it has <strong>Wider</strong> and <strong>Narrower</strong> to share the room, <strong>Window</strong> and <strong>Hide</strong>), or not at all.
+the way down (drag the gap between it and the timeline to share the room; its frame has <strong>Window</strong> and <strong>Hide</strong>), or not at all.
 <strong>Window</strong> puts it in a window of its own, for a second screen or a projector: it stays open on every page and in Stage
 mode, and closing it (or the eye) brings it back next to the timeline. Hedron remembers both, and where the window was.</p>
 <p><strong>Writing the lights.</strong> The hits are the flash notes in the song's MIDI item on the Hedron track; the timeline changes
@@ -2347,6 +2350,25 @@ left the list of your lights, in the middle the visualizer, and on the right the
   Press it again to stop (it also stops when you leave the page).</li>
 <li>Problems (overlapping addresses, lights past 512) show in red under the list.</li>
 </ul>
+<h3 id="groups">Groups</h3>
+<p>A <strong>group</strong> is a few lights you name together, the way a lighting desk has them: <em>Singer special</em>, <em>Outer bars</em>.
+Over the list, <strong>Lights</strong> and <strong>Groups</strong> switch what it shows.</p>
+<ul>
+<li>Hedron makes groups from the kinds of lights by itself: <strong>All</strong>, then each kind (<strong>Front</strong>, <strong>Drums</strong>, <strong>Bars</strong>,
+  <strong>Heads</strong>, <strong>Centre</strong>) and its sides (<strong>Front L</strong>, <strong>Front R</strong> ...). They keep themselves up to date when you add,
+  move or change lights, so they can't be changed by hand.</li>
+<li><strong>Click a group</strong> to pick its lights (in the list and in the visualizer).</li>
+<li><strong>New</strong> makes a group of your own of the picked lights, in the order they were picked. Start from one of
+  Hedron's groups (click it, then New), or pick the lights yourself. The names Hedron's groups use are taken.</li>
+<li>With one of your groups picked: <strong>Take picked</strong> puts the picked lights in it (click the group, Shift-click lights
+  in the visualizer to add or take some away, then Take picked). <strong>Left to right</strong> puts them in their order on
+  stage. The arrows move the group in the list. <strong>Rename</strong> and <strong>Delete</strong> are over the list (deleting a group
+  keeps its lights).</li>
+<li>The picked light's <strong>Groups</strong> line says which groups it's in. A renamed light stays in its groups.</li>
+<li>Your groups belong to the set. <strong>Each rig has its own lights in them</strong>: on a rig where you haven't set a group up,
+  it holds the lights with the same names; once you change it there, that rig keeps its own.</li>
+</ul>
+<p>For now the groups are for organising your rig: looks and pads don't use them yet.</p>
 <h3 id="finding-your-light-in-the-fixture-library">Finding your light in the fixture library</h3>
 <p>Before typing channels by hand, look the light up: in the <em>Add lights</em> sheet press <strong>Library</strong>. It searches the
 Open Fixture Library (open-fixture-library.org), a free collection of over 600 lights made by lighting people.</p>
@@ -2413,7 +2435,9 @@ it still work. The picture of the rig is <strong>the visualizer</strong>.</p>
 <li><strong>Drum kit</strong>: <strong>The drum kit</strong> stands where a right-handed drummer's kit would, seen from the audience: hi-hat and snare on the
   right, floor tom and ride on the left. <strong>Left-handed</strong> turns it round. <strong>Place</strong> and <strong>Size</strong> set where it stands and how
   big it is drawn. <strong>Logo</strong> puts your band's logo on the kick drum's front head (a PNG or JPG; a transparent PNG looks best). It's saved in the show, so it travels with
-  the project; <strong>Change</strong> it, or <strong>Remove</strong> it.</li>
+  the project; <strong>Change</strong> it, or <strong>Remove</strong> it (the bin sign). <strong>Banner</strong> (next to them) hangs the same logo on a black banner on the 3D
+  stage's back wall; its sheet switches it on or off and has <strong>Place</strong> (left to right), <strong>Height</strong> (its lower edge above
+  the floor, in metres) and <strong>Size</strong> (in the plugin: <em>Banner (3D)</em> and the three banner sliders).</li>
 <li><strong>Arrange</strong>: pick lights and press <em>Line up</em>, <em>Arc</em>, <em>Two rows</em> or <em>Put on floor</em> (none picked: all of them); or turn on
   <strong>Move</strong> and drag them.</li>
 <li><strong>2D / 3D</strong>: the two buttons in the visualizer's corner (next section).</li>
@@ -2423,7 +2447,8 @@ it still work. The picture of the rig is <strong>the visualizer</strong>.</p>
 </ul>
 <h3 id="the-stage-in-3d">The stage in 3D</h3>
 <p><strong>3D</strong> in the corner of any visualizer (Show, Timeline, Patch, Look, Calibrate) shows the same rig as a stage you can look
-round; <strong>2D</strong> goes back. It's on the Mac for now. The rig is already standing there: Hedron knows your lights' places from
+round; <strong>2D</strong> goes back. On Windows and Linux it needs OpenGL 3.2, which every graphics card of the last ten years has
+(with its driver installed); without it the button isn't there. The rig is already standing there: Hedron knows your lights' places from
 the flat view and guesses only how deep on the stage each one stands.</p>
 <ul>
 <li><strong>Look around</strong>: drag anywhere (while lights are moved: the middle button, Alt and drag, or the ball in the corner); two
@@ -2441,8 +2466,12 @@ the flat view and guesses only how deep on the stage each one stands.</p>
     them picks those, <strong>.</strong> goes up close to them.</li>
 <li><strong>Mirror</strong>: the light on the other side of the stage does the same, mirrored.</li>
 <li>A moving head can't be pointed here, the show does that: <em>Rotate</em> only changes how it's mounted.</li>
-<li><strong>The band</strong> plays while the set plays, in its tempo, and stands still when it stops. <strong>The drum kit</strong> has your logo on
-  its black front skin (<strong>Logo</strong>).</li>
+<li><strong>The band</strong> plays while a song's own sound plays, in its tempo (in REAPER: while it plays). In a count-in, and in the
+  pause after a song, it stands ready; when the set stops it gets bored: arms crossed and a foot tapping, a look at the
+  watch, a look round (the drummer stays on his stool). <strong>The drum kit</strong> has your logo on its black front skin
+  (<strong>Logo</strong>), and the same logo hangs on a black banner on the back wall (<strong>Banner</strong>, with its place, height and size).</li>
+<li>In the <strong>Terminal</strong> theme the 3D view gets the picture tube too (its scan lines and glow, as set on the Settings page);
+  2D keeps its colours exactly as they are, for programming.</li>
 <li><strong>Right-click a light</strong>: how it's mounted (standing, hanging, on its side), on a stand, where to put it, and <em>Where
   Hedron would put it</em> to start again.</li>
 <li><strong>One rig, two views</strong>: left to right and how high a light is are the same in 2D and 3D, so moving it in one moves it
@@ -2867,5 +2896,4 @@ which look it gets); the <strong>flashes are the band's</strong>:</p>
 (<code>tools/autoshow/transcribe.py</code>); the songs that never had a show only got parts.</p>
 <hr />
 <p>ASIO is a registered trademark of Steinberg Media Technologies GmbH.<br />
-ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.</p>
-</body></html>
+ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.</p></body></html>

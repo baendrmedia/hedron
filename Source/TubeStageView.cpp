@@ -16,7 +16,7 @@ struct LiveStage::Catcher : juce::CachedComponentImage
 
 LiveStage::LiveStage (HedronProcessor& p) : processor (p), view (p, state)
 {
-    dress = std::make_unique<Dress>();
+    dress = std::make_unique<StageDress>();
     setLookAndFeel (dress.get());
     addAndMakeVisible (view);
     setCachedComponentImage (new Catcher (*this));
@@ -34,14 +34,19 @@ void LiveStage::themeChanged()
     dirty = true;
 }
 
-void LiveStage::setColours (const Palette& p)
+bool StageDress::setPalette (const Palette& p)
 {
-    if (dress->palette.sel == p.sel && dress->palette.bg == p.bg && dress->palette.line == p.line) return;
-    dress->palette = p;
-    dirty = true;
+    if (palette.sel == p.sel && palette.bg == p.bg && palette.line == p.line && palette.ink == p.ink) return false;
+    palette = p;
+    return true;
 }
 
-void LiveStage::Dress::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
+void LiveStage::setColours (const Palette& p)
+{
+    if (dress->setPalette (p)) dirty = true;
+}
+
+void StageDress::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down)
 {
     const auto& c = palette;
     const bool on = b.getToggleState();
@@ -59,7 +64,7 @@ void LiveStage::Dress::drawButtonBackground (juce::Graphics& g, juce::Button& b,
     if (! on && ! down) { g.setColour (fill); box (r.reduced (2.0f)); }
 }
 
-void LiveStage::Dress::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
+void StageDress::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool over, bool down)
 {
     const auto& c = palette;
     const juce::Colour ink (down ? c.black : b.getToggleState() ? c.on : over ? c.hi : c.ink);
@@ -104,12 +109,17 @@ bool LiveStage::render (float pixelsPerPoint)
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (pixelsPerPoint != scale) { scale = pixelsPerPoint; dirty = true; }
     // the lights: every frame while they move (a fast strobe needs every one), thirty a second while the mouse is on
-    // it, a few times a second while nothing moves
+    // it or the 3D band waits by itself, a few times a second while nothing moves
     DmxFrame f {};
     processor.getPreviewFrame (f);
     const bool changed = std::memcmp (&f, &frame, sizeof (f)) != 0;
-    if (changed) changedAt = now;
-    if (now - framedAt >= (changed || processor.isHostPlaying() ? 0.0 : isMouseOver (true) ? 32.0 : 150.0))
+    if (changed)
+    {
+        changedAt = now;
+        changes.erase (std::remove_if (changes.begin(), changes.end(), [now] (double t) { return now - t > 1000.0; }), changes.end());
+        changes.push_back (now);
+    }
+    if (now - framedAt >= (changed || processor.isHostPlaying() ? 0.0 : isMouseOver (true) || view.wantsFrames() ? 32.0 : 150.0))
     {
         framedAt = now;
         frame = f;
@@ -119,17 +129,28 @@ bool LiveStage::render (float pixelsPerPoint)
     if (! dirty) return false;
     dirty = false;
     const int w = juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), h = juce::jmax (1, juce::roundToInt ((float) getHeight() * scale));
-    if (image.getWidth() != w || image.getHeight() != h) image = juce::Image (juce::Image::ARGB, w, h, false);
+    // developer aid: HEDRON_SOFTWARE_STAGE=1 paints it with JUCE's own software painter, as Linux always does (to measure)
+    static const bool software = juce::SystemStats::getEnvironmentVariable ("HEDRON_SOFTWARE_STAGE", {}).isNotEmpty();
+    if (image.getWidth() != w || image.getHeight() != h)
+        image = software ? juce::Image (juce::Image::ARGB, w, h, false, juce::SoftwareImageType()) : juce::Image (juce::Image::ARGB, w, h, false);
     juce::Graphics g (image);
     g.addTransform (juce::AffineTransform::scale ((float) w / (float) getWidth(), (float) h / (float) getHeight()));
     paintEntireComponent (g, true);
     return true;
 }
 
+int LiveStage::lightChangesPerSecond() const
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    return (int) std::count_if (changes.begin(), changes.end(), [now] (double t) { return now - t <= 1000.0; });
+}
+
 bool LiveStage::lively() const
 {
     return isVisible() && (processor.isHostPlaying() || juce::Time::getMillisecondCounterHiRes() - changedAt < 500.0);
 }
+
+bool LiveStage::tube3D() const { return isVisible() && view.in3D(); }
 
 juce::String LiveStage::tip() const
 {

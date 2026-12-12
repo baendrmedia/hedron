@@ -1,0 +1,123 @@
+# Groups of lights on the tube's Lights page, Patch section (TubePatch.cpp, the name sheet in TubePatchSheets.cpp):
+# Lights | Groups over the list; the groups made from the kinds of lights (All, Heads ...) and the band's own; a
+# click picks a group's lights; New makes one of the picked lights (named after a kinds-of-lights group it came
+# from), Take picked, Left to right, up and down, Rename, Delete; the picked light's Groups line; a renamed light
+# stays in its groups. Other rigs, removed lights and the set file: the unit tests (RigTests.cpp, testGroups).
+demo
+click "Close setup"
+wait 500
+window 1440x900
+rig demo
+wait 300
+tube on
+tube tab Lights
+expect tube on "lightsec0" = yes
+expect show fixtures = 9
+expect groups =
+expect auto groups contains All
+expect auto groups contains Heads
+expect group "Heads" lights = Head L, Head R
+expect group "Nothing" lights = no such group
+
+# Lights | Groups over the list
+expect tube on "viewlights" = yes
+expect tube on "viewgroups" = no
+tube click "viewgroups"
+expect tube on "viewgroups" = yes
+expect tube has "groupnew" = yes
+expect tube has "grouprename" = no
+expect tube has "lightadd" = no
+expect tube text contains Click a group to pick its lights
+tube shot groups-empty
+
+# a group made from the kinds of lights: a click picks its lights; it can't be changed, only copied
+tube click "group0"
+expect tube on "group0" = yes
+expect tube text contains 9 picked
+expect tube text "grouphint" contains from the kinds of lights: it keeps
+expect tube has "grouptake" = no
+expect tube has "groupdel" = no
+
+# New: a group of the picked lights, named after the one they came from
+tube click "groupnew"
+expect tube sheet = A new group
+expect tube text "groupname" contains All 2
+expect tube text contains A group of the 9 picked lights
+# a kinds-of-lights name is refused
+tube click "groupname"
+tube type "Front"
+tube key "return"
+tube click "groupok"
+expect tube sheet = A new group
+expect tube text contains is one of the groups made from the kinds of lights
+tube click "groupname"
+tube type "Everything"
+tube key "return"
+tube click "groupok"
+expect tube sheet = none
+expect groups = Everything
+expect group "Everything" lights contains Par 1
+expect group "Everything" lights contains Hazer
+expect tube on "group0" = yes
+expect tube has "grouptake" = yes
+expect tube has "grouprename" = yes
+tube shot groups-own
+
+# Take picked: one light picked in the list, then taken into the group
+tube click "viewlights"
+tube click "light0"
+expect tube text "lgroups" contains Everything
+tube click "viewgroups"
+expect tube on "group0" = yes
+tube click "grouptake"
+expect group "Everything" lights = Par 1
+expect tube text "grouphint" contains Everything: Par 1.
+
+# Rename
+tube click "grouprename"
+expect tube sheet = Rename the group
+expect tube text "groupname" contains Everything
+tube click "groupname"
+tube type "Singer special"
+tube key "return"
+tube click "groupok"
+expect tube sheet = none
+expect groups = Singer special
+expect group "Singer special" lights = Par 1
+
+# a second one, from All again: moved up and down, put left to right, deleted
+tube click "group1"
+expect tube text contains 9 picked
+tube click "groupnew"
+tube click "groupname"
+tube type "Outer"
+tube key "return"
+tube click "groupok"
+expect groups = Singer special, Outer
+expect tube on "group1" = yes
+tube click "groupup"
+expect groups = Outer, Singer special
+expect tube on "group0" = yes
+tube click "groupdown"
+expect groups = Singer special, Outer
+tube click "grouporder"
+expect group "Outer" lights contains Par 1, Head L, Par 2
+tube click "groupdel"
+expect groups = Singer special
+expect tube has "groupdel" = no
+
+# a light renamed stays in its groups; its Groups line says which
+tube click "viewlights"
+tube click "light0"
+tube click "lname"
+tube type "Lead"
+tube key "return"
+expect light names contains Lead
+expect group "Singer special" lights = Lead
+expect light "Lead" groups contains Singer special
+expect light "Lead" groups contains Front
+expect tube text "lgroups" contains Singer special
+# clicking the Groups line shows the groups
+tube click "lgroups"
+expect tube on "viewgroups" = yes
+tube shot groups-done

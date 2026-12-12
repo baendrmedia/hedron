@@ -15,6 +15,8 @@ struct Shared
     int addCount = 1;
     int addAddress = 0;                 // 0: the next free one
     juce::String addName;               // empty: named after the type
+    bool groupView = false;             // the list shows the groups (else the lights)
+    juce::String group;                 // the picked group, by name (the band's own or one made from the kinds of lights)
     std::unique_ptr<juce::Component> chart;   // the chart reader while it is up (the old interface's, over the window)
 };
 
@@ -28,6 +30,8 @@ void openLibrary (Frontend&, Shared&);
 void openType (Frontend&, Shared&, int typeIndex, const FixtureType* fresh = nullptr, const juce::String& note = {});
 /** A new rig (empty, or a copy of the one in use), or the one in use renamed. */
 void openRigName (Frontend&, Shared&, bool rename);
+/** A new group of the picked lights, or the picked group (one of the band's, by index) renamed. */
+void openGroupName (Frontend&, Shared&, int renameGroup = -1);
 /** A photo of the light's DMX chart: the file chooser, then the old interface's chart reader over the window. */
 void openChart (Frontend&, Shared&);
 /** Replaces the show with the demo rig (asked first when there are lights). */

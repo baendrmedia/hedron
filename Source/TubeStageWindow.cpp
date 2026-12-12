@@ -1,6 +1,8 @@
 #include "TubeStageWindow.h"
 #include "PluginProcessor.h"
 #include "UiCommon.h"
+#include "Tube.h"
+#include "TubeStageView.h"
 
 namespace sl::tube
 {
@@ -8,34 +10,63 @@ namespace sl::tube
 /** The view: the lights each time the screen shows a new picture, when they changed. */
 struct StageWindow::View : juce::Component
 {
-    explicit View (HedronProcessor& p) : processor (p), visualizer (p, state)
+    View (HedronProcessor& p, const Look& l) : processor (p), look (l), visualizer (p, state)
     {
+        dressUp();
+        setLookAndFeel (&dress);
         addAndMakeVisible (visualizer);
+        addChildComponent (crt);   // (Terminal, 3D: scan lines and the tube's edge, as on the screen)
         setOpaque (true);
         beat = juce::VBlankAttachment (this, [this]
         {
             DmxFrame f {};
             processor.getPreviewFrame (f);
-            if (std::memcmp (&f, &frame, sizeof (f)) == 0) return;
+            const double now = juce::Time::getMillisecondCounterHiRes();
+            dressUp();
+            if (const bool tube = ! plainLook() && visualizer.in3D(); tube != crt.isVisible()) crt.setVisible (tube);
+            if (std::memcmp (&f, &frame, sizeof (f)) == 0)
+            {
+                // the band moves by itself: 25 pictures a second
+                if (visualizer.wantsFrames() && now - movedAt >= 40.0) { movedAt = now; visualizer.repaint(); }
+                return;
+            }
             frame = f;
+            movedAt = now;
             visualizer.setFrame (frame);
         });
     }
-    void resized() override { visualizer.setBounds (getLocalBounds()); }
+    ~View() override { setLookAndFeel (nullptr); }
+    /** The page's colours and theme, when they changed (Settings). */
+    void dressUp()
+    {
+        Palette p;
+        p.set (look);
+        const bool plain = plainLook();
+        if (! dress.setPalette (p) && plain == wasPlain) return;
+        wasPlain = plain;
+        dress.applyColours();
+        sendLookAndFeelChange();
+    }
+    void resized() override { visualizer.setBounds (getLocalBounds()); crt.setBounds (getLocalBounds()); }
     void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::black); }
 
     HedronProcessor& processor;
+    const Look& look;
+    StageDress dress;
+    bool wasPlain = false;
     sl::ui::UiState state;
     sl::ui::Visualizer visualizer;
+    sl::ui::CrtOverlay crt;
     DmxFrame frame {};
+    double movedAt = 0.0;
     juce::VBlankAttachment beat;
 };
 
-StageWindow::StageWindow (HedronProcessor& p, std::function<void()> closed)
+StageWindow::StageWindow (HedronProcessor& p, const Look& look, std::function<void()> closed)
     : juce::DocumentWindow ("Hedron visualizer", juce::Colours::black, juce::DocumentWindow::closeButton | juce::DocumentWindow::maximiseButton),
       onClosed (std::move (closed))
 {
-    view = std::make_unique<View> (p);
+    view = std::make_unique<View> (p, look);
     setUsingNativeTitleBar (true);
     setContentNonOwned (view.get(), false);
     setResizable (true, false);

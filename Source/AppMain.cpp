@@ -773,6 +773,12 @@ public:
         // developer aid: HEDRON_APP_PLUGIN_STAGE=1 shows the plugin's Stage mode in the app (to compare it with the plugin's)
         if (juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_PLUGIN_STAGE", {}).isNotEmpty())
             hooks.createStage = nullptr, hooks.stage = nullptr, hooks.stageGoToSong = nullptr;
+        hooks.songSounds = [this]
+        {
+            if (! session->isPlaying()) return false;
+            const auto v = session->stageView();
+            return v.song >= 0 && v.songTime >= 0.0 && ! v.soundOver;
+        };
         hooks.placeName = [this] { return session->placeChosen() ? session->layout().name : juce::String(); };
         hooks.useRigHere = [this] (const juce::String& rig) { session->setPlaceRig (rig); };
         hooks.removeLeftoverSong = [this] (int song) { return session->removeLeftoverSong (song); };

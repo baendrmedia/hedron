@@ -166,7 +166,7 @@ PatchPage::PatchPage (HedronProcessor& p, UiState& s) : processor (p), state (s)
         if (syncing || state.selection.size() != 1) return;
         const int i = state.selection.front();
         auto t = nameEdit.getText();
-        processor.editShow ([&] (Show& sh) { if (i < (int) sh.fixtures.size()) sh.fixtures[(size_t) i].name = t; });
+        processor.editShow ([&] (Show& sh) { sh.renameFixture (i, t); });
         list.repaint();
     };
     typeCombo.onChange = [this]

@@ -239,6 +239,8 @@ public:
         std::function<bool (int song)> removeLeftoverSong;
         // a song's colour palette (the Show tab's Song colours), as one step for the app's Undo
         std::function<void (int song, const sl::SongPalette&)> setSongColours;
+        // the song's own sound is playing (not its count-in, nor the pause after it): the 3D band plays only then
+        std::function<bool()> songSounds;
     };
     AppHooks* appHooks = nullptr;
 
@@ -327,6 +329,16 @@ private:
     std::array<TimedFrame, 256> frameHistory {};
     int historyHead = 0;
     bool historyStale = true;
+    /** The newest frame at least `ago` ms before nowMs (frames may be stamped for later: not yet), else the oldest kept;
+        frameLock held. */
+    const TimedFrame* dueLocked (double nowMs, double ago) const;
+    /** What goes to the lights and what the stage view shows, as they are due at nowMs (frameLock held). */
+    void pickLocked (double nowMs, sl::DmxFrame* out, sl::DmxFrame* preview) const;
+    // the app: a long audio block's lights in steps of at most 5 ms, each stamped with its moment (the blocks one after
+    // another, also when the audio comes in bursts), so the lights and the stage view change smoothly whatever the
+    // buffer (Linux's PipeWire: 1024 samples and more, in bursts)
+    double frameDueMs = 0.0;               // the frame being worked out: when it's due (0: now)
+    double blockDueMs = 0.0, blockLenMs = 0.0;
     std::atomic<float> lightDelayMs { 0.0f }, outputLagMs { 0.0f };
     // the stage view by song position: the frames of the last second of the song, at most one per 2 ms
     struct SongFrame { double sec = 0.0; sl::DmxFrame preview {}; sl::Engine::FlashState flashes {}; int song = 0, part = -1; float lookSpeed = 1.0f; };

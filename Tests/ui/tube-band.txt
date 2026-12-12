@@ -1,0 +1,50 @@
+# The 3D stage's band in the new interface: bored while the set is stopped (arms crossed, a look at the watch), ready
+# and still in a song's count-in, playing once the song's own sound starts; the banner with the logo on the back
+# wall; the picture tube over the 3D view in Terminal. Pictures to look at; the demo set.
+demo newcomer
+click "Close setup"
+wait 1500
+tube on
+window 1440x900
+tube key "F7"
+expect theme contains Terminal
+tube key "F2"
+wait 600
+click "3D"
+wait 1500
+tube shot band-bored-a
+wait 2500
+tube shot band-bored-b
+wait 2500
+tube shot band-bored-c
+# the first song from its start: the count-in, then its sound
+seek 0
+tube key "spacebar"
+wait 700
+tube shot band-countin
+wait 9000
+tube shot band-playing
+tube key "spacebar"
+wait 400
+tube shot band-stopping
+wait 2500
+tube shot band-bored-again
+
+# in a window of its own, bigger (and the picture tube's scan lines over it in Terminal)
+tube key "F3"
+wait 600
+tube click "tlstage"
+tube click "stagewindow"
+expect tube timeline stage = window
+wait 1500
+snapshot band-window-1
+wait 1500
+snapshot band-window-2
+wait 1500
+snapshot band-window-3
+wait 1500
+snapshot band-window-4
+wait 1500
+snapshot band-window-5
+wait 1500
+snapshot band-window-6

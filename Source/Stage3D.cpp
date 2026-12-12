@@ -223,6 +223,16 @@ struct Mesh
         tri (a, c, d, n, n, n);
         tri (a, d, e, n, n, n);
     }
+    /** A flat sheet facing the audience, `w` x `h` round `c`, with the logo `logoW` x `logoH` in its middle. */
+    void logoSheet (V3 c, float w, float h, float logoW, float logoH)
+    {
+        auto put = [&] (float x, float y)
+        {
+            out.push_back ({ c.x + x, c.y + y, c.z, 0, 0, 1, r, g, b, glow, 0.5f + x / logoW, 0.5f - y / logoH, gloss, 1.0f });
+        };
+        put (-w * 0.5f, -h * 0.5f); put (w * 0.5f, -h * 0.5f); put (w * 0.5f, h * 0.5f);
+        put (-w * 0.5f, -h * 0.5f); put (w * 0.5f, h * 0.5f); put (-w * 0.5f, h * 0.5f);
+    }
     void box (V3 c, V3 s)
     {
         const V3 h = s * 0.5f;
@@ -546,6 +556,21 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
     for (float x : { -W, W }) m.quad ({ x, -0.7f, -D }, { x, -0.7f, 0 }, { x, 0, 0 }, { x, 0, -D });
     m.colour (linear (vs.background) * 2.0f + V3 { 0.11f, 0.105f, 0.11f });
     m.quad ({ -W - 50.0f, -0.7f, -D }, { W + 50.0f, -0.7f, -D }, { W + 50.0f, 14, -D }, { -W - 50.0f, 14, -D });   // (past the picture's edges)
+    if (vs.showBanner && ! scene.logo.rgba.empty() && scene.logo.width > 0 && scene.logo.height > 0)
+    {
+        // the band's banner on the back wall: black cloth on a pipe, the logo as on the kick; where and how big: the
+        // Look page's Drum kit pane
+        const float shape = juce::jlimit (0.25f, 4.0f, (float) scene.logo.width / (float) scene.logo.height);
+        const float wide = juce::jmin (0.42f * s.width, 4.2f) * vs.bannerSize;
+        float logoW = wide * 0.84f, logoH = logoW / shape;
+        if (logoH > 1.5f * vs.bannerSize) { logoH = 1.5f * vs.bannerSize; logoW = logoH * shape; }
+        const float high = logoH + wide * 0.16f;
+        const V3 mid { xOf (vs.bannerX, s), vs.bannerHeight + high * 0.5f, -D + 0.04f };
+        m.colour (0.010f, 0.010f, 0.011f, 0.0f, 0.05f);
+        m.logoSheet (mid, wide, high, logoW, logoH);
+        m.colour (0.05f, 0.05f, 0.055f, 0.0f, 0.6f);
+        m.box (mid + V3 { 0, high * 0.5f + 0.02f, 0.01f }, { wide + 0.16f, 0.04f, 0.04f });
+    }
 
     if (vs.showDrums)
     {
@@ -717,19 +742,21 @@ Picture::Logo logoFor (const juce::Image& image, int version)
     return l;
 }
 
-void finishScene (Scene& scene, double bandSeconds)
+void finishScene (Scene& scene, double bandSeconds, double boredSeconds, float bored)
 {
     auto& out = scene.picture.triangles;
     if (scene.showKit) out.insert (out.end(), scene.kit.begin(), scene.kit.end());
     const auto& figures = BandFigures::get();
     Mesh m { out };
+    double ownTime = 0.0;                    // (not all looking at their watches at once)
     for (const auto& f : scene.band)
     {
+        ownTime += 4.3;
         const auto plays = (Plays) f.plays;
         if (! figures.there()) { person (m, f.at, plays == Plays::Bass ? Plays::Guitar : plays); continue; }
         const auto clip = plays == Plays::Mic ? BandFigures::Clip::Sing : plays == Plays::Guitar ? BandFigures::Clip::Guitar
                         : plays == Plays::Bass ? BandFigures::Clip::Bass : BandFigures::Clip::Drums;
-        figures.add (out, clip, bandSeconds, f.at, f.mirrored, {});
+        figures.add (out, clip, bandSeconds, f.at, f.mirrored, {}, boredSeconds + ownTime, bored);
     }
 }
 

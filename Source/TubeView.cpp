@@ -31,11 +31,15 @@ uniform float hum;
 uniform float gain;       // the monitor's brightness knob
 uniform sampler2D stage;  // the stage view's picture: where the framebuffer has a hole, as it is
 uniform vec4 stageBox;    // where, in tube pixels
+uniform float stageTube;  // 1: the stage view goes through the tube as well (in 3D): scan lines, glow, grille, flicker
+bool fromStage = false;   // this point is in the stage view's hole: the pixels come from its picture
 vec3 ToLinear (vec3 c) { return mix (c / 12.92, pow ((c + .055) / 1.055, vec3 (2.4)), step (.04045, c)); }
 vec3 ToSrgb (vec3 c) { return mix (c * 12.92, 1.055 * pow (c, vec3 (.41666)) - .055, step (.0031308, c)); }
 vec3 Fetch (vec2 pos, vec2 off)
 {
     pos = (floor (pos * res + off) + .5) / res;
+    // (for the glow: from the middle of a tube pixel, between the stage picture's four pixels under it)
+    if (fromStage) return ToLinear (texture2D (stage, clamp ((pos * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb);
     if (pos.x < 0. || pos.x > 1. || pos.y < 0. || pos.y > 1.) return vec3 (0.);
     return ToLinear (texture2D (src, pos).rgb);
 }
@@ -75,7 +79,8 @@ vec3 Mask (vec2 p)
 }
 void main()
 {
-    if (stageBox.z > 0. && texture2D (src, (floor (uv * res) + .5) / res).a < .5)
+    fromStage = stageBox.z > 0. && texture2D (src, (floor (uv * res) + .5) / res).a < .5;
+    if (fromStage && (stageTube < .5 || plain > .5))
     {
         gl_FragColor = vec4 (texture2D (stage, clamp ((uv * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb * gain, 1.);
         return;
@@ -85,7 +90,12 @@ void main()
     // glow is light that leaks into the dark around something bright; where nearly everything around is lit
     // already there is little dark left to leak into, so it fades out there
     vec3 bl = Bloom (pos); float full = max (bl.r, max (bl.g, bl.b));
-    vec3 c = Tri (pos) + bl * bloomAmount * (1. - smoothstep (.25, .7, full));
+    // the stage view: its own picture at its own sharpness (the buttons' small letters stay readable), the scan lines
+    // only shading it, gently; the glow and the rest as everywhere
+    vec3 c = fromStage ? ToLinear (texture2D (stage, clamp ((uv * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb)
+                         * mix (1., .62 + .45 * Gaus (Dist (pos).y, hardScan), scanMix)
+                       : Tri (pos);
+    c += bl * bloomAmount * (1. - smoothstep (.25, .7, full));
     c *= mix (vec3 (1.), Mask (gl_FragCoord.xy), mask);
     // the flicker: a soft darker band that drifts down the picture, slowly enough to follow, and a slow breathing
     float band = .5 - .5 * cos (6.2832 * clamp (fract (uv.y - time * .16) / .4, 0., 1.));
@@ -263,6 +273,7 @@ void TubeView::drawFrame()
             frontNew = changed = true;
         }
         frontTime = tube.now; frontStill = tube.still;
+        if (const bool t = stage->tube3D(); t != frontStageTube) { frontStageTube = t; changed = true; }
         const auto& ask = pages->stageAsk;
         const juce::Rectangle<float> box = ask.on ? juce::Rectangle<float> ((float) ask.x, (float) ask.y, (float) ask.w, (float) ask.h) : juce::Rectangle<float>();
         if (box != frontStageBox) { frontStageBox = box; changed = true; }
@@ -362,14 +373,14 @@ void TubeView::openGLContextClosing()
 
 void TubeView::renderOpenGL()
 {
-    int w, h, sc, stW, stH; Look l; double t; bool still, fresh, freshStage; juce::Rectangle<float> stBox;
+    int w, h, sc, stW, stH; Look l; double t; bool still, fresh, freshStage, stTube; juce::Rectangle<float> stBox;
     {
         const juce::ScopedLock sl (frontLock);
         fresh = frontNew || texW == 0; frontNew = false;
         freshStage = frontStageNew || (stageTexW == 0 && ! frontStage.empty()); frontStageNew = false;
         if (fresh) upload = front;
         if (freshStage) uploadStage = frontStage;
-        stW = frontStageW; stH = frontStageH; stBox = frontStageBox;
+        stW = frontStageW; stH = frontStageH; stBox = frontStageBox; stTube = frontStageTube;
         w = frontW; h = frontH; sc = frontScale; l = frontLook; t = frontTime; still = frontStill;
     }
     juce::OpenGLHelpers::clear (juce::Colours::black);
@@ -395,6 +406,7 @@ void TubeView::renderOpenGL()
     if (shader == nullptr) return;
     shader->use();
     shader->setUniform ("stage", 1);
+    shader->setUniform ("stageTube", stTube ? 1.0f : 0.0f);
     shader->setUniform ("stageBox", stBox.getX(), stBox.getY(), stageTexW > 0 ? stBox.getWidth() : 0.0f, stBox.getHeight());
     auto dv = [] (float v) { return juce::jlimit (0.0f, 1.0f, v); };
     shader->setUniform ("src", 0);

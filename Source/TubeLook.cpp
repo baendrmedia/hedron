@@ -70,6 +70,44 @@ namespace
             u.btn ("vcoldone", x + w - 6 - Ui::btnW ("Done"), y + 3, "Done", d);
         }
     };
+
+    /** The banner with the logo on the 3D stage's back wall: on or off, where it hangs, how high, how big. */
+    struct BannerSheet final : Sheet
+    {
+        Frontend& front;
+        explicit BannerSheet (Frontend& f) : front (f) { title = "Banner on the back wall"; width = 360; height = 114; }
+        void edit (std::function<void (VisualSettings&)> fn) { front.processor.editShow ([&] (Show& s) { fn (s.visual); }); }
+
+        void draw (Ui& u, int x, int y, int w, int) override
+        {
+            const auto& c = u.c;
+            const auto vs = front.processor.readShow ([] (const Show& s) { return s.visual; });
+            int ry = y + 3;
+            BtnOpts on; on.on = vs.showBanner; on.tip = "The banner on the 3D stage's back wall, with the logo from the kick drum";
+            on.act = [this, now = vs.showBanner] { edit ([now] (VisualSettings& v) { v.showBanner = ! now; }); };
+            u.btn ("bannershow", x + 6, ry, "Banner", on);
+            BtnOpts d; d.icon = "check"; d.tip = "Done"; d.act = [this] { front.closeSheet(); };
+            u.btn ("bannerdone", x + w - 6 - Ui::btnW ("Done"), ry, "Done", d);
+            ry += 27;
+            auto row = [&] (const char* sid, const char* label, float lo, float hi, float now, float def, const juce::String& text,
+                            std::function<void (VisualSettings&, float)> put, const char* tip)
+            {
+                const bool off = ! vs.showBanner;
+                u.tx (x + 6, ry, label, off ? c.line : c.dim);
+                SliderOpts o; o.def = (def - lo) / (hi - lo); o.snap = o.def; o.off = off;
+                o.tip = juce::String (tip) + ": drag, Shift for fine, double-click for the usual";
+                u.slider (sid, x + 60, ry, w - 60 - 60, (now - lo) / (hi - lo), [this, put, lo, hi] (float val) { edit ([&] (VisualSettings& v) { put (v, lo + val * (hi - lo)); }); }, o);
+                if (! off) u.txr (x + w - 6, ry, text, c.num);
+                ry += 18;
+            };
+            row ("lookbannerx", "Place", 0.0f, 1.0f, vs.bannerX, 0.5f, juce::String (vs.bannerX, 2),
+                 [] (VisualSettings& v, float f) { v.bannerX = std::round (f * 100.0f) / 100.0f; }, "Where the banner hangs, left to right");
+            row ("lookbannery", "Height", 0.0f, 5.0f, vs.bannerHeight, 1.95f, juce::String (vs.bannerHeight, 2) + " m",
+                 [] (VisualSettings& v, float f) { v.bannerHeight = std::round (f * 20.0f) / 20.0f; }, "How high its lower edge is above the floor");
+            row ("lookbannersize", "Size", 0.3f, 2.5f, vs.bannerSize, 1.0f, juce::String (vs.bannerSize, 2),
+                 [] (VisualSettings& v, float f) { v.bannerSize = std::round (f * 100.0f) / 100.0f; }, "How big the banner is");
+        }
+    };
 }
 
 /** The Lights page's Look section: where each light is on the stage view and how it is drawn (the old Lights tab's
@@ -231,7 +269,7 @@ private:
             {
                 PaneTab t; t.id = id ("lookface", f); t.label = faceName (f); t.on = f == face; t.act = [this, f] { shown = f; };
                 t.tip = f == faceLight ? "The picked lights: their beam, size, turn and which way they face"
-                      : f == faceView ? "How the visualizer draws: its colors, glow, beams, haze, names" : "The drum kit on the visualizer, and your logo on it";
+                      : f == faceView ? "How the visualizer draws: its colors, glow, beams, haze, names" : "The drum kit on the visualizer, your logo on it, and the banner with it on the 3D stage's back wall";
                 tabs.push_back (t);
             }
             p = u.pane (x, y, w, h, {}, {}, {}, {}, tabs);
@@ -413,9 +451,18 @@ private:
         bx += u.btn ("looklogo", bx, y, has ? "Change" : "Add", ch) + 3;
         if (has)
         {
-            BtnOpts rm; rm.icon = "trash"; rm.tip = "Take the logo off the kick drum";
+            BtnOpts rm; rm.icon = "trash"; rm.tip = "Remove: take the logo off the kick drum (and the banner)";
             rm.act = [this] { editVisual ([] (VisualSettings& vs) { vs.kickLogo = {}; }); };
-            u.btn ("looklogooff", bx, y, "Remove", rm);
+            // (Remove as its sign only in 3D, to leave room for Banner)
+            bx += u.btn ("looklogooff", bx, y, stage3d::Renderer::available() ? "" : "Remove", rm) + 3;
+            // the banner on the 3D stage's back wall: the same logo; where it hangs and how big, in its sheet
+            if (stage3d::Renderer::available())
+            {
+                BtnOpts bn; bn.on = v.vs.showBanner;
+                bn.tip = "3D: a black banner with your logo on the back wall: on or off, where it hangs and how big it is";
+                bn.act = [this] { front.open (std::make_unique<BannerSheet> (front)); };
+                u.btn ("lookbanner", bx, y, "Banner", bn);
+            }
         }
     }
 

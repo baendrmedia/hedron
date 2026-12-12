@@ -310,12 +310,25 @@ void Visualizer::refreshLogo (const VisualSettings& vs)
     scene.logo = stage3d::logoFor (kickLogo, ++version);
 }
 
+const Show& Visualizer::paintCopy()
+{
+    // what a picture needs of the show, copied under the lock in a moment; the painting then goes on without it (painting
+    // under it, a few ms on Linux's software painter, kept the light engine from working out the lights meanwhile)
+    processor.readShow ([this] (const Show& s)
+    {
+        paintShow.visual = s.visual;
+        paintShow.fixtures = s.fixtures;
+        paintShow.types = s.types;
+    });
+    return paintShow;
+}
+
 void Visualizer::paintFront (juce::Graphics& g)
 {
     const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
     const auto bounds = getLocalBounds().toFloat();
 
-    processor.readShow ([&] (const Show& show)
+    ([&] (const Show& show)
     {
         const auto& vs = show.visual;
         const float floorY = bounds.getY() + bounds.getHeight() * 0.78f;
@@ -711,7 +724,7 @@ void Visualizer::paintFront (juce::Graphics& g)
             g.setFont (fonts::mono (11.0f));
             g.drawText ("EDIT LAYOUT: drag fixtures to move them", getLocalBounds().reduced (8).removeFromTop (16), juce::Justification::topLeft);
         }
-    });
+    }) (paintCopy());
 
     if (rubberBanding)
     {

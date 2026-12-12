@@ -2,6 +2,7 @@
 // Stage3D's.
 
 #include "Visualizer.h"
+#include "BandFigures.h"
 #include "HostText.h"
 
 namespace sl::ui
@@ -52,6 +53,8 @@ bool Visualizer::editing() const { return processor.readShow ([] (const Show& s)
 void Visualizer::updateButtons()
 {
     showing3D = wants3D();
+    // in 2D its colours stay as they are (the colours being programmed); 3D gets the CRT as the rest of the screen does
+    getProperties().set (trueColourProperty(), ! in3D());
     if (! showing3D && doing.op != Op::None) finishDoing (true);
     const bool can = stage3d::Renderer::available(), edit = showing3D && editing();
     flatButton.setVisible (can);
@@ -88,6 +91,29 @@ void Visualizer::resized()
     column.removeFromTop (6);
     mirrorButton.setBounds (column.removeFromTop (26));
     updateButtons();
+}
+
+void Visualizer::moveBand (double time)
+{
+    // the band plays while the song's own sound does (in the app: not in its count-in, nor in the pause after it), in
+    // its tempo; stands ready while the set plays on without it; and when the set stops it waits, bored
+    const bool playing = processor.isHostPlaying();
+    if (time - songAskedAt > 0.1 || time < songAskedAt)
+    {
+        songAskedAt = time;
+        songSounds = playing && (processor.appHooks == nullptr || ! processor.appHooks->songSounds || processor.appHooks->songSounds());
+    }
+    const double dt = bandSeenAt > 0.0 ? juce::jlimit (0.0, 0.25, time - bandSeenAt) : 0.0;
+    bandSeenAt = time;
+    if (songSounds && playing) bandSeconds += dt * juce::jlimit (0.6, 1.6, processor.getEngine().getBpm() / 120.0);
+    const float to = playing ? 0.0f : 1.0f;
+    bored = to > bored ? juce::jmin (to, bored + (float) dt / 1.2f) : juce::jmax (to, bored - (float) dt / 0.6f);
+    if (bored > 0.0f) boredSeconds += dt; else boredSeconds = 0.0;
+}
+
+bool Visualizer::wantsFrames() const
+{
+    return in3D() && (flying || (stage3d::BandFigures::get().there() && ! scene.band.empty()));
 }
 
 void Visualizer::setFlying (bool on)
@@ -161,7 +187,7 @@ bool Visualizer::paint3D (juce::Graphics& g)
         }
     }
     const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-    processor.readShow ([&] (const Show& show)
+    ([&] (const Show& show)
     {
         const auto& vs = show.visual;
         size3D = stage3d::stageSize (vs);
@@ -190,12 +216,9 @@ bool Visualizer::paint3D (juce::Graphics& g)
             tags.push_back (std::move (tag));
         }
         return 0;
-    });
-    // the band plays while the set does, in its tempo, and stands still with it
-    if (bandSeenAt > 0.0 && processor.isHostPlaying())
-        bandSeconds += juce::jlimit (0.0, 0.25, time - bandSeenAt) * juce::jlimit (0.6, 1.6, processor.getEngine().getBpm() / 120.0);
-    bandSeenAt = time;
-    stage3d::finishScene (scene, bandSeconds);
+    }) (paintCopy());
+    moveBand (time);
+    stage3d::finishScene (scene, bandSeconds, boredSeconds, bored);
     if (flying)
     {
         const double dt = flewAt > 0.0 ? juce::jlimit (0.0, 0.25, time - flewAt) : 0.0;

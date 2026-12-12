@@ -23,7 +23,7 @@ HedronProcessor::HedronProcessor()
     output = std::make_unique<OutputThread> ([this] (DmxFrame& f, ChannelMask& m)
     {
         const juce::SpinLock::ScopedLockType l (frameLock);
-        f = latestFrame;
+        pickLocked (juce::Time::getMillisecondCounterHiRes(), &f, nullptr);
         m = latestPatched;
     });
 
@@ -570,7 +570,8 @@ void HedronProcessor::computeFrame (double dt, std::optional<double> ppq, std::o
         songPushedMs = now;
     }
     const float lag = outputLagMs.load();   // the app: the sound's way to the speakers (0 in a plugin)
-    if (delay == 0.0f && lag <= 0.0f)
+    const double stamp = frameDueMs > 0.0 ? frameDueMs : now;
+    if (delay == 0.0f && lag <= 0.0f && frameDueMs <= 0.0)
     {
         latestFrame = frame;
         previewFrame = preview;
@@ -583,28 +584,41 @@ void HedronProcessor::computeFrame (double dt, std::optional<double> ppq, std::o
         historyStale = false;
     }
     // at most one frame per 2 ms, so the history reaches back half a second whatever the audio buffer size
-    if (now - frameHistory[(size_t) historyHead].ms >= 2.0)
+    if (stamp - frameHistory[(size_t) historyHead].ms >= 2.0)
         historyHead = (historyHead + 1) % (int) frameHistory.size();
     auto& slot = frameHistory[(size_t) historyHead];
-    slot.ms = now;
+    slot.ms = stamp;
     slot.out = frame;
     slot.preview = preview;
-    auto at = [this, now] (double ago) -> const TimedFrame&
+    pickLocked (now, &latestFrame, &previewFrame);
+}
+
+const HedronProcessor::TimedFrame* HedronProcessor::dueLocked (double nowMs, double ago) const
+{
+    const int n = (int) frameHistory.size();
+    const TimedFrame* oldest = nullptr;
+    for (int k = 0; k < n; ++k)
     {
-        // the newest frame at least `ago` ms old, else the oldest one kept
-        const int n = (int) frameHistory.size();
-        const TimedFrame* oldest = &frameHistory[(size_t) historyHead];
-        for (int k = 0; k < n; ++k)
-        {
-            const auto& f = frameHistory[(size_t) ((historyHead - k + n) % n)];
-            if (f.ms <= 0.0) break;
-            if (now - f.ms >= ago) return f;
-            oldest = &f;
-        }
-        return *oldest;
-    };
-    latestFrame = at (juce::jmax (0.0f, delay) + lag).out;
-    previewFrame = at (juce::jmax (0.0f, -delay)).preview;
+        const auto& f = frameHistory[(size_t) ((historyHead - k + n) % n)];
+        if (f.ms <= 0.0) break;
+        if (nowMs - f.ms >= ago) return &f;
+        oldest = &f;
+    }
+    return oldest;
+}
+
+void HedronProcessor::pickLocked (double nowMs, DmxFrame* out, DmxFrame* preview) const
+{
+    // (no history in use: the frame as it was worked out)
+    if (historyStale || frameHistory[(size_t) historyHead].ms <= 0.0)
+    {
+        if (out != nullptr && out != &latestFrame) *out = latestFrame;
+        if (preview != nullptr && preview != &previewFrame) *preview = previewFrame;
+        return;
+    }
+    const float delay = lightDelayMs.load(), lag = outputLagMs.load();
+    if (out != nullptr)     if (const auto* f = dueLocked (nowMs, juce::jmax (0.0f, delay) + juce::jmax (0.0f, lag))) *out = f->out;
+    if (preview != nullptr) if (const auto* f = dueLocked (nowMs, juce::jmax (0.0f, -delay))) *preview = f->preview;
 }
 
 void HedronProcessor::setLightDelay (float ms)
@@ -736,7 +750,36 @@ void HedronProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     {
         const juce::ScopedTryLock el (engineLock);
         if (el.isLocked())
-            computeFrame (dt, ppq, bpm, hostPlaying.load() ? hostSeconds.load() : -1.0);
+        {
+            const double songSec = hostPlaying.load() ? hostSeconds.load() : -1.0;
+            if (wrapperType != wrapperType_Standalone)
+                computeFrame (dt, ppq, bpm, songSec);
+            else
+            {
+                // the app: the block's moment is right after the last one (also when blocks come in bursts), unless
+                // that's past (a stall, the first block) or too far ahead; its lights in steps of at most 5 ms
+                const double nowMs = juce::Time::getMillisecondCounterHiRes(), lenMs = dt * 1000.0;
+                double due = blockDueMs + blockLenMs;
+                if (blockDueMs <= 0.0 || due < nowMs) due = nowMs;
+                else if (due > nowMs + juce::jmax (100.0, 4.0 * lenMs))
+                {
+                    due = nowMs;
+                    const juce::SpinLock::ScopedLockType l (frameLock);
+                    for (auto& f : frameHistory) f.ms = 0.0;   // (what was stamped for later isn't any more)
+                }
+                blockDueMs = due; blockLenMs = lenMs;
+                const int steps = juce::jlimit (1, 16, (int) std::ceil (lenMs / 5.0));
+                const double step = dt / steps;
+                for (int k = 0; k < steps; ++k)
+                {
+                    frameDueMs = due + k * step * 1000.0;
+                    std::optional<double> ppqHere = ppq;
+                    if (ppq.has_value() && bpm.has_value()) ppqHere = *ppq + k * step * *bpm / 60.0;
+                    computeFrame (step, ppqHere, bpm, songSec >= 0.0 ? songSec + k * step : -1.0);
+                }
+                frameDueMs = 0.0;
+            }
+        }
     }
 
     if (pluginOutSettings.mode == OutputMode::MidiPluginOut)
@@ -749,7 +792,7 @@ void HedronProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         ChannelMask m;
         {
             const juce::SpinLock::ScopedLockType l (frameLock);
-            f = latestFrame;
+            pickLocked (juce::Time::getMillisecondCounterHiRes(), &f, nullptr);
             m = latestPatched;
         }
         // at the frame rate, and at once when a light jumps (at most one frame per 8 ms)
@@ -866,13 +909,13 @@ void HedronProcessor::hiResTimerCallback()
 void HedronProcessor::getLatestFrame (DmxFrame& f) const
 {
     const juce::SpinLock::ScopedLockType l (frameLock);
-    f = latestFrame;
+    pickLocked (juce::Time::getMillisecondCounterHiRes(), &f, nullptr);
 }
 
 void HedronProcessor::getPreviewFrame (DmxFrame& f) const
 {
     const juce::SpinLock::ScopedLockType l (frameLock);
-    f = previewFrame;
+    pickLocked (juce::Time::getMillisecondCounterHiRes(), nullptr, &f);
 }
 
 const HedronProcessor::SongFrame* HedronProcessor::songFrameAtLocked (double sec) const
@@ -904,7 +947,7 @@ void HedronProcessor::updateShown (std::optional<double> audibleSec, DmxFrame& f
         return;
     }
     // not playing (or REAPER stopped calling Hedron): what it is now
-    f = previewFrame;
+    pickLocked (juce::Time::getMillisecondCounterHiRes(), nullptr, &f);
     shownFlashes.store (engine.getFlashMask());
     shownSong.store (currentSong.load());
     shownPart.store (currentPart.load());

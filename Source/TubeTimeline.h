@@ -268,7 +268,8 @@ private:
     static constexpr int rulerH = 36, partsH = 24;
     int padRowH = 12;                            // a pad's row: 12 to 36 (Alt + wheel, the ruler's menu)
     bool stageShown = false;                     // the stage, in a pane on the right
-    int stageW = 192;                            // its width, in steps of 48
+    int stageW = 192;                            // its width (its left edge dragged)
+    static constexpr int minStageW = 120, maxStageW = 900;
     struct Row { enum Kind { Header, Pad, Midi, Counts, Say, Audio } kind = Header; int index = 0, y = 0, h = 12; juce::String name; };
     std::vector<Row> rows;
     int rowsTotal = 0;

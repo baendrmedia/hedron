@@ -125,20 +125,20 @@ expect undo = Hedron: parts from markers (New song)
 tube key "z"
 expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
 
-# --- the stage, in a pane on the right: shown, wider, narrower, hidden
+# --- the stage, in a pane on the right: shown, its left edge dragged wider and narrower, hidden
 tube click "tlstage"
 expect tube timeline stage = 192
-tube click "stagewider"
+tube drag "stageedge" by -48,0
 expect tube timeline stage = 240
 tube shot stage
-tube click "stagenarrower"
-expect tube timeline stage = 192
+tube drag "stageedge" by 60,0
+expect tube timeline stage = 180
 # a window of its own (a second screen); the eye, or closing the window, brings it back
 tube click "stagewindow"
 expect tube timeline stage = window
 expect tube has "tlstagemap" = no
 tube click "tlstage"
-expect tube timeline stage = 192
+expect tube timeline stage = 180
 expect tube has "tlstagemap" = yes
 tube click "stagehide"
 expect tube timeline stage = hidden
@@ -152,7 +152,6 @@ expect tube menu contains Quantize the take
 tube key "escape"
 tube lane click "Ruler" bar 22
 key "spacebar"
-tube click "gigplay"
 expect playing = yes
 tube click "tlrec"
 expect tube timeline recording = yes
@@ -164,7 +163,8 @@ tube release
 tube click "tlrec"
 expect tube timeline recording = no
 expect playing = no
-expect tube timeline lane "Big hit" bars contains 22.1
+# (in bar 22, on whichever beat the press came: the steps before it take a moment)
+expect tube timeline lane "Big hit" bars contains 22.
 expect undo = Hedron: record 1 hit
 expect tube timeline note contains Recorded 1 hit
 tube key "z"

@@ -65,6 +65,7 @@ public:
     /** Frames drawn, and new pictures of the stage view, in the last second (the scripts check the strobe's rate). */
     int framesPerSecond() const { return perSecond (drawTimes); }
     int stagePicturesPerSecond() const { return perSecond (stageTimes); }
+    int lightChangesPerSecond() const { return stage->lightChangesPerSecond(); }
     /** How long a frame took on the message thread in the last second, in ms: the slowest, or on average (whole frame,
         or the stage view's picture alone). */
     double frameMs (bool stageOnly, bool slowest) const;
@@ -145,6 +146,7 @@ private:
     std::vector<Px> frontStage, uploadStage;
     int frontStageW = 0, frontStageH = 0, stageTexW = 0, stageTexH = 0;
     juce::Rectangle<float> frontStageBox;
+    bool frontStageTube = false;   // the stage view is in 3D: through the tube too
     bool frontStageNew = false, frontNew = false;
     juce::uint32 stageTexture = 0;
 

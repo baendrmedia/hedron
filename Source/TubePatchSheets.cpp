@@ -693,6 +693,70 @@ void openLibrary (Frontend& f, Shared& sh) { f.open (std::make_unique<LibraryShe
 void openType (Frontend& f, Shared& sh, int typeIndex, const FixtureType* fresh, const juce::String& note) { f.open (std::make_unique<TypeSheet> (f, sh, typeIndex, fresh, note)); }
 void openRigName (Frontend& f, Shared& sh, bool rename) { f.open (std::make_unique<RigSheet> (f, sh, rename)); }
 
+namespace
+{
+    /** A new group of the picked lights, or one of the band's groups renamed. */
+    struct GroupSheet final : Sheet
+    {
+        Frontend& front;
+        Shared& sh;
+        int group;   // renamed, -1: a new one
+        juce::String name, current, problem;
+        int count = 0;
+
+        GroupSheet (Frontend& f, Shared& s, int g) : front (f), sh (s), group (g)
+        {
+            title = group >= 0 ? "Rename the group" : "A new group";
+            width = 432; height = 132;
+            count = (int) sh.sel.size();
+            const auto [suggested, now] = front.processor.readShow ([g, &s] (const Show& s2)
+            {
+                // a group made from the kinds of lights that's picked: its name for a start ("Front 2")
+                const auto base = s.group.isNotEmpty() && Show::isAutoGroupName (s.group) ? s.group : juce::String ("Group");
+                return std::pair (s2.freeGroupName (base), juce::isPositiveAndBelow (g, (int) s2.groups.size()) ? s2.groups[(size_t) g].name : juce::String());
+            });
+            current = now;
+            name = group >= 0 ? now : suggested;
+        }
+
+        void ok()
+        {
+            const auto wanted = name.trim();
+            if (wanted.isEmpty()) { problem = "The group needs a name."; return; }
+            if (Show::isAutoGroupName (wanted)) { problem = "\"" + wanted + "\" is one of the groups made from the kinds of lights: pick another name."; return; }
+            bool done = false;
+            const auto sel = sh.sel;
+            if (group >= 0) front.processor.editShow ([&] (Show& s) { done = s.renameGroup (group, wanted); });
+            else front.processor.editShow ([&] (Show& s) { done = s.addGroup (wanted, sel) >= 0; });
+            if (! done) { problem = "This set has a group called \"" + wanted + "\" already."; return; }
+            sh.group = wanted;
+            sh.groupView = true;
+            front.closeSheet();
+        }
+
+        void draw (Ui& u, int x, int y, int w, int h) override
+        {
+            const auto& c = u.c;
+            int cy = y + 3;
+            const juce::String text = group >= 0
+                ? "Looks and pads will find the group by its new name."
+                : count == 0 ? juce::String ("No lights are picked: the group starts empty. Pick lights and use Take picked to fill it.")
+                             : "A group of the " + juce::String (count) + (count == 1 ? " picked light" : " picked lights")
+                               + ", in the order they were picked. It goes with the set; each rig has its own lights in it.";
+            cy += u.wrap (x, cy, w, text, c.dim) + 6;
+            u.tx (x, cy + 3, "Name", c.dim);
+            FieldOpts o; o.tip = "The group's name (\"Singer special\", \"Outer bars\")"; o.commit = [this] (const juce::String& t) { name = t; problem.clear(); };
+            u.field ("groupname", x + 42, cy, w - 42, name, o);
+            if (problem.isNotEmpty()) u.tx (x, y + h - 33, Ui::fit (problem, w / 6), c.bad);
+            BtnOpts b; b.icon = "check"; b.tip = group >= 0 ? "Rename it" : "Make the group"; b.act = [this] { ok(); };
+            const juce::String label = group >= 0 ? "Rename" : "Make";
+            u.btn ("groupok", x + w - Ui::btnW (label), y + h - 18, label, b);
+        }
+    };
+}
+
+void openGroupName (Frontend& f, Shared& sh, int renameGroup) { f.open (std::make_unique<GroupSheet> (f, sh, renameGroup)); }
+
 void openChart (Frontend& front, Shared& sh)
 {
     // the old interface's chart reader, over the whole window (the tube under it), as the old Patch tab opens it

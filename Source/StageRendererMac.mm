@@ -3,6 +3,7 @@
 #include "StageRenderer.h"
 #import <Metal/Metal.h>
 #include <cstring>
+#include <cstdlib>
 
 namespace sl::stage3d
 {
@@ -369,6 +370,9 @@ bool Renderer::available() { return true; }
 
 std::unique_ptr<Renderer> Renderer::create (std::string& error)
 {
+    // developer aid: HEDRON_3D_OPENGL=1 draws with the OpenGL one Windows and Linux use (StageRendererGL.cpp), to compare
+    static const bool openGL = std::getenv ("HEDRON_3D_OPENGL") != nullptr;
+    if (openGL) return createOpenGLRenderer (error);
     static std::weak_ptr<Gpu> shared;        // (message thread)
     auto gpu = shared.lock();
     if (gpu == nullptr)

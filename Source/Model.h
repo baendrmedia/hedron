@@ -388,6 +388,25 @@ struct Rig
 };
 inline const char* firstRigName() { return "Our rig"; }
 
+/** A group of lights the band names ("Singer special", "Outer bars"), as a lighting desk has them. It belongs to the
+    set, and on each rig it holds lights of that rig, in the group's order, by their names: a light that gets a new
+    address or type keeps its groups, and a renamed one stays in them under its new name. On a rig where it
+    wasn't set up, it holds the lights of the same names (as the first rig it was set up on lists them). The groups
+    made from the kinds of lights (All, Front, Front L ...) aren't kept: Show::autoGroups works them out. */
+struct LightGroup
+{
+    juce::String name;
+    std::map<juce::String, juce::StringArray> lights;   // by rig name: its lights' names, in the group's order
+};
+
+/** A group made from the kinds of lights ("All", "Front", "Front L", "Drums" ...): its lights on the rig in use, left
+    to right. */
+struct AutoGroup
+{
+    juce::String name;
+    std::vector<int> lights;
+};
+
 //==============================================================================
 struct VisualSettings
 {
@@ -412,6 +431,11 @@ struct VisualSettings
     float drumSize    = 1.0f;
     float stageWidth  = 8.0f;    // the 3D view's stage, metres across (it's 0.7 times that deep)
     bool showBand     = true;    // figures for the band on the 3D stage
+    // the banner with the logo on the 3D stage's back wall
+    bool showBanner   = true;
+    float bannerX     = 0.5f;    // 0..1 across the stage, where its middle is
+    float bannerHeight = 1.95f;  // its lower edge above the floor, metres
+    float bannerSize  = 1.0f;    // 1: about 42 % of the stage's width, at most 4.2 m
 };
 
 struct MidiInSettings
@@ -602,6 +626,8 @@ struct Show
     /** The named head positions, in order (at most kMaxHeadPositions). Each moving head's aim for one is in its
         Fixture::aims. */
     juce::StringArray headPositions = defaultHeadPositions();
+    /** The band's own groups of lights (the Patch page's Groups), in the order the band keeps them. */
+    std::vector<LightGroup> groups;
     /** The strobe limits (Engine::kMaxStrobeHz, kMaxStrobeSeconds) for this show: on unless the band switched them
         off (Lights > Calibrate), knowing that fast, long strobe can set off seizures in photosensitive people. */
     bool strobeLimit = true;
@@ -676,6 +702,39 @@ struct Show
         colour pads), with its look in My looks ("Heads at Singer"; it follows the aims). The pad that has it already,
         else the first empty pad; -1 when the pads or My looks are full. */
     int addPositionPad (const juce::String& position);
+
+    //==============================================================================
+    // groups of lights
+    /** The groups made from the kinds of lights on the rig in use: "All", then each kind ("Front", "Drums", "Bars",
+        "Heads", "Centre") and its sides ("Front L", "Front R"); only the ones that hold a light. */
+    std::vector<AutoGroup> autoGroups() const;
+    /** A name the groups made from the kinds of lights use (on any rig), whatever its case: "All", "front", "Bars R". */
+    static bool isAutoGroupName (const juce::String&);
+    /** One of the band's groups by name (case doesn't matter), -1 when there's none. */
+    int groupIndex (const juce::String& name) const;
+    /** A name for a new group: `wanted` (or "Group"), numbered when it's taken or a kinds-of-lights name. */
+    juce::String freeGroupName (const juce::String& wanted) const;
+    /** The lights a group of the band's holds on the rig in use, in its order (see LightGroup). */
+    std::vector<int> groupLights (int group) const;
+    /** The lights of a group by name on the rig in use: the band's own, else one made from the kinds of lights; empty
+        when there's none by that name. */
+    std::vector<int> groupLights (const juce::String& name) const;
+    /** A new group with these lights (in this order) on the rig in use: its index, -1 when the name is empty, taken or
+        a kinds-of-lights name. */
+    int addGroup (const juce::String& name, const std::vector<int>& lights);
+    /** False when the new name is empty, another group's or a kinds-of-lights name. */
+    bool renameGroup (int group, const juce::String& name);
+    void removeGroup (int group);
+    /** What a group holds on the rig in use, in this order. */
+    void setGroupLights (int group, const std::vector<int>& lights);
+    /** Moves a group in the list (to its new place). */
+    void moveGroup (int group, int to);
+    /** Lights left to right as they stand on stage (the same place: in the list's order). */
+    std::vector<int> stageOrder (std::vector<int> lights) const;
+    /** The groups a light is in on the rig in use: the kinds-of-lights ones (without "All"), then the band's. */
+    juce::StringArray groupsOf (int fixture) const;
+    /** Renames a light (to the name as given), and in the band's groups on the rig in use. */
+    void renameFixture (int fixture, const juce::String& name);
 
     //==============================================================================
     // My looks follow the rig

@@ -53,7 +53,7 @@ void Frontend::setStageOut (bool out)
     if (out == stageOut()) return;
     if (! out) { stageWindow = nullptr; return; }
     std::weak_ptr<bool> here = alive;
-    stageWindow = std::make_unique<StageWindow> (processor, [this, here] { if (! here.expired()) setStageOut (false); });
+    stageWindow = std::make_unique<StageWindow> (processor, look, [this, here] { if (! here.expired()) setStageOut (false); });
 }
 
 const char* Frontend::tabName (int t) { return juce::isPositiveAndBelow (t, (int) numTabs) ? tabNames[t] : ""; }

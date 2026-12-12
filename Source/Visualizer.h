@@ -21,6 +21,11 @@ public:
     Visualizer (HedronProcessor&, UiState&);
 
     void setFrame (const DmxFrame& f) { frame = f; if (showing3D != wants3D()) updateButtons(); repaint(); }
+    /** It moves by itself even while the lights stand still (the 3D band, waiting or playing; the flying camera):
+        whoever feeds it frames repaints it often while this says so. */
+    bool wantsFrames() const;
+    /** 3D is up (not 2D): the new interface's Terminal look puts its picture tube over it. */
+    bool in3D() const { return showing3D && ! failed3D; }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -54,6 +59,9 @@ private:
     DmxFrame frame {};
     juce::Image kickLogo;          // the band's logo on the kick drum, decoded from the show
     juce::String kickLogoSource;
+    /** The show as far as a picture needs it (its look, lights and their kinds), copied for each picture. */
+    const Show& paintCopy();
+    Show paintShow;
     // what is the same in every picture, made once for its size and colours: the ground and floor, the haze's light
     juce::Image groundPicture, hazePicture;
     juce::String groundKey, hazeKey;
@@ -132,6 +140,12 @@ private:
     juce::Image picture;
     stage3d::Scene scene;
     double bandSeconds = 1.0, bandSeenAt = 0.0;   // how far the band is into what it plays
+    double boredSeconds = 0.0;                    // how long it has waited for the set to go on
+    float bored = 1.0f;                           // 0: playing (or ready for the song to start), 1: bored
+    bool songSounds = false;                      // the song's own sound plays (not its count-in), as of songAskedAt
+    double songAskedAt = 0.0;
+    /** Moves the band on to `time` (seconds). */
+    void moveBand (double time);
     bool flying = false;                         // the camera goes round by itself
     double flownFor = 0.0, flewAt = 0.0;
     void setFlying (bool);

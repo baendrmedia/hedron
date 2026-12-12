@@ -56,11 +56,12 @@ private:
 
     juce::Label title, layoutTitle, hint;
     juce::TextButton bgButton { "Background" }, floorButton { "Floor" }, trussButton { "Truss" };
-    juce::Label glowLbl, beamLenLbl, beamWidthLbl, sizeLbl, hazeLbl, drumXLbl, drumSizeLbl;
-    FineSlider glow, beamLen, beamWidth, size, haze, drumX, drumSize;
+    juce::Label glowLbl, beamLenLbl, beamWidthLbl, sizeLbl, hazeLbl, drumXLbl, drumSizeLbl, bannerXLbl, bannerYLbl, bannerSizeLbl;
+    FineSlider glow, beamLen, beamWidth, size, haze, drumX, drumSize, bannerX, bannerY, bannerSize;
     juce::ToggleButton labels { "Names" }, address { "DMX addresses" }, beams { "Beams" }, truss { "Truss" }, editLayout { "Edit layout (drag fixtures)" }, drums { "Drum kit" }, crt { "CRT screen effect" },
                        leftHanded { "Left-handed drummer" };
     juce::TextButton logoButton { "Kick logo..." };
+    juce::ToggleButton bannerToggle { "Banner (3D)" };
     std::unique_ptr<juce::FileChooser> logoChooser;
     void chooseLogo();
     juce::TextButton terminalTheme { "Terminal" }, plainTheme { "Plain" };

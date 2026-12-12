@@ -217,6 +217,9 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
         { &hazeLbl, &haze, "Haze", 0.0, 1.0, &VisualSettings::hazeBoost },
         { &drumXLbl, &drumX, "Drum kit position", 0.0, 1.0, &VisualSettings::drumX },
         { &drumSizeLbl, &drumSize, "Drum kit size", 0.3, 2.5, &VisualSettings::drumSize },
+        { &bannerXLbl, &bannerX, "Banner position", 0.0, 1.0, &VisualSettings::bannerX },
+        { &bannerYLbl, &bannerY, "Banner height (m)", 0.0, 5.0, &VisualSettings::bannerHeight },
+        { &bannerSizeLbl, &bannerSize, "Banner size", 0.3, 2.5, &VisualSettings::bannerSize },
     };
     for (auto& d : sliders)
     {
@@ -233,6 +236,7 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
         { &labels, &VisualSettings::showLabels }, { &address, &VisualSettings::showAddress },
         { &beams, &VisualSettings::showBeams }, { &truss, &VisualSettings::showTruss }, { &editLayout, &VisualSettings::editLayout },
         { &drums, &VisualSettings::showDrums }, { &crt, &VisualSettings::crtOverlay }, { &leftHanded, &VisualSettings::drumLeftHanded },
+        { &bannerToggle, &VisualSettings::showBanner },
     };
     for (auto& t : toggles)
     {
@@ -240,6 +244,7 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
         addAndMakeVisible (*t.b);
     }
 
+    bannerToggle.setTooltip ("The 3D stage: a black banner with the kick logo on the back wall; where it hangs and how big it is: the banner sliders below.");
     leftHanded.setTooltip ("A right-handed drummer's hi-hat and snare are on the right as the audience sees them; this turns the kit round.");
     logoButton.setTooltip ("Puts your band's logo on the kick drum's front head (a PNG or JPG; a transparent PNG looks best). "
                            "It's saved in the show.");
@@ -287,7 +292,8 @@ LookPage::LookPage (HedronProcessor& p, UiState& s) : processor (p), state (s), 
     for (juce::Component* c : std::initializer_list<juce::Component*> {
              &title, &plainTheme, &terminalTheme, &bgButton, &floorButton, &trussButton, &glowLbl, &glow, &beamLenLbl, &beamLen,
              &beamWidthLbl, &beamWidth, &sizeLbl, &size, &hazeLbl, &haze, &labels, &address, &beams, &truss, &editLayout, &crt,
-             &drums, &logoButton, &leftHanded, &drumXLbl, &drumX, &drumSizeLbl, &drumSize, &layoutTitle,
+             &drums, &logoButton, &leftHanded, &bannerToggle, &drumXLbl, &drumX, &drumSizeLbl, &drumSize,
+             &bannerXLbl, &bannerX, &bannerYLbl, &bannerY, &bannerSizeLbl, &bannerSize, &layoutTitle,
              &lineButton, &arcButton, &twoRowsButton, &floorRowButton, &hint })
         sideContent.addChildComponent (*c);   // (keeps whether it's shown: the CRT and glow switches are per theme)
     sideView.setViewedComponent (&sideContent, false);
@@ -378,9 +384,12 @@ int LookPage::layoutSide (int width)
         auto row = side.removeFromTop (24);
         drums.setBounds (row.removeFromLeft (row.getWidth() / 2));
         logoButton.setBounds (row.reduced (2, 1));
-        leftHanded.setBounds (side.removeFromTop (24));
+        auto second = side.removeFromTop (24);
+        leftHanded.setBounds (second.removeFromLeft (second.getWidth() / 2));
+        bannerToggle.setBounds (second);
     }
-    for (auto [l, s] : { std::pair (&drumXLbl, &drumX), std::pair (&drumSizeLbl, &drumSize) })
+    for (auto [l, s] : { std::pair (&drumXLbl, &drumX), std::pair (&drumSizeLbl, &drumSize), std::pair (&bannerXLbl, &bannerX),
+                         std::pair (&bannerYLbl, &bannerY), std::pair (&bannerSizeLbl, &bannerSize) })
     {
         l->setBounds (side.removeFromTop (16));
         s->setBounds (side.removeFromTop (24));
@@ -475,6 +484,10 @@ void LookPage::loadFromShow()
     crt.setToggleState (vs.crtOverlay, juce::dontSendNotification);
     drumX.setValue (vs.drumX, juce::dontSendNotification);
     drumSize.setValue (vs.drumSize, juce::dontSendNotification);
+    bannerToggle.setToggleState (vs.showBanner, juce::dontSendNotification);
+    bannerX.setValue (vs.bannerX, juce::dontSendNotification);
+    bannerY.setValue (vs.bannerHeight, juce::dontSendNotification);
+    bannerSize.setValue (vs.bannerSize, juce::dontSendNotification);
     stageWidth.setValue (vs.stageWidth, juce::dontSendNotification);
     band.setToggleState (vs.showBand, juce::dontSendNotification);
 }

@@ -82,8 +82,9 @@ struct Scene
 Picture::Logo logoFor (const juce::Image&, int version);
 void buildScene (const Show&, const DmxFrame&, double timeSeconds, Scene&);
 /** Then the rest of the picture, which needs nothing more of the show (so nobody waits for it): the drum kit and the
-    band, `bandSeconds` into what they play. */
-void finishScene (Scene&, double bandSeconds);
+    band, `bandSeconds` into what they play; bored 0..1: waiting instead, `boredSeconds` into it (BandFigures::add),
+    each in their own time. */
+void finishScene (Scene&, double bandSeconds, double boredSeconds = 0.0, float bored = 0.0f);
 
 //==============================================================================
 enum class View { Audience, Drummer, Side, Top };

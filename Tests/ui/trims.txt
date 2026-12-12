@@ -98,6 +98,7 @@ expect alert contains Remove the head position "Floor"?
 click "Cancel"
 expect head positions contains Floor
 click "Remove Floor"
+expect alert contains Remove the head position "Floor"?
 click "Remove"
 expect alert = none
 expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up

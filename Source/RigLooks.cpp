@@ -707,6 +707,13 @@ bool Show::renameRig (int index, const juce::String& wanted)
     for (auto& fl : flashes)
         if (fl.handRigs.erase (old) > 0) fl.handRigs.insert (name);
     for (auto& h : handLooks) if (h.rig == old) h.rig = name;
+    for (auto& g : groups)
+        if (const auto it = g.lights.find (old); it != g.lights.end())
+        {
+            auto list = it->second;
+            g.lights.erase (it);
+            g.lights[name] = list;
+        }
     return true;
 }
 
@@ -718,6 +725,11 @@ bool Show::removeRig (int index)
     rigs.erase (rigs.begin() + index);
     if (activeRig > index) --activeRig;
     for (auto& fl : flashes) { fl.rigFixtures.erase (name); fl.handRigs.erase (name); }
+    for (auto& g : groups)
+    {
+        // (what it held there is forgotten; a group set up only there keeps it, for the same lights by name)
+        if (g.lights.size() > 1) g.lights.erase (name);
+    }
     return true;
 }
 
@@ -726,6 +738,13 @@ Show Show::withRigInUseOnly() const
     Show s = *this;
     s.rigs = { Rig { rigName(), {}, {} } };
     s.activeRig = 0;
+    // the groups as they are here (alone, set up on this rig)
+    for (int g = 0; g < (int) s.groups.size(); ++g)
+    {
+        const auto here = groupLights (g);
+        s.groups[(size_t) g].lights.clear();
+        s.setGroupLights (g, here);
+    }
     for (auto& fl : s.flashes)
     {
         // alone, the lights it has here are its own
@@ -808,6 +827,189 @@ void Show::placeHandPads()
         fl.placed = fl.fixtures;
         fl.placedKnown = true;
     }
+}
+
+//==============================================================================
+// Groups of lights
+
+namespace
+{
+    const FixtureRole kGroupRoles[] = { FixtureRole::Front, FixtureRole::Back, FixtureRole::Bar, FixtureRole::Head, FixtureRole::Centre };
+}
+
+std::vector<int> Show::stageOrder (std::vector<int> lights) const
+{
+    std::stable_sort (lights.begin(), lights.end(), [this] (int a, int b)
+    {
+        const float xa = juce::isPositiveAndBelow (a, (int) fixtures.size()) ? fixtures[(size_t) a].x : 0.0f;
+        const float xb = juce::isPositiveAndBelow (b, (int) fixtures.size()) ? fixtures[(size_t) b].x : 0.0f;
+        return xa < xb;
+    });
+    return lights;
+}
+
+std::vector<AutoGroup> Show::autoGroups() const
+{
+    std::vector<AutoGroup> list;
+    std::vector<int> all;
+    for (int i = 0; i < (int) fixtures.size(); ++i) all.push_back (i);
+    if (! all.empty()) list.push_back ({ "All", stageOrder (all) });
+    for (auto role : kGroupRoles)
+    {
+        std::vector<int> any, left, right;
+        for (int i = 0; i < (int) fixtures.size(); ++i)
+        {
+            const auto& f = fixtures[(size_t) i];
+            if (effectiveRole (f, typeOf (f)) != role) continue;
+            any.push_back (i);
+            const char side = fixtureSide (f);
+            if (side == 'L') left.push_back (i);
+            if (side == 'R') right.push_back (i);
+        }
+        if (any.empty()) continue;
+        const auto word = roleWord (role);
+        list.push_back ({ word, stageOrder (any) });
+        if (role == FixtureRole::Centre) continue;
+        if (! left.empty()) list.push_back ({ word + " L", stageOrder (left) });
+        if (! right.empty()) list.push_back ({ word + " R", stageOrder (right) });
+    }
+    return list;
+}
+
+bool Show::isAutoGroupName (const juce::String& name)
+{
+    const auto n = name.trim();
+    if (n.equalsIgnoreCase ("All")) return true;
+    for (auto role : kGroupRoles)
+    {
+        const auto word = roleWord (role);
+        if (n.equalsIgnoreCase (word) || n.equalsIgnoreCase (word + " L") || n.equalsIgnoreCase (word + " R")) return true;
+    }
+    return false;
+}
+
+int Show::groupIndex (const juce::String& name) const
+{
+    for (size_t i = 0; i < groups.size(); ++i) if (groups[i].name.equalsIgnoreCase (name.trim())) return (int) i;
+    return -1;
+}
+
+juce::String Show::freeGroupName (const juce::String& wanted) const
+{
+    const auto base = wanted.trim().isEmpty() ? juce::String ("Group") : wanted.trim();
+    auto name = base;
+    for (int n = 2; groupIndex (name) >= 0 || isAutoGroupName (name); ++n) name = base + " " + juce::String (n);
+    return name;
+}
+
+std::vector<int> Show::groupLights (int group) const
+{
+    std::vector<int> lights;
+    if (! juce::isPositiveAndBelow (group, (int) groups.size())) return lights;
+    const auto& g = groups[(size_t) group];
+    // set up on this rig, else as the first rig it was set up on (in the set's order) lists them
+    const juce::StringArray* names = nullptr;
+    if (const auto it = g.lights.find (rigName()); it != g.lights.end()) names = &it->second;
+    for (size_t r = 0; names == nullptr && r < rigs.size(); ++r)
+        if (const auto it = g.lights.find (rigs[r].name); it != g.lights.end()) names = &it->second;
+    if (names == nullptr && ! g.lights.empty()) names = &g.lights.begin()->second;   // (a rig that's gone)
+    if (names == nullptr) return lights;
+    for (const auto& n : *names)
+        for (int i = 0; i < (int) fixtures.size(); ++i)
+            if (fixtures[(size_t) i].name == n && std::find (lights.begin(), lights.end(), i) == lights.end()) lights.push_back (i);
+    return lights;
+}
+
+std::vector<int> Show::groupLights (const juce::String& name) const
+{
+    if (const int g = groupIndex (name); g >= 0) return groupLights (g);
+    for (const auto& a : autoGroups()) if (a.name.equalsIgnoreCase (name.trim())) return a.lights;
+    return {};
+}
+
+int Show::addGroup (const juce::String& name, const std::vector<int>& lights)
+{
+    const auto n = name.trim();
+    if (n.isEmpty() || groupIndex (n) >= 0 || isAutoGroupName (n)) return -1;
+    LightGroup g;
+    g.name = n;
+    groups.push_back (std::move (g));
+    setGroupLights ((int) groups.size() - 1, lights);
+    return (int) groups.size() - 1;
+}
+
+bool Show::renameGroup (int group, const juce::String& name)
+{
+    const auto n = name.trim();
+    if (! juce::isPositiveAndBelow (group, (int) groups.size()) || n.isEmpty() || isAutoGroupName (n)) return false;
+    if (const int other = groupIndex (n); other >= 0 && other != group) return false;
+    groups[(size_t) group].name = n;
+    return true;
+}
+
+void Show::removeGroup (int group)
+{
+    if (juce::isPositiveAndBelow (group, (int) groups.size())) groups.erase (groups.begin() + group);
+}
+
+void Show::setGroupLights (int group, const std::vector<int>& lights)
+{
+    if (! juce::isPositiveAndBelow (group, (int) groups.size())) return;
+    juce::StringArray names;
+    for (int i : lights)
+        if (juce::isPositiveAndBelow (i, (int) fixtures.size())) names.addIfNotAlreadyThere (fixtures[(size_t) i].name);
+    groups[(size_t) group].lights[rigName()] = names;
+}
+
+void Show::moveGroup (int group, int to)
+{
+    if (! juce::isPositiveAndBelow (group, (int) groups.size())) return;
+    to = juce::jlimit (0, (int) groups.size() - 1, to);
+    if (to == group) return;
+    auto g = groups[(size_t) group];
+    groups.erase (groups.begin() + group);
+    groups.insert (groups.begin() + to, std::move (g));
+}
+
+juce::StringArray Show::groupsOf (int fixture) const
+{
+    juce::StringArray names;
+    for (const auto& a : autoGroups())
+        if (a.name != "All" && std::find (a.lights.begin(), a.lights.end(), fixture) != a.lights.end()) names.add (a.name);
+    for (int g = 0; g < (int) groups.size(); ++g)
+    {
+        const auto in = groupLights (g);
+        if (std::find (in.begin(), in.end(), fixture) != in.end()) names.add (groups[(size_t) g].name);
+    }
+    return names;
+}
+
+void Show::renameFixture (int fixture, const juce::String& name)
+{
+    // (as given: the old interface renames with every key typed)
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return;
+    const auto old = fixtures[(size_t) fixture].name;
+    if (old == name) return;
+    bool shared = false;   // another light here has the old name: the groups keep that one
+    for (int i = 0; i < (int) fixtures.size(); ++i) shared = shared || (i != fixture && fixtures[(size_t) i].name == old);
+    // the groups it's in here: set up here from now on, with its new name where the old one was
+    std::vector<int> in;
+    for (int g = 0; g < (int) groups.size(); ++g)
+    {
+        const auto lights = groupLights (g);
+        if (std::find (lights.begin(), lights.end(), fixture) != lights.end()) in.push_back (g);
+    }
+    for (int g : in)
+    {
+        if (groups[(size_t) g].lights.count (rigName()) == 0) setGroupLights (g, groupLights (g));
+        auto& names = groups[(size_t) g].lights[rigName()];
+        const int at = names.indexOf (old);
+        if (at < 0) continue;
+        if (shared) { if (! names.contains (name)) names.insert (at + 1, name); }
+        else if (names.contains (name)) names.remove (at);
+        else names.set (at, name);
+    }
+    fixtures[(size_t) fixture].name = name;
 }
 
 } // namespace sl

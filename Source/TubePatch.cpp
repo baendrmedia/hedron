@@ -47,7 +47,7 @@ public:
         int top = y;
         if (showsRigs()) { rigPane (u, v, x, y, w); top += 36 + 12; }
         const int ph = y + h - top, inner = ph - 18;
-        const bool twoColumns = inner < 210;   // the light's settings side by side when the page is low
+        const bool twoColumns = inner < 231;   // the light's settings side by side when the page is low
         const int Lw = juce::jlimit (216, 360, juce::roundToInt ((float) w * 0.355f / 6.0f) * 6);
         int Pw = twoColumns ? 378 : juce::jlimit (234, 330, juce::roundToInt ((float) w * 0.24f / 6.0f) * 6);
         int Sw = w - Lw - Pw - 12;
@@ -78,6 +78,13 @@ private:
         int activeRig = 0;
         juce::String problems;
         bool move = false;
+        struct Group { juce::String name; std::vector<int> lights; bool own = false; };
+        std::vector<Group> groups;   // the band's own first, then the ones made from the kinds of lights
+        int groupIndex (const juce::String& name) const
+        {
+            for (size_t i = 0; i < groups.size(); ++i) if (groups[i].name == name) return (int) i;
+            return -1;
+        }
         int channels (int i) const { const int t = fx[(size_t) i].typeIndex; return juce::isPositiveAndBelow (t, (int) types.size()) ? types[(size_t) t].numChannels() : 0; }
         const FixtureType* type (int i) const { const int t = fx[(size_t) i].typeIndex; return juce::isPositiveAndBelow (t, (int) types.size()) ? &types[(size_t) t] : nullptr; }
     };
@@ -92,6 +99,8 @@ private:
             v.activeRig = s.activeRig;
             v.problems = s.patchProblems();
             v.move = s.visual.editLayout;
+            for (int g = 0; g < (int) s.groups.size(); ++g) v.groups.push_back ({ s.groups[(size_t) g].name, s.groupLights (g), true });
+            for (const auto& a : s.autoGroups()) v.groups.push_back ({ a.name, a.lights, false });
             return v;
         });
     }
@@ -223,8 +232,30 @@ private:
         return text;
     }
 
+    /** Lights | Groups: what the list shows. */
+    std::vector<PaneTab> viewTabs()
+    {
+        auto lights = paneTab ("viewlights", "Lights", nullptr, [this] { sh.groupView = false; }, "The lights: their types and DMX addresses");
+        lights.on = ! sh.groupView;
+        auto groups = paneTab ("viewgroups", "Groups", nullptr, [this] { sh.groupView = true; },
+                               "Groups of lights, as a lighting desk has them: the ones made from the kinds of lights, and your own (\"Singer special\"). "
+                               "Click one to pick its lights");
+        groups.on = sh.groupView;
+        return { lights, groups };
+    }
+
+    /** The tabs on the right as icons only when the pane is too narrow for their words. */
+    static void fitTabs (std::vector<PaneTab>& tabs, int room)
+    {
+        int need = 0;
+        for (const auto& t : tabs) need += textWidth (t.label) + 6 + (t.icon != nullptr ? 15 : 0) + 6;
+        if (need <= room) return;
+        for (auto& t : tabs) if (t.icon != nullptr) t.label.clear();
+    }
+
     void listPane (Ui& u, const View& v, int x, int y, int w, int h)
     {
+        if (sh.groupView) { groupPane (u, v, x, y, w, h); return; }
         auto& s = u.s; const auto& c = u.c;
         std::vector<PaneTab> tabs;
         tabs.push_back (paneTab ("lightadd", "Add", "plus", [this] { openAdd (front, sh); }, "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many"));
@@ -233,10 +264,9 @@ private:
             tabs.push_back (paneTab ("lightdup", "Duplicate", "copy", [this] { duplicate(); }, "A copy of the picked lights, at the next free addresses"));
             tabs.push_back (paneTab ("lightdel", "Delete", "trash", [this] { remove(); }, "Delete the picked lights"));
         }
-        int tabsW = 0;
-        for (const auto& t : tabs) tabsW += textWidth (t.label) + 6 + 15 + 6;
-        // (the title only where the tabs leave it room)
-        const auto p = u.pane (x, y, w, h, w - 24 - tabsW >= 42 ? "Lights" : "", {}, tabs);
+        const auto left = viewTabs();
+        fitTabs (tabs, w - 24 - (textWidth ("Lights") + textWidth ("Groups") + 24) - 6);
+        const auto p = u.pane (x, y, w, h, {}, {}, tabs, {}, left);
         if (v.fx.empty()) { emptyState (u, p); return; }
 
         // along the bottom: Test each light; above it what to set on the lights' displays, and what's wrong
@@ -292,6 +322,108 @@ private:
             r.tip = f.name + (t != nullptr ? ", " + t->name : juce::String()) + ", DMX " + addr + ": click to pick it, Shift-click to pick more";
             r.down = [this, i] (const Pointer&, const juce::ModifierKeys& mods) { pick (i, mods); };
         }, sh.sel.empty() ? -1 : sh.sel.back());
+    }
+
+    //==============================================================================
+    // the groups
+    int ownGroup (const juce::String& name) const
+    {
+        return processor.readShow ([&name] (const Show& s2) { return s2.groupIndex (name); });
+    }
+
+    void deleteGroup (const juce::String& name)
+    {
+        processor.editShow ([&] (Show& s2) { s2.removeGroup (s2.groupIndex (name)); });
+        sh.group.clear();
+    }
+
+    void groupPane (Ui& u, const View& v, int x, int y, int w, int h)
+    {
+        auto& s = u.s; const auto& c = u.c;
+        const int picked = v.groupIndex (sh.group);
+        const bool own = picked >= 0 && v.groups[(size_t) picked].own;
+        std::vector<PaneTab> tabs;
+        tabs.push_back (paneTab ("groupnew", "New", "plus", [this] { openGroupName (front, sh); },
+                                 "A new group of the picked lights (pick them in the list, on the stage, or click a group first)"));
+        if (own)
+        {
+            tabs.push_back (paneTab ("grouprename", "Rename", "pencil", [this] { openGroupName (front, sh, ownGroup (sh.group)); }, "Rename this group"));
+            tabs.push_back (paneTab ("groupdel", "Delete", "trash", [this, name = sh.group] { deleteGroup (name); }, "Delete this group (its lights stay)"));
+        }
+        fitTabs (tabs, w - 24 - (textWidth ("Lights") + textWidth ("Groups") + 24) - 6);
+        const auto p = u.pane (x, y, w, h, {}, {}, tabs, {}, viewTabs());
+        if (v.fx.empty()) { u.wrap (p.x, p.y + 3, p.w, "Add the lights first: the groups are made of them.", c.dim); return; }
+
+        // along the bottom: what the picked group holds, and what to do with it
+        int bottom = p.y + p.h;
+        if (picked >= 0)
+        {
+            const auto& g = v.groups[(size_t) picked];
+            if (own)
+            {
+                // Take picked, Left to right and the arrows; on two rows when the pane is too narrow for one
+                const int wTake = Ui::btnW ("Take picked"), wOrder = Ui::btnW ("Left to right"), wArrows = 18 + 3 + 18;
+                const bool oneRow = wTake + 6 + wOrder + 6 + wArrows <= p.w;
+                bottom -= 18;
+                BtnOpts t; t.icon = "check"; t.tip = "The group holds the picked lights from now on (Shift-click lights on the stage to add or take some away)";
+                t.act = [this, name = g.name] { const auto sel = sh.sel; processor.editShow ([&] (Show& s2) { s2.setGroupLights (s2.groupIndex (name), sel); }); };
+                u.btn ("grouptake", p.x, bottom, "Take picked", t);
+                BtnOpts up; up.icon = "up"; up.tip = "Move the group up in the list";
+                up.act = [this, name = g.name] { processor.editShow ([&] (Show& s2) { const int gi = s2.groupIndex (name); s2.moveGroup (gi, gi - 1); }); };
+                u.btn ("groupup", p.x + p.w - wArrows, bottom, {}, up);
+                BtnOpts dn; dn.icon = "down"; dn.tip = "Move the group down in the list";
+                dn.act = [this, name = g.name] { processor.editShow ([&] (Show& s2) { const int gi = s2.groupIndex (name); s2.moveGroup (gi, gi + 1); }); };
+                u.btn ("groupdown", p.x + p.w - 18, bottom, {}, dn);
+                if (! oneRow) bottom -= 21;
+                BtnOpts o; o.tip = "Put the group's lights in their order on stage, left to right (chases run in the group's order)";
+                o.act = [this, name = g.name] { processor.editShow ([&] (Show& s2) { const int gi = s2.groupIndex (name); s2.setGroupLights (gi, s2.stageOrder (s2.groupLights (gi))); }); sh.sel = processor.readShow ([&name] (const Show& s2) { return s2.groupLights (name); }); };
+                u.btn ("grouporder", oneRow ? p.x + wTake + 6 : p.x, bottom, "Left to right", o);
+                bottom -= 6;
+            }
+            juce::StringArray names;
+            for (int i : g.lights) names.add (v.fx[(size_t) i].name);
+            const auto text = g.name + (g.lights.empty() ? juce::String (": no lights on this rig.") : ": " + names.joinIntoString (", ") + ".")
+                            + (own ? juce::String() : juce::String (" Made from the kinds of lights: it keeps itself up to date. New makes a group of your own from it."));
+            const int th = juce::jmin (48, u.wrap (p.x, 0, p.w, text, 0, false));
+            if (bottom - th - p.y >= 60)
+            {
+                bottom -= th;
+                s.clip (p.x, bottom, p.w, th);
+                u.wrap (p.x, bottom, p.w, text, c.ink);
+                s.unclip();
+                u.region ("grouphint", p.x, bottom, p.w, th).tip = text;
+                bottom -= 6;
+            }
+        }
+        else
+        {
+            const juce::String text = "Click a group to pick its lights. New makes a group of your own of the picked lights. "
+                                      "Your groups go with the set, and each rig has its own lights in them.";
+            const int th = u.wrap (p.x, 0, p.w, text, 0, false);
+            if (bottom - th - p.y >= 60)
+            {
+                bottom -= th;
+                u.wrap (p.x, bottom, p.w, text, c.dim);
+                bottom -= 6;
+            }
+        }
+
+        u.list ("groups", p.x, p.y, p.w, bottom - p.y, (int) v.groups.size(), 12, [&] (int i, int rx, int ry, int rw)
+        {
+            const auto& g = v.groups[(size_t) i];
+            const bool on = i == picked;
+            const auto rid = id ("group", i);
+            const bool over = u.hot (rid);
+            if (on) s.block (rx, ry, rw, 12, over ? c.selhi : c.sel, 1); else if (over) s.block (rx, ry, rw, 12, c.faint, 1);
+            const auto count = juce::String ((int) g.lights.size());
+            u.txr (rx + rw - 3, ry, count, on ? c.on : c.num);
+            u.tx (rx + 3, ry, Ui::fit (g.name, (rw - 12 - textWidth (count)) / 6), on ? c.on : g.own ? c.ink : c.dim);
+            auto& r = u.region (rid, rx, ry, rw, 12);
+            r.on = on;
+            r.tip = g.name + ", " + count + (g.lights.size() == 1 ? " light" : " lights")
+                  + (g.own ? juce::String (": click to pick its lights") : juce::String (", made from the kinds of lights: click to pick its lights"));
+            r.down = [this, name = g.name, lights = g.lights] (const Pointer&, const juce::ModifierKeys&) { sh.group = name; sh.sel = lights; };
+        }, picked);
     }
 
     void emptyState (Ui& u, const Box& p)
@@ -463,7 +595,7 @@ private:
             o.commit = [this, first] (const juce::String& t)
             {
                 const auto name = t.trim();
-                if (name.isNotEmpty()) processor.editShow ([&] (Show& s2) { if (juce::isPositiveAndBelow (first, (int) s2.fixtures.size())) s2.fixtures[(size_t) first].name = name; });
+                if (name.isNotEmpty()) processor.editShow ([&] (Show& s2) { s2.renameFixture (first, name); });
             };
             u.field ("lname", cx + lw, cy, cw - lw, f.name, o);
         }
@@ -499,6 +631,28 @@ private:
                       [this] (int r) { editPicked ([r] (Fixture& q) { q.role = (FixtureRole) r; }, true); },
                       "What the light is for. The factory looks are written for roles (\"front left red\", \"heads sway\"), so Hedron builds them "
                       "for your lights. Auto picks it from the type and the place on stage.");
+            cy += 21;
+        }
+
+        // the groups it's in (Groups in the list shows them all)
+        {
+            label ("Groups", 3);
+            const auto in = processor.readShow ([&] (const Show& s2)
+            {
+                juce::StringArray common;
+                for (size_t k = 0; k < sh.sel.size(); ++k)
+                {
+                    const auto here = s2.groupsOf (sh.sel[k]);
+                    if (k == 0) common = here;
+                    else for (int j = common.size(); --j >= 0;) if (! here.contains (common[j])) common.remove (j);
+                }
+                return common;
+            });
+            const auto text = in.isEmpty() ? juce::String ("none") : in.joinIntoString (", ");
+            u.tx (cx + lw, cy + 3, Ui::fit (text, (cw - lw) / 6), in.isEmpty() ? c.dim : c.ink);
+            auto& r = u.region ("lgroups", cx + lw, cy, cw - lw, 18);
+            r.tip = (n > 1 ? "The groups all the picked lights are in: " : "The groups this light is in: ") + text + ". The list's Groups shows them all and makes your own.";
+            r.click = [this] { sh.groupView = true; };
             cy += 21;
         }
 

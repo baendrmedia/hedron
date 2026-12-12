@@ -21,8 +21,13 @@ public:
 
     struct Colours { V3 body { 0.20f, 0.20f, 0.22f }, joints { 0.035f, 0.035f, 0.04f }; };
     /** Adds a figure `seconds` into its animation, standing at `at` (metres), facing the audience; mirrored: the other
-        way round (a left-handed drummer). What it plays or holds comes with it: a guitar, sticks, a microphone. */
-    void add (std::vector<Vertex>& out, Clip, double seconds, V3 at, bool mirrored, const Colours&) const;
+        way round (a left-handed drummer). What it plays or holds comes with it: a guitar, sticks, a microphone.
+        bored 0..1: how far it is into waiting for the band to go on (the set stopped): `boredSeconds` into a bored
+        while, which loops (idleLength): arms crossed and a foot tapping, a look at the watch, a look round. The
+        drummer stays on the stool. In between the two the figure goes from one to the other. */
+    void add (std::vector<Vertex>& out, Clip, double seconds, V3 at, bool mirrored, const Colours&,
+              double boredSeconds = 0.0, float bored = 0.0f) const;
+    static constexpr double idleLength = 14.0;
 
     int numVertices() const { return (int) points.size(); }
     int numTriangles() const { return (int) triangles.size(); }
@@ -37,6 +42,9 @@ private:
     struct Bone { juce::String name; V3 rest; };
 
     void poseAt (const Anim&, double seconds, std::vector<Pose>& out) const;
+    /** The bored while, `seconds` into it; seated: from the drummer's pose `base` (his legs and back stay). */
+    void boredAt (double seconds, const std::vector<Pose>* base, std::vector<Pose>& out) const;
+    V3 jointOf (const std::vector<Pose>& pose, int bone) const;
     int boneNamed (const char*) const;
 
     std::vector<Point> points;
@@ -44,6 +52,7 @@ private:
     std::vector<Bone> bones;
     std::vector<Anim> anims;
     int rightHand = -1, rightKnuckle = -1, leftHand = -1, leftKnuckle = -1, chest = -1, head = -1;
+    std::vector<int> parent, aimAt;   // each bone's parent (-1: the hips), and the bone its own one points to (-1: none)
 };
 
 } // namespace sl::stage3d

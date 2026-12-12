@@ -345,6 +345,15 @@ void Show::removeFixtures (std::vector<int> indices)
 {
     std::sort (indices.rbegin(), indices.rend());
     indices.erase (std::unique (indices.begin(), indices.end()), indices.end());
+    // the groups set up here lose them (unless another light here has the same name)
+    std::vector<std::vector<int>> kept;
+    for (int g = 0; g < (int) groups.size(); ++g)
+    {
+        auto lights = groupLights (g);
+        lights.erase (std::remove_if (lights.begin(), lights.end(), [&indices] (int f) { return std::find (indices.begin(), indices.end(), f) != indices.end(); }), lights.end());
+        for (auto& f : lights) f -= (int) std::count_if (indices.begin(), indices.end(), [f] (int i) { return i < f; });
+        kept.push_back (std::move (lights));
+    }
     for (int i : indices)
     {
         if (! juce::isPositiveAndBelow (i, (int) fixtures.size())) continue;
@@ -356,6 +365,8 @@ void Show::removeFixtures (std::vector<int> indices)
             for (auto& f : fx) if (f > i) --f;
         }
     }
+    for (int g = 0; g < (int) groups.size(); ++g)
+        if (groups[(size_t) g].lights.count (rigName()) > 0) setGroupLights (g, kept[(size_t) g]);
 }
 
 std::vector<FixtureType> Show::builtinTypes()
@@ -1808,6 +1819,10 @@ juce::var Show::toVar() const
         if (visual.drumLeftHanded) o->setProperty ("drumLeftHanded", true);
         if (visual.stageWidth != 8.0f) o->setProperty ("stageWidth", visual.stageWidth);
         if (! visual.showBand) o->setProperty ("showBand", false);
+        if (! visual.showBanner) o->setProperty ("showBanner", false);
+        if (visual.bannerX != 0.5f) o->setProperty ("bannerX", visual.bannerX);
+        if (visual.bannerHeight != 1.95f) o->setProperty ("bannerHeight", visual.bannerHeight);
+        if (visual.bannerSize != 1.0f) o->setProperty ("bannerSize", visual.bannerSize);
         root->setProperty ("visual", o.release());
     }
     {
@@ -1885,6 +1900,29 @@ juce::var Show::toVar() const
         juce::Array<juce::var> names;
         for (const auto& n : headPositions) names.add (n);
         root->setProperty ("headPositions", names);
+    }
+    if (! groups.empty())
+    {
+        // the band's groups: [{ "name": "Singer special", "lights": [{ "rig": "Our rig", "names": ["Par 1", ...] }] }]
+        juce::Array<juce::var> arr;
+        for (const auto& g : groups)
+        {
+            auto go = std::make_unique<juce::DynamicObject>();
+            go->setProperty ("name", g.name);
+            juce::Array<juce::var> per;
+            for (const auto& [rig, names] : g.lights)
+            {
+                auto ro = std::make_unique<juce::DynamicObject>();
+                ro->setProperty ("rig", rig);
+                juce::Array<juce::var> list;
+                for (const auto& n : names) list.add (n);
+                ro->setProperty ("names", list);
+                per.add (ro.release());
+            }
+            go->setProperty ("lights", per);
+            arr.add (go.release());
+        }
+        root->setProperty ("groups", arr);
     }
     {
         if (! strobeLimit) root->setProperty ("strobeLimit", false);    // (only when off: older Hedrons ignore it)
@@ -2015,6 +2053,24 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
     s.strobeLimit = (bool) root.getProperty ("strobeLimit", true);
     s.lightAdvice = (bool) root.getProperty ("lightAdvice", true);
     s.rehearsalLook = juce::jlimit (-1, kAllPresets - 1, (int) root.getProperty ("rehearsalLook", -1));
+    if (auto* arr = root.getProperty ("groups", {}).getArray())
+        for (const auto& gv : *arr)
+        {
+            LightGroup g;
+            g.name = gv.getProperty ("name", {}).toString().trim();
+            if (g.name.isEmpty() || isAutoGroupName (g.name) || s.groupIndex (g.name) >= 0) continue;
+            if (auto* per = gv.getProperty ("lights", {}).getArray())
+                for (const auto& rv : *per)
+                {
+                    const auto rig = rv.getProperty ("rig", {}).toString();
+                    if (rig.isEmpty()) continue;
+                    juce::StringArray names;
+                    if (auto* list = rv.getProperty ("names", {}).getArray())
+                        for (const auto& n : *list) if (n.toString().isNotEmpty()) names.addIfNotAlreadyThere (n.toString());
+                    g.lights[rig] = names;
+                }
+            s.groups.push_back (std::move (g));
+        }
     if (auto* names = root.getProperty ("headPositions", {}).getArray())
     {
         s.headPositions.clear();
@@ -2114,6 +2170,10 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
         vs.drumLeftHanded = (bool) v.getProperty ("drumLeftHanded", false);
         vs.stageWidth  = juce::jlimit (3.0f, 20.0f, getOr (v, "stageWidth", vs.stageWidth));
         vs.showBand    = getOr (v, "showBand", vs.showBand);
+        vs.showBanner  = getOr (v, "showBanner", vs.showBanner);
+        vs.bannerX     = juce::jlimit (0.0f, 1.0f, getOr (v, "bannerX", vs.bannerX));
+        vs.bannerHeight = juce::jlimit (0.0f, 5.0f, getOr (v, "bannerHeight", vs.bannerHeight));
+        vs.bannerSize  = juce::jlimit (0.3f, 2.5f, getOr (v, "bannerSize", vs.bannerSize));
     }
 
     auto m = root.getProperty ("midiIn", {});

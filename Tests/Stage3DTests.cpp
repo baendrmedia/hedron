@@ -3,6 +3,7 @@
 #include "../Source/Stage3D.h"
 #include "../Source/LookPreview.h"
 #include "../Source/BandFigures.h"
+#include "../Source/StageRenderer.h"
 
 using namespace sl;
 using namespace sl::stage3d;
@@ -403,6 +404,47 @@ void testBand (int& failures)
         }
         APP_CHECK (jump < 0.05f);
     }
+    // waiting, bored: whole, on the floor (the drummer on his stool), moving by itself, a while that starts again
+    // where it ends, and halfway between playing and that
+    for (const auto clip : { Clip::Guitar, Clip::Bass, Clip::Drums, Clip::Sing })
+    {
+        float furthest = 0.0f;
+        std::vector<Vertex> last;
+        for (double t = 0.0; t < BandFigures::idleLength; t += 0.37)
+        {
+            for (const float bored : { 1.0f, 0.5f })
+            {
+                std::vector<Vertex> v;
+                band.add (v, clip, 0.0, {}, false, {}, t, bored);
+                float low = 9.0f, high = -9.0f, wide = 0.0f;
+                bool fine = v.size() >= (size_t) band.numTriangles() * 3;
+                for (size_t i = 0; i < (size_t) band.numTriangles() * 3; ++i)
+                {
+                    const auto& p = v[i];
+                    fine = fine && std::isfinite (p.px + p.py + p.pz + p.nx + p.ny + p.nz);
+                    low = juce::jmin (low, p.py); high = juce::jmax (high, p.py); wide = juce::jmax (wide, std::abs (p.px), std::abs (p.pz));
+                }
+                APP_CHECK (fine && low > -0.08f && low < 0.08f && high > (clip == Clip::Drums ? 1.2f : 1.4f) && high < 2.0f && wide < 1.2f);
+                if (bored < 1.0f) continue;
+                if (last.size() == v.size())
+                    for (size_t i = 0; i < v.size(); ++i) furthest = juce::jmax (furthest, length (V3 { v[i].px - last[i].px, v[i].py - last[i].py, v[i].pz - last[i].pz }));
+                last = v;
+            }
+        }
+        APP_CHECK (furthest > 0.02f);
+        std::vector<Vertex> a, b, playing, waiting;
+        band.add (a, clip, 0.0, {}, false, {}, 0.0, 1.0f);
+        band.add (b, clip, 0.0, {}, false, {}, BandFigures::idleLength - 0.001, 1.0f);
+        band.add (playing, clip, 0.0, {}, false, {}, 2.0, 0.0f);
+        band.add (waiting, clip, 0.0, {}, false, {}, 2.0, 1.0f);
+        float jump = 0.0f, apart = 0.0f;
+        for (size_t i = 0; i < (size_t) band.numTriangles() * 3 && i < a.size() && i < b.size(); ++i)
+        {
+            jump = juce::jmax (jump, length (V3 { a[i].px - b[i].px, a[i].py - b[i].py, a[i].pz - b[i].pz }));
+            apart = juce::jmax (apart, length (V3 { playing[i].px - waiting[i].px, playing[i].py - waiting[i].py, playing[i].pz - waiting[i].pz }));
+        }
+        APP_CHECK (jump < 0.05f && apart > 0.2f);
+    }
     std::printf ("  the band: %d vertices, %d triangles a figure\n", band.numVertices(), band.numTriangles());
    #else
     APP_CHECK (! band.there());
@@ -431,10 +473,54 @@ void testLogo (int& failures)
         APP_CHECK (scene.picture.logo != nullptr);
         int n = 0;
         bool right = true;
+        std::vector<Vertex> banner;
         for (const auto& v : scene.picture.triangles)
-            if (v.logo > 0.5f) { ++n; right = right && (std::abs (v.u - 0.5f) < 0.01f || (v.u > 0.5f) == (v.px > 0.0f)) && (std::abs (v.v - 0.5f) < 0.01f || (v.v < 0.5f) == (v.py > 0.31f)); }
+        {
+            if (v.logo < 0.5f) continue;
+            if (v.py > 1.5f) { banner.push_back (v); continue; }     // (the banner on the back wall)
+            ++n; right = right && (std::abs (v.u - 0.5f) < 0.01f || (v.u > 0.5f) == (v.px > 0.0f)) && (std::abs (v.v - 0.5f) < 0.01f || (v.v < 0.5f) == (v.py > 0.31f));
+        }
         APP_CHECK (n > 60 && right);
+        // the banner: behind the drums, above the band's heads, the right way round however the drummer plays (u along
+        // x, v down), facing the audience
+        APP_CHECK (banner.size() == 6);
+        if (banner.size() == 6)
+        {
+            float x0 = 99, x1 = -99, y0 = 99, y1 = -99;
+            for (const auto& v : banner) { x0 = juce::jmin (x0, v.px); x1 = juce::jmax (x1, v.px); y0 = juce::jmin (y0, v.py); y1 = juce::jmax (y1, v.py); }
+            const float cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f;
+            bool fine = y0 > 1.9f && x1 - x0 > 1.0f && std::abs (cx - (show.visual.drumX - 0.5f) * show.visual.stageWidth) < 0.01f;
+            for (const auto& v : banner) fine = fine && v.nz > 0.99f && (v.u > 0.5f) == (v.px > cx) && (v.v < 0.5f) == (v.py > cy);
+            APP_CHECK (fine);
+        }
         std::printf ("  the 3D picture: %d triangles, the kit %d\n", (int) scene.picture.triangles.size() / 3, (int) scene.kit.size() / 3);
+    }
+    // the banner where the Look page puts it, as big as it says, or none; and the show keeps those settings
+    {
+        auto moved = bandShow3D (failures);
+        moved.visual.bannerX = 0.2f; moved.visual.bannerHeight = 1.0f; moved.visual.bannerSize = 0.5f;
+        Show back;
+        juce::String error;
+        APP_CHECK (Show::fromVar (moved.toVar(), back, error));
+        APP_CHECK (back.visual.bannerX == 0.2f && back.visual.bannerHeight == 1.0f && back.visual.bannerSize == 0.5f && back.visual.showBanner);
+        auto bannerOf = [&] (const Show& sh, float& x0, float& x1, float& y0)
+        {
+            Scene scene;
+            scene.logo = a;
+            buildScene (sh, DmxFrame {}, 0.0, scene);
+            int n = 0;
+            x0 = 99; x1 = -99; y0 = 99;
+            for (const auto& v : scene.picture.triangles)
+                if (v.logo > 0.5f && v.nz > 0.99f && v.pz < -1.0f) { ++n; x0 = juce::jmin (x0, v.px); x1 = juce::jmax (x1, v.px); y0 = juce::jmin (y0, v.py); }
+            return n;
+        };
+        float x0, x1, y0, bx0, bx1, by0;
+        APP_CHECK (bannerOf (bandShow3D (failures), bx0, bx1, by0) == 6);
+        APP_CHECK (bannerOf (back, x0, x1, y0) == 6);
+        APP_CHECK (std::abs ((x0 + x1) * 0.5f - (0.2f - 0.5f) * back.visual.stageWidth) < 0.01f && std::abs (y0 - 1.0f) < 0.01f
+                   && std::abs ((x1 - x0) - (bx1 - bx0) * 0.5f) < 0.01f);
+        back.visual.showBanner = false;
+        APP_CHECK (bannerOf (back, x0, x1, y0) == 0);
     }
 }
 
@@ -457,6 +543,67 @@ void testWheels (int& failures)
     t.wheel = { { "white", 4 }, { "red", 14 }, { "blue", 54 }, { "teal", 74 }, { "purple", 64 } };
     APP_CHECK (colour (64).getRed() > 200 && colour (64).getBlue() > 100);
 }
+/** The picture itself: the band show with a look on, drawn by OpenGL (what Windows and Linux use), lit where the lights
+    are and dark elsewhere; on the Mac also by Metal, and the two nearly the same. A computer without OpenGL (no graphics,
+    no Mesa) says so and goes on. HEDRON_3D_PICTURES=<folder> writes the pictures there to look at. */
+void testPicture (int& failures)
+{
+    auto show = bandShow3D (failures);
+    show.rebuildFactoryLooks();
+    Scene scene;
+    buildScene (show, lookFrame (show.presets[(size_t) (1 * 16 + 10)], 0.5), 0.0, scene);
+    finishScene (scene, 0.0);
+    const int w = 480, h = 270;
+    scene.picture.camera = cameraFor (Look {}, stageSize (show.visual), (float) w, (float) h);
+    auto draw = [&] (Renderer& r, const char* name)
+    {
+        juce::Image img (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+        bool ok = false;
+        {
+            juce::Image::BitmapData d (img, juce::Image::BitmapData::writeOnly);
+            ok = r.render (scene.picture, w, h, d.data, (size_t) d.lineStride);
+        }
+        if (const auto folder = juce::SystemStats::getEnvironmentVariable ("HEDRON_3D_PICTURES", {}); ok && folder.isNotEmpty())
+            if (auto out = juce::File (folder).getChildFile (juce::String (name) + ".png").createOutputStream()) { out->setPosition (0); out->truncate(); juce::PNGImageFormat().writeImageToStream (img, *out); }
+        return ok ? img : juce::Image();
+    };
+    std::string error;
+    auto gl = createOpenGLRenderer (error);
+    if (gl == nullptr) { std::printf ("  (no OpenGL here, the 3D picture isn't checked: %s)\n", error.c_str()); return; }
+    const auto a = draw (*gl, "opengl");
+    APP_CHECK (a.isValid());
+    if (! a.isValid()) return;
+    // lit: the beams make bright pixels, and much of the room stays dark
+    int bright = 0, dark = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+    {
+        const auto c = a.getPixelAt (x, y);
+        bright += juce::jmax (c.getRed(), c.getGreen(), c.getBlue()) > 140; dark += c.getPerceivedBrightness() < 0.1f;
+    }
+    std::printf ("  OpenGL 3D picture: %d bright, %d dark of %d\n", bright, dark, w * h);
+    APP_CHECK (bright > w * h / 400 && dark > w * h / 5);
+    // again, the same size: the same picture
+    const auto again = draw (*gl, "opengl-again");
+    APP_CHECK (again.isValid() && again.getPixelAt (w / 2, h / 2) == a.getPixelAt (w / 2, h / 2));
+   #if JUCE_MAC
+    auto metal = Renderer::create (error);
+    APP_CHECK (metal != nullptr);
+    if (metal == nullptr) return;
+    const auto b = draw (*metal, "metal");
+    APP_CHECK (b.isValid());
+    if (! b.isValid()) return;
+    double diff = 0.0; int far = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+    {
+        const auto p = a.getPixelAt (x, y), q = b.getPixelAt (x, y);
+        const int d = std::abs (p.getRed() - q.getRed()) + std::abs (p.getGreen() - q.getGreen()) + std::abs (p.getBlue() - q.getBlue());
+        diff += d; far += d > 60;
+    }
+    diff /= 3.0 * w * h;
+    std::printf ("  OpenGL against Metal: %.2f apart on average (of 255), %d pixels far apart\n", diff, far);
+    APP_CHECK (diff < 4.0 && far < w * h / 100);
+   #endif
+}
 } // namespace
 
 void runStage3DTests (int& failures)
@@ -471,4 +618,5 @@ void runStage3DTests (int& failures)
     testLogo (failures);
     testBand (failures);
     testWheels (failures);
+    testPicture (failures);
 }

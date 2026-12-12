@@ -22,6 +22,68 @@ V3 turnBack (const float q[4], V3 v)
 }
 V3 mix (V3 a, V3 b, float t) { return a * (1.0f - t) + b * t; }
 
+// turns as quaternions x, y, z, w (what Pose::q holds)
+struct Q { float x = 0.0f, y = 0.0f, z = 0.0f, w = 1.0f; };
+Q times (Q a, Q b)
+{
+    return { a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+             a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z };
+}
+Q inverse (Q a) { return { -a.x, -a.y, -a.z, a.w }; }
+Q about (V3 axis, float degrees)
+{
+    const V3 a = norm (axis);
+    const float h = juce::degreesToRadians (degrees) * 0.5f, s = std::sin (h);
+    return { a.x * s, a.y * s, a.z * s, std::cos (h) };
+}
+/** yaw: turned to its left round the upright, pitch: bowed forwards, roll: leant to its right (degrees). */
+Q bodyTurn (float yaw, float pitch, float roll = 0.0f)
+{
+    return times (about ({ 0, 1, 0 }, yaw), times (about ({ 1, 0, 0 }, pitch), about ({ 0, 0, 1 }, roll)));
+}
+/** The least turn that takes direction a to b. */
+Q fromTo (V3 a, V3 b)
+{
+    a = norm (a); b = norm (b);
+    const float d = dot (a, b);
+    if (d < -0.9999f) return about (std::abs (a.y) < 0.9f ? V3 { 0, 1, 0 } : V3 { 1, 0, 0 }, 180.0f);
+    const V3 c = cross (a, b);
+    const float l = std::sqrt (c.x * c.x + c.y * c.y + c.z * c.z + (1.0f + d) * (1.0f + d));
+    return { c.x / l, c.y / l, c.z / l, (1.0f + d) / l };
+}
+Q blend (Q a, Q b, float t)
+{
+    const float same = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0.0f ? -1.0f : 1.0f;
+    Q q { a.x + (b.x * same - a.x) * t, a.y + (b.y * same - a.y) * t, a.z + (b.z * same - a.z) * t, a.w + (b.w * same - a.w) * t };
+    const float l = 1.0f / std::sqrt (juce::jmax (1.0e-9f, q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w));
+    return { q.x * l, q.y * l, q.z * l, q.w * l };
+}
+Q asQ (const float q[4]) { return { q[0], q[1], q[2], q[3] }; }
+void storeQ (Q q, float out[4]) { out[0] = q.x; out[1] = q.y; out[2] = q.z; out[3] = q.w; }
+float smooth (float x) { x = juce::jlimit (0.0f, 1.0f, x); return x * x * (3.0f - 2.0f * x); }
+V3 towards (V3 a, V3 b, float t) { return norm (mix (norm (a), norm (b), t)); }
+
+/** The bored while: a few ways of standing (where the upper arm, the forearm and the hand point, as the chest sees
+    it: x to the figure's left, y up, z forwards; the left forearm's twist), and when each one is reached. */
+struct Stance { V3 arm[6]; float twist; };      // left arm, forearm, hand, then the right ones
+enum { crossed, loose, watch, hanging };
+const Stance stances[] = {
+    { { { 0.22f, -0.90f, 0.32f }, { -0.85f, 0.38f, 0.30f }, { -0.35f, 0.10f, -0.90f },
+        { -0.22f, -0.90f, 0.36f }, { 0.85f, 0.30f, 0.42f }, { 0.35f, -0.20f, -0.90f } }, 0.0f },
+    { { { 0.18f, -0.95f, 0.20f }, { 0.10f, -0.35f, 0.93f }, { 0.05f, -0.30f, 0.95f },
+        { -0.18f, -0.95f, 0.20f }, { -0.10f, -0.35f, 0.93f }, { -0.05f, -0.30f, 0.95f } }, 45.0f },
+    { { { 0.30f, -0.85f, 0.40f }, { -0.75f, 0.30f, 0.55f }, { -0.75f, 0.30f, 0.55f },
+        { -0.12f, -1.00f, 0.05f }, { -0.05f, -1.00f, 0.15f }, { -0.05f, -1.00f, 0.15f } }, 90.0f },
+    { { { 0.14f, -1.00f, 0.02f }, { 0.08f, -1.00f, 0.12f }, { 0.06f, -1.00f, 0.10f },
+        { -0.14f, -1.00f, 0.02f }, { -0.08f, -1.00f, 0.12f }, { -0.06f, -1.00f, 0.10f } }, 0.0f },
+};
+struct Moment { float at; int stance; float yaw, pitch; };   // the head: looking to its left, down (degrees)
+const Moment moments[] = {
+    { 0.0f, crossed, 8, 6 }, { 4.2f, crossed, 4, 4 }, { 4.7f, loose, 8, 14 }, { 5.3f, watch, 14, 30 },     // arms crossed, then the watch
+    { 6.7f, watch, 14, 30 }, { 7.2f, loose, 6, 10 }, { 7.8f, hanging, 0, -4 }, { 8.8f, hanging, -35, 0 },  // a sigh, a look round
+    { 10.0f, hanging, 30, 2 }, { 10.6f, loose, 10, 4 }, { 11.2f, crossed, 8, 6 }, { 14.0f, crossed, 8, 6 },
+};
+
 /** What they hold, put together in metres in its own place: x along it, y up, z outwards. */
 struct Prop
 {
@@ -184,6 +246,40 @@ bool BandFigures::load (const void* data, size_t size)
     chest = boneNamed ("Spine2"); head = boneNamed ("Head");
     if (juce::jmin (rightHand, rightKnuckle, leftHand, juce::jmin (leftKnuckle, chest, head)) < 0) return false;
 
+    // the skeleton (Mixamo's names): who hangs on whom, for the bored while
+    parent.assign (bones.size(), -1);
+    aimAt.assign (bones.size(), -1);
+    for (int b = 0; b < (int) bones.size(); ++b)
+    {
+        const auto n = bones[(size_t) b].name;
+        juce::String up;
+        if (n == "Spine") up = "Hips";
+        else if (n == "Spine1") up = "Spine";
+        else if (n == "Spine2") up = "Spine1";
+        else if (n == "Neck" || n.endsWith ("Shoulder")) up = "Spine2";
+        else if (n == "Head") up = "Neck";
+        else if (n.endsWith ("UpLeg")) up = "Hips";
+        for (const auto* side : { "Left", "Right" })
+        {
+            const juce::String sd (side);
+            const juce::StringArray chain { sd + "Shoulder", sd + "Arm", sd + "ForeArm", sd + "Hand", sd + "HandMiddle1" },
+                                    leg { sd + "UpLeg", sd + "Leg", sd + "Foot", sd + "ToeBase" };
+            for (const auto* c : { &chain, &leg })
+                if (const int i = c->indexOf (n); i >= 0)
+                {
+                    if (i > 0 && up.isEmpty()) up = (*c)[i - 1];
+                    if (i + 1 < c->size() && i > 0) aimAt[(size_t) b] = boneNamed ((*c)[i + 1].toRawUTF8());
+                }
+            if (up.isEmpty() && n.startsWith (sd + "Hand") && n.length() > (sd + "Hand").length() + 1)
+            {
+                const int k = n.getLastCharacter() - '0';
+                up = k <= 1 ? sd + "Hand" : n.dropLastCharacters (1) + juce::String (k - 1);
+            }
+        }
+        if (up.isNotEmpty()) parent[(size_t) b] = boneNamed (up.toRawUTF8());
+        if (b > 0 && (parent[(size_t) b] < 0 || parent[(size_t) b] >= b)) return false;   // (parents come first)
+    }
+
     // where a guitar hangs: the middle of where the playing hand goes, as seen from the chest
     for (auto& anim : anims)
     {
@@ -230,12 +326,108 @@ void BandFigures::poseAt (const Anim& anim, double seconds, std::vector<Pose>& o
     }
 }
 
-void BandFigures::add (std::vector<Vertex>& out, Clip clip, double seconds, V3 at, bool mirrored, const Colours& colours) const
+V3 BandFigures::jointOf (const std::vector<Pose>& pose, int bone) const
+{
+    const auto& m = pose[(size_t) bone];
+    return turn (m.q, bones[(size_t) bone].rest) + m.t;
+}
+
+void BandFigures::boredAt (double seconds, const std::vector<Pose>* base, std::vector<Pose>& out) const
+{
+    const size_t n = bones.size();
+    const bool seated = base != nullptr;
+    const float t = (float) std::fmod (juce::jmax (0.0, seconds), idleLength);
+    size_t k = 0;
+    while (k + 2 < std::size (moments) && t >= moments[k + 1].at) ++k;
+    const auto& m0 = moments[k];
+    const auto& m1 = moments[k + 1];
+    const float u = smooth ((t - m0.at) / (m1.at - m0.at));
+    const auto& s0 = stances[m0.stance];
+    const auto& s1 = stances[m1.stance];
+    const float crossing = (m0.stance == crossed ? 1.0f - u : 0.0f) + (m1.stance == crossed ? u : 0.0f);
+    const float yaw = m0.yaw + (m1.yaw - m0.yaw) * u, nod = m0.pitch + (m1.pitch - m0.pitch) * u;
+
+    // what each bone does: kept (as in the rest pose, or the drummer's), turned a little more, or pointed somewhere
+    struct Want { int kind = 0; Q q; V3 dir; float twist = 0.0f; };
+    std::vector<Want> want (n);
+    auto turnMore = [&] (int bone, Q q) { if (bone >= 0) { want[(size_t) bone].kind = 1; want[(size_t) bone].q = q; } };
+    const char* arms[] = { "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand" };
+    for (int i = 0; i < 6; ++i)
+        if (const int b = boneNamed (arms[i]); b >= 0 && aimAt[(size_t) b] >= 0)
+        {
+            auto& w = want[(size_t) b];
+            w.kind = 2;
+            w.dir = towards (s0.arm[i], s1.arm[i], u);
+            w.twist = i == 1 || i == 2 ? s0.twist + (s1.twist - s0.twist) * u : 0.0f;
+        }
+    turnMore (boneNamed ("Head"), bodyTurn (yaw * 0.6f, nod * 0.6f, 4.0f * crossing));
+    turnMore (boneNamed ("Neck"), bodyTurn (yaw * 0.4f, nod * 0.4f));
+    turnMore (chest, bodyTurn (0.0f, 1.2f * std::sin (t * juce::MathConstants<float>::twoPi / 3.5f)));   // breathing
+    // a foot tapping while the arms are crossed, twice a second: its toes up and down
+    const float tap = crossing * juce::jmax (0.0f, std::sin (t * juce::MathConstants<float>::twoPi * 2.2f));
+    turnMore (boneNamed ("RightFoot"), bodyTurn (0.0f, -22.0f * tap));
+    V3 shift;
+    if (! seated)
+    {
+        // the weight on one leg, swaying a little; the fingers loosely curled, more so with the arms crossed
+        shift = { 0.025f + 0.012f * std::sin (t * juce::MathConstants<float>::twoPi * 2.0f / (float) idleLength), -0.008f, 0.0f };
+        turnMore (0, bodyTurn (0.0f, 0.0f, -2.5f));
+        turnMore (boneNamed ("Spine"), bodyTurn (0.0f, 0.0f, 3.0f));
+        for (int b = 0; b < (int) n; ++b)
+        {
+            const auto& nm = bones[(size_t) b].name;
+            if (! nm.contains ("Hand") || nm.contains ("Thumb") || ! (nm.endsWith ("1") || nm.endsWith ("2") || nm.endsWith ("3"))) continue;
+            const float bend = (25.0f + 30.0f * crossing) * (nm.endsWith ("2") ? 1.0f : nm.endsWith ("1") ? 0.8f : 0.7f);
+            turnMore (b, about ({ 0, 0, 1 }, nm.startsWith ("Left") ? -bend : bend));
+        }
+    }
+
+    out.resize (n);
+    std::vector<Q> q (n);
+    for (size_t b = 0; b < n; ++b)
+    {
+        const int p = parent[b];
+        const Q up = p >= 0 ? q[(size_t) p] : Q {};
+        // the bone's own turn under its parent: none in the rest pose, the drummer's as he sits
+        const Q own = ! seated ? Q {} : p >= 0 ? times (inverse (asQ ((*base)[(size_t) p].q)), asQ ((*base)[b].q)) : asQ ((*base)[b].q);
+        const auto& w = want[b];
+        if (w.kind == 2)
+        {
+            const V3 rest = bones[(size_t) aimAt[b]].rest - bones[b].rest;
+            q[b] = times (q[(size_t) chest], times (about (w.dir, w.twist), fromTo (rest, w.dir)));
+        }
+        else q[b] = w.kind == 1 ? times (times (up, own), w.q) : times (up, own);
+        V3 joint;
+        if (p >= 0) joint = turn (out[(size_t) p].q, bones[b].rest) + out[(size_t) p].t;
+        else joint = seated ? turn ((*base)[b].q, bones[b].rest) + (*base)[b].t : bones[b].rest + shift;
+        storeQ (q[b], out[b].q);
+        out[b].t = joint - turn (out[b].q, bones[b].rest);
+    }
+}
+
+void BandFigures::add (std::vector<Vertex>& out, Clip clip, double seconds, V3 at, bool mirrored, const Colours& colours,
+                       double boredSeconds, float bored) const
 {
     if (! there()) return;
     const auto& anim = anims[(size_t) clip];
     std::vector<Pose> pose;
     poseAt (anim, seconds, pose);
+    bored = juce::jlimit (0.0f, 1.0f, bored);
+    if (bored > 0.0f)
+    {
+        std::vector<Pose> sitting, waiting;
+        if (clip == Clip::Drums) poseAt (anim, 0.0, sitting);
+        boredAt (boredSeconds, clip == Clip::Drums ? &sitting : nullptr, waiting);
+        const float k = smooth (bored);
+        for (size_t b = 0; b < pose.size(); ++b)
+        {
+            // (the joints go straight from one place to the other, as between two frames)
+            const V3 joint = mix (jointOf (pose, (int) b), jointOf (waiting, (int) b), k);
+            storeQ (blend (asQ (pose[b].q), asQ (waiting[b].q), k), pose[b].q);
+            pose[b].t = joint - turn (pose[b].q, bones[b].rest);
+        }
+    }
+    const float waits = smooth (bored);
     const size_t first = out.size();
 
     std::vector<V3> p (points.size()), n (points.size());
@@ -266,7 +458,8 @@ void BandFigures::add (std::vector<Vertex>& out, Clip clip, double seconds, V3 a
     {
         const auto& m = pose[(size_t) chest];
         const V3 bridge = turn (m.q, anim.strum) + m.t, outwards = turn (m.q, { 0, 0, 1 });
-        const V3 x = norm (leftPalm - bridge);
+        // (waiting, it hangs on its strap, the neck up to the left)
+        const V3 x = towards (leftPalm - bridge, turn (m.q, { 0.80f, 0.50f, 0.15f }), waits);
         V3 z = norm (outwards - x * dot (outwards, x));
         V3 y = cross (z, x);
         Prop g { out, bridge - z * 0.055f - x * 0.02f, x, y, z };
@@ -285,7 +478,8 @@ void BandFigures::add (std::vector<Vertex>& out, Clip clip, double seconds, V3 a
     else
     {
         const auto& m = pose[(size_t) head];
-        const V3 mouth = turn (m.q, bones[(size_t) head].rest + V3 { 0.0f, 0.055f, 0.125f }) + m.t, d = norm (mouth - rightPalm);
+        const V3 mouth = turn (m.q, bones[(size_t) head].rest + V3 { 0.0f, 0.055f, 0.125f }) + m.t;
+        const V3 d = towards (mouth - rightPalm, joint (rightKnuckle) - joint (rightHand), waits);   // (waiting: along the hand)
         Prop mic { out, {}, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
         mic.colour (0.02f, 0.02f, 0.022f, 0.4f);
         mic.rod (rightPalm - d * 0.09f, rightPalm + d * 0.075f, 0.013f, 0.018f, 10);

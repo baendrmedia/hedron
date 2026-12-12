@@ -3,7 +3,7 @@
 # on the floor; the picked lights or all of them); the picked lights' aim (Down, Up, Mirror for pairs), beam, size,
 # turn, which way they face, stand, behind the drum kit; how the stage view draws (its three colors in a sheet, glow,
 # beam length and width, light size, haze, names, addresses, beams, truss); the drum kit (on, left-handed, place,
-# size) and the band's logo on it (Add, Remove, an image that can't be read). Each changes the show itself.
+# size) and the band's logo on it (Add, Remove, an image that can't be read), and the banner with it on the back wall. Each changes the show itself.
 demo
 click "Close setup"
 wait 500
@@ -198,6 +198,24 @@ tube click "looklogo"
 expect stage view contains logo yes
 expect tube has "looklogooff" = yes
 expect tube text "looklogo" contains Change
+# the banner with the logo on the 3D stage's back wall (its sheet): where it hangs, how high, how big, off and on
+expect stage view contains banner yes, banner place 0.50, banner height 1.95, banner size 1.00
+tube click "lookbanner"
+expect tube sheet = Banner on the back wall
+tube drag "lookbannerx" to 0
+expect stage view contains banner place 0.00
+tube drag "lookbannery" to 1
+expect stage view contains banner height 5.00
+tube drag "lookbannersize" to 1
+expect stage view contains banner size 2.50
+tube dblclick "lookbannersize"
+expect stage view contains banner size 1.00
+tube shot banner
+tube click "bannershow"
+expect stage view contains banner no
+tube click "bannershow"
+expect stage view contains banner yes
+tube click "bannerdone"
 tube click "looklogooff"
 expect stage view contains logo no
 files $TMP/log.txt
