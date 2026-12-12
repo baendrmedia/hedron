@@ -1,0 +1,77 @@
+# The tube's Help page (TubeHelp.cpp): the manual in whole characters, its sections in a list on the left (the one
+# being read is lit, a click goes there), links between sections, the wheel and the scroll bar, the arrow keys;
+# under the sections the updates (the version, Check). (This computer may have no internet: what the check finds
+# isn't asserted.)
+demo
+click "Close setup"
+wait 500
+window 1440x900
+tube on
+tube tab Help
+expect tube tab = Help
+expect tube text contains Hedron manual
+expect tube text contains Hedron plays a band's live set with a light show.
+expect tube text contains Quick start
+expect tube has "helpsec0" = yes
+# (at the top: the manual's own title, no section lit yet)
+expect tube on "helpsec0" = no
+tube shot help-top
+
+# a link: the Glossary, lit in the list and named in the pane's title
+expect tube text "helplink3" = Glossary
+expect tube tip "helplink3" = Go to Glossary
+tube click "helplink3"
+expect tube on "helpsec1" = yes
+expect tube on "helpsec0" = no
+expect tube text contains Hedron says
+tube shot help-glossary
+
+# a section from the list
+tube click "helpsec0"
+expect tube on "helpsec0" = yes
+expect tube text contains From nothing to a song with a light show.
+# the list scrolls to the end: the lights' MIDI chapter
+tube drag "helpsections#bar" to 0.5,1
+tube click "8. Lights tab: MIDI"
+expect tube text contains 8. Lights tab: MIDI
+tube shot help-midi
+
+# the wheel, the arrow keys and the bar scroll the text
+tube drag "helpsections#bar" to 0.5,0
+tube click "helpsec0"
+expect tube text contains From nothing to a song with a light show.
+tube wheel "helptext" -4
+expect tube text lacks From nothing to a song with a light show.
+tube wheel "helptext" 4
+expect tube text contains From nothing to a song with a light show.
+# (a line at a time: the rule, the heading, the gap under it, then the first line of text goes)
+tube key "cursor down"
+tube key "cursor down"
+tube key "cursor down"
+tube key "cursor down"
+expect tube text lacks From nothing to a song with a light show.
+tube key "cursor up"
+tube key "cursor up"
+tube key "cursor up"
+tube key "cursor up"
+expect tube text contains From nothing to a song with a light show.
+tube drag "helpbar" to 0.5,1
+expect tube text lacks From nothing to a song with a light show.
+expect tube text lacks Quick start
+
+# updates: the version, and Check
+expect tube text contains Hedron
+expect tube has "updcheck" = yes
+expect tube tip "updcheck" contains newer version
+tube click "updcheck"
+
+# the smallest and the largest window: one column of text at most 80 characters, two side by side when there is room
+window 1180x720
+wait 300
+tube drag "helpsections#bar" to 0.5,0
+tube click "helpsec2"
+expect tube on "helpsec2" = yes
+tube shot help-small
+window 2560x1340
+wait 300
+tube shot help-large

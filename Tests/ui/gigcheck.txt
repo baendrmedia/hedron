@@ -159,7 +159,7 @@ expect dirty = yes
 demo newcomer
 click "Don't save"
 expect set = Hedron demo
-expect gig contains advice [MAGA Quark] The front lights are red for 83 % of the song
+expect gig contains advice [MAGA Quark] The front lights are red for 91 % of the song
 expect gig contains advice [MAGA Quark] A lot of strobe: 50 s in 13 places.
 expect gig lacks [Whispers in the Void]
 expect gig lacks PROBLEM [

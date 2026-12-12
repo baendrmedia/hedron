@@ -1,0 +1,92 @@
+# The new interface's two themes, switched while it is up (the Settings page): Terminal (the picture tube) and Plain
+# (nothing in pixels); the size; and Hedron's visualizer inside the pages of both: its own 2D / 3D buttons, lights picked
+# on it are picked on the page and the other way round, a sheet over it takes the mouse. The demo set.
+demo newcomer
+click "Close setup"
+wait 1500
+tube on
+window 1440x900
+tube key "F7"
+expect theme contains Terminal
+expect tube on "themeterminal" = yes
+tube shot terminal-settings
+tube click "themeplain"
+wait 500
+expect theme contains Plain
+expect tube on "themeplain" = yes
+expect tube has "setscan" = no
+expect tube has "uisize" = yes
+tube shot plain-settings
+
+# every page in Plain
+tube key "F1"
+tube shot plain-set
+tube key "F3"
+wait 600
+tube shot plain-timeline
+tube key "F4"
+wait 300
+tube shot plain-lights
+tube key "F5"
+tube shot plain-mixer
+tube key "F6"
+wait 200
+tube click "manualbigger"
+tube click "manuallight"
+expect tube on "manuallight" = yes
+tube shot plain-help
+tube click "manuallight"
+expect tube on "manuallight" = no
+
+# the visualizer on the Show page: a box drawn around all the lights, then a click beside them
+tube key "F2"
+wait 600
+expect tube on "light0" = no
+mouse drag "Lights on stage" 4,60 to 1400,1400
+wait 200
+expect tube on "light0" = yes
+expect tube on "light5" = yes
+tube shot plain-picked
+mouse click "Lights on stage" 4,60
+wait 200
+expect tube on "light0" = no
+# picked on the page (the scripts' places of the lights): the visualizer has it too
+tube click "light0"
+expect tube on "light0" = yes
+wait 200
+tube shot plain-picked-one
+# its own buttons: 3D and back
+click "3D"
+wait 1200
+tube shot plain-3d
+click "Drummer"
+wait 800
+tube shot plain-3d-drummer
+click "2D"
+wait 300
+
+# a menu over it
+tube click "gig"
+wait 300
+expect tube sheet = Gig check
+tube shot plain-sheet
+tube key "escape"
+
+# the Patch page's: the same lights picked
+tube key "F4"
+wait 400
+mouse drag "Lights on stage" 4,60 to 1400,1400
+wait 200
+expect tube on "stagelight0" = yes
+
+# and back to Terminal
+tube key "F7"
+tube click "themeterminal"
+wait 500
+expect theme contains Terminal
+tube key "F2"
+wait 500
+mouse drag "Lights on stage" 4,60 to 1400,1400
+wait 200
+expect tube on "light3" = yes
+tube shot terminal-show

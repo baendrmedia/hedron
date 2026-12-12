@@ -1,0 +1,237 @@
+# Setup as a sheet on the tube (the tube no longer steps aside for it): the five steps with Back, Next and the step
+# buttons; step 1's settings behind More; step 2's places and the place editor (new place, rename, an output for a
+# role, Test says the role, Test all, Delete); step 3's ways to a set and the track roles; step 4's devices (a track
+# for a device through its name sheet, the lights' ways out with the network address, the foot switch's input); step
+# 5's try and Done (the gig check takes its place). Opened from the Set page, the menu bar, the meter's Set up.
+# (No made-up MIDI devices here.)
+places examples
+expect sheet contains SETUP 1
+expect setup done = no
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+expect tube shown = yes
+tube click "setup"
+expect tube shown = yes
+# (it opens on the first step still open: with an interface on this computer that's step 2)
+tube click "s_step0"
+expect tube sheet = Setup 1: Your audio interface
+expect tube tip "s_back" contains Back
+expect tube on "s_step0" = yes
+
+# step 1: the interface; the sample rate and the buffer are behind More settings
+expect tube has "s1_device" = yes
+expect tube has "s1_rate" = no
+tube click "s1_more"
+expect tube has "s1_rate" = yes
+expect tube has "s1_buffer" = yes
+tube click "s1_more"
+expect tube has "s1_rate" = no
+tube click "s1_device"
+expect tube menu != none
+tube click "menu-away"
+expect tube tip "s1_status" != (no "s1_status")
+tube shot s1
+tube click "s_next"
+expect tube sheet = Setup 2: Where are we playing?
+tube click "s_back"
+expect tube sheet = Setup 1: Your audio interface
+tube click "s_step1"
+expect tube sheet = Setup 2: Where are we playing?
+
+# step 2: nothing picked yet; a click on a place plays there
+expect place = none
+expect tube tip "s2_place1" contains Play here
+tube click "s2_place1"
+expect place = Concert (2 outputs)
+expect tube on "s2_place1" = yes
+expect tube tip "s_step1" contains done
+tube click "s2_place2"
+expect place contains Laptop
+tube shot s2
+
+# the place editor in the step: a new place, its name typed in, an output for a role, Test, Delete
+tube click "s2_edit"
+expect tube has "s2_places" = yes
+expect tube has "pe_role0" = yes
+tube click "pe_new"
+expect place = New place
+expect tube typing = yes
+tube type "Club"
+tube key "return"
+expect places contains Club
+expect place = Club
+expect tube text "pe_name" contains Club
+tube shot s2e
+tube click "pe_role0"
+expect tube menu contains Off (not played)
+tube click "menu:Off (not played)"
+expect place role Backing track = Off
+tube click "pe_role2"
+tube click "menu:Off (not played)"
+expect place role Click = Off
+# Test says the role's name on its output (a tone while the voice files aren't made: this machine has no voice);
+# a role that goes nowhere says nothing
+tube click "pe_test3"
+expect spoken != nothing
+tube click "pe_test2"
+expect spoken = nothing
+# Test all in turn: the click goes nowhere here, so the cues come first
+tube click "pe_testall"
+expect spoken != nothing
+expect tube on "pe_testall" = yes
+tube click "pe_testall"
+expect tube on "pe_testall" = no
+tube click "pe_names"
+expect tube on "pe_names" = yes
+tube shot s2n
+tube click "pe_roles"
+# the place to edit, picked from the list; Delete takes away the one shown
+tube click "pe_place"
+tube click "menu:Laptop (everything on 1/2)"
+expect place contains Laptop
+tube click "pe_place"
+tube click "menu:Club"
+expect place = Club
+tube click "pe_delete"
+expect places lacks Club
+tube click "s2_places"
+expect tube has "s2_edit" = yes
+tube click "s_next"
+expect tube sheet = Setup 3: Your set
+
+# step 3: an empty set, then the demo (asks to save the changes first); the tracks' roles below
+tube click "s3_new"
+expect set = New set
+expect tube sheet = Setup 3: Your set
+tube click "s3_demo"
+expect set = Hedron demo
+expect tube sheet = Setup 3: Your set
+expect tube tip "s3_open" contains Open a Hedron set
+expect tube tip "s3_reaper" contains RPP
+# what each track is: its role, picked on its line
+expect tube text "rp_role1" contains Original song
+tube click "rp_role1"
+expect tube menu contains Samples
+tube click "menu:Samples"
+expect undo = Track role
+expect tube text "rp_role1" contains Samples
+tube click "rp_role1"
+tube click "menu:Original song"
+expect tube text "rp_role1" contains Original song
+tube shot s3
+tube click "s_next"
+expect tube sheet = Setup 4: Your devices
+
+# step 4: the demo's Helix track and its device; a track for a device (its name sheet comes over Setup, Setup is back)
+tube click "s4_add"
+expect tube sheet = Device track
+expect tube typing = yes
+tube type "Amp"
+tube key "return"
+tube click "devadd"
+expect tracks contains Amp
+expect tube sheet = Setup 4: Your devices
+# its device (no MIDI devices on this machine: only "(none)"), and Test says what's missing
+tube click "s4_dev2"
+expect tube menu contains (none)
+tube click "menu:(none)"
+expect track "Amp" device =
+tube click "s4_test2"
+expect tube tip "s4_said2" = Pick the device first.
+# the lights: the venue's network (Art-Net to every node, then to one address), sACN keeps it; Off
+tube click "s4_mode"
+expect tube menu contains Art-Net (the venue's network)
+tube click "menu:Art-Net (the venue's network)"
+expect lights = 4
+expect lights status = A test run sends to 127.0.0.1 only
+tube click "s4_addr"
+tube type "127.0.0.1"
+tube key "return"
+expect lights = 4 127.0.0.1
+expect lights status = Art-Net to 127.0.0.1, universe 0
+expect tube tip "s4_lstatus" = Art-Net to 127.0.0.1, universe 0
+tube click "s4_mode"
+tube click "menu:sACN / E1.31 (the venue's network)"
+expect lights = 5 127.0.0.1
+expect lights status = sACN to 127.0.0.1, universe 1
+tube click "s4_mode"
+tube click "menu:Enttec DMX USB Pro"
+expect lights = 6
+expect lights status = A test run opens no DMX interface
+tube click "s4_mode"
+tube click "menu:Off (no lights)"
+expect lights = 0
+expect tube tip "s4_lstatus" = No lights. That's fine: go on.
+# the foot switch: no MIDI input here, (none) stays
+expect foot input = none
+tube click "s4_foot"
+expect tube menu contains (none)
+tube click "menu:(none)"
+expect foot input = none
+expect tube tip "s4_fstatus" contains No foot switch
+tube click "s4_pads"
+expect tube menu != none
+tube click "menu-away"
+tube shot s4
+tube click "s_next"
+expect tube sheet = Setup 5: Try it
+
+# step 5: the start of the first song, then Done: the gig check
+tube shot s5
+tube click "s5_play"
+expect playing = yes
+expect tube text "s5_play" contains Stop
+tube click "s5_play"
+expect playing = no
+tube click "s5_play"
+expect playing = yes
+# another step stops the try
+tube click "s_step3"
+expect playing = no
+tube click "s_step4"
+tube click "s_next"
+expect setup done = yes
+expect tube sheet = Gig check
+tube key "escape"
+expect tube sheet = none
+
+# again from the Set page: the first step that still has something open; Esc and Close close it
+tube click "setup"
+expect tube sheet contains Setup
+tube key "escape"
+expect tube sheet = none
+appmenu Set > Setup...
+expect tube sheet contains Setup
+tube click "sheetclose"
+expect tube sheet = none
+
+# every step at the smaller window
+window 1180x720
+tube click "setup"
+tube click "s_step0"
+tube shot s1s
+tube click "s_step1"
+tube shot s2s
+tube click "s2_edit"
+tube shot s2es
+tube click "pe_names"
+tube shot s2ns
+tube click "s_step2"
+tube shot s3s
+tube click "s_step3"
+tube shot s4s
+tube click "s_step4"
+tube shot s5s
+tube click "sheetclose"
+expect tube sheet = none
+window 1440x900
+
+# off again: the old Setup sheet as it was
+tube off
+expect tube shown = no
+click "Setup"
+expect sheet contains SETUP
+click "Close setup"
+expect sheet = none

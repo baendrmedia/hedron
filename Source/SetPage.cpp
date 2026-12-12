@@ -756,6 +756,105 @@ private:
 };
 
 //==============================================================================
+/** The drums played live (a trigger module), over the outputs: a dot per drum that lights up with every hit, Mute and
+    Edit. Without drums only the button that sets them up. */
+class SetPage::DrumLine : public juce::Component
+{
+public:
+    explicit DrumLine (SetPage& p) : page (p)
+    {
+        styleSectionLabel (heading, "Drum triggers");
+        addChildComponent (heading);
+        setUp.setTooltip ("The drummer's trigger module plays sounds through Hedron: a kick on MIDI note 36 and a snare on 38 to start with, every note can be changed.");
+        setUp.onClick = [this]
+        {
+            page.session.drums.setUp();
+            page.open (makeDrumSheet (page.session));
+        };
+        addAndMakeVisible (setUp);
+        edit.setTitle ("Edit the drum triggers");
+        edit.setTooltip ("Which MIDI note plays which drum, its sound, where it goes and how hard.");
+        edit.onClick = [this] { page.open (makeDrumSheet (page.session)); };
+        addChildComponent (edit);
+        mute.setTitle ("Mute the drum triggers");
+        mute.setTooltip ("All the drums played live, silent. STOP and the set's volume don't touch them: this does.");
+        mute.onClick = [this] { page.session.drums.muteAll (! page.session.drums.allMuted()); };
+        addChildComponent (mute);
+    }
+
+    bool any() const { return page.session.drums.any(); }
+    int wantedHeight() const { return any() ? 52 : 28; }
+    void refresh()
+    {
+        const bool some = any();
+        setUp.setVisible (! some);
+        for (juce::Component* c : std::initializer_list<juce::Component*> { &heading, &edit, &mute }) c->setVisible (some);
+        const bool silent = page.session.drums.allMuted();
+        mute.setButtonText (silent ? "Unmute" : "Mute");
+        // the plugin isn't playing: said here (Hedron's own sounds play meanwhile)
+        const auto tone = page.session.drums.pluginTone();
+        const bool waits = tone == LiveDrums::Tone::Waiting, gone = tone == LiveDrums::Tone::Bad;
+        styleSectionLabel (heading, waits ? "Plugin loads..." : gone ? "Plugin fails" : "Drum triggers");
+        heading.setColour (juce::Label::textColourId, gone ? colours::bad : waits ? colours::hot : colours::dim);
+        mute.setColour (juce::TextButton::textColourOffId, silent ? colours::bad : colours::text);
+        repaint();
+    }
+
+    void tick()
+    {
+        bool moved = false;
+        for (int i = 0; i < kMaxDrums; ++i)
+        {
+            auto& g = glow[(size_t) i];
+            const int hits = page.session.drums.hits (i);
+            const float before = g;
+            if (hits != seen[(size_t) i]) { seen[(size_t) i] = hits; g = 1.0f; }
+            else g = g < 0.04f ? 0.0f : g * 0.8f;
+            moved = moved || g != before;
+        }
+        if (moved) repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (! any()) return;
+        auto r = getLocalBounds().withTrimmedTop (30);
+        const auto& drums = page.session.set().drums;
+        const int w = juce::jmin (90, r.getWidth() / juce::jmax (1, (int) drums.size()));
+        g.setFont (fonts::mono (13.0f));
+        for (size_t i = 0; i < drums.size() && i < glow.size(); ++i)
+        {
+            auto cell = r.removeFromLeft (w);
+            const auto dot = cell.removeFromLeft (14).toFloat().withSizeKeepingCentre (10.0f, 10.0f);
+            g.setColour (drums[i].muted ? colours::outline : colours::panelHi.interpolatedWith (colours::bright, glow[i]));
+            g.fillEllipse (dot);
+            g.setColour (colours::outline);
+            g.drawEllipse (dot, 1.0f);
+            g.setColour (drums[i].muted ? colours::dim : colours::text);
+            g.drawText (drums[i].name + (drums[i].muted ? " (muted)" : ""), cell.withTrimmedRight (2), juce::Justification::centredLeft);
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        setUp.setBounds (r.withHeight (28));
+        auto head = r.removeFromTop (28);
+        edit.setBounds (head.removeFromRight (58).reduced (0, 1));
+        head.removeFromRight (6);
+        mute.setBounds (head.removeFromRight (72).reduced (0, 1));
+        heading.setBounds (head);
+    }
+
+private:
+    SetPage& page;
+    juce::Label heading;
+    juce::TextButton setUp { "Set up drum triggers..." }, edit { "Edit" }, mute { "Mute" };
+    std::array<float, kMaxDrums> glow {};
+    std::array<int, kMaxDrums> seen {};
+};
+
+//==============================================================================
 /** The Set tab while the set has no songs: the three ways to start, instead of thirty controls for a set that
     isn't there. */
 class SetPage::StartPanel : public juce::Component
@@ -1240,6 +1339,8 @@ SetPage::SetPage (AppSession& s) : session (s)
     addAndMakeVisible (lights);
     meters = std::make_unique<Meters> (session);
     addAndMakeVisible (*meters);
+    drumLine = std::make_unique<DrumLine> (*this);
+    addAndMakeVisible (*drumLine);
     metersSetup.setTooltip ("No audio interface is open: Setup, step 1, picks one.");
     metersSetup.onClick = [this] { open (makeSetupSheet (session, 0)); };
     addChildComponent (metersSetup);
@@ -1292,7 +1393,7 @@ SetPage::SetPage (AppSession& s) : session (s)
                  &songsHeading, &songView, &songsHint, &tracksHeading, &colName, &colKind, &colGoes, &colVolume, &allTracks, &trackView, &tracksHint, &addTrackButton, &padsHeading, &padsSummary, &padsToggle,
                  &metroHeading, &metroVolumeLabel, &metroStatus, &metroOn, &metroCountIn, &metroAccent, &metroSound, &metroSub, &metroVolume,
                  &cuesHeading, &cuesVolumeLabel, &cuesStatus, &cuesOn, &cuesNames, &cuesCount, &cuesParts, &cuesVolume, &cuesVoice, &cuesFolder, &cuesListen,
-                 &metersHeading, &limiterOn, &volumeLabel, &volumeText, &volume, &lightsLabel, &lightsText, &lights, meters.get() };
+                 &metersHeading, &limiterOn, &volumeLabel, &volumeText, &volume, &lightsLabel, &lightsText, &lights, meters.get(), drumLine.get() };
     for (auto& p : pads) setParts.push_back (p.get());
 
     selectedSong = juce::jmax (0, session.currentSong());
@@ -1351,6 +1452,7 @@ void SetPage::openSheet (const juce::String& which, int step)
     else if (which == "gig") open (makeGigSheet (session, step != 0));
     else if (which == "layout") open (makeLayoutSheet (session));
     else if (which == "pad") open (makePadSheet (session, step));
+    else if (which == "drums") open (makeDrumSheet (session));
     else if (which == "midi")
     {
         for (size_t i = 0; i < session.set().tracks.size(); ++i)
@@ -1399,6 +1501,7 @@ void SetPage::timerCallback()
 {
     if (! isShowing()) return;
     meters->tick();
+    drumLine->tick();
     // the list follows the song that's playing
     const int current = session.currentSong();
     const bool playing = session.isPlaying();
@@ -1620,7 +1723,8 @@ void SetPage::refresh()
         const bool mn = m.on && clickTrack;
         const bool cn = c.on && (session.makingVoices() || session.voiceProblem.isNotEmpty() || session.voicesMissing() > 0);
         const bool noOutputs = shownOutputCount (session) == 0 && ! emptyShown;
-        if (mn != metroNote || cn != cuesNote || noOutputs != metersSetup.isVisible())
+        drumLine->refresh();
+        if (mn != metroNote || cn != cuesNote || noOutputs != metersSetup.isVisible() || drumLine->wantedHeight() != drumLine->getHeight())
         {
             metroNote = mn;
             cuesNote = cn;
@@ -1928,6 +2032,9 @@ void SetPage::resized()
         volumeLabel.setBounds (line);
         volume.setBounds (p.removeFromTop (22));
         p.removeFromTop (8);
+        // the drums played live, then the outputs they go to
+        drumLine->setBounds (p.removeFromTop (drumLine->wantedHeight()));
+        p.removeFromTop (8);
         meters->setBounds (p);
         // no interface: the way to pick one, under the two lines that say so
         metersSetup.setVisible (shownOutputCount (session) == 0 && there);
@@ -2054,6 +2161,7 @@ void SetPage::showFileMenu()
     menu.addSeparator();
     addShelfItems (menu);
     menu.addSeparator();
+    menu.addItem (18, "Drum triggers...");
     menu.addItem (15, "Record... (what to record here)");
     menu.addItem (16, "Recordings...");
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fileButton), [this, recents] (int result)
@@ -2071,6 +2179,7 @@ void SetPage::showFileMenu()
             case 6: open (makeReportSheet (session)); break;
             case 11: open (makeRppExportSheet (session)); break;
             case 15: open (makeRecordSheet (session, "record")); break;
+            case 18: open (makeDrumSheet (session)); break;
             case 16: open (makeRecordSheet (session, "takes")); break;
             case 10: session.lineUpWithClick(); break;
             default:

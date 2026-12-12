@@ -788,6 +788,14 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
         c.key = key;
         out.push_back (c);
     };
+    auto addBeep = [&out] (double t)
+    {
+        PlannedCue c;
+        c.time = t;
+        c.beep = true;
+        c.key = "beep";
+        out.push_back (c);
+    };
     static const char* numbers[] = { "one", "two", "three", "four", "five", "six", "seven", "eight" };
     std::vector<const TimelineMarker*> regions;
     for (const auto& m : s.markers) if (m.region) regions.push_back (&m);
@@ -805,7 +813,11 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
             if (grid[(size_t) i].beat == 0) { bar = i; break; }
         if (bar < 0) continue;
         for (int i = bar; i < (int) grid.size() && i - bar < 8; ++i)
-            if (grid[(size_t) i].time >= m.time - 1.0e-6) add (grid[(size_t) i].time, numbers[i - bar], true);
+            if (grid[(size_t) i].time >= m.time - 1.0e-6)
+            {
+                if (s.cues.countBeeps) addBeep (grid[(size_t) i].time);
+                else add (grid[(size_t) i].time, numbers[i - bar], true);
+            }
     }
     if (cuesOn && s.cues.partNames)
         for (const auto& m : s.markers)
@@ -825,11 +837,7 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
         for (size_t b = 0; b < beats.size(); ++b)
         {
             if (ci.voice) { if (b < 8) add (beats[b], numbers[b], true); continue; }
-            PlannedCue c;
-            c.time = beats[b];
-            c.beep = true;
-            c.key = "beep";
-            out.push_back (c);
+            addBeep (beats[b]);
         }
     }
     return out;

@@ -1,0 +1,89 @@
+# needs: drums
+# The drum plugin in the new interface's Drum triggers sheet: picked from a file, playing, its outputs and volume, one
+# drum on a sound of Hedron's and back, its window, no plugin. What it does when it crashes is drumplugin.txt's.
+demo
+click "Later"
+midi in "Fake module"
+wait 2600
+window 1440x900
+wait 300
+tube on
+tube tab Set
+tube click "drumssetup"
+expect tube sheet = Drum triggers
+expect drum plugin status = none
+expect tube has "dopen" = no
+files $TMP/TestDrums.vst3
+tube click "dplugin"
+expect tube menu contains Pick a plugin file (.vst3)...
+tube click "menu:Pick a plugin file (.vst3)..."
+expect drum plugin = TestDrums
+wait 6000
+expect drum plugin status = playing
+expect tube text contains Playing.
+expect drum 1 plugin = yes
+expect drum 1 plugin note = 36
+expect tube has "dpnote0" = yes
+expect tube has "dgoes0" = no
+expect tube has "dplugoes" = yes
+expect tube has "dplugoes2" = yes
+tube shot drumplugin
+
+# it plays, with the module's note mapped anew
+midi play "Fake module" note 36 vel 120
+wait 120
+expect drum loudness > 0.1
+wait 400
+expect drum loudness reset = ok
+expect drum backups = 0
+
+# its outputs off, then its volume at nothing: silent
+tube click "dplugoes"
+tube click "menu:Off (not played)"
+tube click "dplugoes2"
+tube click "menu:Off (not played)"
+wait 300
+expect drum loudness reset = ok
+wait 100
+midi play "Fake module" note 36 vel 120
+wait 200
+expect drum loudness < 0.001
+tube click "dplugoes"
+tube click "menu:Outputs 1/2"
+tube drag "dplugvol" to 0
+wait 300
+expect drum loudness reset = ok
+midi play "Fake module" note 36 vel 120
+wait 200
+expect drum loudness < 0.001
+tube dblclick "dplugvol"
+
+# the plugin's note typed; one drum with a sound of Hedron's again, and back
+tube click "dpnote1"
+tube type "40"
+tube key "return"
+expect drum 2 plugin note = 40
+tube click "dsound1"
+tube click "menu:Snare (Hedron's)"
+expect drum 2 plugin = no
+expect tube has "dgoes1" = yes
+tube click "dsound1"
+tube click "menu:TestDrums (plugin)"
+expect drum 2 plugin = yes
+
+# its window: what was set there is kept with the set
+expect drum plugin state = no
+tube click "dopen"
+wait 4500
+expect drum plugin state = yes
+
+# no plugin; Undo brings it back
+tube click "dplugin"
+tube click "menu:No plugin: Hedron's own sounds"
+expect drum plugin =
+expect drum 1 plugin = no
+tube key "escape"
+tube click "undo"
+expect drum plugin = TestDrums
+wait 6000
+expect drum plugin status = playing

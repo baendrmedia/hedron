@@ -1,0 +1,251 @@
+# The tube's Timeline page, more of it: the view (Ctrl + wheel zooms, the wheel scrolls the rows, Alt + wheel and the
+# ruler's menu make them taller, the middle button pans), the right button (a drag erases), what a click would draw,
+# the stage pane, Record, the parts' Look and Speed, Add a part here, and the Song menu: Name the marks, Flashes from
+# the drums (and again), Make a starter light show. In Show: a clip's Start at its first sound. All undone.
+click "Close setup"
+music "$TMP/audio/Starter.wav" 120 drums "$TMP/audio/Starter drums.wav"
+files $TMP/audio/Starter.wav ; $TMP/audio/Starter drums.wav
+click "New song from audio files"
+type "Tempo" = 120
+select "Count-in" = 2 bars
+click "Add the song"
+expect sheet = none
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+expect song "Starter" flashes = 32
+rig demo
+tube on
+tube tab Timeline
+expect tube timeline mode = lights
+tube click "grid"
+tube click "menu:Adaptive"
+tube click "padfilter"
+tube click "menu:All pads"
+expect tube timeline stage = hidden
+expect tube timeline rowheight = 12
+
+# --- the view: Ctrl + wheel zooms (and back), the wheel scrolls the rows, Alt + wheel makes them taller
+tube key "f"
+expect tube timeline zoom ~ 4.77
+expect tube timeline start ~ -1.04
+tube wheel "padrow4" 2 ctrl
+expect tube timeline zoom ~ 5.42
+tube wheel "padrow4" -2 ctrl
+expect tube timeline zoom ~ 4.77
+expect tube timeline scroll = 0
+tube wheel "padrow4" -2
+expect tube timeline scroll = 48
+tube wheel "padrow4" 2
+expect tube timeline scroll = 0
+tube wheel "padrow4" 1 alt
+expect tube timeline rowheight = 18
+tube wheel "padrow4" 1 alt
+expect tube timeline rowheight = 24
+tube shot rows-24
+tube lane rclick "Ruler" bar 3
+expect tube menu contains Taller rows (Alt + wheel)
+tube click "menu:Shorter rows"
+expect tube timeline rowheight = 18
+tube wheel "padrow4" -1 alt
+expect tube timeline rowheight = 12
+# the middle button drags the view along
+tube lane drag "Swell" bar 5 to bar 3 middle
+expect tube timeline start ~ 2.94
+tube key "f"
+expect tube timeline start ~ -1.04
+
+# --- what a click would draw, under the pointer (pictures); the right button: a drag erases
+tube click "tooldraw"
+tube lane hover "Swell" bar 9
+tube shot hover-draw
+tube key "b"
+tube lane hover "Swell" bar 9
+tube shot hover-paint
+tube key "d"
+tube lane click "Swell" bar 5
+tube lane click "Swell" bar 6
+expect tube timeline lane "Swell" bars = 5.1, 6.1
+tube lane drag "Swell" bar 5 to bar 6.2 right
+expect tube timeline lane "Swell" bars =
+expect undo = Hedron: erase hits
+tube key "z"
+expect tube timeline lane "Swell" bars = 5.1, 6.1
+tube key "z"
+tube key "z"
+expect tube timeline lane "Swell" bars =
+expect song "Starter" flashes = 32
+
+# --- a hit of a pad whose look moves: the right button has its menu, Speed; the speed is written on the hit
+tube lane click "pad 15" bar 5
+tube lane rclick "pad 15" bar 5
+expect tube menu = Pad 15 Heads flicker | Speed | Delete
+tube click "menu:Speed"
+expect tube menu contains Normal
+tube click "2x faster"
+expect tube timeline note = 1 hit at 2x speed.
+expect undo = Hedron: hit speed
+tube shot hit-speed
+expect tube text contains 2x
+tube key "z"
+expect tube text lacks 2x
+tube key "z"
+expect tube timeline lane "pad 15" bars =
+expect song "Starter" flashes = 32
+
+# --- a part's look from its menu's Look list; a part whose look moves has a Speed
+tube lane rclick "Parts" bar 13
+tube click "Look (every"
+expect tube menu contains Red
+tube click "menu:Red"
+tube key "z"
+expect tube timeline note contains Undone: look for Verse
+tube lane rclick "Parts" bar 13
+tube click "Look (every"
+tube click "menu:Factory looks"
+tube click "menu:Red gobo sway"
+tube lane rclick "Parts" bar 13
+expect tube menu contains Speed (this time only)
+tube click "menu:Speed (this time only)"
+expect tube menu contains Normal   (2 bars)
+tube click "2x faster"
+expect tube text contains Verse  2x
+tube key "z"
+expect tube text lacks Verse  2x
+tube key "z"
+expect tube timeline note contains Undone: look for Verse
+
+# --- Add a part here, on the parts lane where there is none
+tube lane rclick "Parts" bar 70
+expect tube menu contains Add a part here (bar 70.1)
+tube click "menu:Add a part here (bar 70.1)"
+expect tube sheet = Add a part at bar 70.1
+tube type "Bridge 3 blue"
+tube click "wordsok"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End, Bridge
+expect undo = Hedron: parts from markers (New song)
+tube key "z"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
+
+# --- the stage, in a pane on the right: shown, wider, narrower, hidden
+tube click "tlstage"
+expect tube timeline stage = 192
+tube click "stagewider"
+expect tube timeline stage = 240
+tube shot stage
+tube click "stagenarrower"
+expect tube timeline stage = 192
+tube click "stagehide"
+expect tube timeline stage = hidden
+
+# --- Record: the pads played while the song plays become hits (one undo step); its options
+tube click "padfilter"
+tube click "menu:Used pads"
+tube click "tlrecopts"
+expect tube menu contains Loop the part while recording
+expect tube menu contains Quantize the take
+tube key "escape"
+tube lane click "Ruler" bar 22
+key "spacebar"
+tube click "gigplay"
+expect playing = yes
+tube click "tlrec"
+expect tube timeline recording = yes
+expect tube timeline note contains Recording from bar
+tube press "padname2"
+expect tube timeline take = 1
+tube shot recording
+tube release
+tube click "tlrec"
+expect tube timeline recording = no
+expect playing = no
+expect tube timeline lane "Big hit" bars contains 22.1
+expect undo = Hedron: record 1 hit
+expect tube timeline note contains Recorded 1 hit
+tube key "z"
+expect song "Starter" flashes = 32
+
+# --- the Song menu
+tube click "tlsong"
+expect tube menu = Parts from markers | Name the marks... | Flashes from the drums... | Flashes from the drums again (H) | Make a starter light show
+tube key "escape"
+# Name the marks: each part marked gets its words, in every marker of it; or the parts made from them at once
+tube lane click "Ruler" bar 13
+tube click "tlsong"
+tube click "menu:Name the marks..."
+expect tube sheet = Name the marks
+tube shot name-the-marks
+tube type "Intro 2 red"
+tube key "return"
+tube click "namejust"
+expect tube sheet = none
+expect song "Starter" markers = Intro 2 red, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+expect undo = Hedron: name the marks
+expect tube timeline note contains markers renamed
+tube key "z"
+expect song "Starter" markers = Intro 1, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+tube click "tlsong"
+tube click "menu:Name the marks..."
+tube type "Intro 2 red"
+tube key "return"
+tube key "return"
+expect song "Starter" markers = Intro 2 red, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+expect undo = Hedron: parts from markers (Starter)
+tube key "z"
+tube key "z"
+expect song "Starter" markers = Intro 1, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+# Flashes from the drums: its settings in a sheet; again (H) with the same ones
+tube click "tlsong"
+tube click "menu:Flashes from the drums..."
+expect tube sheet = Flashes from the drums
+tube click "drumtrack"
+expect tube menu = 2  Backing track   (audio) | 3  Backing track 2   (audio)
+tube click "menu:3  Backing track 2   (audio)"
+tube shot drums
+tube click "drumfind"
+expect tube sheet = none
+expect tube timeline note contains written as flashes
+expect undo = Hedron: flashes from the drums
+tube key "z"
+expect song "Starter" flashes = 32
+tube key "h"
+expect tube timeline note contains written as flashes
+expect undo = Hedron: flashes from the drums
+tube key "z"
+expect song "Starter" flashes = 32
+# a starter light show: the song has parts, so it asks first
+tube click "tlsong"
+tube click "menu:Make a starter light show"
+expect tube sheet = Replace the light show?
+tube click "Keep"
+expect tube sheet = none
+tube click "tlsong"
+tube click "menu:Make a starter light show"
+tube click "Replace"
+wait 3000
+expect tube timeline note contains found 6 sections
+tube shot starter-note
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+tube key "z"
+expect song "Starter" flashes = 32
+
+# --- Show: a clip's Start at its first sound
+tube click "viewshow"
+expect tube timeline rows = Count-ins, Say, Backing track, Backing track 2
+# (the app puts a file's clip where its sound starts already: here the action says so)
+expect track "Backing track" clip 1 offset = 3.99
+tube lane click "Backing track" bar 3
+tube lane rclick "Backing track" bar 3
+expect tube menu contains Start at its first sound
+tube click "menu:Start at its first sound"
+expect tube timeline note = It starts with its sound already.
+expect track "Backing track" clip 1 offset = 3.99
+tube click "tooldraw"
+tube lane hover "Say" bar 9
+tube shot hover-show
+tube click "viewlights"
+
+# (as it was, for the next run)
+tube click "grid"
+tube click "menu:Adaptive"
+tube click "padfilter"
+tube click "menu:Used pads"
+expect song "Starter" flashes = 32

@@ -1,0 +1,391 @@
+# The tube's Timeline page, the light show: a song with a starter light show (parts from its markers, flashes on the
+# drums), then the flash pads' rows (draw, lengthen, move, copy, paste, repeat, paint, erase, the picked hits' actions),
+# the parts lane (go there, the part's menu: name, fades, another part, a new part, removing; its edge and its fade
+# handle), the markers, Mark mode and the Song menu. Everything is asked back from the set and the show, and undone.
+click "Close setup"
+music "$TMP/audio/Starter.wav" 120 drums "$TMP/audio/Starter drums.wav"
+files $TMP/audio/Starter.wav ; $TMP/audio/Starter drums.wav
+click "New song from audio files"
+type "Tempo" = 120
+select "Count-in" = 2 bars
+click "Add the song"
+expect sheet = none
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+expect song "Starter" flashes = 32
+tube on
+tube tab Timeline
+expect tube timeline mode = lights
+# (what the last run left, as the page keeps it: back to how it starts)
+tube click "grid"
+tube click "menu:Adaptive"
+tube click "padfilter"
+tube click "menu:Used pads"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
+expect tube timeline lane "Parts" bars = 1.1, 11.1, 19.1, 27.1, 35.1, 43.1, 51.1
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+expect tube timeline rows = All lights, 2 Snare, 3 Big hit
+tube shot lights
+
+# which pads have rows: the used ones, all of them, one group of lights
+expect tube timeline pads = used
+tube click "padfilter"
+expect tube menu contains All pads
+tube click "menu:All pads"
+expect tube timeline pads = all
+expect tube timeline rows contains 5 Swell
+expect tube has "tlvscroll" = yes
+tube click "padfilter"
+tube click "menu:All lights"
+expect tube timeline pads = All lights
+expect tube timeline rows lacks Par
+tube click "padfilter"
+tube click "menu:All pads"
+tube shot lights-all-pads
+tube drag "tlvscroll" to 0.5,0.9
+tube drag "tlvscroll" to 0.5,0.0
+
+# a pad's name plays it for as long as it is held
+tube press "padname4"
+expect tube on "padname4" = yes
+tube release
+expect tube on "padname4" = no
+
+# --- hits. Draw: a click is a hit a grid step long, a drag a longer one; its end sets its length
+tube click "grid"
+tube click "menu:1/4"
+expect tube timeline lane "Swell" bars =
+tube click "tooldraw"
+tube lane click "Swell" bar 5
+expect tube timeline lane "Swell" bars = 5.1
+expect tube timeline lane "Swell" = 0.50
+expect undo = Hedron: draw Swell
+expect song "Starter" flashes = 33
+expect tube timeline picked = 1
+tube lane drag "Swell" bar 7 to bar 7.3
+expect tube timeline lane "Swell" bars = 5.1, 7.1
+expect tube timeline lane "Swell" = 0.50, 1.50
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube lane drag "Swell" 13.4 to bar 8.2
+expect tube timeline lane "Swell" = 0.50, 2.50
+expect undo = Hedron: hit length
+tube key "z"
+expect tube text contains Undone: hit length
+expect tube timeline lane "Swell" = 0.50, 1.50
+tube click "tlredo"
+expect tube text contains Redone: hit length
+expect tube timeline lane "Swell" = 0.50, 2.50
+tube click "tlundo"
+expect tube timeline lane "Swell" = 0.50, 1.50
+
+# Select: a click picks, a drag moves (on the grid), the arrows nudge and change the row; Ctrl-drag copies
+tube key "s"
+expect tube timeline tool = select
+tube lane click "Swell" bar 5
+expect tube timeline picked = 1
+expect tube has "selcopy" = yes
+tube lane drag "Swell" bar 5 to bar 6
+expect tube timeline lane "Swell" bars = 6.1, 7.1
+expect undo = Hedron: move hits
+expect tube timeline picked = 1
+tube key "cursor right"
+expect tube timeline lane "Swell" bars = 6.2, 7.1
+expect undo = Hedron: nudge hits
+tube key "cursor left"
+expect tube timeline lane "Swell" bars = 6.1, 7.1
+tube key "cursor up"
+expect tube timeline lane "Swell" bars = 7.1
+expect tube timeline lane "pad 4" bars = 6.1
+expect undo = Hedron: move hits to another pad
+tube key "cursor down"
+expect tube timeline lane "Swell" bars = 6.1, 7.1
+# Shift-click picks more; a box picks what it touches; Esc lets go
+tube lane click "Swell" bar 7 shift
+expect tube timeline picked = 2
+tube key "escape"
+expect tube timeline picked = 0
+tube lane drag "Swell" bar 5.3 to bar 8
+expect tube timeline picked = 2
+
+# the picked hits' actions, in the pane's frame: Copy (and V at the cursor), Repeat, Cut, Alternate
+tube click "selcopy"
+expect tube text contains 2 hits copied
+tube lane click "Ruler" bar 9
+tube key "v"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1
+expect undo = Hedron: paste hits
+expect tube timeline picked = 2
+tube click "selrepeat"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1, 11.1, 12.1
+expect undo = Hedron: repeat hits
+tube click "selalternate"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1, 11.1
+expect undo = Hedron: every other hit down
+tube key "z"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1, 11.1, 12.1
+# (undone, nothing is picked: the two again, with a box)
+expect tube has "selcut" = no
+tube lane drag "Swell" bar 10.4 to bar 12.3
+expect tube timeline picked = 2
+tube click "selcut"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1
+expect undo = Hedron: delete hits
+expect tube has "selcut" = no
+tube shot lights-hits
+# all of the song's hits (Ctrl + A); the keys C, X, R, A do what the frame's actions do
+tube key "cmd + a"
+expect tube timeline picked = 36
+tube key "escape"
+tube lane click "Swell" bar 10
+tube key "r"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1, 11.1
+expect undo = Hedron: repeat hits
+tube key "delete"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1
+expect undo = Hedron: delete hits
+tube key "v"
+expect tube timeline lane "Swell" bars = 6.1, 7.1, 9.1, 10.1
+
+# Link: a change in a part goes to every other time the part comes; To repeats copies the picked hits there
+tube lane click "Swell" bar 6
+tube key "delete"
+tube lane click "Swell" bar 7
+tube key "delete"
+tube lane click "Swell" bar 9
+tube key "x"
+tube lane click "Swell" bar 10
+tube key "delete"
+expect tube timeline lane "Swell" bars =
+tube key "d"
+tube lane click "Swell" bar 12
+tube key "s"
+tube lane click "Swell" bar 12
+tube click "seltorepeats"
+expect tube timeline lane "Swell" bars = 12.1, 28.1
+expect undo = Hedron: hits to all repeats
+tube key "z"
+expect tube on "link" = no
+tube click "link"
+expect tube on "link" = yes
+tube key "d"
+tube lane click "Swell" bar 13
+expect tube timeline lane "Swell" bars = 12.1, 13.1, 29.1
+expect undo = Hedron: draw Swell (all repeats)
+tube click "link"
+expect tube on "link" = no
+
+# Erase: a click, a drag over several; the right button on a hit of a pad whose look doesn't move takes it out too
+tube key "e"
+expect tube timeline tool = erase
+tube lane click "Swell" bar 29
+expect tube timeline lane "Swell" bars = 12.1, 13.1
+expect undo = Hedron: erase hits
+tube lane drag "Swell" bar 12 to bar 13
+expect tube timeline lane "Swell" bars =
+
+# Paint: a run of hits along the row, on the grid or in a rhythm
+tube key "b"
+expect tube timeline tool = paint
+expect tube on "toolpaint" = yes
+tube click "pattern"
+expect tube menu contains Backbeat (2 and 4)
+tube click "menu:Every grid step"
+tube lane drag "Swell" bar 13 to bar 13.4
+expect tube timeline lane "Swell" bars = 13.1, 13.2, 13.3, 13.4
+expect undo = Hedron: paint Swell
+tube key "z"
+tube click "pattern"
+tube click "menu:Backbeat (2 and 4)"
+tube lane drag "Swell" bar 13 to bar 14.4
+expect tube timeline lane "Swell" bars = 13.2, 13.4, 14.2, 14.4
+tube key "z"
+expect tube timeline lane "Swell" bars =
+tube click "pattern"
+tube click "menu:Every grid step"
+tube key "d"
+expect tube has "pattern" = no
+expect song "Starter" flashes = 32
+
+# --- the parts. A click goes there and picks the part; its menu
+tube key "f"
+tube lane click "Parts" bar 13
+expect position ~ 24
+expect tube timeline picked = 1
+tube lane rclick "Parts" bar 13
+expect tube menu contains Part 2: Verse
+expect tube menu contains Another look
+tube click "menu:Rename this part"
+expect tube sheet = Rename part
+tube type "Strophe"
+tube click "wordsok"
+expect tube sheet = none
+expect song "Starter" parts = Intro, Strophe, Chorus, Outro, End
+expect song "Starter" markers contains Strophe 1
+expect undo = Hedron: rename part
+tube key "z"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+expect song "Starter" markers lacks Strophe
+# its fades, for every time it comes: in, out, the ramp
+expect part fades 1 2 = in 2 bars, out none, ramp none
+tube lane rclick "Parts" bar 13
+tube click "Fade in:"
+tube click "menu:1 bar"
+expect part fades 1 2 = in Whole note (1 bar), out none, ramp none
+tube lane rclick "Parts" bar 13
+tube click "Fade out before"
+tube click "menu:2 beats"
+expect part fades 1 2 = in Whole note (1 bar), out 1/2 note, ramp none
+tube lane rclick "Parts" bar 13
+tube click "Ramp over"
+tube click "menu:30-100%"
+expect part fades 1 2 = in Whole note (1 bar), out 1/2 note, ramp 30-100
+tube key "z"
+expect tube text contains Undone: part ramp
+tube key "z"
+expect tube text contains Undone: part fade out
+tube key "z"
+expect tube text contains Undone: part fade in
+expect part fades 1 2 = in 2 bars, out none, ramp none
+# the handle on the part's strip: dragged, the fade in gets longer or shorter
+tube click "zoomin"
+tube click "zoomin"
+tube drag "fade1" by -40,0
+expect part fades 1 2 = in cut, out none, ramp none
+tube key "z"
+expect part fades 1 2 = in 2 bars, out none, ramp none
+# its look: kept when the parts are built again, in its own colors
+tube lane rclick "Parts" bar 13
+tube click "menu:Keep this look when building from markers"
+expect tube text contains (kept)
+tube key "z"
+expect tube text contains Undone: keep look
+expect tube text lacks (kept)
+expect part colours 1 2 = song's
+tube lane rclick "Parts" bar 13
+tube click "Keep the look's own colors"
+expect part colours 1 2 = own
+tube key "z"
+expect part colours 1 2 = song's
+tube lane rclick "Parts" bar 13
+tube click "Look (every"
+expect tube menu contains Factory looks
+tube click "menu:Factory looks"
+expect tube menu != none
+tube key "escape"
+tube lane rclick "Parts" bar 13
+tube click "menu:Another look"
+expect tube text contains Again for the next one
+tube key "z"
+expect tube text contains Undone: another look for Verse
+
+# its edge moves the part change (and the marker with it)
+expect part start 1 2 ~ 20
+tube lane drag "Parts" bar 11 to bar 12
+expect tube timeline lane "Parts" bars = 1.1, 12.1, 19.1, 27.1, 35.1, 43.1, 51.1
+expect tube timeline lane "Markers" bars = 3.1, 12.1, 19.1, 27.1, 35.1, 43.1, 51.1
+expect part start 1 2 ~ 22
+tube key "z"
+expect tube timeline lane "Parts" bars = 1.1, 11.1, 19.1, 27.1, 35.1, 43.1, 51.1
+expect part start 1 2 ~ 20
+
+# another part here; a part change inside a part: one the song has, a new one
+tube lane rclick "Parts" bar 13
+tube click "menu:Play another part here"
+expect tube menu contains 3 Chorus
+tube click "menu:3 Chorus"
+expect tube timeline lane "Parts" = Intro, Chorus, Chorus, Verse, Chorus, Outro, End
+expect tube timeline lane "Markers" = Intro 1, Chorus 4, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+tube key "z"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
+tube lane rclick "Parts" bar 15
+tube click "menu:Part change at bar 15.1"
+expect tube menu contains New part
+tube click "menu:3 Chorus"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Chorus, Verse, Chorus, Outro, End
+expect tube timeline lane "Parts" bars = 1.1, 11.1, 15.1, 19.1, 27.1, 35.1, 43.1, 51.1
+expect undo = Hedron: part change to Chorus
+tube key "z"
+tube lane rclick "Parts" bar 15
+tube click "menu:Part change at bar 15.1"
+tube click "menu:New part"
+expect tube sheet = New part at bar 15.1
+tube type "Bridge 3 blue"
+tube click "wordsok"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End, Bridge
+expect tube timeline lane "Parts" = Intro, Verse, Bridge, Chorus, Verse, Chorus, Outro, End
+expect song "Starter" markers contains Bridge 3 blue
+tube shot lights-parts
+# removed: from its menu; several picked (Shift-click), with X
+tube lane rclick "Parts" bar 16
+tube click "menu:Remove this part change"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
+expect song "Starter" markers lacks Bridge
+tube key "z"
+tube key "z"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+tube lane click "Parts" bar 21
+tube lane click "Parts" bar 29 shift
+expect tube timeline picked = 2
+tube key "x"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Outro, End
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Chorus 4, Outro 1, End dark
+tube key "z"
+expect tube timeline lane "Parts" = Intro, Verse, Chorus, Verse, Chorus, Outro, End
+
+# --- the markers: a double-click changes its words, its menu takes it out
+tube lane dblclick "Markers" bar 11
+expect tube sheet = Marker at bar 11.1
+tube type "Verse 2 red"
+tube click "wordsok"
+expect tube timeline lane "Markers" = Intro 1, Verse 2 red, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+expect undo = Hedron: rename marker
+tube key "z"
+tube lane rclick "Markers" bar 11
+expect tube menu contains Rename
+tube click "menu:Remove"
+expect tube timeline lane "Markers" = Intro 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+expect undo = Hedron: remove marker
+tube key "z"
+tube lane dblclick "Markers" bar 11
+tube click "wordsother"
+expect tube timeline lane "Markers" = Intro 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+tube key "z"
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+
+# --- Mark mode: 1 to 5 drops a marker on the nearest bar, a part that was marked comes again with its button or letter
+tube click "mark"
+expect tube on "mark" = yes
+expect tube has "again0" = yes
+tube lane click "Ruler" bar 15
+tube key "3"
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Part F 3, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+tube lane click "Ruler" bar 23
+tube click "again0"
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Part F 3, Chorus 4, Intro 1, Verse 1, Chorus 4, Outro 1, End dark
+tube lane click "Ruler" bar 25
+tube key "b"
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Part F 3, Chorus 4, Intro 1, Verse 1, Verse 1, Chorus 4, Outro 1, End dark
+tube shot lights-mark
+tube click "mark"
+expect tube on "mark" = no
+expect tube has "again0" = no
+
+# --- the Song menu: the parts made from the markers again (the new ones are parts now)
+tube click "tlsong"
+tube click "menu:Parts from markers"
+expect song "Starter" parts contains Part F
+expect tube timeline lane "Parts" = Intro, Verse, Part F, Chorus, Intro, Verse, Verse, Chorus, Outro, End
+tube key "z"
+expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
+tube key "z"
+tube key "z"
+tube key "z"
+expect tube timeline lane "Markers" = Intro 1, Verse 1, Chorus 4, Verse 1, Chorus 4, Outro 1, End dark
+
+# (as it was, for the next run)
+tube click "grid"
+tube click "menu:Adaptive"
+tube click "padfilter"
+tube click "menu:Used pads"
+expect song "Starter" flashes = 32

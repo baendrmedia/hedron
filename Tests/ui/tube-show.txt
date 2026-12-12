@@ -1,0 +1,379 @@
+# The tube's Show page: the setlist, the parts of the song (go to one, add, rename, move, delete, its fades), the
+# song's name and colors, the stage view (pick lights), the Channels of the picked lights in the look that is on, the
+# Library (pages, banks, moods, a look's menu and its sheet), the flash pads (press, pages, their menu and sheet).
+# The demo a user opens (Try the demo): two songs with parts, a rig of nine lights. The show's output is off.
+click "Close setup"
+demo newcomer
+wait 1000
+window 1440x900
+tube on
+tube tab Show
+expect tube tab = Show
+expect tube text contains Whispers
+expect tube text "sidech" contains Channels
+tube shot show-start
+
+# the setlist: a click goes to the song; Edit is the Set page's
+tube click "song1"
+expect song = 2
+expect show song = 2
+expect tube text contains Parts of
+tube click "song0"
+expect song = 1
+expect show song = 1
+tube click "editset"
+expect tube tab = Set
+tube tab Show
+
+# a part: a click goes there
+tube click "part2"
+expect show part = 3
+expect tube on "part2" = yes
+tube click "part0"
+expect show part = 1
+tube click "part2"
+expect show part = 3
+
+# the Song pane: the part's name and fades
+tube click "sidesong"
+expect tube on "sidesong" = yes
+expect tube text "partname" = Main riff
+tube click "partname"
+expect tube typing = yes
+tube type "Hook"
+tube key "return"
+expect song "Whispers in the Void" parts contains Intro, Intro 2, Hook, Riff 2nd half
+expect part fades 1 3 = in look's own, out none, ramp none
+tube click "fadein"
+tube click "menu:2 bars"
+expect part fades 1 3 = in 2 bars, out none, ramp none
+tube click "fadeout"
+tube click "menu:1 bar"
+tube click "ramp"
+tube click "menu:30-100%"
+expect part fades 1 3 = in 2 bars, out Whole note (1 bar), ramp 30-100
+expect tube text "fadein" = 2 bars
+expect tube text "ramp" = 30-100%
+tube shot show-song-pane
+# back to as it was
+tube click "fadein"
+tube click "menu:Look's own (1/4 note (1 beat))"
+tube click "fadeout"
+tube click "menu:None"
+tube click "ramp"
+tube click "menu:None"
+expect part fades 1 3 = in look's own, out none, ramp none
+
+# its place: up, down; the part stays the one that is on
+tube click "partup"
+expect song "Whispers in the Void" parts contains Intro, Hook, Intro 2, Riff 2nd half
+expect show part = 2
+tube click "partdown"
+expect song "Whispers in the Void" parts contains Intro, Intro 2, Hook, Riff 2nd half
+expect show part = 3
+# the part's menu (right button): move, rename; a double-click renames too
+tube rclick "part0"
+expect tube menu contains Rename
+expect show part = 1
+tube click "menu:Move down"
+expect song "Whispers in the Void" parts contains Intro 2, Intro, Hook
+expect show part = 2
+tube rclick "part1"
+tube click "menu:Move up"
+expect song "Whispers in the Void" parts contains Intro, Intro 2, Hook
+tube dblclick "part2"
+expect tube typing = yes
+tube type "Main riff"
+tube key "return"
+expect song "Whispers in the Void" parts contains Intro, Intro 2, Main riff, Riff 2nd half
+
+# a look of the library as a new part (Add takes the look that is on), and away again
+tube click "sidelib"
+expect tube on "sidelib" = yes
+tube click "libfactory"
+tube click "bank1"
+tube click "look0"
+expect look = B1 Dark red
+tube click "partadd"
+expect song "Whispers in the Void" parts contains Main riff, Dark red, Riff 2nd half
+expect show part = 4
+tube rclick "look1"
+tube click "menu:Add as a part"
+expect song "Whispers in the Void" parts contains Main riff, Dark red, Dark blue, Riff 2nd half
+expect show part = 5
+tube shot show-added-parts
+tube click "sidesong"
+tube click "partdelete"
+expect song "Whispers in the Void" parts contains Main riff, Dark red, Riff 2nd half
+tube click "part3"
+tube click "partdelete"
+expect song "Whispers in the Void" parts contains Intro, Intro 2, Main riff, Riff 2nd half
+tube rclick "part3"
+tube click "menu:Fades"
+expect tube on "sidesong" = yes
+
+# the song's colors: a palette, Undo, a palette of its own
+tube click "songcolors"
+tube click "menu:Deep blue & cyan"
+expect palette 1 = #1000FF #00B4FF #6496FFC8
+expect tube text "songcolors" = Deep blue & cyan
+tube key "cmd + z"
+expect palette 1 = none
+tube click "songcolors"
+tube click "menu:Make your own..."
+expect tube sheet = Song colors: your own
+tube click "palhex0"
+tube type "#FF0020"
+tube key "return"
+tube click "palpick1"
+expect tube on "palpick1" = yes
+tube drag "palbright" to 0.5
+tube shot show-own-colors
+tube click "paldone"
+expect tube sheet = none
+expect palette 1 contains #FF0020
+expect palette 1 lacks #00B4FF
+expect tube text "songcolors" = Own palette
+tube click "songcolors"
+tube click "menu:Own colors (no palette)"
+expect palette 1 = none
+
+# the stage view: a click picks a light, another click another one, a drag around several picks them all, Esc none
+tube click "light0"
+expect tube on "light0" = yes
+expect tube text contains RGBW Par L
+tube click "light1"
+expect tube on "light0" = no
+expect tube on "light1" = yes
+tube drag "stage" from 0.01 by 290,-110
+tube drag "stage" from 0.01 by 290,110 shift
+expect tube on "light0" = yes
+expect tube on "light8" = yes
+tube key "escape"
+expect tube on "light0" = no
+tube click "light0"
+
+# Channels: a factory look is locked; copied to My looks it can be changed (the light's channels in it)
+tube click "sidech"
+expect tube text contains Factory look (locked)
+expect tube has "swatch0" = no
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank1"
+tube rclick "look0"
+tube click "menu:Copy to My looks"
+expect look contains My
+expect look contains Dark red
+expect tube on "libmine" = yes
+tube click "sidech"
+expect tube has "swatch0" = yes
+tube shot show-channels
+tube click "swatch5"
+expect look "RGBW Par L" Blue = 255 no fx 1 255 0.00
+expect look "RGBW Par L" Red = 0 no fx 1 255 0.00
+tube click "choff"
+expect look "RGBW Par L" Dimmer contains 0 no fx
+tube click "chfull"
+expect look "RGBW Par L" Dimmer = 255 no fx 1 255 0.00
+tube drag "ch2" to 0.5
+expect look "RGBW Par L" Green = 128 no fx 1 255 0.00
+expect light "RGBW Par L" contains 255
+# the color channels picked: one change sets them all
+tube click "rowscolor"
+expect tube on "chname1" = yes
+expect tube on "chname0" = no
+tube click "fxshape"
+tube click "menu:Sine"
+expect look "RGBW Par L" Red contains sine
+expect look "RGBW Par L" Blue contains sine
+expect look "RGBW Par L" Dimmer contains no fx
+tube click "fxrate"
+tube click "menu:2 beats"
+expect look "RGBW Par L" Green contains sine 2
+tube drag "fxhigh" to 0
+expect look "RGBW Par L" Blue contains sine 2 0
+tube drag "fxphase" to 0.5
+expect look "RGBW Par L" Blue contains 0.5
+tube click "rowsnone"
+expect tube on "chname1" = no
+tube click "chname0"
+expect tube on "chname0" = yes
+tube shot show-channels-fx
+# two lights: Spread gives each its own phase (a chase), Clear takes the effects away
+tube drag "light1" by 0,0 shift
+expect tube text contains 2 lights: RGBW Par L, RGBW Par R
+tube click "rowscolor"
+tube click "fxshape"
+tube click "menu:Sine"
+tube click "chspread"
+expect look "RGBW Par L" Red contains 0.00
+expect look "RGBW Par R" Red lacks 0.00
+tube click "fxclear"
+expect look "RGBW Par L" Red contains no fx
+expect look "RGBW Par R" Red contains no fx
+tube key "escape"
+tube click "light0"
+
+# the look's sheet: its name, its fade, keep as made, the clipboard, Clear
+tube click "sidelib"
+tube click "lookedit"
+expect tube sheet contains Look My
+tube click "lookname"
+tube type "Tube red"
+tube key "return"
+expect look contains Tube red
+tube click "lookfademode"
+tube click "menu:Time (ms)"
+tube drag "lookfade" to 0.5
+expect look "My D9" fade contains ms
+tube click "keepasmade"
+expect my look "Tube red" = kept as made
+tube click "keepasmade"
+expect my look "Tube red" != kept as made
+tube shot show-look-sheet
+tube click "lookcopy"
+tube click "sheetclose"
+expect tube sheet = none
+# pasted onto the next place of My looks, then duplicated, then cleared
+expect tube on "look8" = yes
+expect tube text "look9" contains Empty
+tube rclick "look9"
+tube click "menu:Paste"
+expect tube text "look9" contains Tube red
+expect look "My D10" name = Tube red
+tube rclick "look9"
+tube click "menu:Clear"
+expect tube text "look9" contains Empty
+expect look "My D10" empty = yes
+tube rclick "look8"
+tube click "menu:Duplicate to the next place"
+expect tube text "look9" contains Tube red
+tube rclick "look9"
+tube click "menu:Clear"
+tube click "lookedit"
+tube click "lookclear"
+expect tube text "look8" contains Empty
+expect look "My D9" empty = yes
+tube click "sheetclose"
+
+# the library's pages: Starter, Factory, My looks, a bank, a mood; a factory look unlocked (Edit factory looks)
+tube click "libstarter"
+expect tube on "libstarter" = yes
+expect tube text contains 16 looks
+tube click "libfactory"
+expect tube on "libfactory" = yes
+tube click "bank0"
+expect tube on "bank0" = yes
+expect tube text "look0" contains A1
+tube click "libmood"
+tube click "menu:Calm"
+expect tube text "libmood" contains Calm
+tube click "libmood"
+tube click "menu:All"
+tube click "look0"
+expect look contains A1
+tube click "lookedit"
+expect tube text contains factory look (locked)
+tube click "unlockfactory"
+expect tube on "unlockfactory" = yes
+tube click "sheetclose"
+tube click "sidech"
+expect tube has "swatch0" = yes
+tube click "sidelib"
+tube click "lookedit"
+tube click "unlockfactory"
+tube click "sheetclose"
+
+# the flash pads: hold to flash, the pages, a pad's menu: latch, bump, its lights, its sheet, Clear, a new pad
+tube press "pad0"
+expect flash 1 = yes
+tube release
+expect flash 1 = no
+expect tube text contains Blinder
+tube click "padnext"
+expect tube has "pad8" = yes
+expect tube has "pad0" = no
+tube click "padprev"
+expect tube has "pad0" = yes
+tube rclick "pad0"
+expect tube menu contains Latch
+tube click "menu:Latch: press on, press off"
+expect flash 1 setup contains latch
+tube press "pad0"
+tube release
+expect flash 1 = yes
+tube press "pad0"
+tube release
+expect flash 1 = no
+tube rclick "pad0"
+tube click "menu:Latch: press on, press off"
+expect flash 1 setup lacks latch
+tube rclick "pad0"
+tube click "menu:Bump: brightness only"
+expect flash 1 setup contains bump
+tube rclick "pad0"
+tube click "menu:Until the next downbeat"
+expect flash 1 setup contains to the downbeat
+tube rclick "pad0"
+tube click "menu:Use the picked lights (1)"
+expect flash 1 lights = RGBW Par L
+tube rclick "pad0"
+tube click "menu:Use all lights"
+expect flash 1 lights contains Head R
+tube key "escape"
+tube rclick "pad1"
+tube click "menu:Pick its lights"
+expect tube on "light0" = yes
+expect tube on "light8" = yes
+tube key "escape"
+tube rclick "pad0"
+tube click "menu:Set up..."
+expect tube sheet = Flash pad 1
+tube click "padname"
+tube type "Big"
+tube key "return"
+expect flash 1 setup contains name Big
+tube click "padfadein"
+tube click "menu:1 beat"
+tube click "padfadeout"
+tube click "menu:2 beats"
+tube click "padtakes"
+tube click "menu:Only gobo and prism"
+expect flash 1 setup contains in 1, out 2, takes beam
+tube click "padbump"
+tube click "paddownbeat"
+tube click "padlatch"
+expect flash 1 setup = look A16, latch, in 1, out 2, takes beam, name Big
+tube shot show-pad-sheet
+tube click "padlatch"
+tube click "sheetclose"
+expect tube text contains Big
+tube rclick "pad0"
+tube click "menu:Clear"
+expect flash 1 setup = empty
+expect tube text "pad0" contains Empty
+# an empty pad takes the look that is on and every light
+tube click "sidelib"
+tube click "bank1"
+tube click "look0"
+tube rclick "pad0"
+tube click "menu:Use the look that is on"
+expect flash 1 setup = look B1
+expect flash 1 lights contains Head R
+tube press "pad0"
+expect flash 1 = yes
+tube release
+
+# the song's name (the set's song is renamed too)
+tube click "sidesong"
+tube click "songname"
+tube type "Whispers"
+tube key "return"
+expect setlist = Whispers, MAGA Quark
+expect songs contains Whispers
+
+# smaller: everything still there
+window 1180x720
+tube shot show-1180
+expect tube has "pad0" = yes
+expect tube has "sidesong" = yes

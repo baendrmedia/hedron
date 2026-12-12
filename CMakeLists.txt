@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Hedron VERSION 0.2.0 LANGUAGES C CXX)
+project(Hedron VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -100,6 +100,10 @@ target_sources(Hedron PRIVATE
     Source/AudioOverview.cpp
     Source/AudioSpectrum.cpp
     Source/AppAudio.cpp
+    Source/DrumTriggers.cpp
+    Source/DrumSheet.cpp
+    Source/DrumPlugin.cpp
+    Source/LiveDrums.cpp
     Source/AppSession.cpp
     Source/AppSheets.cpp
     Source/AppControl.cpp
@@ -134,6 +138,7 @@ target_compile_definitions(Hedron PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_PLUGINHOST_VST3=1
     JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE=0
     JUCE_USE_MP3AUDIOFORMAT=1
     JUCE_USE_FLAC=1
@@ -142,8 +147,17 @@ target_compile_definitions(Hedron PUBLIC
 # The Hedron app: the standalone is our own application (it plays the set itself: audio interface, MIDI devices,
 # the Set tab, files) around the plugin's editor, instead of JUCE's stock standalone window.
 target_compile_definitions(Hedron_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp)
+target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp Source/DrumPluginApp.cpp
+    Source/Tube.cpp Source/TubePlain.cpp Source/TubeStageView.cpp Source/TubeView.cpp Source/TubePages.cpp
+    Source/TubeSet.cpp Source/TubeSetMore.cpp Source/TubeDrums.cpp Source/TubeShow.cpp Source/TubeShowEdit.cpp Source/TubeShowLooks.cpp
+    Source/TubeTimeline.cpp Source/TubeTimelineLights.cpp Source/TubeTimelineShow.cpp Source/TubeTimelineSong.cpp Source/TubeLights.cpp Source/TubeMixer.cpp
+    Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp
+    Source/TubeCalibrate.cpp Source/TubeMidi.cpp Source/TubeStage.cpp
+    Source/TubeLightsStage.cpp Source/TubeCalibrateMore.cpp
+    Source/TubeSheetsSetup.cpp Source/TubeSheetsPlace.cpp Source/TubeSheetsGig.cpp
+    Source/TubeSheetsSong.cpp Source/TubeSheetsRecord.cpp)   # the tube: the new interface (the app only)
 if(APPLE)
+    target_sources(Hedron_Standalone PRIVATE Source/DrumPluginMac.mm)
     target_sources(Hedron_Standalone PRIVATE Source/AppScriptMac.mm)   # the scripted click-through (a developer aid)
 endif()
 # the demo's songs (Try the demo): only the app has them, the plugins don't need 9 MB of audio
@@ -236,11 +250,22 @@ target_link_libraries(Hedron
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_gui_extra
+        juce::juce_opengl
         juce::juce_osc
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# a drum plugin for the click-through scripts (Tests/ui/drumplugin.txt): plays, alternates, crashes and hangs on command
+option(HEDRON_TEST_PLUGIN "Build the made-up drum plugin the click-through scripts use" OFF)
+if(HEDRON_TEST_PLUGIN)
+    juce_add_plugin(TestDrums PRODUCT_NAME "TestDrums" COMPANY_NAME "Hedron" BUNDLE_ID com.hedron.testdrums
+        PLUGIN_MANUFACTURER_CODE Hdrn PLUGIN_CODE Tdrm FORMATS VST3 IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE VST3_AUTO_MANIFEST FALSE)
+    target_sources(TestDrums PRIVATE Tests/plugin/TestDrums.cpp)
+    target_compile_definitions(TestDrums PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(TestDrums PRIVATE juce::juce_audio_utils PUBLIC juce::juce_recommended_config_flags)
+endif()
 
 # --- tests for the engine, encoder and show files (no host needed)
 juce_add_console_app(HedronTests PRODUCT_NAME "HedronTests")
@@ -265,6 +290,8 @@ target_sources(HedronTests PRIVATE
     Tests/LookPreviewTests.cpp
     Tests/Stage3DTests.cpp
     Tests/SectionTests.cpp
+    Tests/TriggerTests.cpp
+    Source/DrumTriggers.cpp
     Source/Mixer.cpp
     Source/ChartOcr.cpp
     Source/ChartParse.cpp

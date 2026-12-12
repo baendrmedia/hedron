@@ -1,0 +1,233 @@
+# The tube's Mixer page (F5), with a made-up X32 and a made-up XR18 on 127.0.0.1 (the classic one is mixer.txt): find
+# and use a desk, the state and the place, MAIN and the in-ear mixes, a fader (drag, wheel, double-click), - / +,
+# mute, the mix's own volume, the desk's own moves, the channels' pages, Set up (the in-ear buses, Forget), each
+# place its own mixer, the desk gone and back, the XR18 by its address, the choice of desks.
+places examples
+demo
+click "Close setup"
+wait 1000
+tube on
+window 1440x900
+tube key "F5"
+expect tube tab = Mixer
+expect mixer = none
+expect tube text "mixstate" contains no mixer here
+expect tube text contains No mixer for this place yet
+expect tube has "fd0" = no
+expect tube tip "mixsetup" contains Find one first
+tube click "mixsetup"
+expect tube sheet = none
+
+# Find: nothing there (a test run asks only the made-up desk)
+tube click "findmixers"
+expect tube text "findstate" contains Looking on the network...
+wait 3200
+expect tube text "findstate" contains Nothing found yet.
+mixer fake x32
+tube click "findmixers"
+expect tube has "use0" = yes
+expect tube text contains Made-up X32  (X32C, 127.0.0.1:
+tube shot mixer-found
+tube click "use0"
+expect mixer = connected
+expect mixer place contains Made-up X32 127.0.0.1:
+expect tube text "mixstate" contains connected  127.0.0.1:
+expect tube tip "mixstate" contains Laptop
+expect tube text "mixer" contains Made-up X32
+expect tube text lacks No mixer for this place yet
+wait 1500
+expect mixer channel 8 = Gtr Jan
+expect mixer buses contains IEM Jan, IEM Rene, IEM Drums, IEM Bass, Bus 5
+
+# MAIN: the channels' faders and the main volume
+expect tube on "mix0" = yes
+expect tube text contains Main mix:
+expect mixer fader 13 = -inf
+expect mixer mute 13 = yes
+expect tube on "mute12" = yes
+expect mixer fader 1 = -2.0
+tube click "up0"
+expect desk db /ch/01/mix/fader = -1.0
+tube click "dn0"
+expect desk db /ch/01/mix/fader = -2.0
+tube click "mute12"
+expect desk /ch/13/mix/on = 1
+expect tube on "mute12" = no
+tube click "mute12"
+expect desk /ch/13/mix/on = 0
+tube click "mutevol"
+expect desk /main/st/mix/on = 0
+expect mixer main mute = yes
+tube click "mutevol"
+expect desk /main/st/mix/on = 1
+tube click "dnvol"
+expect desk db /main/st/mix/fader = -1.0
+tube click "upvol"
+expect desk db /main/st/mix/fader = 0.0
+tube shot mixer-main
+
+# an in-ear mix: the channels' sends to its bus
+tube click "mix1"
+expect tube on "mix1" = yes
+expect tube text contains Sends to IEM Jan:
+expect tube text contains what Jan hears in the in-ears
+expect mixer send 8 to 1 = +2.0
+tube click "up7"
+expect desk db /ch/08/mix/01/level = +3.0
+expect mixer send 8 to 1 = +3.0
+tube click "dn7"
+tube click "dn7"
+expect desk db /ch/08/mix/01/level = +1.0
+tube click "mute7"
+expect desk /ch/08/mix/01/on = 0
+expect mixer send mute 8 to 1 = yes
+expect tube on "mute7" = yes
+tube click "mute7"
+expect desk /ch/08/mix/01/on = 1
+# the mix's own volume is the bus master
+tube click "upvol"
+expect desk db /bus/01/mix/fader = -1.0
+expect mixer bus 1 = -1.0
+# a drag (the desk gets it, never more than 30 changes a second), the wheel 1 dB a notch, a double-click is 0 dB
+tube drag "fd0" by 0,-40
+expect desk db /ch/01/mix/01/level != -6.0
+expect mixer send 1 to 1 != -6.0
+expect mixer sent < 40
+tube dblclick "fd0"
+expect desk db /ch/01/mix/01/level = 0.0
+expect mixer send 1 to 1 = 0.0
+tube wheel "fd0" 2
+expect mixer send 1 to 1 = +2.0
+tube wheel "fd0" -3
+expect mixer send 1 to 1 = -1.0
+
+# moves on the desk show at once
+mixer desk /ch/08/mix/01/level 0.8
+expect mixer send 8 to 1 = +2.0
+expect tube text contains +2
+mixer desk /ch/02/mix/01/on 0
+expect tube on "mute1" = yes
+mixer desk /ch/05/config/name "Overhead"
+# (narrow strips cut the name; the tip has it whole)
+expect tube tip "fd4" contains Overhead
+expect mixer channel 5 = Overhead
+mixer desk /bus/04/config/name "IEM Max"
+expect tube text "mix4" contains IEM Max
+mixer desk /bus/04/config/name "IEM Bass"
+expect tube text "mix4" contains IEM Bass
+
+# the pages: 17-32 and the aux inputs and FX returns
+tube click "mixpage1"
+expect tube text contains Ch 17
+expect tube has "fd16" = yes
+expect tube has "fd0" = no
+tube click "mixpage2"
+expect tube text contains Aux 1
+expect tube text contains Rev L
+tube click "mix0"
+tube click "up40"
+expect desk db /fxrtn/01/mix/fader = -9.0
+expect mixer fader fx1 = -9.0
+tube click "mixpage0"
+expect tube has "fd0" = yes
+
+# Set up: which buses are in-ear mixes, and Forget
+tube click "mixsetup"
+expect tube sheet = Mixer settings
+expect tube on "inear16" = yes
+tube click "inear16"
+expect tube on "inear16" = no
+expect mixer buses lacks Bus 16
+tube shot mixer-setup
+tube key "escape"
+expect tube sheet = none
+expect tube has "mix16" = no
+expect mixer buses contains Bus 15
+
+# each place has its own mixer: another place has none (yet), back at this one Hedron talks to the X32 again
+tube key "F1"
+tube off
+select "Where are we playing?" = Concert (2 outputs)
+expect place = Concert (2 outputs)
+expect mixer = none
+tube on
+tube key "F5"
+expect tube text contains No mixer for this place yet
+expect tube tip "mixstate" contains Concert
+tube off
+select "Where are we playing?" = Laptop (everything on 1/2)
+expect place contains Laptop
+expect mixer = connected
+tube on
+tube key "F5"
+expect tube has "mix16" = no
+wait 1000
+
+# the desk goes away: the state goes red, the page says so (no dead faders); it comes back: connected again by itself
+mixer fake off
+wait 4500
+expect mixer = lost
+expect tube text "mixstate" contains not answering
+expect tube text contains Made-up X32 isn't answering
+expect tube has "fd0" = no
+expect tube has "mix1" = no
+tube shot mixer-lost
+mixer fake back
+expect mixer = connected
+expect tube has "fd0" = yes
+expect mixer send 8 to 1 = +2.0
+
+# an XR18 by its address: 16 channels, 6 buses without the leading 0, the aux return and four FX returns
+mixer fake xr18
+wait 4500
+expect mixer = lost
+tube click "mixaddress"
+tube type "x32.local"
+tube key "return"
+expect tube text "findstate" contains That isn't an address
+tube click "mixaddress"
+tube type "$DESK"
+tube click "connect"
+expect mixer = connected
+expect mixer name = Made-up XR18
+wait 800
+expect mixer buses = IEM Jan, IEM Rene, IEM Drums, IEM Bass, Bus 5, Bus 6
+expect tube text "mixpage1" contains Aux / FX
+expect tube has "mixpage2" = no
+tube click "mix2"
+expect mixer send 9 to 2 = +3.0
+tube click "mute8"
+expect desk db /ch/09/mix/02/level = -inf
+expect mixer send mute 9 to 2 = yes
+tube click "mute8"
+expect desk db /ch/09/mix/02/level = +3.0
+expect mixer send mute 9 to 2 = no
+tube click "upvol"
+expect desk db /bus/2/mix/fader = -3.0
+tube click "mixpage1"
+expect tube text contains Aux
+expect tube tip "fd17" contains Reverb
+expect tube text contains FX 4
+tube click "up17"
+expect desk db /rtn/1/mix/02/level = -30.0
+tube click "mix0"
+tube click "mute16"
+expect desk /rtn/aux/mix/on = 0
+tube click "dnvol"
+expect desk db /lr/mix/fader = -1.0
+mixer desk /bus/2/config/name "IEM Rene 2"
+expect tube text "mix2" contains IEM Rene 2
+window 1180x720
+tube shot mixer-xr18-1180
+
+# the choice of desks: the X32 found before is still there to pick; "No mixer here" forgets it
+tube click "mixer"
+expect tube menu contains Made-up XR18
+expect tube menu contains No mixer here
+tube key "escape"
+tube click "mixpage0"
+tube click "mixsetup"
+tube click "forgetmixer"
+expect tube sheet = none
+expect mixer = none
+expect tube text contains No mixer for this place yet

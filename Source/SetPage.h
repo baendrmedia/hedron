@@ -33,12 +33,15 @@ public:
     juce::String sheetTitle() const { return sheet != nullptr ? sheet->titleText() : juce::String(); }
     /** A key for the open sheet, when the keyboard focus is somewhere else in the window. */
     bool keyToSheet (const juce::KeyPress& k) { return sheet != nullptr && sheet->keyPressed (k); }
+    /** A sheet over the tab (also the tube's way to the sheets it doesn't have itself). */
+    void open (std::unique_ptr<Sheet>);
 
 private:
     class SongList;
     class TrackRow;
     class PadButton;
     class Meters;
+    class DrumLine;
     class StartPanel;
     class OfferBar;
 
@@ -46,7 +49,6 @@ private:
     void timerCallback() override;
     void refresh();
     void rebuildTracks();
-    void open (std::unique_ptr<Sheet>);
     void showFileMenu();
     void showVoiceMenu();
     void songMenu (int song);
@@ -137,6 +139,7 @@ private:
     juce::Slider lights;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> lightsAttachment;
     std::unique_ptr<Meters> meters;
+    std::unique_ptr<DrumLine> drumLine;              // the drums played live: their dots, Mute, Edit
     juce::TextButton metersSetup { "Open Setup" };   // there while no audio interface is open
 
     juce::Rectangle<int> songsPanel, tracksPanel, padsPanel, metroPanel, cuesPanel, metersPanel;

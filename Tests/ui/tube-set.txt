@@ -1,0 +1,281 @@
+# The tube's Set page, part 1: the songs (select, play, move by drag, keys and menu, rename, not tonight, go on,
+# shelf, take out, add), the top row (File, Save, Undo, Redo, the place, the gig check, Set up: the tube's own sheets)
+# and the sheets the old Set tab still shows (the tube steps aside for them). The made-up five song set. Part 2: tube-set2.txt.
+places examples
+demo
+click "Close setup"
+wait 500
+tube on
+tube tab Set
+expect tube shown = yes
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect tube text contains Tracks of
+expect tube text contains 5 songs
+
+# select: the set goes there (it stands still), the tracks follow
+tube click "song2"
+expect song = 3
+expect tube on "song2" = yes
+expect tube text contains Jekyll and Hyde
+tube key "cursor down"
+expect song = 4
+tube key "cursor up"
+expect song = 3
+
+# play from a song's play sign (the set has problems: the first play shows the gig check, a sheet on the tube)
+tube click "songgo1"
+expect tube shown = yes
+expect tube sheet = Gig check
+expect playing = no
+tube click "gigplay"
+expect playing = yes
+expect song = 2
+# while it plays a click only selects: the set doesn't jump
+tube click "song3"
+expect song = 2
+expect tube on "song3" = yes
+# its play sign stops the song that plays
+tube click "songgo1"
+expect playing = no
+tube dblclick "song0"
+expect playing = yes
+expect song = 1
+tube click "songgo0"
+expect playing = no
+tube click "song0"
+
+# drag a song to another place in the set: the first below the third
+tube drag "song0" by 0,30
+expect songs = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
+expect setlist = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
+expect undo = Move song
+# Undo and Redo, the buttons
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+tube click "redo"
+expect songs = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
+tube key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# Alt + Down / Up moves the selected song
+tube click "song0"
+tube key "alt + cursor down"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+tube key "alt + cursor up"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# the song's menu: move
+tube rclick "song0"
+expect tube menu contains Move down
+tube click "menu:Move down"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+tube rclick "song1"
+tube click "menu:Move to end"
+expect songs = Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Blutmond
+tube rclick "song4"
+tube click "menu:Move to start"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+tube rclick "song1"
+tube click "menu:Move up"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+# (the first can't go up: nothing happens)
+tube rclick "song0"
+tube click "menu:Move up"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+tube key "escape"
+
+# rename, in place; Esc leaves it as it was
+tube rclick "song0"
+tube click "menu:Rename"
+expect tube typing = yes
+tube type "Banshee II"
+tube key "return"
+expect tube typing = no
+expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect undo = Rename song
+tube rclick "song0"
+tube click "menu:Rename"
+tube type "Nope"
+tube key "escape"
+expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+tube click "undo"
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# not tonight, and back
+tube rclick "song2"
+tube click "menu:Not tonight"
+expect song "Jekyll and Hyde" tonight = no
+expect tube text "song2" contains out
+tube rclick "song2"
+tube click "menu:Play tonight"
+expect song "Jekyll and Hyde" tonight = yes
+
+# after the song: go on into the next one, or wait for PLAY
+expect song 2 goes on = no
+tube rclick "song1"
+tube click "menu:Go on into next"
+expect song 2 goes on = yes
+tube rclick "song1"
+expect tube on "menu:Go on into next" = yes
+tube click "menu:Wait for PLAY"
+expect song 2 goes on = no
+
+# the shelf: on it, back at the start, after the selected song
+tube rclick "song1"
+tube click "menu:Shelve"
+expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect shelf = Banshee
+expect tube text "shelf" = Shelf 1
+tube click "shelf"
+tube click "menu:Banshee"
+tube click "menu:Back at the start"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+expect shelf = none
+tube rclick "song0"
+tube click "menu:Shelve"
+tube click "song1"
+tube click "shelf"
+tube click "menu:Banshee"
+tube click "menu:Back after Jekyll and Hyde"
+expect songs = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
+tube rclick "song2"
+tube click "menu:Shelve"
+tube click "shelf"
+tube click "menu:Banshee"
+tube click "menu:Back at the end"
+expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+key "cmd + z"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect shelf = none
+
+# a song as a file, and in again from it (the Shelf's import; the Add tab has the same)
+files $TMP/Banshee.hedronsong
+tube rclick "song1"
+tube click "menu:Export..."
+expect file $TMP/Banshee.hedronsong = yes
+files $TMP/Banshee.hedronsong
+tube click "addsong"
+tube click "menu:From a song file..."
+expect tube sheet contains "Banshee" is in the set
+tube click "OK"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# take out, and back with Undo
+tube rclick "song2"
+tube click "menu:Take out"
+expect songs = Blutmond, Banshee, Post Void, Nachtfalter
+expect setlist = Blutmond, Banshee, Post Void, Nachtfalter
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+
+# a new song from audio files: the tube's sheet asks what each file is (tube-song-sheets.txt goes through it)
+tone "$TMP/audio/One.wav" 3
+tone "$TMP/audio/One click.wav" 3
+files $TMP/audio/One.wav ; $TMP/audio/One click.wav
+tube click "addsong"
+tube click "menu:From audio files..."
+expect tube shown = yes
+expect sheet = none
+expect tube sheet = New song
+tube click "ns_add"
+expect tube sheet = none
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter, One
+tube click "undo"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+# more files for a song (its menu)
+files $TMP/audio/One click.wav
+tube rclick "song1"
+tube click "menu:Add files..."
+expect tube sheet = More files for Banshee
+tube click "sheetclose"
+expect tube sheet = none
+
+# the sheets of a song: its settings, its levels
+tube rclick "song1"
+tube click "menu:Settings..."
+expect tube shown = yes
+expect tube sheet = Song: Banshee
+tube click "sheetclose"
+expect tube sheet = none
+tube rclick "song1"
+tube click "menu:Levels..."
+expect tube sheet = Levels: Banshee
+tube click "sheetclose"
+expect tube sheet = none
+tube rclick "song0"
+tube click "menu:Play"
+expect playing = yes
+expect song = 1
+tube click "play"
+expect playing = no
+
+# the top row: the gig check with its problems, Set up
+expect tube text "gig" contains Check:
+tube click "gig"
+expect tube shown = yes
+expect tube sheet = Gig check
+tube click "gigdone"
+expect tube sheet = none
+tube click "setup"
+expect tube shown = yes
+expect tube sheet contains Setup
+tube click "sheetclose"
+expect tube sheet = none
+
+# the place: where we're playing
+tube click "place"
+expect tube menu contains Edit...
+tube click "menu:Rehearsal X32"
+expect place = Rehearsal X32
+expect tube text "place" contains Rehearsal
+tube click "place"
+tube click "menu:Concert (2 outputs)"
+expect place = Concert (2 outputs)
+expect tube text "place" contains Concert
+tube click "place"
+tube click "menu:Edit..."
+expect tube shown = yes
+expect tube sheet = Place: Concert (2 outputs)
+tube key "escape"
+expect tube sheet = none
+
+# File: save the set file, the recordings, REAPER
+files $TMP/Saved.hedronset
+tube click "file"
+tube click "menu:Save set file only..."
+expect dirty = no
+expect title = Hedron - Saved
+tube rclick "song0"
+tube click "menu:Move down"
+expect dirty = yes
+tube click "saveset"
+expect dirty = no
+tube click "file"
+tube click "menu:Record..."
+expect tube shown = yes
+expect sheet = none
+expect tube sheet contains Record:
+tube click "sheetclose"
+expect tube sheet = none
+tube click "file"
+tube click "menu:Recordings..."
+expect tube sheet = Recordings
+tube click "sheetclose"
+expect tube sheet = none
+tube click "file"
+tube click "menu:Save as REAPER project..."
+expect tube sheet = Save as a REAPER project
+tube click "sheetclose"
+expect tube sheet = none
+expect tube shown = yes
+tube shot set-end

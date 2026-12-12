@@ -1,0 +1,114 @@
+# The tube's Show page, the rest: a song without parts (the getting-started steps, the first part), lights moved on the
+# stage view (Edit layout, Lights page), a song of the light show that isn't one of the set's (Remove, Undo), and the
+# page in pictures: color and monochrome, 1440 x 900 and 1180 x 720. The made-up five song set, the demo rig's lights.
+demo
+click "Close setup"
+rig demo
+window 1440x900
+tube on
+tube tab Show
+tube shot more-start
+
+# Blutmond has no parts: the steps from nothing to a show are where its parts go
+expect song "Blutmond" parts = none
+expect tube text contains Getting started
+expect tube tip "step2" contains Timeline
+tube click "step2"
+expect tube tab = Timeline
+tube tab Show
+tube click "step0"
+expect tube tab = Lights
+tube tab Show
+# its first part: the look that is on (picked in the Library)
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank0"
+tube click "look2"
+expect look contains A3
+tube click "partadd"
+expect show part = 1
+expect song "Blutmond" parts != none
+expect tube has "part0" = yes
+expect tube text "part0" contains White
+tube click "sidesong"
+expect tube text "partname" != Intro
+tube click "partname"
+tube type "Intro"
+tube key "return"
+expect song "Blutmond" parts = Intro
+tube click "partdelete"
+expect song "Blutmond" parts = none
+# Hide: the steps go (for good), a line says what to do
+tube click "stepshide"
+expect tube text lacks Getting started
+expect tube text contains No parts yet
+
+# a light moved on the stage view, when the layout may be edited (Lights page, Layout: Edit layout)
+tube click "light0"
+expect light "Par 1" xy = 0.14 0.14
+tube drag "light0" by 20,0
+expect light "Par 1" xy = 0.14 0.14
+tube off
+key "F4"
+click "Layout"
+click "Edit layout (drag fixtures)"
+tube on
+tube tab Show
+tube drag "light0" by 20,0
+expect light "Par 1" place != 0.14 0.14
+expect tube on "light0" = yes
+
+# pictures: the Show page with a song that has parts, a light picked, in color and in monochrome, big and small
+tube click "song1"
+tube click "sidelib"
+tube click "look0"
+tube click "partadd"
+tube click "look5"
+tube click "partadd"
+tube click "part0"
+tube click "sidech"
+tube shot more-color-1440
+window 1180x720
+tube shot more-color-1180
+tube click "sidesong"
+tube shot more-song-1180
+tube click "sidelib"
+tube shot more-library-1180
+tube tab Settings
+tube click "typemono"
+tube tab Show
+tube click "sidech"
+tube shot more-mono-1180
+window 1440x900
+tube shot more-mono-1440
+tube click "sidelib"
+tube shot more-mono-library-1440
+tube tab Settings
+tube click "typecolor"
+tube tab Show
+
+# a light show imported into a set without its songs: its songs are left over, the Song pane removes one (Undo)
+files $TMP/show.hedron
+appmenu File > Light show alone > Export...
+expect file $TMP/show.hedron = yes
+appmenu File > New set
+tube click "Don't save"
+files $TMP/show.hedron
+appmenu File > Light show alone > Import...
+wait 500
+expect tube shown = yes
+tube tab Show
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect tube has "leftover0" = yes
+tube click "leftover1"
+expect tube on "leftover1" = yes
+tube click "sidesong"
+expect tube text "songname" = Banshee
+expect tube has "songremove" = yes
+tube shot more-leftover
+tube click "songremove"
+expect tube sheet contains Remove "Banshee"?
+tube click "answer0"
+expect setlist = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+key "cmd + z"
+expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter

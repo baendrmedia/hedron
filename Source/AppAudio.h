@@ -2,6 +2,8 @@
 
 #include "AppHost.h"
 #include "AppRecord.h"
+#include "DrumTriggers.h"
+#include "DrumPlugin.h"
 #include "AppSettings.h"
 #include "PluginProcessor.h"
 
@@ -141,6 +143,20 @@ public:
         until they choose, the first input named like a pad controller. Notes from other inputs don't fire pads. */
     juce::StringArray padInputs() const;
     void setPadInputs (const juce::StringArray&);
+    /** How hard that note was played. */
+    int lastVelocityIn() const { return lastVelocity.load(); }
+
+    // The drums played live (ShowSet::drums): the trigger module's notes play sounds, whatever the set does
+    /** The set or the place changed: which note plays which drum, how it sounds, where it goes. */
+    void setDrums (const ShowSet&, const OutputLayout&);
+    /** Plays a drum once (Test). */
+    void hitDrum (int drum, int velocity);
+    const DrumPlayer& drums() const { return drumPlayer; }
+    DrumPlugin& drumPlugin() { return drumHost; }
+    /** From the module's note to the interface's output, about (milliseconds): a block's wait (the even feel), the
+        interface's own latency and the limiter. The module's and the cable's own come on top. */
+    double drumDelayMs() const;
+
     /** Did anything (a note, a control change, a program change) come in from this MIDI input within the last
         `withinMs`? For "press the pedal: is it connected?". */
     bool heardFrom (const juce::String& input, double withinMs) const;
@@ -294,6 +310,15 @@ private:
     std::atomic<bool> controlLearning { false };
     std::vector<LearnStep> learnSteps;                        // (padLock)
     juce::StringArray learnFrom;                              // (padLock)
+    std::atomic<int> lastVelocity { 0 };
+    DrumPlayer drumPlayer;
+    DrumPlugin drumHost;
+    DrumMap drumMap;                                          // (padLock)
+    juce::String drumInput;                                   // (padLock) the module, as the place names it; empty: any input
+    bool drumNote (const juce::String& from, const juce::MidiMessage&, bool firesPad);   // (padLock)
+    juce::AudioFormatManager drumFormats;
+    struct DrumFile { juce::Time changed; std::shared_ptr<const DrumSample> sample; };
+    std::map<juce::String, DrumFile> drumFiles;               // the sound files in use, by path
     // the controller's messages for the light engine: written on its MIDI input's thread (under padLock), read on
     // the clock's thread
     static constexpr int kLive = 512;

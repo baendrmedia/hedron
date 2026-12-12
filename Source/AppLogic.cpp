@@ -170,6 +170,28 @@ juce::var layoutsToVar (const std::vector<OutputLayout>& layouts)
             }
             o->setProperty ("record", ins);
         }
+        if (l.drumInput.isNotEmpty()) o->setProperty ("drumInput", l.drumInput);
+        if (! l.drumOutputs.empty())
+        {
+            juce::Array<juce::var> drums;
+            for (const auto& d : l.drumOutputs)
+            {
+                juce::Array<juce::var> outs;
+                for (const auto& t : d.outputs)
+                {
+                    auto* e = new juce::DynamicObject();
+                    e->setProperty ("channel", t.channel);
+                    e->setProperty ("mono", t.mono);
+                    e->setProperty ("gain", (double) t.gain);
+                    outs.add (juce::var (e));
+                }
+                auto* e = new juce::DynamicObject();
+                e->setProperty ("drum", d.drum);
+                e->setProperty ("outputs", outs);
+                drums.add (juce::var (e));
+            }
+            o->setProperty ("drumOutputs", drums);
+        }
         if (l.rig.isNotEmpty()) o->setProperty ("rig", l.rig);
         if (l.hasTrims) o->setProperty ("trims", trimsToVar (l.trims));
         if (l.lightLimit < 0.999f) o->setProperty ("lightLimit", l.lightLimit);
@@ -203,6 +225,18 @@ std::vector<OutputLayout> layoutsFromVar (const juce::var& v)
             if (auto* ins = e.getProperty ("record", {}).getArray())
                 for (const auto& in : *ins)
                     l.record.push_back ({ juce::jlimit (0, 255, (int) in.getProperty ("input", 0)), in.getProperty ("name", {}).toString(), (bool) in.getProperty ("on", false) });
+            l.drumInput = e.getProperty ("drumInput", {}).toString();
+            if (auto* drums = e.getProperty ("drumOutputs", {}).getArray())
+                for (const auto& d : *drums)
+                {
+                    DrumOutput where;
+                    where.drum = d.getProperty ("drum", {}).toString();
+                    if (auto* outs = d.getProperty ("outputs", {}).getArray())
+                        for (const auto& t : *outs)
+                            where.outputs.push_back ({ juce::jmax (0, (int) t.getProperty ("channel", 0)), (bool) t.getProperty ("mono", false),
+                                                       (float) (double) t.getProperty ("gain", 1.0) });
+                    if (where.drum.isNotEmpty()) l.drumOutputs.push_back (std::move (where));
+                }
             l.rig = e.getProperty ("rig", {}).toString();
             if (e.hasProperty ("trims")) { l.trims = trimsFromVar (e.getProperty ("trims", {})); l.hasTrims = true; }
             l.lightLimit = juce::jlimit (0.1f, 1.0f, (float) (double) e.getProperty ("lightLimit", 1.0));
@@ -1354,6 +1388,8 @@ void moveSetTo (ShowSet& set, const juce::File& newFile)
                 if (hadFile || juce::File::isAbsolutePath (c.file)) c.file = path (c.file);
         for (auto& p : set.samplePads)
             if (hadFile || juce::File::isAbsolutePath (p.file)) p.file = path (p.file);
+        for (auto& d : set.drums)
+            if (hadFile || juce::File::isAbsolutePath (d.file)) d.file = path (d.file);
         if (set.cues.folder.isNotEmpty() && (hadFile || juce::File::isAbsolutePath (set.cues.folder))) set.cues.folder = path (set.cues.folder);
         for (auto& song : set.shelf)
         {
@@ -2671,7 +2707,7 @@ std::vector<CueWord> cueWords (const ShowSet& set)
     if (set.cues.songNames)
         for (const auto& s : songsOf (set)) add (s.name);
     const bool spokenCountIns = std::any_of (set.countIns.begin(), set.countIns.end(), [] (const CountIn& c) { return c.voice; });
-    if (set.cues.countIn || spokenCountIns)
+    if ((set.cues.countIn && ! set.cues.countBeeps) || spokenCountIns)
         for (auto* w : { "one", "two", "three", "four", "five", "six", "seven", "eight" }) add (w);
     if (set.cues.partNames)
         for (const auto& m : set.markers)

@@ -2,6 +2,8 @@
 
 #include "AppSession.h"
 
+namespace sl::tube { class TubeView; }
+
 namespace sl::app
 {
 
@@ -38,7 +40,7 @@ namespace sl::app
         music <file.wav> <bpm> [drums <file.wav>]   a made-up song with sections (intro, verse, chorus, verse, chorus,
                                           outro, 8 bars each, 2 bars of silence around them), its drums alone too
         midi out "<name>"                 a made-up MIDI device the app can send to (expect received "<name>" ...)
-        midi in "<name>"                  a made-up MIDI controller;  midi play "<name>" note 60 [off] | cc 1 127 | program 5
+        midi in "<name>"                  a made-up MIDI controller;  midi play "<name>" note 60 [off | vel 90] | cc 1 127 | program 5
         midi unplug "<name>"
         interface plug|unplug "<name>" [n] a made-up audio interface with n outputs (2) shows up in the list; "opening"
                                           it only changes the name Hedron shows, the sound stays on the real one
@@ -61,6 +63,32 @@ namespace sl::app
         wait <milliseconds>
         theme picker                      the very first start's question (which look?); a script starts without it
         places examples                   three places (Rehearsal X32, Concert, Laptop) instead of a new user's Home
+      The tube (the new interface, Tube.h): its controls are found by their id (the name the code gives them:
+      "play", "tab1", "song2") or by what is written on the screen.
+        tube on | off                     the tube instead of the old interface (as View > The old interface)
+        tube tab <name>                   Set, Show, Timeline, Lights, Mixer, Help, Settings
+        tube click|dblclick|rclick "<control>"
+        tube press "<control>" / tube release       the button held (a flash pad)
+        tube drag "<control>" to <x>[,<y>]          from its middle (or "from <x>") to a place 0..1 across (and down) it
+        tube drag "<control>" by <dx>,<dy> [shift]  by so many tube pixels
+        tube wheel "<control>" <notches> [shift] [ctrl] [alt]    up: positive
+        tube type "<text>"                the keys of a text, to the field that is typed into
+        tube key "<key>"                  a key straight to the tube ("return", "escape", "F2", "spacebar")
+        tube shot <name>                  the tube's picture as <name>.png next to the log (twice its pixels; Plain: at
+                                          two screen pixels a point; the visualizer in its place)
+        tube drop <file> [; <file>...] on "<control>"   files dragged onto the window, let go on the control
+      (also: metronome count-in | volume, cues names | count-in | volume, shelf: the shelf's songs)
+        tube lane click|dblclick|rclick "<lane>" <place> [alt] [shift]    the Timeline page: a place on a lane ("Ruler",
+        tube lane drag "<lane>" <place> to <place> [alt] [shift]          "Markers", "Parts", "Count-ins", "Say", a MIDI lane,
+                                          an audio track, a pad's name); a place: seconds, or "bar <bar>[.<beat>]"
+        tube lane hover "<lane>" <place>  the pointer there, no button;  a drag with "right" or "middle": that button
+      expect tube timeline mode | tool | picked | follow | zoom | start | grid | pads | rows | note | selection |
+      rowheight | scroll | stage (its width, "hidden") | recording | take (the hits recorded so far) |
+      lane "<lane>" [times | bars] (what is on a lane, in time order: "Parts", "Markers", "Count-ins", "Say", ...)
+      expect tube tab | tube text (the whole screen) | tube text "<control>" (what is written in it) |
+      tube has "<control>" | tube on "<control>" | tube value "<control>" (a slider, 0 to 100) | tube tip "<control>" |
+      tube sheet (the open sheet's title, "none") | tube menu (the open menu's items, "none") | tube typing (yes, no) |
+      tube shown (yes: the tube is what the window shows now)
         expect <what> <is> <value>        is: = != contains lacks < > ~ (about, within 0.3). Tried for 2 s.
         snapshot <name>                   <name>.png next to the log (and one per other window that's up)
     What `expect` can ask is listed in AppScript.cpp (query: set file, copying, saved as, clip files, tab, tabs (by their F keys:
@@ -68,7 +96,10 @@ namespace sl::app
     window size, full screen, ui size, button "<text>" ..., song "<name>" parts | markers | flashes: its light show's parts,
     its part markers' words, its flash hits); the Timeline's Show lanes: lane "<lane>" (the marks' words),
     lane "<lane>" bars | times, picked, timeline mode; track "<name>" clip <n> position | length | offset; lights (their output: mode and device), light names (the show's lights),
-    light "<name>" (its channels now: "255 120 50 0"), rehearsal lights, work light, brightness limit (percent), stand still
+    light "<name>" (its channels now: "255 120 50 0"), light "<name>" place (where it stands in 3D, in words), flash <n> setup (how a pad is set up), look (the look that's on),
+    look "<A5>" name | fade | empty, look "<light>" <channel> (in the look that's on: value, effect, rate, high, phase),
+    light "<name>" type | address | xy (its place on the 2D stage, "0.10 0.15") | aim | rotation | size | beam |
+    role | faces | stand | house (its patch: "Dim RGB Par (4ch)", "2/9", "0.10 0.15", "45", ...), rehearsal lights, work light, brightness limit (percent), stand still
     (the lights between songs: show, between, dark), stand still shown (how far its fade has come, "1.00"), end of song <n>
     (between, hold, blackout), dark before the first song. The light rigs: rig (the one playing), rigs
     (the set's), place rig (what the place in use names, "none"); my look "<name>" (follows, kept as made, made for this
@@ -87,6 +118,7 @@ struct ScriptHost
     std::function<juce::String()> sheetTitle;             // the Set tab's open sheet
     std::function<void (const juce::File& folder)> loadDemo;
     std::function<void (int failed)> done;
+    std::function<sl::tube::TubeView* (bool on)> setTube;  // the tube (the new interface) on or off; the view when on
 };
 
 class AppScript

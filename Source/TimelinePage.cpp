@@ -4745,6 +4745,7 @@ void TimelinePage::updateTools()
 
 void TimelinePage::showMessage (const juce::String& text)
 {
+    if (onMessageShown) onMessageShown (text);
     const auto m = forHost (text);
     // a note at the bottom of the timeline: it fades after a while (longer notes stay longer); warnings and notes
     // that say what to do next stay until clicked away

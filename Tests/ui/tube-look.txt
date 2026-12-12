@@ -1,0 +1,228 @@
+# The tube's Lights page, Look section (TubeLook.cpp; the old Lights tab's Layout section): the stage with the lights to
+# pick (a click, Shift-click) and drag (Move: the show's Edit layout) and Arrange in its frame (line up, arc, two rows,
+# on the floor; the picked lights or all of them); the picked lights' aim (Down, Up, Mirror for pairs), beam, size,
+# turn, which way they face, stand, behind the drum kit; how the stage view draws (its three colors in a sheet, glow,
+# beam length and width, light size, haze, names, addresses, beams, truss); the drum kit (on, left-handed, place,
+# size) and the band's logo on it (Add, Remove, an image that can't be read). Each changes the show itself.
+demo
+click "Close setup"
+wait 500
+rig demo
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec1"
+expect tube on "lightsec1" = yes
+expect tube on "lightsec0" = no
+expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
+expect tube text contains Pick a light on the stage
+expect tube has "lookaim" = no
+expect stage view contains glow 0.80, beam length 0.65, beam width 0.35
+expect tube tip "lookarrange" contains none picked: all of them
+tube shot look-start
+
+# the picked light: its aim, Down and Up, back to 0
+tube click "looklight0"
+expect tube on "looklight0" = yes
+expect tube has "lookaim" = yes
+expect tube has "lookmirror" = no
+expect light "Par 1" aim = 0
+tube drag "lookaim" to 1
+expect light "Par 1" aim = 180
+tube click "lookdown"
+expect light "Par 1" aim = 0
+tube drag "lookaim" to 0.75
+expect light "Par 1" aim > 60
+expect light "Par 1" aim < 120
+tube click "lookup"
+expect light "Par 1" aim = 180
+tube dblclick "lookaim"
+expect light "Par 1" aim = 0
+# its beam, size and turn
+tube drag "lookbeam" to 1
+expect light "Par 1" beam = 3.00
+tube dblclick "lookbeam"
+expect light "Par 1" beam = 1.00
+tube drag "looksize" to 0
+expect light "Par 1" size = 0.30
+tube drag "lookturn" to 1
+expect light "Par 1" rotation = 90
+tube dblclick "lookturn"
+expect light "Par 1" rotation = 0
+# which way it faces: audience and band take each other's place
+tube click "lookfaceaud"
+expect light "Par 1" faces = audience
+expect tube on "lookfaceaud" = yes
+tube click "lookfaceband"
+expect light "Par 1" faces = band
+expect tube on "lookfaceaud" = no
+tube click "lookfaceband"
+expect light "Par 1" faces = no
+tube click "lookstand"
+expect light "Par 1" stand = yes
+tube click "lookstand"
+expect light "Par 1" stand = no
+tube click "lookbehind"
+expect light "Par 1" behind = yes
+expect tube on "lookbehind" = yes
+tube click "lookbehind"
+expect light "Par 1" behind = no
+
+# a pair: Mirror (on to start) gives the one right of the middle the opposite angle
+tube drag "looklight3" by 0,0 shift
+expect tube on "looklight0" = yes
+expect tube on "looklight3" = yes
+expect tube on "lookmirror" = yes
+tube drag "lookaim" to 1
+expect light "Par 1" aim = 180
+expect light "Par 4" aim = -180
+tube click "lookdown"
+tube click "lookmirror"
+expect tube on "lookmirror" = no
+tube drag "lookaim" to 0
+expect light "Par 1" aim = -180
+expect light "Par 4" aim = -180
+tube click "lookdown"
+expect light "Par 4" aim = 0
+tube shot look-pair
+
+# Arrange the pair: in a line, an arc, two rows, on the floor
+tube click "lookarrange"
+expect tube menu contains Line up
+expect tube menu contains Put on the floor
+tube click "menu:Line up"
+expect light "Par 1" xy = 0.08 0.15
+expect light "Par 4" xy = 0.92 0.15
+tube click "lookarrange"
+tube click "menu:Arc"
+expect light "Par 1" xy = 0.08 0.24
+expect light "Par 1" aim = 25
+expect light "Par 4" aim = -25
+tube click "lookarrange"
+tube click "menu:Two rows"
+expect light "Par 1" xy = 0.50 0.12
+expect light "Par 4" xy = 0.50 0.38
+tube click "lookarrange"
+tube click "menu:Put on the floor"
+expect light "Par 1" xy = 0.08 0.86
+expect light "Par 4" aim = 180
+# nothing picked (a click on the empty stage): all of them
+tube click "lookmap"
+expect tube on "looklight0" = no
+expect tube text contains Pick a light on the stage
+tube click "lookarrange"
+tube click "menu:Line up"
+expect light "Par 1" xy = 0.08 0.15
+expect light "Hazer" xy = 0.92 0.15
+
+# Move: the lights dragged on the stage (and locked again)
+expect stage view contains move no
+tube drag "looklight0" by 40,30
+expect light "Par 1" xy = 0.08 0.15
+tube click "lookmove"
+expect stage view contains move yes
+expect tube on "lookmove" = yes
+tube drag "looklight0" by 40,30
+expect light "Par 1" xy != 0.08 0.15
+tube click "lookmove"
+expect stage view contains move no
+
+# how the stage view draws
+tube drag "lookglow" to 0
+expect stage view contains glow 0.00,
+tube dblclick "lookglow"
+expect stage view contains glow 0.80,
+tube drag "lookbeamlen" to 1
+expect stage view contains beam length 1.20
+tube drag "lookbeamw" to 0
+expect stage view contains beam width 0.05
+tube drag "looklsize" to 1
+expect stage view contains size 2.50
+tube drag "lookhaze" to 1
+expect stage view contains haze 1.00
+tube click "looknames"
+expect stage view contains names no
+tube click "lookaddr"
+expect stage view contains addresses yes
+tube click "lookbeams"
+expect stage view contains beams no
+tube click "looktrussshow"
+expect stage view contains truss no
+tube click "looktrussshow"
+expect stage view contains truss yes
+# its colors: typed, or hue, saturation and brightness
+tube click "lookbg"
+expect tube sheet = Background color
+tube click "vcolhex"
+tube type "FF0000"
+tube key "return"
+expect stage view contains background #FF0000
+tube drag "vcolbright" to 0
+expect stage view contains background #000000
+tube shot look-colour
+tube click "vcoldone"
+expect tube sheet = none
+tube click "lookfloor"
+expect tube sheet = Floor color
+tube click "vcolhex"
+tube type "00ff00"
+tube key "return"
+expect stage view contains floor #00FF00
+tube key "escape"
+expect tube sheet = none
+tube click "looktruss"
+expect tube sheet = Truss color
+tube drag "vcolsat" to 0
+expect stage view contains truss color #
+expect stage view lacks truss color #6E4F1C
+tube click "vcoldone"
+
+# the drum kit: off (its sliders go), left-handed, where and how big
+tube click "lookdrums"
+expect stage view contains drums no
+expect tube has "lookdrumx" = no
+tube click "lookdrums"
+expect stage view contains drums yes
+tube click "lookleft"
+expect stage view contains left-handed yes
+tube drag "lookdrumx" to 0
+expect stage view contains drum place 0.00
+tube drag "lookdrumsize" to 1
+expect stage view contains drum size 2.50
+tube dblclick "lookdrumsize"
+expect stage view contains drum size 1.00
+# the band's logo: added (a picture, through the file dialog), then taken off; something that isn't a picture says so
+tube shot logo
+files $TMP/logo.png
+tube click "looklogo"
+expect stage view contains logo yes
+expect tube has "looklogooff" = yes
+expect tube text "looklogo" contains Change
+tube click "looklogooff"
+expect stage view contains logo no
+files $TMP/log.txt
+tube click "looklogo"
+expect tube sheet = Couldn't read that image
+tube key "escape"
+expect stage view contains logo no
+
+# the smallest window: the light, the stage view and the drum kit share a pane
+window 1180x720
+tube click "looklight1"
+expect tube has "lookface0" = yes
+expect tube on "lookface0" = yes
+expect tube has "lookaim" = yes
+expect tube has "lookglow" = no
+tube click "lookface1"
+expect tube has "lookglow" = yes
+expect tube has "lookaim" = no
+tube shot look-small-view
+tube click "lookface2"
+expect tube has "lookdrums" = yes
+tube click "lookdrums"
+expect stage view contains drums no
+tube shot look-small-drums
+tube click "lookface0"
+tube drag "lookbeam" to 1
+expect light "Par 2" beam = 3.00
+tube shot look-small

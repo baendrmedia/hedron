@@ -1,0 +1,44 @@
+#pragma once
+
+#include "TubePages.h"
+
+/** The Lights page's Patch section (TubePatch.cpp) and its sheets (TubePatchSheets.cpp): what they share. */
+namespace sl::tube::patch
+{
+
+/** What the Patch section keeps for itself and its sheets: the lights that are picked, and the add form as it was
+    left (its type, how many, the address typed, the name). */
+struct Shared
+{
+    std::vector<int> sel;               // the picked lights, by their place in the show's list
+    int addType = -1;                   // the type to add (-1: the plain RGB par, when the show has it)
+    int addCount = 1;
+    int addAddress = 0;                 // 0: the next free one
+    juce::String addName;               // empty: named after the type
+    std::unique_ptr<juce::Component> chart;   // the chart reader while it is up (the old interface's, over the window)
+};
+
+/** Add lights: find the type (the show's, the library, a photo of its DMX chart, or by its channel count), how many,
+    from which address, their name. */
+void openAdd (Frontend&, Shared&);
+/** The Open Fixture Library: search, pick a light and its mode; Use takes it to the type sheet as a new type. */
+void openLibrary (Frontend&, Shared&);
+/** A fixture type's channels in DMX order, its name and shape: changed, saved as a new one, or deleted. fresh: a
+    type that isn't in the show yet (from the library, or a blank one); note: what to say first. */
+void openType (Frontend&, Shared&, int typeIndex, const FixtureType* fresh = nullptr, const juce::String& note = {});
+/** A new rig (empty, or a copy of the one in use), or the one in use renamed. */
+void openRigName (Frontend&, Shared&, bool rename);
+/** A photo of the light's DMX chart: the file chooser, then the old interface's chart reader over the window. */
+void openChart (Frontend&, Shared&);
+/** Replaces the show with the demo rig (asked first when there are lights). */
+void loadDemo (Frontend&, Shared&);
+
+/** The show's types in the order to offer them: the cheap LED pars' usual modes, the other built-in lights, the
+    set's own; -1 between the groups. */
+std::vector<int> typeOrder (const Show&);
+/** "1 Dimmer, 2 Red, 3 Green, 4 Blue. Set the light to its 4-channel mode (4CH, the manual says how)." */
+juce::String channelsText (const Show&, int typeIndex);
+/** The light's name for a type: a par is a "Par", anything else is named after its type. */
+juce::String nameFor (const FixtureType&);
+
+}

@@ -46,6 +46,8 @@ void fillOutputPicker (juce::ComboBox&, const OutputNames&, int numChannels, con
 /** What the picker says after the user changed it; nothing when they left it as it was. */
 std::optional<std::vector<TrackOutput>> pickedOutputs (const juce::ComboBox&, const OutputNames&, int numChannels);
 
+/** Which of Setup's five steps have nothing open any more (the tube's Setup marks them too). */
+std::array<bool, 5> setupStepsDone (AppSession&);
 /** step < 0: the first step that still has something open. */
 std::unique_ptr<Sheet> makeSetupSheet (AppSession&, int step);
 /** A new song from audio files (request.toSong < 0) or more files for a song: what each file is, and for a new song
@@ -66,6 +68,8 @@ void showPlaceMenu (AppSession&, juce::Component& target, std::function<void (co
 std::unique_ptr<Sheet> makeGigSheet (AppSession&, bool beforePlay);
 std::unique_ptr<Sheet> makeLayoutSheet (AppSession&);
 std::unique_ptr<Sheet> makePadSheet (AppSession&, int pad);
+/** The drums played live from a trigger module: which note plays which, its sound, where it goes (DrumSheet.cpp). */
+std::unique_ptr<Sheet> makeDrumSheet (AppSession&);
 std::unique_ptr<Sheet> makeMidiSheet (AppSession&, int track, int song);
 std::unique_ptr<Sheet> makeTextSheet (const juce::String& title, const juce::String& text);
 /** REC's setup for the place in use (page "record": the inputs with meters, tick and name, Check levels, the folder,

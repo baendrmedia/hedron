@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LiveDrums.h"
 #include "AppAudio.h"
 #include "RppImport.h"
 #include "Mixer.h"
@@ -32,6 +33,8 @@ public:
     /** The place's mixer (an X32 or XR18 on the network: the Mixer tab, Stage mode's MIXES). Hedron talks to the
         mixer the place in use remembers; nothing of it is in the set. */
     MixerLink mixer;
+    /** The drums played live (a trigger module), for whatever screen shows them. */
+    LiveDrums drums { *this };
 
     const ShowSet& set() const { return doc.get(); }
     void edit (const juce::String& what, const std::function<void (ShowSet&)>& fn) { doc.edit (what, fn); }
@@ -74,6 +77,9 @@ public:
     OutputNames outputNames() { return settings.outputNames (engine.deviceName()); }
     /** The mixer the place in use remembers (!isSet(): none). */
     PlaceMixer placeMixer() { return layout().mixer; }
+    /** The live drums at the place in use: the trigger module's MIDI input (empty: any), and where a drum goes. */
+    void setPlaceDrumInput (const juce::String&);
+    void setPlaceDrumOutputs (const juce::String& drum, const std::vector<TrackOutput>&);
     /** The place in use remembers this mixer from now on (a place that wasn't picked yet is picked), and Hedron talks
         to it. An empty one: the place forgets its mixer. */
     void setPlaceMixer (const PlaceMixer&);

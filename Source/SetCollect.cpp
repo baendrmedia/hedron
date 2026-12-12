@@ -121,6 +121,7 @@ CollectPlan planCollect (const ShowSet& set, const juce::File& setFile, bool onD
     for (const auto& t : set.tracks)
         for (const auto& c : t.clips) addPath (c.file);   // every track's, muted ones and muted clips too
     for (const auto& p : set.samplePads) addPath (p.file);
+    for (const auto& d : set.drums) addPath (d.file);
     for (const auto& song : set.shelf)                    // the songs on the shelf (their paths are the set's)
         for (const auto& t : song.tracks)
             for (const auto& c : t.clips) addPath (c.file);
@@ -140,6 +141,7 @@ void relinkCollected (ShowSet& set, const CollectPlan& plan)
     for (auto& t : set.tracks)
         for (auto& c : t.clips) fix (c.file);
     for (auto& p : set.samplePads) fix (p.file);
+    for (auto& d : set.drums) fix (d.file);
     for (auto& song : set.shelf)
     {
         for (auto& t : song.tracks)

@@ -1,0 +1,84 @@
+# The tube (the new interface): its frame. The pages' own scripts are tube-*.txt.
+demo
+click "Close setup"
+wait 500
+tube on
+expect tube shown = yes
+expect tube tab = Set
+expect tube text contains HEDRON
+expect tube text contains Blutmond
+
+# the pages: their keys along the bottom, the F keys, Cmd + number
+tube click "tab1"
+expect tube tab = Show
+tube key "F5"
+expect tube tab = Mixer
+tube key "F7"
+expect tube tab = Settings
+tube key "cmd + 1"
+expect tube tab = Set
+expect tube on "tab0" = yes
+expect tube on "tab1" = no
+
+# the transport: the songs, play and stop
+expect song = 1
+tube click "songnext"
+expect song = 2
+tube click "songprev"
+expect song = 1
+tube click "song2"
+expect song = 3
+expect tube on "song2" = yes
+# (the set has problems, a device that isn't there: the first play shows the gig check, a sheet on the tube)
+tube click "play"
+expect tube shown = yes
+expect tube sheet = Gig check
+expect playing = no
+tube click "gigplay"
+expect tube sheet = none
+expect playing = yes
+tube click "play"
+expect playing = no
+tube key "spacebar"
+expect playing = yes
+tube key "spacebar"
+expect playing = no
+tube key "page down"
+expect song = 4
+tube click "song0"
+expect song = 1
+
+# the lights: their level is a bar to drag, Blackout next to it
+tube drag "master" to 0.5
+expect tube text "master" lacks 100%
+tube dblclick "master"
+expect tube text "master" contains 100%
+tube click "blackout"
+expect tube on "blackout" = yes
+expect tube text "master" contains dark
+tube click "blackout"
+expect tube on "blackout" = no
+
+# the menu bar's Set menu: Setup, the gig check and the foot switch are sheets on the tube
+appmenu Set > Setup...
+expect tube shown = yes
+expect tube sheet contains Setup
+tube click "sheetclose"
+expect tube sheet = none
+appmenu Set > Gig check...
+expect tube sheet = Gig check
+tube key "escape"
+expect tube sheet = none
+appmenu Set > Foot switch...
+expect tube sheet = Foot switch
+tube key "escape"
+expect tube sheet = none
+
+# a tip for what the pointer is over, in the bottom line
+expect tube tip "play" contains Play
+expect tube tip "blackout" contains light
+
+# off again: the old interface as it was
+tube off
+expect tube shown = no
+expect tab = F1 SET

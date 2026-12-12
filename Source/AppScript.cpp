@@ -9,6 +9,8 @@
 #include "PluginEditor.h"
 #include "Stage3D.h"
 #include "KeyText.h"
+#include "TubeView.h"
+#include "TubePages.h"
 
 #include <set>
 #if JUCE_MAC
@@ -374,6 +376,12 @@ struct AppScript::Run final : private juce::Timer
     {
         if (Comp::getCurrentlyFocusedComponent() != nullptr || Comp::getCurrentlyModalComponent() != nullptr) return;
         if (auto* peer = host.shell.getPeer()) peer->handleFocusGain();
+    }
+
+    sl::tube::TubeView* tubeView()
+    {
+        for (auto* c : host.shell.getChildren()) if (auto* t = dynamic_cast<sl::tube::TubeView*> (c)) return t;
+        return nullptr;
     }
 
     /** A key goes to the window of whatever has the keyboard, the way the system sends it. */
@@ -883,7 +891,7 @@ struct AppScript::Run final : private juce::Timer
                 if (what == "play" && fakes[k]->source != nullptr)
                 {
                     const int number = w[4].getIntValue();
-                    if (w[3] == "note") fakes[k]->source->sendMessageNow (w[5] == "off" ? juce::MidiMessage::noteOff (1, number) : juce::MidiMessage::noteOn (1, number, (juce::uint8) 100));
+                    if (w[3] == "note") fakes[k]->source->sendMessageNow (w[5] == "off" ? juce::MidiMessage::noteOff (1, number) : juce::MidiMessage::noteOn (1, number, (juce::uint8) (w[5] == "vel" ? juce::jlimit (1, 127, w[6].getIntValue()) : 100)));
                     else if (w[3] == "program") fakes[k]->source->sendMessageNow (juce::MidiMessage::programChange (1, number));
                     else fakes[k]->source->sendMessageNow (juce::MidiMessage::controllerEvent (1, number, w[5].getIntValue()));
                     return {};
@@ -906,6 +914,119 @@ struct AppScript::Run final : private juce::Timer
             juce::StringArray has;
             for (const auto& item : items) has.add (item.text);
             return "the menu has no \"" + text + "\", only: " + has.joinIntoString (" | ");
+        }
+        if (verb == "tube")
+        {
+            const auto what = w[1];
+            if (what == "on" || what == "off") { if (host.setTube) host.setTube (what == "on"); return {}; }
+            auto* tube = tubeView();
+            if (tube == nullptr) return "the tube is off";
+            if (! tube->isShowing()) return "the tube is not what the window shows now (" + (host.sheetTitle ? host.sheetTitle() : juce::String()) + ")";
+            if (what == "tab")
+            {
+                for (int t = 0; t < sl::tube::Frontend::numTabs; ++t)
+                    if (juce::String (sl::tube::Frontend::tabName (t)).equalsIgnoreCase (w[2])) { tube->frontend().setTab (t); tube->refresh(); return {}; }
+                return "no such page";
+            }
+            if (what == "click") return tube->scriptClick (w[2], 0);
+            if (what == "dblclick") return tube->scriptClick (w[2], 1);
+            if (what == "rclick") return tube->scriptClick (w[2], 2);
+            if (what == "press") return tube->scriptClick (w[2], 3);
+            if (what == "release") { tube->scriptRelease(); return {}; }
+            if (what == "drag")
+            {
+                // tube drag "<control>" [from <x>] to <x>[,<y>] | by <dx>,<dy> [shift]
+                int k = 3; float from = -1.0f;
+                if (w[k] == "from") { from = w[k + 1].getFloatValue(); k += 2; }
+                const auto xy = juce::StringArray::fromTokens (w[k + 1], ",", {});
+                if ((w[k] != "to" && w[k] != "by") || xy.isEmpty()) return "tube drag \"<control>\" to <x>[,<y>] | by <dx>,<dy>";
+                return tube->scriptDrag (w[2], w[k] == "by", xy[0].getFloatValue(), xy.size() > 1 ? xy[1].getFloatValue() : (w[k] == "by" ? 0.0f : -1.0f), w.contains ("shift"), from);
+            }
+            if (what == "lane")
+            {
+                // tube lane click|dblclick|rclick "<lane>" <place> [alt] [shift] / tube lane drag "<lane>" <place> to <place> [alt] [shift]
+                // (the Timeline page; a place: seconds, or "bar <bar>[.<beat>]")
+                int k = 4;
+                auto place = [&] (int& x, int& y)
+                {
+                    double seconds = -1.0; int bar = 0, beat = 1;
+                    if (w[k] == "bar") { bar = w[k + 1].upToFirstOccurrenceOf (".", false, false).getIntValue(); beat = juce::jmax (1, w[k + 1].fromFirstOccurrenceOf (".", false, false).getIntValue()); k += 2; }
+                    else seconds = w[k++].getDoubleValue();
+                    // a place out of sight: the page scrolls there, and the next frame has it
+                    if (! sl::tube::timelineScriptPoint (w[3], seconds, bar, beat, x, y)) return false;
+                    tube->refresh();
+                    return sl::tube::timelineScriptPoint (w[3], seconds, bar, beat, x, y);
+                };
+                // (a drag with "right" or "middle" in it is made with that button)
+                const bool other = w.contains ("right") || w.contains ("middle");
+                int mod = w.contains ("right") ? juce::ModifierKeys::rightButtonModifier : w.contains ("middle") ? juce::ModifierKeys::middleButtonModifier : juce::ModifierKeys::leftButtonModifier;
+                if (w.contains ("alt")) mod |= juce::ModifierKeys::altModifier;
+                if (w.contains ("shift")) mod |= juce::ModifierKeys::shiftModifier;
+                const juce::ModifierKeys mods (mod);
+                auto& ui = tube->ui();
+                int x0 = 0, y0 = 0;
+                if (! place (x0, y0)) return "no such place on the timeline";
+                ui.mouse.x = x0; ui.mouse.y = y0; ui.mouse.on = true;
+                tube->refresh();
+                if (w[2] == "hover") {}
+                else if (w[2] == "click") { ui.pressed (mods); ui.released(); }
+                else if (w[2] == "dblclick") { ui.pressed (mods); ui.released(); tube->refresh(); ui.doubleClicked(); }
+                else if (w[2] == "rclick")
+                {
+                    // as the window does it: a region that takes every button first, else the context menu
+                    if (ui.otherPressed (juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier | (mod & ~juce::ModifierKeys::allMouseButtonModifiers)))) ui.released();
+                    else ui.contextPressed();
+                }
+                else if (w[2] == "drag")
+                {
+                    if (w[k] != "to") return "tube lane drag \"<lane>\" <place> to <place>";
+                    ++k;
+                    int x1 = 0, y1 = 0;
+                    if (! place (x1, y1)) return "no such place on the timeline";
+                    // (the view may have gone along to show the second place: the first is found again)
+                    k = 4;
+                    if (! place (x0, y0)) return "no such place on the timeline";
+                    ui.mouse.x = x0; ui.mouse.y = y0;
+                    tube->refresh();
+                    if (! other) ui.pressed (mods);
+                    else if (! ui.otherPressed (mods)) return "nothing there takes that button";
+                    for (int i = 1; i <= 4; ++i)
+                    {
+                        ui.mouse.x = x0 + (x1 - x0) * i / 4; ui.mouse.y = y0 + (y1 - y0) * i / 4;
+                        ui.moved (mods); tube->refresh();
+                    }
+                    ui.released();
+                }
+                else return "tube lane click|dblclick|rclick|drag|hover";
+                tube->refresh();
+                return {};
+            }
+            if (what == "wheel") return tube->scriptWheel (w[2], w[3].getIntValue(), w.contains ("shift"),
+                                                           (w.contains ("ctrl") ? juce::ModifierKeys::commandModifier : 0) | (w.contains ("alt") ? juce::ModifierKeys::altModifier : 0));
+            if (what == "drop")
+            {
+                // tube drop <file> [; <file>...] on "<control>": files dragged onto the window, let go there
+                const auto paths = line.fromFirstOccurrenceOf (" drop ", false, false).upToLastOccurrenceOf (" on ", false, false);
+                juce::StringArray files;
+                for (const auto& path : juce::StringArray::fromTokens (paths, ";", {})) if (path.trim().isNotEmpty()) files.add (path.trim());
+                return tube->scriptDrop (files, line.fromLastOccurrenceOf (" on ", false, false).trim().unquoted());
+            }
+            if (what == "type") { tube->scriptType (after (line, "type").unquoted()); return {}; }
+            if (what == "key")
+            {
+                const auto key = juce::KeyPress::createFromDescription (rest (w, 2));
+                if (! key.isValid()) return "not a key";
+                return tube->scriptKey (key) ? juce::String() : "nothing on the tube took the key";
+            }
+            if (what == "shot")
+            {
+                const auto f = logFile.getSiblingFile (rest (w, 2) + ".png");
+                f.deleteFile();
+                tube->refresh();
+                if (auto out = f.createOutputStream()) juce::PNGImageFormat().writeImageToStream (tube->picture(), *out);
+                return {};
+            }
+            return "not a tube step";
         }
         if (verb == "key" || verb == "keydown" || verb == "keyup")
         {
@@ -930,6 +1051,37 @@ struct AppScript::Run final : private juce::Timer
         const auto all = q.joinIntoString (" ").toLowerCase();
         const auto songs = songsOf (set);
         auto names = [] (const auto& list) { juce::StringArray n; for (const auto& x : list) n.add (x.name); return n.joinIntoString (", "); };
+
+        // the tube (the new interface)
+        if (what == "tube" && q.size() >= 2)
+        {
+            auto* tube = tubeView();
+            if (q[1] == "shown") return yesNo (tube != nullptr && tube->isShowing());
+            if (tube == nullptr) return "the tube is off";
+            tube->refresh();
+            auto& ui = tube->ui();
+            if (q[1] == "tab") return sl::tube::Frontend::tabName (tube->frontend().tab);
+            if (q[1] == "text") return tube->scriptText (q.size() > 2 ? q[2] : juce::String());
+            if (q[1] == "sheet") { const auto t = tube->frontend().sheetTitle(); return t.isEmpty() ? juce::String ("none") : t; }
+            if (q[1] == "typing") return yesNo (ui.typing());
+            if (q[1] == "timeline") { juce::StringArray rest (q); rest.removeRange (0, 2); return sl::tube::timelineScriptQuery (rest); }
+            if (q[1] == "menu")
+            {
+                juce::StringArray items;
+                for (const auto& r : ui.regions()) if (juce::String (r.id).startsWith ("menu:")) items.add (juce::String (r.id).substring (5));
+                return items.isEmpty() ? juce::String ("none") : items.joinIntoString (" | ");
+            }
+            if (q.size() >= 3)
+            {
+                const auto* r = ui.regionAt (q[2]);
+                if (q[1] == "has") return yesNo (r != nullptr);
+                if (r == nullptr) return "(no \"" + q[2] + "\")";
+                if (q[1] == "on") return yesNo (r->on);
+                if (q[1] == "value") return r->value < 0.0f ? juce::String ("none") : juce::String (juce::roundToInt (r->value * 100.0f));
+                if (q[1] == "tip") return r->tip;
+            }
+            return "?";
+        }
 
         // the set
         if (all == "songs") return names (songs);
@@ -1080,12 +1232,63 @@ struct AppScript::Run final : private juce::Timer
             if (q[2] == "hold") return yesNo (p.hold);
             if (q[2] == "sounding") return yesNo (s.player.sampleSounding (n));
         }
+        // (more of the metronome and the cues: metronome count-in | volume, cues names | count-in | volume)
+        if (what == "metronome" && q[1] == "count-in") return yesNo (set.metronome.countInOnly);
+        if ((what == "metronome" || what == "cues") && q[1] == "volume") return gainText (what == "cues" ? set.cues.volume : set.metronome.volume);
+        if (what == "cues" && q[1] == "names") return yesNo (set.cues.songNames);
+        if (what == "cues" && q[1] == "count-in" && q.size() > 2) return set.cues.countBeeps ? "beeps" : "voice";   // cues count-in sound
+        if (what == "cues" && q[1] == "count-in") return yesNo (set.cues.countIn);
+        // the drums played live: drums (their names), drum input (the place's module), drum <n> name | note | channel | file |
+        // sound | dynamics | softest | muted | goes | hits (played so far) | velocity (the last one's)
+        if (all == "drums") return names (set.drums);
+        if (all == "drum input") return s.layout().drumInput;
+        // drum plugin: its name | status (none, loading, playing, again, failed, gave up) | problem | starts | state (kept in the
+        // set: yes / no); drum backups: the hits Hedron's own sounds played because it wasn't there
+        if (all == "drum plugin") return set.drumPlugin.name;
+        if (what == "drum" && q[1] == "plugin")
+        {
+            auto& p = s.engine.drumPlugin();
+            if (q[2] == "status") { static const char* const words[] { "none", "loading", "playing", "busy", "again", "failed", "gave up" }; return words[(int) p.status()]; }
+            if (q[2] == "problem") return p.problem();
+            if (q[2] == "starts") return juce::String (p.starts());
+            if (q[2] == "pairs") return juce::String (p.pairs());
+            if (q[2] == "state") return yesNo (set.drumPlugin.state.isNotEmpty());
+        }
+        if (all == "drum backups") return juce::String (s.engine.drums().backupHits());
+        // the loudest the drums were since "drum loudness reset" was asked (that says "ok")
+        if (all == "drum loudness") return juce::String (s.engine.drums().loudestSoFar(), 3);
+        if (all == "drum loudness reset") { s.engine.drums().startLoudest(); return "ok"; }
+        if (what == "drum")
+        {
+            const int n = q[1].getIntValue() - 1;
+            if (! juce::isPositiveAndBelow (n, (int) set.drums.size())) return "(no such drum)";
+            const auto& d = set.drums[(size_t) n];
+            if (q[2] == "name") return d.name;
+            if (q[2] == "note") return juce::String (d.note);
+            if (q[2] == "channel") return juce::String (d.channel);
+            if (q[2] == "file") return d.file;
+            if (q[2] == "sound") return builtInDrumName (d.sound);
+            if (q[2] == "dynamics") return juce::String (d.dynamics, 2);
+            if (q[2] == "softest") return juce::String (d.softest);
+            if (q[2] == "muted") return yesNo (d.muted);
+            if (q[2] == "goes") return routeLabel (s.outputNames(), s.engine.numOutputs(), drumOutputs (s.layout(), d));
+            if (q[2] == "plugin") return q[3] == "note" ? juce::String (d.pluginNote) : yesNo (d.usePlugin);
+            if (q[2] == "hits") return juce::String (s.engine.drums().hitsPlayed (n));
+            if (q[2] == "velocity") return juce::String (s.engine.drums().lastVelocity (n));
+        }
         if (what == "metronome")
         {
             const auto& m = set.metronome;
             return q[1] == "on" ? yesNo (m.on) : q[1] == "sound" ? juce::String (m.sound) : q[1] == "accent" ? yesNo (m.accent) : juce::String (m.subdivision);
         }
         if (what == "cues") return q[1] == "on" ? yesNo (set.cues.on) : q[1] == "folder" ? set.cues.folder : yesNo (set.cues.partNames);
+        // the shelf: its songs' names ("none")
+        if (all == "shelf")
+        {
+            juce::StringArray n;
+            for (const auto& sh : set.shelf) { const auto ss = songsOf (sh); n.add (ss.empty() ? juce::String ("(no name)") : ss[0].name); }
+            return n.isEmpty() ? juce::String ("none") : n.joinIntoString (", ");
+        }
 
         // the transport and the light show
         if (all == "playing") return yesNo (s.isPlaying());
@@ -1126,6 +1329,72 @@ struct AppScript::Run final : private juce::Timer
         }
         if (all == "dark before the first song") return yesNo (s.darkBeforeFirstSong());
         if (all == "light names") return s.processor.readShow ([&] (const Show& sh) { return names (sh.fixtures); });   // (the show's lights; "lights" is their output)
+        // Calibrate and the stage view's drawing (the Lights page's Look and Calibrate sections): a light's calibration
+        // ("light "Head L" calibration" = "red 100, green 100, ... dimmer 100, pan range 540, tilt range 270, pan center 128,
+        // tilt center 128, invert pan no, invert tilt no, pan limits 0-255, tilt limits 0-255, pan offset 0, tilt offset 0"),
+        // whether it's drawn behind the drum kit ("light "Par 1" behind" = yes, no), the light and stage view timing (ms),
+        // the calibration test (off, white, red, green, blue, position), and how the stage view draws ("stage view" =
+        // "glow 0.80, beam length 0.65, ..., logo no, background #0A0704, floor #1A1007, truss #6E4F1C")
+        if (what == "light" && q.size() == 3 && (q[2] == "calibration" || q[2] == "behind"))
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures)
+                {
+                    if (f.name != q[1]) continue;
+                    if (q[2] == "behind") return yesNo (f.behindDrums);
+                    const auto& c = f.cal;
+                    auto pc = [] (float v) { return juce::String (juce::roundToInt (v * 100.0f)); };
+                    return "red " + pc (c.gainR) + ", green " + pc (c.gainG) + ", blue " + pc (c.gainB) + ", white " + pc (c.gainW) + ", amber " + pc (c.gainA)
+                         + ", uv " + pc (c.gainUV) + ", dimmer " + pc (c.dimmerMax) + ", pan range " + juce::String (juce::roundToInt (c.panRange))
+                         + ", tilt range " + juce::String (juce::roundToInt (c.tiltRange)) + ", pan center " + juce::String (c.panCentre)
+                         + ", tilt center " + juce::String (c.tiltCentre) + ", invert pan " + yesNo (c.panInvert) + ", invert tilt " + yesNo (c.tiltInvert)
+                         + ", pan limits " + juce::String (c.panMin) + "-" + juce::String (c.panMax) + ", tilt limits " + juce::String (c.tiltMin) + "-" + juce::String (c.tiltMax)
+                         + ", pan offset " + juce::String (c.panOffset) + ", tilt offset " + juce::String (c.tiltOffset);
+                }
+                return juce::String ("no such light");
+            });
+        if (all == "light timing") return juce::String (juce::roundToInt (s.processor.getLightDelay()));
+        if (all == "stage timing") return juce::String (juce::roundToInt (s.processor.getStageDelay()));
+        if (all == "test mode")
+        {
+            using TM = HedronProcessor::TestMode;
+            const auto m = s.processor.getTestMode();
+            return juce::String (m == TM::White ? "white" : m == TM::Red ? "red" : m == TM::Green ? "green" : m == TM::Blue ? "blue" : m == TM::Position ? "position" : "off");
+        }
+        if (all == "stage view")
+            return s.processor.readShow ([] (const Show& sh)
+            {
+                const auto& v = sh.visual;
+                auto two = [] (float f) { return juce::String (f, 2); };
+                auto hex = [] (juce::Colour c) { return "#" + c.toDisplayString (false).toUpperCase(); };
+                return "glow " + two (v.glow) + ", beam length " + two (v.beamLength) + ", beam width " + two (v.beamWidth) + ", size " + two (v.fixtureSize)
+                     + ", haze " + two (v.hazeBoost) + ", names " + yesNo (v.showLabels) + ", addresses " + yesNo (v.showAddress) + ", beams " + yesNo (v.showBeams)
+                     + ", truss " + yesNo (v.showTruss) + ", move " + yesNo (v.editLayout) + ", drums " + yesNo (v.showDrums) + ", left-handed " + yesNo (v.drumLeftHanded)
+                     + ", drum place " + two (v.drumX) + ", drum size " + two (v.drumSize) + ", logo " + yesNo (v.kickLogo.isNotEmpty())
+                     + ", background " + hex (v.background) + ", floor " + hex (v.floor) + ", truss color " + hex (v.truss);
+            });
+        // a light's patch: "light "Par 1" type" (its type's name), address ("2/9" on universe 2), place ("0.10 0.15":
+        // x and y), aim, rotation (degrees), size, beam (two decimals), role (its own setting: auto, front ...), faces
+        // (audience, band, no), stand, house (yes, no)
+        if (what == "light" && q.size() == 3 && juce::StringArray { "type", "address", "xy", "aim", "rotation", "size", "beam", "role", "faces", "stand", "house" }.contains (q[2]))
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures)
+                {
+                    if (f.name != q[1]) continue;
+                    if (q[2] == "type") { const auto* t = sh.typeOf (f); return t != nullptr ? t->name : juce::String ("-"); }
+                    if (q[2] == "address") return f.addressText();
+                    if (q[2] == "xy") return juce::String (f.x, 2) + " " + juce::String (f.y, 2);   // ("place" is the 3D view's words, below)
+                    if (q[2] == "aim") return juce::String (juce::roundToInt (f.aim));
+                    if (q[2] == "rotation") return juce::String (juce::roundToInt (f.rotation));
+                    if (q[2] == "size") return juce::String (f.size, 2);
+                    if (q[2] == "beam") return juce::String (f.beamWidth, 2);
+                    if (q[2] == "role") return roleName (f.role);
+                    if (q[2] == "faces") return juce::String (f.faceAudience ? "audience" : f.faceBand ? "band" : "no");
+                    return yesNo (q[2] == "stand" ? f.onStand : f.houseLight);
+                }
+                return juce::String ("no such light");
+            });
         // a light's dimmer curve: "light "Par 1" curve" = linear | led | s-curve; what goes out to it (after the curve
         // and calibration): "light "Par 1" out" = 64 255 0 0
         // a moving head's movement range: "light "Head L" range" = off | tilt 0 to 90, pan -45 to 45, looks tilt 96-200 pan 40-216
@@ -1244,6 +1513,65 @@ struct AppScript::Run final : private juce::Timer
                 for (int f : sh.flashes[(size_t) n].fixtures)
                     if (juce::isPositiveAndBelow (f, (int) sh.fixtures.size())) out.add (sh.fixtures[(size_t) f].name);
                 return out.isEmpty() ? juce::String ("none") : out.joinIntoString (", ");
+            });
+        // "flash 3 setup": how a pad is set up: "look A5, latch, bump, in 0.5, out 1, takes position, to the downbeat, name Hit"
+        // (only what it has: an empty pad is "empty")
+        if (what == "flash" && q.size() == 3 && q[2] == "setup")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                const int n = q[1].getIntValue() - 1;
+                if (! juce::isPositiveAndBelow (n, (int) sh.flashes.size())) return juce::String ("no such pad");
+                const auto& f = sh.flashes[(size_t) n];
+                if (f.isEmpty()) return juce::String ("empty");
+                juce::StringArray out { "look " + presetLabel (f.preset) };
+                if (f.latch) out.add ("latch");
+                if (f.bump) out.add ("bump");
+                if (f.attackBeats > 0.0f) out.add ("in " + juce::String (f.attackBeats));
+                if (f.releaseBeats > 0.0f) out.add ("out " + juce::String (f.releaseBeats));
+                if (f.part != FlashPart::All) out.add ("takes " + flashPartName (f.part));
+                if (f.toDownbeat) out.add ("to the downbeat");
+                if (f.name.isNotEmpty()) out.add ("name " + f.name);
+                return out.joinIntoString (", ");
+            });
+        // the look that's on: "look" = A5 Red; a look of the library: look "A5" name | fade ("500 ms", "1 bar", "cut")
+        // | empty; look "<light>" <channel>: that channel of the look that's on for one light ("255 sine 1 200 0.25":
+        // value, effect, its rate in beats, high, phase)
+        // "light "Par 1" place": where a light stands on the stage view, "0.25 0.15" (x, y: 0..1)
+        if (what == "light" && q.size() == 3 && q[2] == "place")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (const auto& f : sh.fixtures) if (f.name == q[1]) return juce::String (f.x, 2) + " " + juce::String (f.y, 2);
+                return juce::String ("no such light");
+            });
+        if (all == "look")
+        {
+            const int a = s.processor.getEngine().getActivePreset();
+            return presetLabel (a) + " " + s.processor.readShow ([a] (const Show& sh) { return sh.presets[(size_t) a].name; });
+        }
+        if (what == "look" && q.size() == 3)
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                for (int i = 0; i < kAllPresets; ++i)
+                    if (presetLabel (i) == q[1])
+                    {
+                        const auto& p = sh.presets[(size_t) i];
+                        if (q[2] == "name") return p.name;
+                        if (q[2] == "fade") return p.fadeBeats <= 0.0f && p.fadeMs <= 0.0f ? juce::String ("cut") : fadeDescription (p.fadeMs, p.fadeBeats);
+                        if (q[2] == "empty") return yesNo (p.isEmpty());
+                    }
+                bool ok = false;
+                const auto kind = kindFromName (q[2], &ok);
+                const int a = s.processor.getEngine().getActivePreset();
+                for (const auto& f : sh.fixtures)
+                    if (f.name == q[1] && ok)
+                        if (const auto* t = sh.typeOf (f); t != nullptr && t->indexOfKind (kind) >= 0)
+                        {
+                            const int ch = f.firstChannel() + t->indexOfKind (kind);
+                            const auto& fx = sh.presets[(size_t) a].fx[(size_t) ch];
+                            return juce::String (sh.presets[(size_t) a].values[(size_t) ch]) + " " + allFxShapeNames()[(int) fx.shape].toLowerCase()
+                                   + " " + juce::String (fx.rate) + " " + juce::String ((int) fx.high) + " " + juce::String (fx.phase, 2);
+                        }
+                return juce::String ("(no such look or light)");
             });
         if (all == "master") { auto* p = s.processor.params.getParameter (HedronProcessor::paramMaster); return juce::String (p != nullptr ? juce::roundToInt (p->getValue() * 100.0f) : -1); }
         if (all == "lights tempo") return s.processor.isUsingHostTempo() ? "set" : "tapped";
@@ -1472,6 +1800,34 @@ struct AppScript::Run final : private juce::Timer
         if (all == "pad inputs") return s.engine.padInputs().joinIntoString (", ");
         if (all == "lights") return s.processor.readShow ([] (const Show& sh) { return juce::String ((int) sh.output.mode) + " " + sh.output.deviceName; });
         if (all == "lights status") return s.processor.getOutputStatus();
+        // the lights' MIDI settings (Lights > MIDI): lights midi channel | notes | first note | flash note | master cc |
+        // blackout cc | tempo | bpm | tap cc | program change | encode | first channel | universe 2 | dmx 1 | rate |
+        // art-net universe | sacn universe | table (the table's file name, "none") | table size (channels mapped)
+        if (all.startsWith ("lights midi "))
+            return s.processor.readShow ([k = all.fromFirstOccurrenceOf ("lights midi ", false, false)] (const Show& sh) -> juce::String
+            {
+                const auto& m = sh.midiIn; const auto& o = sh.output;
+                if (k == "channel") return juce::String (m.channel);
+                if (k == "notes") return m.notesSelectParts ? "parts" : "looks";
+                if (k == "first note") return juce::String (m.firstNote);
+                if (k == "flash note") return juce::String (m.flashFirstNote);
+                if (k == "master cc") return juce::String (m.masterCC);
+                if (k == "blackout cc") return juce::String (m.blackoutCC);
+                if (k == "tempo") return m.followHost ? "set" : "fixed";
+                if (k == "bpm") return juce::String (m.freeBpm, 1);
+                if (k == "tap cc") return juce::String (m.tapCC);
+                if (k == "program change") return yesNo (m.programChange);
+                if (k == "encode") return o.encode == MidiEncodeMode::NoteVelocity ? "notes" : o.encode == MidiEncodeMode::ControlChange ? "cc" : "table";
+                if (k == "first channel") return juce::String (o.baseChannel);
+                if (k == "universe 2") return juce::String (o.universe2Channel);
+                if (k == "dmx 1") return juce::String (o.noteOffset);
+                if (k == "rate") return juce::String (juce::roundToInt (o.rateHz));
+                if (k == "art-net universe") return juce::String (o.artNetUniverse);
+                if (k == "sacn universe") return juce::String (o.sacnUniverse);
+                if (k == "table") return o.boxSetupName.isEmpty() ? juce::String ("none") : o.boxSetupName;
+                if (k == "table size") { int n = 0; for (auto v : o.boxMap) if (v != 0) ++n; return juce::String (n); }
+                return "(no such setting)";
+            });
         if (all == "limiter") return yesNo (s.engine.limiterOn());
         // recording: rec (off | ready | recording), rec text ("REC 0:03"), stage rec, last take (its folder's name),
         // last take files (the files in it), last take info (take.txt on one line), inputs (open), volume (dB)
@@ -1613,6 +1969,7 @@ struct AppScript::Run final : private juce::Timer
             return lines.isEmpty() ? juce::String ("none") : lines.joinIntoString (" | ");
         }
         if (what == "file") return yesNo (juce::File (q.joinIntoString (" ", 1)).exists());
+        if (what == "filetext") return juce::File (q.joinIntoString (" ", 1)).loadFileAsString();   // a file's text ("expect filetext <path> contains ...")
         if (what == "button")
         {
             // a button on screen that says exactly this (not one that only mentions it, as "visible" finds)

@@ -58,6 +58,8 @@ AppEngine::AppEngine (AppPlayer& p, HedronProcessor& proc, AppHost& h, AppSettin
     controls = settings.controlMap();
     selfRef = this;
     for (auto& h : padHolds) h.store (false);
+    drumFormats.registerBasicFormats();
+    drumPlayer.setEngine (&drumHost);
     processor.setPlayHead (&playHead);
     startThread (juce::Thread::Priority::high);
 }
@@ -482,6 +484,8 @@ void AppEngine::audioDeviceAboutToStart (juce::AudioIODevice* device)
     toneLength = juce::roundToInt (0.7 * callbackRate);
     playHead.sampleRate = callbackRate;
     clock.reset();
+    drumPlayer.reset();
+    drumHost.prepare (callbackRate, size);
     player.prepare (callbackRate, juce::jmax (size, 64), outs);
     processor.setRateAndBufferSizeDetails (callbackRate, size);
     processor.prepareToPlay (callbackRate, size);
@@ -537,9 +541,15 @@ void AppEngine::audioDeviceIOCallbackWithContext (const float* const* in, int nu
     const BlockTurn turn (inBlock);
     blockStartMs = clock.next (juce::Time::getMillisecondCounterHiRes(), 1000.0 * numSamples / callbackRate);
 
+    // the drums played live: the drum plugin works on this block while the set is played
+    const double drumsUntil = juce::Time::getMillisecondCounterHiRes() + 0.7 * 1000.0 * numSamples / callbackRate;
+    drumPlayer.begin (numSamples, blockStartMs, callbackRate);
+
     // the set: audio to the outputs, the MIDI tracks to their devices, Hedron's own notes for the lights
     hedronMidi.clear();
     player.process (out, numOut, numSamples, hedronMidi, trackMidiFn);
+    // the drums played live: next to the set, so its volume and STOP don't touch them
+    drumPlayer.render (out, numOut, numSamples, callbackRate, drumsUntil);
     if (const float g = testGain.load(); g < 0.999f)
         for (int c = 0; c < numOut; ++c) if (out[c] != nullptr) juce::FloatVectorOperations::multiply (out[c], g, numSamples);
 
@@ -889,6 +899,82 @@ void AppEngine::setLightsDevice (const juce::String& name)
     openSlots();
 }
 
+void AppEngine::setDrums (const ShowSet& set, const OutputLayout& place)
+{
+    DrumPlayer::Kit kit;
+    kit.count = juce::jmin ((int) set.drums.size(), kMaxDrums);
+    kit.usesPlugin = set.drumPlugin.isSet();
+    kit.pluginGain = set.drumPlugin.gain;
+    for (int pair = 0; pair < kPluginPairs; ++pair)
+        for (const auto& o : pluginOutputs (place, pair))
+            if (auto& to = kit.pluginOuts[(size_t) pair]; to.numOuts < (int) to.outs.size()) to.outs[(size_t) to.numOuts++] = o;
+    std::map<juce::String, DrumFile> inUse;
+    for (int i = 0; i < kit.count; ++i)
+    {
+        const auto& t = set.drums[(size_t) i];
+        auto& d = kit.drums[(size_t) i];
+        d.gain = t.gain;
+        d.dynamics = t.dynamics;
+        d.muted = t.muted;
+        d.plugin = t.usePlugin && kit.usesPlugin;
+        d.pluginNote = t.pluginNote >= 0 ? t.pluginNote : juce::jmax (0, t.note);
+        if (t.file.isNotEmpty())
+        {
+            const auto f = set.resolve (t.file);
+            const auto path = f.getFullPathName();
+            const auto changed = f.getLastModificationTime();
+            auto known = drumFiles.find (path);
+            if (known == drumFiles.end() || known->second.changed != changed || known->second.sample == nullptr)
+                known = drumFiles.insert_or_assign (path, DrumFile { changed, readDrum (drumFormats, f) }).first;
+            inUse[path] = known->second;
+            d.sample = known->second.sample;
+        }
+        if (d.sample == nullptr) d.sample = builtInDrum (t.sound);   // (a file that's gone: the drum still sounds)
+        for (const auto& o : drumOutputs (place, t))
+            if (d.numOuts < (int) d.outs.size()) d.outs[(size_t) d.numOuts++] = o;
+    }
+    drumFiles = std::move (inUse);
+    drumPlayer.setKit (kit);
+    drumHost.use (set.drumPlugin);
+    const juce::ScopedLock sl (padLock);
+    drumMap.set (set.drums);
+    drumInput = place.drumInput;
+}
+
+void AppEngine::hitDrum (int drum, int velocity)
+{
+    const juce::ScopedLock sl (padLock);
+    drumPlayer.hit (drum, velocity, juce::Time::getMillisecondCounterHiRes());
+}
+
+double AppEngine::drumDelayMs() const
+{
+    const double sr = rate.load();
+    return sr > 0.0 ? 1000.0 * (block.load() + latencyOut.load() + drumHost.latency()) / sr : 0.0;
+}
+
+bool AppEngine::drumNote (const juce::String& from, const juce::MidiMessage& m, bool firesPad)
+{
+    // Is this note a live drum's (then nothing else gets it)? With no module named, any input plays the drums, but a
+    // sample pad's note and a foot switch's stay theirs.
+    const auto mine = drumMap.drumsOf (m.getChannel(), m.getNoteNumber());
+    if (mine == 0) return false;
+    if (drumInput.isEmpty())
+    {
+        if (firesPad && notePad[(size_t) m.getNoteNumber()].load() != 0) return false;
+        if (controlNow.isNotEmpty() && from == controlNow && controls.uses (m)) return false;
+    }
+    else if (from != drumInput && matchMidiDevice (inputNamesNow, drumInput) != inputNamesNow.indexOf (from)) return false;
+    if (m.isNoteOn())
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const auto sound = drumMap.hit (m.getChannel(), m.getNoteNumber(), m.getVelocity(), now);
+        for (int i = 0; i < kMaxDrums; ++i)
+            if ((sound & (1u << i)) != 0) drumPlayer.hit (i, m.getVelocity(), now);
+    }
+    return true;
+}
+
 bool AppEngine::sendNow (const juce::String& device, const std::vector<juce::MidiMessage>& messages)
 {
     const int slot = slotFor (device);
@@ -950,6 +1036,12 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
             }
         }
         const bool firesPad = m.isNoteOnOrOff() && padInputsNow.contains (from);
+        // a drum played live: it sounds at once, and the note does nothing else (no pad, no light)
+        if (m.isNoteOnOrOff() && ! learning && drumNote (from, m, firesPad))
+        {
+            if (m.isNoteOn()) { lastNoteFrom = from; lastVelocity.store (m.getVelocity()); lastNoteIn.store (note); }
+            return;
+        }
         if (controlNow.isNotEmpty() && from == controlNow)
         {
             controlSeen.store (juce::Time::getMillisecondCounterHiRes());
@@ -969,7 +1061,7 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
             // a bouncing switch: the second press within a moment is the same press (it would stop what it just started)
             if (isHit && hit.down && controlReader.bounced (hit.control, juce::Time::getMillisecondCounterHiRes())) return;
         }
-        if (m.isNoteOn()) { lastNoteFrom = from; lastNoteIn.store (note); }
+        if (m.isNoteOn()) { lastNoteFrom = from; lastVelocity.store (m.getVelocity()); lastNoteIn.store (note); }
         if (! isHit && ! firesPad) return;
     }
     if (isHit)

@@ -3372,6 +3372,7 @@ int main (int argc, char** argv)
     runRppExportTests (failures);
     runPlayerTests (failures);
     runRecordTests (failures);
+    runTriggerTests (failures);
     runAppHostTests (failures);
     runAppIntegrationTests (failures);
     runLineUpTests (failures);

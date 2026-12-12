@@ -1,0 +1,130 @@
+# The drums played live: a trigger module's notes play sounds. Set up in one click (kick on note 36, snare on 38), every
+# note can be mapped anew (typed, learned), the velocity arrives, the module can be picked; STOP doesn't touch them.
+demo
+click "Later"
+midi in "Fake module"
+midi in "Other keys"
+tone "$TMP/hit.wav" 1
+wait 2600
+
+# set up: the kick and the snare are there and play
+expect drums =
+click "Set up drum triggers..."
+expect sheet contains DRUM TRIGGERS
+expect drums = Kick, Snare
+expect drum 1 note = 36
+expect drum 2 note = 38
+midi play "Fake module" note 36 vel 90
+expect drum 1 hits = 1
+expect drum 1 velocity = 90
+midi play "Fake module" note 38 vel 31
+expect drum 2 hits = 1
+expect drum 2 velocity = 31
+midi play "Fake module" note 40 vel 100
+wait 300
+expect drum 1 hits = 1
+expect drum 2 hits = 1
+snapshot triggers
+
+# another note, by number; the old one is free
+slider "Kick note" = 24
+expect drum 1 note = 24
+midi play "Fake module" note 36
+wait 300
+expect drum 1 hits = 1
+midi play "Fake module" note 24 vel 127
+expect drum 1 hits = 2
+# and learned: press Learn, hit the drum
+click "Snare learn"
+expect text "Snare learn" = Hit it now...
+midi play "Other keys" note 51 vel 70
+expect drum 2 note = 51
+wait 200
+midi play "Fake module" note 51 vel 66
+expect drum 2 hits = 2
+expect drum 2 velocity = 66
+
+# the module: only that input plays them
+select "Trigger module" = "Fake module"
+expect drum input = Fake module
+midi play "Other keys" note 24
+wait 300
+expect drum 1 hits = 2
+midi play "Fake module" note 24
+expect drum 1 hits = 3
+select "Trigger module" = "Any MIDI input"
+expect drum input =
+midi play "Other keys" note 24
+expect drum 1 hits = 4
+
+# channel, the soft hits left out, dynamics, sound, output, mute, Test
+select "Kick channel" = "Channel 3"
+midi play "Fake module" note 24
+wait 300
+expect drum 1 hits = 4
+select "Kick channel" = "Any channel"
+slider "Kick softest" = 50
+midi play "Fake module" note 24 vel 40
+wait 300
+expect drum 1 hits = 4
+midi play "Fake module" note 24 vel 60
+expect drum 1 hits = 5
+slider "Kick dynamics" = 0
+expect drum 1 dynamics = 0.00
+select "Snare sound" = "Tom"
+expect drum 2 sound = Tom
+files $TMP/hit.wav
+select "Snare sound" = "Choose a file"
+expect drum 2 file contains hit.wav
+select "Kick goes to" = "Off"
+expect drum 1 goes contains Off
+click "Kick mute"
+expect drum 1 muted = yes
+midi play "Fake module" note 24
+wait 300
+expect drum 1 hits = 5
+click "Kick mute"
+click "Snare test"
+expect drum 2 hits = 3
+
+# one more drum: add it, hit it, name it
+click "+ Drum"
+expect drum 3 note = -1
+midi play "Fake module" note 45
+expect drum 3 note = 45
+type "Drum 3 name" = Floor tom
+expect drums = Kick, Snare, Floor tom
+wait 200
+midi play "Fake module" note 45
+expect drum 3 hits = 1
+snapshot triggers-mapped
+click "Floor tom remove"
+expect drums = Kick, Snare
+key "escape"
+expect sheet = none
+
+# on the Set tab: while the set plays, after STOP, and all of them muted
+key "spacebar"
+click "Play anyway"
+expect playing = yes
+midi play "Fake module" note 24
+expect drum 1 hits = 6
+key "spacebar"
+expect playing = no
+midi play "Fake module" note 24
+expect drum 1 hits = 7
+snapshot set-tab
+click "Mute the drum triggers"
+expect drum 1 muted = yes
+expect drum 2 muted = yes
+midi play "Fake module" note 51
+wait 300
+expect drum 2 hits = 3
+click "Mute the drum triggers"
+expect drum 2 muted = no
+click "Edit the drum triggers"
+expect sheet contains DRUM TRIGGERS
+key "escape"
+# Undo takes the steps back
+key "cmd + z"
+expect drum 2 muted = yes

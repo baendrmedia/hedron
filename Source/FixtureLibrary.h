@@ -26,8 +26,15 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
-private:
+    /** One light of the library: "<maker>/<file>", the maker's name, the model's. */
     struct Entry { juce::String key, manufacturer, model; };
+    /** The library's lights, sorted (the built-in ones and the newer ones online, fetched at most every two weeks);
+        about: "1234 lights (built in, ...)". It reads files and may go online: call it on a thread. */
+    static std::vector<Entry> readIndex (juce::String& about);
+    /** One light's definition (kept, built in, or fetched and kept); void when it can't be had. Call it on a thread. */
+    static juce::var readFixture (const Entry&);
+
+private:
 
     int getNumRows() override { return (int) shown.size(); }
     void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;

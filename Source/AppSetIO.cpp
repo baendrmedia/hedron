@@ -5,7 +5,7 @@ namespace sl
 
 /** The .hedronset file: one JSON object,
         { "format": "hedronset", "version": 1, "masterVolume", "masterOutputs", "tempo", "markers", "tracks",
-          "metronome", "cues", "samplePads", "songOptions", "darkBeforeFirstSong", "countIns", "say", "show", "shelf" }
+          "metronome", "cues", "samplePads", "drumTriggers", "drumPlugin", "songOptions", "darkBeforeFirstSong", "countIns", "say", "show", "shelf" }
     A song option's "atEnd": "between" (the default, left out), "hold" or "blackout".
     "shelf": the songs put on the shelf, each a set of this kind with one song (without a shelf of its own).
     Paths (clip files, the cue folder) are stored exactly as the set holds them, so relative stays relative.
@@ -311,6 +311,7 @@ juce::var setToVar (const ShowSet& set)
     cues->setProperty ("on", set.cues.on);
     cues->setProperty ("songNames", set.cues.songNames);
     cues->setProperty ("countIn", set.cues.countIn);
+    if (set.cues.countBeeps) cues->setProperty ("countInSound", "beeps");
     cues->setProperty ("partNames", set.cues.partNames);
     cues->setProperty ("folder", set.cues.folder);
     cues->setProperty ("leadBeats", set.cues.leadBeats);
@@ -330,6 +331,39 @@ juce::var setToVar (const ShowSet& set)
         pads.add (juce::var (d));
     }
     root->setProperty ("samplePads", pads);
+
+    if (! set.drums.empty())
+    {
+        juce::Array<juce::var> drums;
+        for (auto& t : set.drums)
+        {
+            auto* d = new juce::DynamicObject();
+            d->setProperty ("id", t.id);
+            d->setProperty ("name", t.name);
+            d->setProperty ("note", t.note);
+            d->setProperty ("channel", t.channel);
+            d->setProperty ("file", t.file);
+            d->setProperty ("sound", t.sound);
+            d->setProperty ("gain", (double) t.gain);
+            d->setProperty ("dynamics", (double) t.dynamics);
+            d->setProperty ("softest", t.softest);
+            d->setProperty ("apartMs", t.apartMs);
+            d->setProperty ("muted", t.muted);
+            if (t.usePlugin) d->setProperty ("plugin", true);
+            if (t.pluginNote >= 0) d->setProperty ("pluginNote", t.pluginNote);
+            drums.add (juce::var (d));
+        }
+        root->setProperty ("drumTriggers", drums);
+    }
+    if (set.drumPlugin.isSet())
+    {
+        auto* d = new juce::DynamicObject();
+        d->setProperty ("file", set.drumPlugin.file);
+        d->setProperty ("name", set.drumPlugin.name);
+        d->setProperty ("state", set.drumPlugin.state);
+        d->setProperty ("gain", (double) set.drumPlugin.gain);
+        root->setProperty ("drumPlugin", juce::var (d));
+    }
 
     // (since the Show lanes: older versions of the app leave the key alone, older sets have none)
     if (! set.countIns.empty())
@@ -530,6 +564,34 @@ bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, ju
             s.samplePads.push_back (p);
         }
 
+    if (const auto p = root.getProperty ("drumPlugin", juce::var()); p.isObject())
+    {
+        s.drumPlugin.file = getOr<juce::String> (p, "file", {});
+        s.drumPlugin.name = getOr<juce::String> (p, "name", {});
+        s.drumPlugin.state = getOr<juce::String> (p, "state", {});
+        s.drumPlugin.gain = juce::jlimit (0.0f, 4.0f, getOr (p, "gain", 1.0f));
+    }
+    if (auto* a = root.getProperty ("drumTriggers", juce::var()).getArray())
+        for (auto& e : *a)
+        {
+            if ((int) s.drums.size() >= kMaxDrums) break;
+            DrumTrigger t;
+            t.id = getOr<juce::String> (e, "id", {});
+            t.name = getOr<juce::String> (e, "name", {});
+            t.note = juce::jlimit (-1, 127, getOr (e, "note", -1));
+            t.channel = juce::jlimit (0, 16, getOr (e, "channel", 0));
+            t.file = getOr<juce::String> (e, "file", {});
+            t.sound = juce::jlimit (0, 2, getOr (e, "sound", 0));
+            t.gain = juce::jlimit (0.0f, 4.0f, getOr (e, "gain", 1.0f));
+            t.dynamics = juce::jlimit (0.0f, 1.0f, getOr (e, "dynamics", 1.0f));
+            t.softest = juce::jlimit (1, 127, getOr (e, "softest", 1));
+            t.apartMs = juce::jlimit (0, 500, getOr (e, "apartMs", 25));
+            t.muted = getOr (e, "muted", false);
+            t.usePlugin = getOr (e, "plugin", false);
+            t.pluginNote = juce::jlimit (-1, 127, getOr (e, "pluginNote", -1));
+            s.drums.push_back (t);
+        }
+
     if (auto* a = root.getProperty ("countIns", juce::var()).getArray())
     {
         for (auto& e : *a)
@@ -581,6 +643,7 @@ bool setFromVar (const juce::var& root, const juce::File& file, ShowSet& out, ju
     s.cues.on = getOr (cues, "on", s.cues.on);
     s.cues.songNames = getOr (cues, "songNames", s.cues.songNames);
     s.cues.countIn = getOr (cues, "countIn", s.cues.countIn);
+    s.cues.countBeeps = getOr<juce::String> (cues, "countInSound", {}) == "beeps";
     s.cues.partNames = getOr (cues, "partNames", s.cues.partNames);
     s.cues.folder = getOr<juce::String> (cues, "folder", {});
     s.cues.leadBeats = getOr (cues, "leadBeats", s.cues.leadBeats);

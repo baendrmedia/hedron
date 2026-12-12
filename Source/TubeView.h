@@ -1,0 +1,135 @@
+#pragma once
+
+#include "Tube.h"
+#include "TubeStageView.h"
+#include <juce_opengl/juce_opengl.h>
+
+class HedronProcessor;
+namespace sl::app { class AppSession; }
+
+namespace sl::tube
+{
+
+class Frontend;
+
+/** The tube in the window: draws the interface into the framebuffer many times a second (Frontend, on the message
+    thread) and shows it through the picture tube's shader (OpenGL; without it, or with HEDRON_TUBE_SOFTWARE=1, the
+    same pixels are put on the window as they are, each one scale x scale screen pixels large).
+
+    In the Plain look (Tube.h) there is no framebuffer and no OpenGL: what the pages drew is painted as it is, and only
+    where it changed (TubePlain). The stage view (LiveStage) is a real component in both, its picture put into the hole
+    the page left for it.
+
+    The shader is Timothy Lottes' public domain crt-lottes (scan lines with a Gaussian beam, a little blend along
+    the line, glow, an aperture grille on the color monitor), without the screen's curvature; every part of it has
+    its setting on the Settings page, and with all of them at 0 the picture is the framebuffer as it is. */
+class TubeView : public juce::Component,
+                 public juce::FileDragAndDropTarget,
+                 private juce::Timer,
+                 private juce::OpenGLRenderer
+{
+public:
+    TubeView (sl::app::AppSession&, HedronProcessor&);
+    ~TubeView() override;
+
+    /** The app's keys (Space, the song jumps, Save...): what the tube doesn't use itself goes here. */
+    std::function<bool (const juce::KeyPress&)> appKeys;
+    /** Back to the interface this one replaces (pages that aren't here yet). */
+    std::function<void()> onLeave;
+
+    /** The framebuffer as it is (before the tube), for pictures and the scripts. */
+    juce::Image picture() const;
+    Ui& ui() { return tube; }
+    Frontend& frontend() { return *pages; }
+
+    // The scripts (AppScript.h, the "tube" steps): the pointer and the keys as a hand would use them, on the
+    // regions the controls left, found by their id or by what is written on the screen. Each returns what went
+    // wrong, or nothing.
+    /** kind: 0 a click, 1 a double click, 2 the right button, 3 press and hold (scriptRelease lets go). */
+    juce::String scriptClick (const juce::String& what, int kind);
+    void scriptRelease();
+    /** From the middle of the control (or fromX, 0..1 across it, when >= 0) to a place 0..1 across (and down)
+        it, or by so many tube pixels. */
+    juce::String scriptDrag (const juce::String& what, bool byPixels, float x, float y, bool shift, float fromX = -1.0f);
+    /** moreMods: other keys held (juce::ModifierKeys flags), such as Ctrl or Alt. */
+    juce::String scriptWheel (const juce::String& what, int notches, bool shift, int moreMods = 0);
+    void scriptType (const juce::String& text);
+    /** Files dropped on the middle of the control. */
+    juce::String scriptDrop (const juce::StringArray& files, const juce::String& what);
+    bool scriptKey (const juce::KeyPress&);
+    /** Everything written on the screen, top to bottom, " | " between; inside one control when `in` is given. */
+    juce::String scriptText (const juce::String& in = {});
+    void refresh() { drawFrame(); }
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void mouseMagnify (const juce::MouseEvent&, float scale) override;
+    bool keyPressed (const juce::KeyPress&) override;
+    bool keyStateChanged (bool) override;
+    bool isInterestedInFileDrag (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray&, int x, int y) override;
+    void visibilityChanged() override;
+
+private:
+    void timerCallback() override;
+    void newOpenGLContextCreated() override;
+    void renderOpenGL() override;
+    void openGLContextClosing() override;
+    void drawFrame();
+    /** The stage view into its place, its picture rendered when it is due. Returns true when that is new. */
+    bool stageFrame();
+    /** The look's way onto the screen: the CRT look by OpenGL, Plain by ordinary painting. */
+    void useLook();
+    /** The points a tube pixel has. */
+    float unit() const;
+    void place (const juce::MouseEvent&);
+    juce::String aim (const juce::String& what, float fx, float fy);
+    float pixelScale() const;
+
+    sl::app::AppSession& session;
+    Ui tube;
+    Look look;
+    std::unique_ptr<Frontend> pages;
+    std::unique_ptr<LiveStage> stage;
+    std::vector<Screen::Cmd> shown;   // Plain: what is on the window
+    Palette shownColours;
+    bool plainNow = false;
+    double touchedAt = 0.0;           // when the pointer or a key last did something (seconds)
+    int ticks = 0;
+    int scale = 2;                    // one tube pixel is scale x scale screen pixels
+    double started = 0.0;
+
+    // what the tube shows, handed from the message thread to the one that draws
+    juce::CriticalSection frontLock;
+    std::vector<Px> front;
+    int frontW = 0, frontH = 0, frontScale = 2;
+    Look frontLook;
+    double frontTime = 0.0;
+    bool frontStill = false;
+
+    juce::OpenGLContext context;
+    bool useGl = true;
+    std::unique_ptr<juce::OpenGLShaderProgram> shader;
+    juce::uint32 texture = 0, vbo = 0, vao = 0;
+    int texW = 0, texH = 0;
+    std::vector<Px> upload;
+    // the stage's picture, the same way
+    std::vector<Px> frontStage, uploadStage;
+    int frontStageW = 0, frontStageH = 0, stageTexW = 0, stageTexH = 0;
+    juce::Rectangle<float> frontStageBox;
+    bool frontStageNew = false, frontNew = false;
+    juce::uint32 stageTexture = 0;
+
+    juce::File shotFile;              // HEDRON_TUBE_SHOT: the tube's picture goes here after a moment, then the app quits
+    int shotFrames = 0;
+    std::atomic<bool> shotWanted { false }, shotDone { false };
+};
+
+}

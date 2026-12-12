@@ -112,6 +112,22 @@ void FixtureLibrary::loadIndex()
     auto stillHere = alive;
     juce::Thread::launch ([safe, stillHere]
     {
+        juce::String about;
+        auto entries = readIndex (about);
+        juce::MessageManager::callAsync ([safe, stillHere, entries, about]
+        {
+            if (! *stillHere || safe == nullptr) return;
+            safe->all = entries;
+            safe->status.setText (about, juce::dontSendNotification);
+            safe->filter();
+            safe->search.grabKeyboardFocus();
+        });
+    });
+}
+
+std::vector<FixtureLibrary::Entry> FixtureLibrary::readIndex (juce::String& about)
+{
+    {
         // the built-in library first: no internet needed
         juce::StringArray keys;
         for (int i = 0; i < builtIn().getNumEntries(); ++i)
@@ -163,17 +179,10 @@ void FixtureLibrary::loadIndex()
             entries.push_back ({ key, manName.isNotEmpty() ? manName : readable (man), readable (key.fromFirstOccurrenceOf ("/", false, false)) });
         }
 
-        juce::MessageManager::callAsync ([safe, stillHere, entries, version, added]
-        {
-            if (! *stillHere || safe == nullptr) return;
-            safe->all = entries;
-            safe->status.setText (juce::String ((int) entries.size()) + " lights (built in, library of " + version + ")"
-                                  + (added > 0 ? ", " + juce::String (added) + " newer ones online" : juce::String()),
-                                  juce::dontSendNotification);
-            safe->filter();
-            safe->search.grabKeyboardFocus();
-        });
-    });
+        about = juce::String ((int) entries.size()) + " lights (built in, library of " + version + ")"
+                + (added > 0 ? ", " + juce::String (added) + " newer ones online" : juce::String());
+        return entries;
+    }
 }
 
 void FixtureLibrary::filter()
@@ -222,15 +231,7 @@ void FixtureLibrary::loadFixture (const Entry& e)
     auto stillHere = alive;
     juce::Thread::launch ([safe, stillHere, e]
     {
-        auto file = cacheDir().getChildFile (e.key + ".json");
-        juce::String text = file.loadFileAsString();
-        if (text.isEmpty()) text = builtInFile (e.key + ".json");
-        if (text.isEmpty())
-        {
-            text = fetch (juce::String (rawBase) + "fixtures/" + e.key + ".json");
-            if (text.isNotEmpty()) { file.getParentDirectory().createDirectory(); file.replaceWithText (text); }
-        }
-        const auto json = juce::JSON::parse (text);
+        const auto json = readFixture (e);
         juce::MessageManager::callAsync ([safe, stillHere, json, e]
         {
             if (! *stillHere || safe == nullptr) return;
@@ -249,6 +250,19 @@ void FixtureLibrary::loadFixture (const Entry& e)
             safe->useButton.setEnabled (true);
         });
     });
+}
+
+juce::var FixtureLibrary::readFixture (const Entry& e)
+{
+    auto file = cacheDir().getChildFile (e.key + ".json");
+    juce::String text = file.loadFileAsString();
+    if (text.isEmpty()) text = builtInFile (e.key + ".json");
+    if (text.isEmpty())
+    {
+        text = fetch (juce::String (rawBase) + "fixtures/" + e.key + ".json");
+        if (text.isNotEmpty()) { file.getParentDirectory().createDirectory(); file.replaceWithText (text); }
+    }
+    return juce::JSON::parse (text);
 }
 
 void FixtureLibrary::showMode()

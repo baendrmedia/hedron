@@ -59,5 +59,7 @@ cat >> "$NOTES" <<'NOTICE'
 ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe and other countries.
 NOTICE
-gh release create "build-$N" --repo "$PUB_REL" --title "Hedron build $N" --notes-file "$NOTES"
+# the title: the version (CMakeLists' project line, without a .0 at the end) and the build
+VER=$(sed -n 's/^project(Hedron VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | sed 's/\.0$//')
+gh release create "build-$N" --repo "$PUB_REL" --title "Hedron $VER, build $N" --notes-file "$NOTES"
 echo "published build-$N: upload the zips in $OUT to the shop"

@@ -125,6 +125,20 @@ struct PlaceMixer
     bool operator!= (const PlaceMixer& o) const { return ! (*this == o); }
 };
 
+/** Where one live drum (DrumTrigger) goes at a place. */
+struct DrumOutput
+{
+    juce::String drum;             // DrumTrigger::id
+    std::vector<TrackOutput> outputs;   // empty: not played here
+    bool operator== (const DrumOutput& o) const
+    {
+        if (drum != o.drum || outputs.size() != o.outputs.size()) return false;
+        for (size_t i = 0; i < outputs.size(); ++i)
+            if (outputs[i].channel != o.outputs[i].channel || outputs[i].mono != o.outputs[i].mono || outputs[i].gain != o.outputs[i].gain) return false;
+        return true;
+    }
+};
+
 /** A place: where each role goes on one interface ("Home", "Rehearsal room"), and the interface it was last played
     with there. The user picks one; kept in the app's settings, not in the set. */
 struct OutputLayout
@@ -134,6 +148,8 @@ struct OutputLayout
     juce::String deviceType, deviceName;                    // the place's interface (driver, name); empty: none remembered yet
     std::vector<RecordInput> record;                        // the interface's inputs as the user named them here, and
                                                             // which are recorded (REC); empty: nothing set up yet
+    juce::String drumInput;                                 // the drummer's trigger module here (a MIDI input); empty: any
+    std::vector<DrumOutput> drumOutputs;                    // where the live drums go; one that isn't listed: with the samples
     PlaceMixer mixer;                                       // the mixer here (the Mixer tab), if any
     juce::String rig;                                       // the set's light rig played here, by name; empty: the set's first
     /** The lights' brightness per kind here (Calibrate's "Brightness by kind of light"): a small club needs the front
@@ -189,7 +205,8 @@ struct Metronome
 };
 
 /** Spoken cues for the in-ears, in the count-in before each song: the song's name at the start of its region, then
-    "one, two, three, four" over the last bar before the song starts (where its first audio clip starts, on the bar).
+    "one, two, three, four" (or beeps) over the last bar before the song starts (where its first audio clip starts, on
+    the bar).
     Optional: a part marker's first word ("Chorus" for "Chorus 2 blue") a little before the marker.
     The voice: files in `folder` (<song name>.wav, one.wav .. eight.wav, chorus.wav ...; wav/aiff/mp3/flac); the app
     makes missing ones with the computer's own voice. */
@@ -198,6 +215,7 @@ struct SpokenCues
     bool on = true;
     bool songNames = true;
     bool countIn = true;
+    bool countBeeps = false;                   // the count-in as beeps instead of the voice's "one, two, three, four"
     bool partNames = false;
     juce::String folder;                       // relative to the set's folder or absolute; empty = the app's voice folder
     double leadBeats = 2.0;                    // part names: this many beats before the marker
@@ -216,6 +234,46 @@ struct SamplePad
     int midiNote = -1;                         // a note from a MIDI input, -1 = none
     // goes where the layout sends Role::Samples
 };
+
+/** A drum the drummer plays live: a note from the trigger module (a MIDI input) plays its sound, at any time, whatever
+    the set does (STOP, BLACKOUT and the set's volume don't touch it). Where it goes, and which input the module is,
+    belong to the place (OutputLayout::drumOutputs, drumInput). */
+struct DrumTrigger
+{
+    juce::String id;                           // what the places know it by ("kick"); stays when it's renamed
+    juce::String name;
+    int note = -1;                             // the MIDI note that plays it, -1 = none yet. Two drums may have the same: both sound
+    int channel = 0;                           // the MIDI channel it listens to, 0 = any
+    juce::String file;                         // its sound, like AudioClip::file; empty: the built-in one
+    int sound = 0;                             // the built-in sound: 0 kick, 1 snare, 2 tom
+    float gain = 1.0f;                         // linear
+    float dynamics = 1.0f;                     // 1: as hard as it's hit; 0: every hit as loud as the hardest
+    int softest = 1;                           // hits softer than this velocity don't play (crosstalk); 1: all do
+    int apartMs = 25;                          // a hit this soon after the last one is the same hit; 0: off
+    bool muted = false;
+    bool usePlugin = false;                    // the set's drum plugin plays it (its own sound is then the backup)
+    int pluginNote = -1;                       // the note the plugin gets; -1: the one that came in
+};
+constexpr int kMaxDrums = 12;
+
+/** The drum plugin (a VST3) that plays the live drums, if any: it runs in a program of its own (DrumPlugin). Where it
+    goes belongs to the place, like a drum's (drumOutputs: "plugin" its main outputs, "plugin 2" to "plugin 4" the others). */
+struct DrumKitPlugin
+{
+    juce::String file;                         // the .vst3 on the computer it was picked on
+    juce::String name;                         // "Kontakt 8"
+    juce::String state;                        // what it was set to (base 64)
+    float gain = 1.0f;                         // linear
+    bool isSet() const { return file.isNotEmpty(); }
+};
+constexpr int kPluginPairs = 4;
+/** The drums a set starts with: Kick on note 36, Snare on note 38. */
+std::vector<DrumTrigger> defaultDrums();
+/** Where a drum goes at a place: what the place says, else with the samples. */
+std::vector<TrackOutput> drumOutputs (const OutputLayout&, const DrumTrigger&);
+/** Where the drum plugin's outputs go (pair 0: its main ones; the others go with them unless the place says otherwise). */
+std::vector<TrackOutput> pluginOutputs (const OutputLayout&, int pair);
+inline juce::String pluginPairId (int pair) { return pair == 0 ? juce::String ("plugin") : "plugin " + juce::String (pair + 1); }
 
 /** An extra count-in inside a song (before a break, after a stop), set on the Timeline tab's Show lanes: beats from
     its time on, on the Cues output, in time with the tempo map (also with the metronome off or on count-in only). */
@@ -269,6 +327,8 @@ struct ShowSet
     Metronome metronome;
     SpokenCues cues;
     std::vector<SamplePad> samplePads;
+    std::vector<DrumTrigger> drums;            // the drums played live (at most kMaxDrums)
+    DrumKitPlugin drumPlugin;                  // the plugin that plays them, if any
     std::vector<SongOptions> songOptions;      // songs without an entry: the defaults
     bool darkBeforeFirstSong = false;          // the lights before the first song (the doors open): dark, else the
                                                // between-songs look

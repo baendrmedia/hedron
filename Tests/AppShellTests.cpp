@@ -1,5 +1,6 @@
 #include "AppTests.h"
 #include "../Source/AppLogic.h"
+#include "../Source/AppPlayer.h"
 #include "../Source/AppHost.h"
 #include "../Source/ReaperBridge.h"
 #include "../Source/RppImport.h"
@@ -378,6 +379,24 @@ void runAppShellTests (int& failures)
         cues.cues.countIn = false;
         for (const auto& w : cueWords (cues)) numbers = numbers || w.stem == "three";
         APP_CHECK (numbers);   // the voice files for a spoken count-in are made even with the songs' spoken count off
+        // the songs counted in with beeps instead of the voice: on the same beats, no files for the numbers needed
+        {
+            auto spoken = set, beeps = set;
+            spoken.countIns.clear(); spoken.cues = {}; spoken.cues.songNames = false;
+            beeps = spoken;
+            beeps.cues.countBeeps = true;
+            std::vector<juce::String> missing, none;
+            planCues (spoken, {}, &missing);
+            const auto planned = planCues (beeps, {}, &none);
+            APP_CHECK (std::find (missing.begin(), missing.end(), juce::String ("one")) != missing.end() && none.empty());
+            APP_CHECK (planned.size() >= 4 && std::all_of (planned.begin(), planned.end(), [] (const PlannedCue& c) { return c.beep; }));
+            bool counted = false;
+            for (const auto& w : cueWords (beeps)) counted = counted || w.stem == "one";
+            APP_CHECK (! counted);
+            ShowSet back;
+            juce::String why;
+            APP_CHECK (setFromText (setToText (beeps), {}, back, why) && back.cues.countBeeps && setFromText (setToText (spoken), {}, back, why) && ! back.cues.countBeeps);
+        }
 
         // the Say lane: a word at a moment of a song, its voice file made with the others
         APP_CHECK (edit ("Add word", [&] (ShowSet& s) { return addSpokenWord (s, { t1, " Break " }); }).isEmpty());

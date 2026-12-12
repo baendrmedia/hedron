@@ -1,5 +1,6 @@
 #include "FilePick.h"
 #include "AppSession.h"
+#include "AppAsk.h"
 #include "RppExport.h"
 #include "HostText.h"
 #include "LineUp.h"
@@ -292,8 +293,10 @@ AppSession::~AppSession()
 
 void AppSession::start()
 {
+    drums.start();
     engine.start();
     player.setLayout (layout());
+    engine.setDrums (set(), layout());
     followMixer();
     followRig();
     followTrims (true);
@@ -311,7 +314,7 @@ void AppSession::start()
     {
         const auto target = kept.getFullPathName().upToLastOccurrenceOf (".autosave", false, false);
         if (! juce::File (target).existsAsFile())   // (a saved set's copy is offered when that set is opened)
-            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+            Boxes::ask (juce::MessageBoxOptions()
                                               .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                               .withTitle ("A set that wasn't saved")
                                               .withMessage ("Hedron kept a copy of \"" + juce::File (target).getFileNameWithoutExtension() + "\" from "
@@ -327,7 +330,7 @@ void AppSession::start()
                 juce::String error;
                 if (! loadSet (kept, s, error))
                 {
-                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't open the copy", error);
+                    Boxes::say (juce::MessageBoxIconType::WarningIcon, "Couldn't open the copy", error);
                     return;
                 }
                 // a new set has no file yet; one from REAPER keeps the place it will be saved to (its paths count from there)
@@ -351,6 +354,7 @@ void AppSession::changeListenerCallback (juce::ChangeBroadcaster* source)
     if (source == &engine)
     {
         player.setLayout (layout());   // another interface: the layout that fits it
+        engine.setDrums (set(), layout());
         // an interface was plugged in: offer the place that knows it (or ask which place this is). Not a Helix, a
         // MIDI device the set uses, or anything with fewer than two outputs (app::worthOffering).
         if (const auto came = engine.takeArrivedInterface(); came.isNotEmpty())
@@ -484,7 +488,7 @@ void AppSession::chooseLayout (const juce::String& name)
         return;
     }
     // mid-song: the interface is closed and another one opened, the sound is gone for that long
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+    Boxes::ask (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::WarningIcon)
                                       .withTitle ("The set is playing")
                                       .withMessage ("Switching to " + name + " changes the interface (to \"" + device + "\"): the sound stops for a moment.")
@@ -513,6 +517,7 @@ void AppSession::setPlace (const juce::String& name)
     processor.brightnessLimit.store (layout().lightLimit);   // the place's own brightness limit
     applyPlaceInterface();
     player.setLayout (layout());
+    engine.setDrums (set(), layout());
     updateInputs();
     acknowledged.clear();
     refreshAway();
@@ -556,6 +561,7 @@ void AppSession::followPlace()
         followFailed.clear();
         followTimer.stopTimer();
         player.setLayout (layout());
+        engine.setDrums (set(), layout());
         acknowledged.clear();
     }
     else
@@ -654,6 +660,8 @@ juce::String AppSession::newPlace()
     copy.mixer = {};   // (another room: its own mixer, if any)
     copy.trims = neutralTrims();   // (and its own brightness trims, once set there)
     copy.hasTrims = false;
+    copy.drumInput.clear();        // (and its own drum outputs)
+    copy.drumOutputs.clear();
     all.push_back (copy);
     settings.setLayouts (all);
     return n;
@@ -668,10 +676,11 @@ void AppSession::saveLayouts (const std::vector<OutputLayout>& edited, const juc
     // (the same for its light rig: the Lights tab's)
     for (auto& l : all)
         for (const auto& b : before)
-            if (b.name == l.name) { l.mixer = b.mixer; l.rig = b.rig; }
+            if (b.name == l.name) { l.mixer = b.mixer; l.rig = b.rig; l.drumInput = b.drumInput; l.drumOutputs = b.drumOutputs; }
     settings.setLayouts (all);
     settings.setLayoutName (current);
     player.setLayout (layout());
+    engine.setDrums (set(), layout());
     updateInputs();
     acknowledged.clear();
     refreshAway();
@@ -759,6 +768,33 @@ void AppSession::placesRigRenamed (const juce::String& from, const juce::String&
         if (l.rig == from) { l.rig = to; changed = true; }
     if (changed) settings.setLayouts (all);
     followRig();
+    sendChangeMessage();
+}
+
+void AppSession::setPlaceDrumInput (const juce::String& input)
+{
+    auto all = layouts();
+    const int at = layoutIndex();
+    if (! juce::isPositiveAndBelow (at, (int) all.size())) return;
+    all[(size_t) at].drumInput = input;
+    settings.setLayouts (all);
+    if (! placeChosen()) settings.setLayoutName (all[(size_t) at].name);
+    engine.setDrums (set(), layout());
+    sendChangeMessage();
+}
+
+void AppSession::setPlaceDrumOutputs (const juce::String& drum, const std::vector<TrackOutput>& outs)
+{
+    auto all = layouts();
+    const int at = layoutIndex();
+    if (! juce::isPositiveAndBelow (at, (int) all.size())) return;
+    auto& list = all[(size_t) at].drumOutputs;
+    auto found = std::find_if (list.begin(), list.end(), [&drum] (const DrumOutput& d) { return d.drum == drum; });
+    if (found == list.end()) list.push_back ({ drum, outs });
+    else found->outputs = outs;
+    settings.setLayouts (all);
+    if (! placeChosen()) settings.setLayoutName (all[(size_t) at].name);
+    engine.setDrums (set(), layout());
     sendChangeMessage();
 }
 
@@ -879,6 +915,7 @@ void AppSession::pushSet()
     if (s.cues.folder.isEmpty()) s.cues.folder = voiceFolder().getFullPathName();
     player.setSet (s);
     engine.setSet (set());
+    engine.setDrums (set(), layout());
     if (engine.recorder.armed()) engine.recorder.setSet (set());
     voiceCountdown = 2;
 }
@@ -951,7 +988,7 @@ void AppSession::openSetFile (const juce::File& picked)
         file = setInFolder (picked);
         if (file == juce::File())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "No set in that folder",
+            Boxes::say (juce::MessageBoxIconType::WarningIcon, "No set in that folder",
                                                     "\"" + picked.getFileName() + "\" has no Hedron set (.hedronset) in it.");
             return;
         }
@@ -962,7 +999,7 @@ void AppSession::openSetFile (const juce::File& picked)
         juce::String error;
         if (! loadSet (from, s, error))
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't open the set", error);
+            Boxes::say (juce::MessageBoxIconType::WarningIcon, "Couldn't open the set", error);
             return;
         }
         s.file = file;
@@ -976,7 +1013,7 @@ void AppSession::openSetFile (const juce::File& picked)
     const juce::File autosave (file.getFullPathName() + ".autosave");
     if (autosave.existsAsFile() && autosave.getLastModificationTime() > file.getLastModificationTime())
     {
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+        Boxes::ask (juce::MessageBoxOptions()
                                           .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                           .withTitle ("Changes that weren't saved")
                                           .withMessage ("Hedron kept a copy of \"" + file.getFileNameWithoutExtension() + "\" from "
@@ -1047,7 +1084,7 @@ void AppSession::importReaperFile (const juce::File& project)
     if (! importRpp (project, s, report, error))
     {
         lastReport = "Hedron couldn't read \"" + project.getFileName() + "\": " + error;
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't open the REAPER project", error);
+        Boxes::say (juce::MessageBoxIconType::WarningIcon, "Couldn't open the REAPER project", error);
         sendChangeMessage();
         return;
     }
@@ -1175,7 +1212,7 @@ void AppSession::saveNextToProject (std::function<void (bool)> done)
     const auto target = importedFrom.getSiblingFile (importedFrom.getFileNameWithoutExtension() + ".hedronset");
     auto go = [this, target, done] { const bool ok = write (target); if (done) done (ok); };
     if (! target.existsAsFile()) { go(); return; }
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+    Boxes::ask (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                       .withTitle ("\"" + target.getFileName() + "\" is there already")
                                       .withMessage ("A Hedron set of that name is next to the REAPER project (from an earlier time you brought it over?). "
@@ -1198,7 +1235,7 @@ bool AppSession::write (const juce::File& file, std::function<void (ShowSet&)> r
     juce::String error;
     if (! saveSet (s, file, error))
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't save the set", error);
+        Boxes::say (juce::MessageBoxIconType::WarningIcon, "Couldn't save the set", error);
         return false;
     }
     const auto oldAutosave = autosaveFile();
@@ -1297,7 +1334,7 @@ void AppSession::collectTo (const juce::File& setFile, const juce::File& zip, st
     // a set of that name in the folder (not the open one): replace it?
     if (zip == juce::File() && setFile.existsAsFile() && setFile != set().file)
     {
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+        Boxes::ask (juce::MessageBoxOptions()
                                           .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                           .withTitle ("\"" + setFile.getParentDirectory().getFileName() + "\" has a set already")
                                           .withMessage ("The folder " + setFile.getParentDirectory().getFullPathName() + " has the set \""
@@ -1332,7 +1369,7 @@ void AppSession::stopCollect()
 void AppSession::tell (const juce::String& title, const juce::String& text, bool warning)
 {
     if (stageUp) { toldLater.push_back ({ title, text, warning }); return; }   // after Stage mode: never a question over the show
-    juce::AlertWindow::showMessageBoxAsync (warning ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::InfoIcon, title, text);
+    Boxes::say (warning ? juce::MessageBoxIconType::WarningIcon : juce::MessageBoxIconType::InfoIcon, title, text);
 }
 
 void AppSession::finishCollect()
@@ -1411,7 +1448,7 @@ void AppSession::askToSave (std::function<void()> then)
     if (collecting())
     {
         // Save as is still copying: stop it first (what it copied is removed again), or keep it going
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+        Boxes::ask (juce::MessageBoxOptions()
                                           .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                           .withTitle ("Hedron is still saving the set")
                                           .withMessage (collectLine() + "\nStop it? Nothing of it is kept, and the set stays as it was.")
@@ -1426,7 +1463,7 @@ void AppSession::askToSave (std::function<void()> then)
     }
     if (isPlaying())
     {
-        juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+        Boxes::ask (juce::MessageBoxOptions()
                                           .withIconType (juce::MessageBoxIconType::WarningIcon)
                                           .withTitle ("The set is playing")
                                           .withMessage ("Opening another set stops the sound, the MIDI and the lights.")
@@ -1447,7 +1484,7 @@ void AppSession::askToSave (std::function<void()> then)
         then();
         return;
     }
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+    Boxes::ask (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                       .withTitle ("Save the changes?")
                                       .withMessage ("\"" + setName() + "\" has changes that aren't saved.")
@@ -1541,7 +1578,7 @@ void AppSession::offerFiles (const juce::Array<juce::File>& files, int toSong)
         request.files.push_back ({ f, (double) reader->lengthInSamples / reader->sampleRate });
     }
     if (! unreadable.isEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Hedron can't play these",
+        Boxes::say (juce::MessageBoxIconType::WarningIcon, "Hedron can't play these",
                                                 "Hedron can't play these: " + unreadable.joinIntoString (", ") + ".\nIt plays wav, aiff, flac, mp3 and ogg.");
     if (request.files.empty()) return;
     guessRoles (request.files, request.unsure);
@@ -1624,7 +1661,7 @@ void AppSession::addFileToTrack (const juce::File& f, int track, int song)
     std::unique_ptr<juce::AudioFormatReader> reader { formats.createReaderFor (f) };
     if (reader == nullptr || reader->sampleRate <= 0.0)
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Hedron can't play this",
+        Boxes::say (juce::MessageBoxIconType::WarningIcon, "Hedron can't play this",
                                                 "Hedron can't play this: " + f.getFileName() + ".\nIt plays wav, aiff, flac, mp3 and ogg.");
         return;
     }
@@ -1877,7 +1914,7 @@ void AppSession::dropFromShelf (int shelfIndex)
     if (! juce::isPositiveAndBelow (shelfIndex, (int) set().shelf.size())) return;
     const auto shelved = songsOf (set().shelf[(size_t) shelfIndex]);
     const auto name = shelved.empty() ? juce::String ("the song") : shelved[0].name;
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+    Boxes::ask (juce::MessageBoxOptions()
                                       .withIconType (juce::MessageBoxIconType::QuestionIcon)
                                       .withTitle ("Take \"" + name + "\" off the shelf?")
                                       .withMessage ("It goes out of the set for good, with its lights and MIDI changes (its audio files stay on the disk). "
@@ -2055,7 +2092,7 @@ struct AppSession::LineUpThread final : juce::Thread
             auto trial = weak->set();
             const int moved = applyLineUp (trial, result);   // nothing to move: no empty step on the undo list
             if (moved > 0) weak->edit ("Line up with the click", [&] (ShowSet& s) { applyLineUp (s, result); });
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Lined up with the click",
+            Boxes::say (juce::MessageBoxIconType::InfoIcon, "Lined up with the click",
                 lineUpReport (result) + "\n\n"
                 + (moved > 0 ? juce::String ("Moved ") + juce::String (moved) + (moved == 1 ? " song" : " songs")
                                    + ": the audio only, the lights and everything else stay where they are. Undo takes it back."
@@ -2080,7 +2117,7 @@ void AppSession::lineUpWithClick (const std::vector<int>& songs)
     auto clips = lineUpClips (set(), songs);
     if (clips.empty())
     {
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "No original song",
+        Boxes::say (juce::MessageBoxIconType::InfoIcon, "No original song",
             "There's no original song or drum recording to line up. A track's role says what it is: right-click it on the Set tab, or look at "
             "\"What is each track?\" in Setup, step 3.");
         return;
@@ -2113,7 +2150,7 @@ void AppSession::findMissingFiles()
         auto copy = set();
         n = relink (copy, found, exists);
         if (n > 0) edit ("Find missing files", [&] (ShowSet& s) { relink (s, found, exists); });
-        juce::AlertWindow::showMessageBoxAsync (n == before ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
+        Boxes::say (n == before ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
                                                 n == before ? "All found" : "Not all found",
                                                 "Found " + juce::String (n) + " of " + juce::String (before) + " missing files in \"" + folder.getFileName() + "\"."
                                                     + (n == before ? "" : "\nPress Find missing files... again for another folder."));

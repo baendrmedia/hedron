@@ -31,7 +31,8 @@ SHA=$(git rev-parse HEAD)
 echo "Publishing build $N from $SHA"
 
 # 1. the source
-tools/release/export-public.sh "$PUBLIC_DIR" "Hedron build $N"
+VER=$(sed -n 's/^project(Hedron VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | sed 's/\.0$//')
+tools/release/export-public.sh "$PUBLIC_DIR" "Hedron $VER, build $N"
 (cd "$PUBLIC_DIR" && git tag "build-$N" && git push -q origin main "build-$N")
 
 # 2. the build

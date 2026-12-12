@@ -1,0 +1,121 @@
+# The gig check as a sheet on the tube: the verdict, the problems first with the fix on each line (Set up, Find, Pick
+# the device / the input / the lights' way out), what's fine folded into one line, the songs' light show lines under
+# their names; before PLAY with Play on it; Done and Esc. The made-up five song set (its Helix isn't connected, a
+# file is missing).
+demo
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+expect problems = 2
+expect tube text "gig" contains 2
+tube click "gig"
+expect tube shown = yes
+expect tube sheet = Gig check
+expect tube tip "gigverdict" = 2 THINGS WON'T WORK IF YOU PLAY NOW
+expect tube has "gigplay" = no
+# the problems first, each with its fix; the first problem's is the one to press
+expect tube tip "gigfix0" contains missing
+expect tube on "gigfix0" = yes
+expect tube text "gigfix0" contains Find
+expect tube tip "gigfix1" contains isn't connected
+expect tube text "gigfix1" contains Pick
+expect tube on "gigfix1" = no
+tube shot gig
+
+# Pick on the Helix line: the MIDI outputs (none here), the device kept until something else is picked
+tube click "gigfix1"
+expect tube menu contains "Helix Jan" sends to:
+expect tube menu contains no MIDI device is connected
+tube click "menu-away"
+# the pads' input: no MIDI input, None keeps it
+expect tube tip "gigfix2" contains pad
+tube click "gigfix2"
+expect tube menu contains None (pads by click and key only)
+tube click "menu:None (pads by click and key only)"
+expect pad inputs =
+# the lights: their way out, picked on the line
+expect tube tip "gigfix3" contains lights
+tube click "gigfix3"
+expect tube menu contains Art-Net to every node
+tube click "menu:Art-Net to every node"
+expect lights = 4
+expect gig contains The lights' Art-Net isn't going out
+tube click "gigfix3"
+expect tube menu contains Off (no lights)
+tube click "menu:Off (no lights)"
+expect lights = 0
+tube click "gigdone"
+expect tube sheet = none
+
+# Find on the missing file's line: shown the folder, it finds the file by name
+tone "$TMP/found/sub/Blutmond guide.wav" 2
+files $TMP/found
+tube click "gig"
+expect tube sheet = Gig check
+tube click "gigfix0"
+# (the session tells how many it found: a question sheet over the gig check, which is back after it)
+expect tube sheet contains All found
+tube click "OK"
+expect tube sheet = Gig check
+expect gig lacks missing
+expect undo = Find missing files
+expect problems = 1
+expect tube tip "gigverdict" = 1 THING WON'T WORK IF YOU PLAY NOW
+tube key "escape"
+expect tube sheet = none
+
+# PLAY with problems: the check first, with Play on it; Done doesn't play
+tube click "play"
+expect tube sheet = Gig check
+expect tube has "gigplay" = yes
+expect playing = no
+tube shot gig-play
+tube click "gigdone"
+expect tube sheet = none
+expect playing = no
+tube key "spacebar"
+expect tube sheet = Gig check
+tube click "gigplay"
+expect tube sheet = none
+expect playing = yes
+tube key "spacebar"
+expect playing = no
+# the same problems again: it doesn't ask again
+tube key "spacebar"
+expect tube sheet = none
+expect playing = yes
+tube key "spacebar"
+expect playing = no
+
+# the menu bar's Set > Gig check; the smaller window
+appmenu Set > Gig check...
+expect tube sheet = Gig check
+window 1180x720
+tube shot gig-small
+tube click "sheetclose"
+expect tube sheet = none
+window 1440x900
+
+# what's fine: one folded line at the end (the demo a user opens: its lights and interface lines are fine)
+demo newcomer
+tube click "Don't save"
+expect set = Hedron demo
+tube click "gig"
+expect tube sheet = Gig check
+tube wheel "gigscroll" -40
+expect tube on "gigfine" = no
+tube click "gigfine"
+expect tube on "gigfine" = yes
+tube wheel "gigscroll" -40
+tube shot gig-fine
+tube click "gigfine"
+expect tube on "gigfine" = no
+tube key "escape"
+
+# off again: the old gig check as it was
+tube off
+click "GIG CHECK"
+expect sheet contains GIG CHECK
+key "escape"
+expect sheet = none

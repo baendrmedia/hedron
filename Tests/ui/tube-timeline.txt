@@ -1,0 +1,355 @@
+# The tube's Timeline page, its frame and its Show mode: the view (Follow, the grid, zoom, scrolling, the ruler's
+# clicks and time selection), the tools, a Helix's changes on its lane, count-ins, words said, the songs' audio.
+# Every change is asked back from the set (and undone). The light show's side is tube-timeline-lights.txt.
+demo
+click "Later"
+wait 2600
+expect changes "Helix Jan" = 3
+tube on
+tube tab Timeline
+expect tube tab = Timeline
+expect tube timeline mode = lights
+expect tube on "viewlights" = yes
+
+# Show and Lights: what the lanes are
+tube click "viewshow"
+expect tube timeline mode = show
+expect tube on "viewshow" = yes
+expect tube on "viewlights" = no
+expect tube timeline rows = Helix Jan, Count-ins, Say, Backing track, Click, Samples, Guide
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 17.1, 33.1
+expect tube timeline lane "Count-ins" =
+expect tube has "toolpaint" = no
+expect tube has "link" = no
+tube shot show
+
+# the view: Follow, the grid, zoom, the whole song, the bar along the bottom, the wheel
+# (the grid is kept from run to run: back to how it starts)
+tube click "grid"
+tube click "menu:Adaptive"
+expect tube timeline follow = yes
+tube click "follow"
+expect tube timeline follow = no
+expect tube on "follow" = no
+tube click "follow"
+expect tube timeline follow = yes
+expect tube timeline grid = Adaptive
+tube click "grid"
+expect tube menu contains 1/16 T
+tube click "menu:1/8"
+expect tube timeline grid = 1/8
+tube click "grid"
+tube click "menu:Adaptive"
+expect tube timeline grid = Adaptive
+expect tube timeline zoom < 3
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+expect tube timeline zoom > 12
+tube click "zoomout"
+expect tube timeline zoom < 16
+tube click "zoomin"
+tube drag "tlhscroll" to 0.6
+expect tube timeline start > 60
+tube wheel "tlruler" 2
+expect tube timeline start > 20
+tube key "f"
+expect tube timeline zoom < 3
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomfit"
+expect tube timeline zoom < 3
+expect tube timeline start < 2
+
+# the ruler: a click goes there, a drag selects time, its menu
+tube lane click "Ruler" bar 9
+expect position ~ 16
+tube lane click "Parts" bar 5
+expect position ~ 8
+tube lane drag "Ruler" bar 5 to bar 9
+expect tube timeline selection = 5.1 to 9.1
+tube key "escape"
+expect tube timeline selection = none
+tube key "i"
+expect tube text contains In at bar 5.1
+tube lane click "Ruler" bar 13
+tube key "o"
+expect tube timeline selection = 5.1 to 13.1
+tube lane rclick "Ruler" bar 3
+expect tube menu contains Whole song (F)
+expect tube menu contains Follow the playhead
+tube click "menu:Clear the time selection"
+expect tube timeline selection = none
+tube lane click "Ruler" bar 1
+
+# the tools: their buttons and their keys
+expect tube timeline tool = draw
+tube click "toolselect"
+expect tube timeline tool = select
+expect tube on "toolselect" = yes
+tube click "toolerase"
+expect tube timeline tool = erase
+tube key "d"
+expect tube timeline tool = draw
+tube key "e"
+expect tube timeline tool = erase
+tube key "s"
+expect tube timeline tool = select
+tube click "tooldraw"
+expect tube on "tooldraw" = yes
+
+# (closer, so the marks have room; the grid: beats)
+tube click "grid"
+tube click "menu:1/4"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+
+# --- a Helix's lane. Draw: a click opens the editor there (once it's clear it isn't a double-click), as the change before it
+tube lane click "Helix Jan" bar 3
+wait 700
+expect tube sheet contains New change on Helix Jan, bar 3.1
+expect tube text "chgwhat" contains Preset
+expect tube text "chgnumber" contains 02B
+tube type "45A"
+tube key "return"
+expect tube text contains No preset 45A
+tube click "chgok"
+expect tube sheet contains New change
+tube click "chgnumber"
+tube type "03C"
+tube key "return"
+expect tube text contains Sends program 10
+# (the demo's Helix isn't there: Send says so)
+tube click "chgsend"
+expect tube text contains isn't connected
+tube shot change-editor
+tube click "chgok"
+expect tube sheet = none
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
+expect undo = Add MIDI change
+expect dirty = yes
+expect changes "Helix Jan" = 4
+expect tube timeline picked = 1
+
+# a double-click with the Select tool: a snapshot at bar 5, beat 3; typed and added with one click
+tube key "s"
+tube lane dblclick "Helix Jan" bar 5.3
+expect tube sheet contains New change on Helix Jan, bar 5.3
+tube click "chgwhat"
+tube click "menu:Snapshot"
+expect tube text "chgnumber" contains 1
+tube click "chgnumber"
+tube type "4"
+tube click "chgsend"
+expect tube text contains isn't connected
+tube click "chgok"
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 4, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 5.3, 17.1, 33.1
+
+# a mark's own editor: another preset; Return applies
+tube lane dblclick "Helix Jan" bar 3
+expect tube sheet contains Change on Helix Jan, bar 3.1
+expect tube has "chgdelete" = yes
+tube type "04D"
+tube key "return"
+tube key "return"
+expect tube sheet = none
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 04D, Snapshot 4, Snapshot 3, Snapshot 1
+expect undo = Change MIDI change
+
+# moved: a drag (on the grid), the arrow keys (a grid step, with Alt 10 ms)
+tube lane drag "Helix Jan" bar 3 to bar 4
+expect tube timeline lane "Helix Jan" bars = 1.1, 4.1, 5.3, 17.1, 33.1
+expect undo = Move MIDI change
+expect tube timeline picked = 1
+tube key "cursor right"
+expect tube timeline lane "Helix Jan" bars = 1.1, 4.2, 5.3, 17.1, 33.1
+tube key "alt + cursor left"
+expect tube timeline lane "Helix Jan" times = 0.00, 6.49, 9.00, 32.00, 64.00
+tube key "z"
+tube key "z"
+expect tube timeline lane "Helix Jan" bars = 1.1, 4.1, 5.3, 17.1, 33.1
+
+# Shift-click picks more; a box around marks picks them; Esc lets go
+tube lane click "Helix Jan" bar 4
+expect tube timeline picked = 1
+tube lane click "Helix Jan" bar 5.3 shift
+expect tube timeline picked = 2
+tube key "escape"
+expect tube timeline picked = 0
+tube lane drag "Say" bar 3.3 to bar 6
+expect tube timeline picked = 0
+tube drag "lane:Helix Jan" from 0.01 to 0.99
+expect tube timeline picked > 1
+tube key "escape"
+
+# taken out: Delete, the right button, the eraser, the editor's Delete; undo and redo with their buttons
+tube lane click "Helix Jan" bar 4
+tube key "delete"
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 4, Snapshot 3, Snapshot 1
+expect undo = Delete MIDI change
+tube lane rclick "Helix Jan" bar 5.3
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+tube click "tlundo"
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 4, Snapshot 3, Snapshot 1
+tube click "tlredo"
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+tube click "tlundo"
+tube key "e"
+tube lane click "Helix Jan" bar 5.3
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+tube key "z"
+tube key "s"
+tube lane dblclick "Helix Jan" bar 5.3
+tube click "chgdelete"
+expect tube sheet = none
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+expect undo = Delete MIDI change
+expect changes "Helix Jan" = 3
+
+# --- count-ins. Draw: a click goes on the bar; a bar's beats, beeps, to start with
+tube key "d"
+tube lane click "Count-ins" bar 3.2
+wait 700
+expect tube sheet contains New count-in at bar 3.1
+expect tube text "cntbeats" contains 4
+expect tube on "cntbeeps" = yes
+tube click "cntok"
+expect tube timeline lane "Count-ins" = 4 beeps
+expect tube timeline lane "Count-ins" bars = 3.1
+expect undo = Add count-in
+# a double-click: the voice at bar 6, at most eight beats
+tube key "s"
+tube lane dblclick "Count-ins" bar 6
+tube click "cntvoice"
+expect tube on "cntvoice" = yes
+tube click "cntbeats"
+tube type "9"
+tube click "cntok"
+expect tube sheet contains New count-in
+expect tube text contains The voice counts 1 to 8 beats.
+tube click "cntbeats"
+tube type "3"
+tube shot countin-editor
+tube click "cntok"
+expect tube sheet = none
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
+expect tube timeline lane "Count-ins" bars = 3.1, 6.1
+# its editor: fewer beats
+tube lane dblclick "Count-ins" bar 3.2
+expect tube sheet contains Count-in at bar 3.1
+expect tube text "cntbeats" contains 4
+tube type "2"
+tube click "cntok"
+expect tube timeline lane "Count-ins" = 2 beeps, 1 2 3
+expect undo = Change count-in
+# longer by its end: from bar 3.3 to bar 4 is two beats more
+tube lane drag "Count-ins" bar 3.3 to bar 4
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
+expect undo = Count-in length
+# moved a bar on
+tube lane drag "Count-ins" bar 3.2 to bar 4.2
+expect tube timeline lane "Count-ins" bars = 4.1, 6.1
+expect undo = Move count-in
+# delete: the picked one with Delete, the other with a right-click; undo
+tube key "delete"
+expect tube timeline lane "Count-ins" = 1 2 3
+tube lane rclick "Count-ins" bar 6.2
+expect tube timeline lane "Count-ins" =
+tube key "z"
+expect tube timeline lane "Count-ins" = 1 2 3
+tube key "z"
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
+expect tube timeline lane "Count-ins" bars = 4.1, 6.1
+
+# --- the Say lane: a word said at a moment of the song
+tube lane dblclick "Say" bar 5
+expect tube sheet contains Say something at bar 5.1
+tube click "sayok"
+expect tube sheet contains Say something
+tube click "sayword"
+tube type "Break"
+tube click "sayok"
+expect tube sheet = none
+expect tube timeline lane "Say" = Break
+expect tube timeline lane "Say" bars = 5.1
+expect undo = Add word
+tube lane dblclick "Say" bar 5
+expect tube sheet contains Said at bar 5.1
+tube type "Stop"
+tube key "return"
+tube key "return"
+expect tube timeline lane "Say" = Stop
+expect undo = Change word
+tube lane drag "Say" bar 5 to bar 7
+expect tube timeline lane "Say" bars = 7.1
+expect undo = Move word
+tube key "e"
+tube lane click "Say" bar 7
+expect tube timeline lane "Say" =
+expect undo = Delete word
+tube key "z"
+expect tube timeline lane "Say" = Stop
+tube key "s"
+tube shot show-marks
+
+# --- the songs' audio: a clip dragged on the grid, nudged, all of a song's audio picked, its menu
+expect tube timeline lane "Backing track" = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect tube timeline lane "Backing track" bars = 3.1, 123.1, 226.1, 363.1, 518.1
+tube lane drag "Backing track" bar 5 to bar 6
+expect tube timeline lane "Backing track" bars = 4.1, 123.1, 226.1, 363.1, 518.1
+expect undo = Move audio clip
+expect tube timeline picked = 1
+tube key "cursor left"
+expect tube timeline lane "Backing track" bars = 3.4, 123.1, 226.1, 363.1, 518.1
+tube key "delete"
+expect tube text contains Audio clips stay
+tube key "z"
+tube key "z"
+expect tube timeline lane "Backing track" bars = 3.1, 123.1, 226.1, 363.1, 518.1
+tube lane rclick "Backing track" bar 5
+expect tube menu contains Start at its first sound
+tube click "menu:Pick all of this song's audio (4 clips)"
+expect tube timeline picked = 4
+tube lane drag "Click" bar 5 to bar 7
+expect tube timeline lane "Backing track" bars = 5.1, 123.1, 226.1, 363.1, 518.1
+expect tube timeline lane "Click" bars = 5.1, 123.1, 226.1, 363.1, 518.1
+expect undo = Move audio clips
+tube key "z"
+expect tube timeline lane "Click" bars = 3.1, 123.1, 226.1, 363.1, 518.1
+# (undone, the clips are where they were and no longer picked: all four again, then what their menu offers)
+tube lane rclick "Backing track" bar 5
+tube click "menu:Pick all of this song's audio (4 clips)"
+tube lane rclick "Backing track" bar 5
+expect tube menu contains Start these 4 at their first sound, by the same amount (they stay together)
+expect tube menu contains Start each of the 4 at its own first sound
+tube key "escape"
+tube key "escape"
+expect tube timeline picked = 0
+
+# the Song button's menu (what it makes is the light show's: tube-timeline-lights.txt)
+tube click "tlsong"
+expect tube menu contains Parts from markers
+expect tube menu contains Make a starter light show
+tube key "escape"
+
+# back to Lights: the light show's tools are there again
+tube click "viewlights"
+expect tube timeline mode = lights
+expect tube has "toolpaint" = yes
+expect tube has "link" = yes
+expect tube has "mark" = yes
+# (the grid as it was, for the next run)
+tube click "grid"
+tube click "menu:Adaptive"
+expect tube timeline grid = Adaptive

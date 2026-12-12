@@ -1,0 +1,124 @@
+# The tube's Stage mode with the newcomer's demo (its songs have light parts and a rig) and a made-up X32: the part
+# keys, the part it is in and the next one, MIXES (the in-ear mixes over the stage screen: its mixes, the rows, - / +,
+# mute, the mix's volume, the keys, the lock), and pictures at 1440 x 900 and 1180 x 720.
+click "Close setup"
+demo newcomer
+wait 1000
+tube on
+window 1440x900
+tube key "F12"
+expect stage up = yes
+expect tube text contains SONG 1 OF 2
+
+# the parts of the lights: the keys and the arrows (before the first, a look from the library is on)
+tube click "stagenextpart"
+expect show part = 1
+expect tube text contains Part 1/
+tube click "stagenextpart"
+expect show part = 2
+expect tube text contains Part 2/
+expect tube text contains next part:
+tube click "stageprevpart"
+expect show part = 1
+tube key "cursor down"
+expect show part = 2
+tube key "cursor up"
+expect show part = 1
+tube shot stage-1440
+window 1180x720
+tube shot stage-1180
+
+mixer fake x32
+tube key "F12"
+tube tab Mixer
+tube click "findmixers"
+tube click "use0"
+expect mixer = connected
+wait 1500
+tube key "F12"
+expect stage up = yes
+expect tube has "stagemixes" = yes
+tube click "stagemixes"
+expect stage mixes = IEM Jan
+expect tube on "stagemixes" = yes
+expect stage mix row = volume -2.0
+tube shot stage-mixes-1180
+window 1440x900
+tube shot stage-mixes-1440
+# the keys: a row up and down, 1 dB, the next mix
+tube key "cursor down"
+expect stage mix row = Gtr Jan +2.0
+tube key "cursor right"
+expect desk db /ch/08/mix/01/level = +3.0
+expect stage mix row = Gtr Jan +3.0
+tube key "cursor down"
+expect stage mix row = Vox Jan 0.0
+tube key "cursor left"
+expect desk db /ch/11/mix/01/level = -1.0
+tube key "cursor up"
+tube key "cursor up"
+expect stage mix row = volume -2.0
+tube key "cursor right"
+expect desk db /bus/01/mix/fader = -1.0
+tube key "tab"
+expect stage mixes = IEM Rene
+expect tube on "stagemix2" = yes
+# the mouse: - / + and mute on a row, the volume's, a mix
+tube click "stagerow8plus"
+expect desk db /ch/09/mix/02/level = +4.0
+expect stage mix row = Gtr Rene +4.0
+tube click "stagerow8minus"
+expect desk db /ch/09/mix/02/level = +3.0
+tube click "stagerow8mute"
+expect desk /ch/09/mix/02/on = 0
+expect tube on "stagerow8mute" = yes
+tube click "stagerow8mute"
+expect desk /ch/09/mix/02/on = 1
+tube click "stagevolmute"
+expect desk /bus/02/mix/on = 0
+tube click "stagevolmute"
+expect desk /bus/02/mix/on = 1
+tube click "stagevolminus"
+expect desk db /bus/02/mix/fader = -5.0
+tube click "stagevolplus"
+expect desk db /bus/02/mix/fader = -4.0
+tube click "stagerow11"
+expect stage mix row contains Vox Rene
+# the set keeps playing and Stage mode's own keys work under it
+tube key "spacebar"
+expect playing = yes
+expect stage mixes = IEM Rene
+# the lock covers it
+tube key "l"
+expect stage locked = yes
+tube click "stagerow8plus"
+expect desk db /ch/09/mix/02/level = +3.0
+tube click "stagemix0"
+expect stage mixes = IEM Rene
+tube key "l"
+tube click "stagemix0"
+expect stage mixes = MAIN
+expect tube text contains Main volume
+tube key "escape"
+expect stage mixes = closed
+expect stage up = yes
+expect playing = yes
+tube key "m"
+expect stage mixes = MAIN
+tube key "m"
+expect stage mixes = closed
+tube key "spacebar"
+expect playing = no
+
+# the desk goes away: MIXES says so
+mixer fake off
+wait 4500
+expect mixer = lost
+tube key "m"
+expect tube text contains isn't answering
+tube shot stage-mixes-lost
+tube key "m"
+mixer fake back
+expect mixer = connected
+tube key "escape"
+expect stage up = no
