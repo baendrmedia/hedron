@@ -65,6 +65,7 @@ public:
     /** Frames drawn, and new pictures of the stage view, in the last second (the scripts check the strobe's rate). */
     int framesPerSecond() const { return perSecond (drawTimes); }
     int stagePicturesPerSecond() const { return perSecond (stageTimes); }
+    int lightChangesPerSecond() const { return stage->lightChangesPerSecond(); }
     /** How long a frame took on the message thread in the last second, in ms: the slowest, or on average (whole frame,
         or the stage view's picture alone). */
     double frameMs (bool stageOnly, bool slowest) const;

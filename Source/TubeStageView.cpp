@@ -108,7 +108,12 @@ bool LiveStage::render (float pixelsPerPoint)
     DmxFrame f {};
     processor.getPreviewFrame (f);
     const bool changed = std::memcmp (&f, &frame, sizeof (f)) != 0;
-    if (changed) changedAt = now;
+    if (changed)
+    {
+        changedAt = now;
+        changes.erase (std::remove_if (changes.begin(), changes.end(), [now] (double t) { return now - t > 1000.0; }), changes.end());
+        changes.push_back (now);
+    }
     if (now - framedAt >= (changed || processor.isHostPlaying() ? 0.0 : isMouseOver (true) ? 32.0 : 150.0))
     {
         framedAt = now;
@@ -119,11 +124,20 @@ bool LiveStage::render (float pixelsPerPoint)
     if (! dirty) return false;
     dirty = false;
     const int w = juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), h = juce::jmax (1, juce::roundToInt ((float) getHeight() * scale));
-    if (image.getWidth() != w || image.getHeight() != h) image = juce::Image (juce::Image::ARGB, w, h, false);
+    // developer aid: HEDRON_SOFTWARE_STAGE=1 paints it with JUCE's own software painter, as Linux always does (to measure)
+    static const bool software = juce::SystemStats::getEnvironmentVariable ("HEDRON_SOFTWARE_STAGE", {}).isNotEmpty();
+    if (image.getWidth() != w || image.getHeight() != h)
+        image = software ? juce::Image (juce::Image::ARGB, w, h, false, juce::SoftwareImageType()) : juce::Image (juce::Image::ARGB, w, h, false);
     juce::Graphics g (image);
     g.addTransform (juce::AffineTransform::scale ((float) w / (float) getWidth(), (float) h / (float) getHeight()));
     paintEntireComponent (g, true);
     return true;
+}
+
+int LiveStage::lightChangesPerSecond() const
+{
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    return (int) std::count_if (changes.begin(), changes.end(), [now] (double t) { return now - t <= 1000.0; });
 }
 
 bool LiveStage::lively() const

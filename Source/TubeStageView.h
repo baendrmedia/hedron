@@ -34,6 +34,8 @@ public:
     const juce::Image& picture() const { return image; }
     /** The lights are moving (the song plays, or they changed in the last half second): the view wants every frame. */
     bool lively() const;
+    /** How often the lights changed in the last second (as this view saw them). */
+    int lightChangesPerSecond() const;
     /** The page's place for it, in points. */
     juce::Rectangle<float> box() const { return where; }
     /** What the mouse is over explains itself (its buttons). */
@@ -62,6 +64,7 @@ private:
     bool dirty = true;
     double framedAt = 0.0;
     double changedAt = -1.0e9;    // when the lights last changed (ms)
+    std::vector<double> changes;  // when they changed, the last second (ms)
     float scale = 0.0f;
     std::vector<int> agreed;      // the picked lights, as the page and the stage both know them
 };

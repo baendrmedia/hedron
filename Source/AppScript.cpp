@@ -726,6 +726,14 @@ struct AppScript::Run final : private juce::Timer
             top->setBoundsConstrained (top->getBounds().withSize (size[0].trim().getIntValue(), size[1].trim().getIntValue()));
             return {};
         }
+        if (verb == "buffer")
+        {
+            // "buffer 2048": the audio interface's buffer that many samples (as Setup's buffer menu does it)
+            const int n = w.size() > 1 ? w[1].getIntValue() : 0;
+            if (n <= 0) return "buffer <samples>";
+            const auto err = host.session.engine.setBufferSize (n);
+            return err.isNotEmpty() ? "the buffer didn't change: " + err : juce::String();
+        }
         if (verb == "appmenu")
         {
             // the menu bar (the Mac's own, so it can't be clicked here): "appmenu File > Save as..."
@@ -1060,6 +1068,7 @@ struct AppScript::Run final : private juce::Timer
             if (tube == nullptr) return "the tube is off";
             if (q[1] == "fps") return juce::String (tube->framesPerSecond());          // (before the refresh below adds one)
             if (q[1] == "stagefps") return juce::String (tube->stagePicturesPerSecond());
+            if (q[1] == "lightfps") return juce::String (tube->lightChangesPerSecond());   // (how often the lights themselves changed)
             if (q[1] == "framems") return juce::String (tube->frameMs (false, q.size() > 2 && q[2] == "slowest"), 1);
             if (q[1] == "stagems") return juce::String (tube->frameMs (true, q.size() > 2 && q[2] == "slowest"), 1);
             tube->refresh();
