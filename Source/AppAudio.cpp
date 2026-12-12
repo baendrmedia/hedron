@@ -3,6 +3,10 @@
 
 #include <cmath>
 #include <cstring>
+#if JUCE_LINUX
+ #include <cstdlib>
+ #include <dlfcn.h>
+#endif
 
 namespace sl::app
 {
@@ -16,6 +20,40 @@ struct BlockTurn
     ~BlockTurn() { flag.store (false, std::memory_order_release); }
     std::atomic<bool>& flag;
 };
+#if JUCE_LINUX
+/** JACK's block size is the server's, not the app's: Hedron asks for one before it opens the device. Under PipeWire
+    (Fedora, Ubuntu...) PIPEWIRE_QUANTUM, which holds while Hedron's JACK client lives and goes when it does (nothing
+    stays changed for the other programs); a real JACK server is asked to change its own (jack_set_buffer_size, for
+    everyone using it, as its own tools would). */
+void askJackFor (int samples, double rate)
+{
+    if (samples <= 0) return;
+    const int hz = rate > 0.0 ? juce::roundToInt (rate) : 48000;
+    const auto runtime = juce::SystemStats::getEnvironmentVariable ("XDG_RUNTIME_DIR", {});
+    const bool pipeWire = runtime.isNotEmpty() && juce::File (runtime).getChildFile ("pipewire-0").exists();
+    if (pipeWire)
+    {
+        setenv ("PIPEWIRE_QUANTUM", (juce::String (samples) + "/" + juce::String (hz)).toRawUTF8(), 1);
+        return;
+    }
+    static void* lib = [] { void* l = dlopen ("libjack.so.0", RTLD_LAZY | RTLD_LOCAL); return l != nullptr ? l : dlopen ("libjack.so", RTLD_LAZY | RTLD_LOCAL); }();
+    if (lib == nullptr) return;
+    using Open = void* (*) (const char*, int, int*, ...);
+    using SetSize = int (*) (void*, unsigned int);
+    using Close = int (*) (void*);
+    auto open = (Open) dlsym (lib, "jack_client_open");
+    auto setSize = (SetSize) dlsym (lib, "jack_set_buffer_size");
+    auto close = (Close) dlsym (lib, "jack_client_close");
+    if (open == nullptr || setSize == nullptr || close == nullptr) return;
+    int status = 0;
+    if (void* client = open ("Hedron buffer", 0x01 /* JackNoStartServer */, &status))
+    {
+        setSize (client, (unsigned int) samples);
+        close (client);
+    }
+}
+#endif
+
 constexpr double kIdleAfterMs = 100.0;   // no audio callback for this long: the stand-in clock takes over (longer for
                                          // a very large buffer, whose callbacks are that far apart anyway)
 }
@@ -187,6 +225,15 @@ void AppEngine::applyRemembered (juce::AudioDeviceManager::AudioDeviceSetup& set
     // Hedron never opened gets 512 samples, see firstTimeBuffer)
     setup.sampleRate = settings.rateFor (type + "|" + name);
     setup.bufferSize = settings.bufferFor (type + "|" + name);
+   #if JUCE_LINUX
+    // JACK: the remembered buffer is asked of the server, and the device made again so it opens with it
+    if (type == "JACK" && setup.bufferSize > 0)
+    {
+        askJackFor (setup.bufferSize, setup.sampleRate);
+        if (auto* d = manager.getCurrentAudioDevice(); d != nullptr && d->getTypeName() == "JACK" && d->getCurrentBufferSizeSamples() != setup.bufferSize)
+            manager.closeAudioDevice();
+    }
+   #endif
 }
 
 juce::String AppEngine::useDevice (const juce::String& type, const juce::String& name)
@@ -341,8 +388,16 @@ juce::Array<double> AppEngine::sampleRates() const
 
 juce::Array<int> AppEngine::bufferSizes() const
 {
-    if (auto* d = manager.getCurrentAudioDevice()) return d->getAvailableBufferSizes();
-    return {};
+    auto* d = manager.getCurrentAudioDevice();
+    if (d == nullptr) return {};
+    auto sizes = d->getAvailableBufferSizes();
+   #if JUCE_LINUX
+    // JACK offers only the size it runs at: Hedron asks the server for another one (setBufferSize)
+    if (d->getTypeName() == "JACK")
+        for (const int n : { 128, 256, 512, 1024, 2048 }) sizes.addIfNotAlreadyThere (n);
+    sizes.sort();
+   #endif
+    return sizes;
 }
 
 juce::String AppEngine::setSampleRate (double r)
@@ -356,6 +411,23 @@ juce::String AppEngine::setBufferSize (int b)
 {
     auto setup = manager.getAudioDeviceSetup();
     setup.bufferSize = b;
+   #if JUCE_LINUX
+    if (auto* d = manager.getCurrentAudioDevice(); d != nullptr && d->getTypeName() == "JACK")
+    {
+        // asked of the server, then the device made again (it opens with the server's new size; Hedron prepares its
+        // sound for the size a device starts with)
+        askJackFor (b, d->getCurrentSampleRate());
+        manager.closeAudioDevice();
+        lastError = manager.setAudioDeviceSetup (setup, true);
+        if (auto* now = manager.getCurrentAudioDevice(); lastError.isEmpty() && now != nullptr)
+        {
+            settings.setBufferFor (now->getTypeName() + "|" + now->getName(), b);   // (kept even if the server gave another size)
+            if (now->getCurrentBufferSizeSamples() != b)
+                lastError = "JACK runs at " + juce::String (now->getCurrentBufferSizeSamples()) + " samples (another program may want that)";
+        }
+        return lastError;
+    }
+   #endif
     return lastError = manager.setAudioDeviceSetup (setup, true);
 }
 

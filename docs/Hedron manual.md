@@ -228,7 +228,10 @@ or Cmd/Ctrl+,).
    of 512 samples when it has that size (safe for a show); after that **every interface keeps its own buffer and
    sample rate**: the X32 comes back with what you set for the X32, also after an evening on the laptop's own
    output. The sample rate and the buffer are behind **More
-   settings**: they are right as they are for most interfaces, and the Gig check says when they aren't.
+   settings**: they are right as they are for most interfaces, and the Gig check says when they aren't. On Linux with
+   **JACK** (Fedora's and Ubuntu's PipeWire offers it) the buffer is the sound server's: Hedron asks it for the size you
+   pick and opens the interface again. Under PipeWire that holds while Hedron is open and changes nothing for the other
+   programs; if another program wants a smaller one, PipeWire may run at that, and the line under the menu says so.
 2. **Where are we playing?** Every sound has a **role**: *Backing track*, *Original song* (the song as recorded, to
    program the lights to: it plays at home, never at rehearsals and gigs), *Samples* (speeches, bells, effects, the
    sample pads), *Click*, *Cues* (spoken cues, the guide track) and *Other*. A **place** says which output each role
