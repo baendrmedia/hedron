@@ -1889,6 +1889,7 @@ juce::var Show::toVar() const
     {
         if (! strobeLimit) root->setProperty ("strobeLimit", false);    // (only when off: older Hedrons ignore it)
         if (! lightAdvice) root->setProperty ("lightAdvice", false);
+        if (rehearsalLook >= 0) root->setProperty ("rehearsalLook", rehearsalLook);   // (only when set: older Hedrons ignore it)
     }
 
     return juce::var (root.release());
@@ -2013,6 +2014,7 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
     s.trims = trimsFromVar (root.getProperty ("trims", {}));
     s.strobeLimit = (bool) root.getProperty ("strobeLimit", true);
     s.lightAdvice = (bool) root.getProperty ("lightAdvice", true);
+    s.rehearsalLook = juce::jlimit (-1, kAllPresets - 1, (int) root.getProperty ("rehearsalLook", -1));
     if (auto* names = root.getProperty ("headPositions", {}).getArray())
     {
         s.headPositions.clear();

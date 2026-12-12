@@ -1,5 +1,7 @@
 #pragma once
 
+#include <deque>
+
 #include "Tube.h"
 #include "TubeStageView.h"
 #include <juce_opengl/juce_opengl.h>
@@ -60,6 +62,12 @@ public:
     /** Everything written on the screen, top to bottom, " | " between; inside one control when `in` is given. */
     juce::String scriptText (const juce::String& in = {});
     void refresh() { drawFrame(); }
+    /** Frames drawn, and new pictures of the stage view, in the last second (the scripts check the strobe's rate). */
+    int framesPerSecond() const { return perSecond (drawTimes); }
+    int stagePicturesPerSecond() const { return perSecond (stageTimes); }
+    /** How long a frame took on the message thread in the last second, in ms: the slowest, or on average (whole frame,
+        or the stage view's picture alone). */
+    double frameMs (bool stageOnly, bool slowest) const;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -79,6 +87,8 @@ public:
 
 private:
     void timerCallback() override;
+    /** A beat (the screen's, or the timer's when the screen gives none): draws a frame when one is due. */
+    void tick (double now, double beat);   // beat: the screen's time for this picture (the timer's: now)
     void newOpenGLContextCreated() override;
     void renderOpenGL() override;
     void openGLContextClosing() override;
@@ -102,7 +112,18 @@ private:
     Palette shownColours;
     bool plainNow = false;
     double touchedAt = 0.0;           // when the pointer or a key last did something (seconds)
-    int ticks = 0;
+    double drewAt = -1.0e9;           // the beat of the last frame drawn (seconds)
+    double vblankAt = -1.0e9;         // when the screen last said it was about to show a new picture (seconds)
+    juce::VBlankAttachment vblank;    // the screen's own beat, so each frame lands on one of its pictures
+    std::deque<double> drawTimes, stageTimes;   // the last second's frames and stage pictures (seconds)
+    bool stageDrewNow = false;
+    double stageMsNow = 0.0;
+    std::deque<std::pair<double, double>> frameCost, stageCost;   // (when, ms)
+    static int perSecond (const std::deque<double>& times)
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        return (int) std::count_if (times.begin(), times.end(), [now] (double t) { return now - t <= 1.0; });
+    }
     int scale = 2;                    // one tube pixel is scale x scale screen pixels
     double started = 0.0;
 

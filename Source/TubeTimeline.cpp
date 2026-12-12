@@ -508,8 +508,14 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
         rx -= Ui::btnW ("Show"); u.btn ("viewshow", rx, y, "Show", q);
         if (level < 3) { u.txr (rx - 6, y + 3, "View", c.dim); rx -= 30; }
         rx -= 7;
-        BtnOpts st; st.on = stageShown; st.icon = "eye";
-        st.act = [this] { stageShown = ! stageShown; sl::ui::uiSettings().setValue ("tubeTimelineStage", stageShown); };
+        BtnOpts st; st.on = stageShown || front.stageOut(); st.icon = "eye";
+        st.act = [this]
+        {
+            // (with its own window open: back here)
+            if (front.stageOut()) { front.setStageOut (false); stageShown = true; }
+            else stageShown = ! stageShown;
+            sl::ui::uiSettings().setValue ("tubeTimelineStage", stageShown);
+        };
         st.tip = stageShown ? "The visualizer, next to the timeline: click to hide it (its pane's tabs make it narrower or wider)"
                             : "Show the visualizer next to the timeline: the lights as they are now";
         rx -= 18; u.btn ("tlstage", rx, y, {}, st);   // (a sign: the word is too long up here)
@@ -556,8 +562,8 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
     h -= 6;   // what the page says sits on the pane's bottom line, as its title sits on the top one
     recordTick();
 
-    // the stage, on the right, when there is room for it next to the timeline
-    if (stageShown)
+    // the stage, on the right, when there is room for it next to the timeline (not while it has a window of its own)
+    if (stageShown && ! front.stageOut())
     {
         const int sw = juce::jmin (stageW, w - 6 - 400);
         if (sw >= 120) { stagePane (u, x + w - sw, y, sw, h); w -= sw + 6; }
@@ -797,7 +803,6 @@ void TimelinePage::drawHover (Ui& u)
 
 void TimelinePage::stagePane (Ui& u, int x, int y, int w, int h)
 {
-    // as tall as the stage wants for its width (the rest of the column stays empty)
     auto setWidth = [this] (int v)
     {
         stageW = juce::jlimit (144, 336, v);
@@ -814,12 +819,16 @@ void TimelinePage::stagePane (Ui& u, int x, int y, int w, int h)
         PaneTab hide; hide.id = "stagehide"; hide.icon = "close"; hide.label = wordy ? "Hide" : "";
         hide.act = [this] { stageShown = false; sl::ui::uiSettings().setValue ("tubeTimelineStage", false); };
         hide.tip = "Hide the visualizer (the eye, at the top, brings it back)";
+        PaneTab win; win.id = "stagewindow"; win.icon = "open"; win.label = wordy ? "Window" : "";
+        win.act = [this] { front.setStageOut (true); };
+        win.tip = "The visualizer in a window of its own, for a second screen (closing the window brings it back here)";
         if (stageW < 336) tabs.push_back (n);
         if (stageW > 144) tabs.push_back (m);
+        tabs.push_back (win);
         tabs.push_back (hide);
     }
-    const int want = juce::jmin (h, (w - 6) * 5 / 8 + 24);
-    const auto p = u.pane (x, y, w, want, w >= 264 ? "Visualizer" : "", {}, tabs);
+    // all the way down the column
+    const auto p = u.pane (x, y, w, h, w >= 264 ? "Visualizer" : "", {}, tabs);
     front.stage (u, p.x - 3, p.y - 3, p.w + 6, p.h + 6);
     u.region ("tlstagemap", p.x - 3, p.y - 3, p.w + 6, p.h + 6).tip = "The stage: the lights as they are now, as the timeline plays them";
 }
@@ -1245,8 +1254,10 @@ juce::String TimelinePage::scriptQuery (const juce::StringArray& q)
     if (what == "pads") return padFilter.isEmpty() ? juce::String ("all") : padFilter == "*used" ? juce::String ("used") : padFilter;
     if (what == "note") return note;
     if (what == "rowheight") return juce::String (padRowH);
+    if (what == "audioheight") return juce::String (audioH);
+    if (what == "spectra") return juce::String ((int) spectra.size());   // (spectrograms made for what was shown)
     if (what == "scroll") return juce::String (rowScroll);
-    if (what == "stage") return stageShown ? juce::String (stageW) : juce::String ("hidden");
+    if (what == "stage") return front.stageOut() ? juce::String ("window") : stageShown ? juce::String (stageW) : juce::String ("hidden");
     if (what == "recording") return recording ? "yes" : "no";
     if (what == "take") return juce::String ((int) takeGhost.size());
     if (what == "selection") return selEnd > selStart ? barOf (selStart) + " to " + barOf (selEnd) : juce::String ("none");

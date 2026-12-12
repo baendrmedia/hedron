@@ -10,7 +10,7 @@ DEV_DIR=$(git rev-parse --show-toplevel)
 cd "$DEV_DIR"
 PUB_SRC="baendrmedia/hedron"
 PUB_REL="baendrmedia/hedron-releases"
-OUT="$HOME/Desktop/Hedron build $N"
+OUT="$HOME/Desktop/Hedron/Builds/Build $N"
 SHA=$(cat "$OUT/.commit" 2>/dev/null) || { echo "No $OUT/.commit: run tools/release/publish.sh first"; exit 1; }
 SHOP=$(head -1 tools/release/shop-url.txt 2>/dev/null | tr -d '[:space:]')
 [ -n "$SHOP" ] || SHOP="https://github.com/baendrmedia/hedron#get-it"

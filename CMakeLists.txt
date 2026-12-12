@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Hedron VERSION 1.0.0 LANGUAGES C CXX)
+project(Hedron VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -148,7 +148,7 @@ target_compile_definitions(Hedron PUBLIC
 # the Set tab, files) around the plugin's editor, instead of JUCE's stock standalone window.
 target_compile_definitions(Hedron_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
 target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp Source/DrumPluginApp.cpp
-    Source/Tube.cpp Source/TubePlain.cpp Source/TubeStageView.cpp Source/TubeView.cpp Source/TubePages.cpp
+    Source/Tube.cpp Source/TubePlain.cpp Source/TubeStageView.cpp Source/TubeStageWindow.cpp Source/TubeView.cpp Source/TubePages.cpp
     Source/TubeSet.cpp Source/TubeSetMore.cpp Source/TubeDrums.cpp Source/TubeShow.cpp Source/TubeShowEdit.cpp Source/TubeShowLooks.cpp
     Source/TubeTimeline.cpp Source/TubeTimelineLights.cpp Source/TubeTimelineShow.cpp Source/TubeTimelineSong.cpp Source/TubeLights.cpp Source/TubeMixer.cpp
     Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp

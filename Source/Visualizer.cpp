@@ -1,4 +1,5 @@
 #include "Visualizer.h"
+#include <map>
 #include "HostText.h"
 #include "LookPreview.h"
 #include "ReaperBridge.h"
@@ -249,6 +250,30 @@ static void drawDrumKit (juce::Graphics& g, juce::Point<float> base, float s, ju
 }
 
 /** Half length / half thickness of a bar body, before rotation. */
+/** A light's glow in its colour: full in the middle, nothing at the edge, straight down between (as the round
+    gradient it stands in for), drawn at the glow's opacity. A picture per colour (close colours share one), made once:
+    a gradient, or a mask filled through, cost the stage view most of its time. */
+static const juce::Image& glowDot (juce::Colour colour)
+{
+    static std::map<juce::uint32, juce::Image> made;
+    const juce::uint32 key = colour.getARGB() | 0xff000000u;
+    if (auto it = made.find (key & 0xfff8f8f8u); it != made.end()) return it->second;
+    if (made.size() > 256) made.clear();
+    const juce::Colour base (key & 0xfff8f8f8u);
+    constexpr int n = 96;
+    juce::Image im (juce::Image::ARGB, n, n, true);
+    {
+        juce::Image::BitmapData d (im, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < n; ++y)
+            for (int x = 0; x < n; ++x)
+            {
+                const float dx = (float) x + 0.5f - n * 0.5f, dy = (float) y + 0.5f - n * 0.5f;
+                d.setPixelColour (x, y, base.withAlpha (juce::jmax (0.0f, 1.0f - std::sqrt (dx * dx + dy * dy) / (n * 0.5f))));
+            }
+    }
+    return made[key & 0xfff8f8f8u] = im;
+}
+
 static juce::Point<float> barHalfExtent (float r) { return { r * 3.0f, r * 0.55f }; }
 
 /** How far the (rotated) body reaches below and above its centre. */
@@ -293,12 +318,23 @@ void Visualizer::paintFront (juce::Graphics& g)
     processor.readShow ([&] (const Show& show)
     {
         const auto& vs = show.visual;
-        g.fillAll (vs.background);
-
-        // floor
         const float floorY = bounds.getY() + bounds.getHeight() * 0.78f;
-        g.setGradientFill (juce::ColourGradient (vs.floor.darker (0.4f), 0, floorY, vs.floor, 0, bounds.getBottom(), false));
-        g.fillRect (bounds.withTop (floorY));
+        // the ground and the floor: a picture made once for this size and these colours (gradients over the whole
+        // view, every frame, were a good part of its time)
+        const float px = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const int pw = juce::jmax (1, juce::roundToInt (bounds.getWidth() * px)), ph = juce::jmax (1, juce::roundToInt (bounds.getHeight() * px));
+        if (const auto key = juce::String (pw) + "x" + juce::String (ph) + vs.background.toString() + vs.floor.toString(); key != groundKey || ! groundPicture.isValid())
+        {
+            groundKey = key;
+            groundPicture = juce::Image (juce::Image::RGB, pw, ph, false);
+            juce::Graphics pg (groundPicture);
+            pg.addTransform (juce::AffineTransform::scale (px).translated (-bounds.getX() * px, -bounds.getY() * px));
+            pg.fillAll (vs.background);
+            pg.setGradientFill (juce::ColourGradient (vs.floor.darker (0.4f), 0, floorY, vs.floor, 0, bounds.getBottom(), false));
+            pg.fillRect (bounds.withTop (floorY));
+        }
+        g.setOpacity (1.0f);
+        g.drawImage (groundPicture, bounds);
 
         // haze level from hazers + the global boost
         float haze = vs.hazeBoost;
@@ -385,9 +421,19 @@ void Visualizer::paintFront (juce::Graphics& g)
         // haze overlay
         if (haze > 0.05f)
         {
-            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.0f), 0, bounds.getY(),
-                                                     juce::Colours::white.withAlpha (0.05f * haze), 0, floorY, false));
-            g.fillRect (bounds);
+            // (as a picture at full haze, drawn at the haze's opacity: the same, far cheaper)
+            if (const auto key = juce::String (pw) + "x" + juce::String (ph); key != hazeKey || ! hazePicture.isValid())
+            {
+                hazeKey = key;
+                hazePicture = juce::Image (juce::Image::ARGB, pw, ph, true);
+                juce::Graphics pg (hazePicture);
+                pg.addTransform (juce::AffineTransform::scale (px).translated (-bounds.getX() * px, -bounds.getY() * px));
+                pg.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.0f), 0, bounds.getY(),
+                                                          juce::Colours::white.withAlpha (0.05f), 0, floorY, false));
+                pg.fillRect (bounds);
+            }
+            g.setColour (juce::Colours::black.withAlpha (haze));
+            g.drawImage (hazePicture, bounds);
         }
 
         // stands
@@ -444,11 +490,11 @@ void Visualizer::paintFront (juce::Graphics& g)
                     }
                     const float a = centres.size() > 1 ? alpha * 0.55f : alpha;
                     const float rr = centres.size() > 1 ? gr * 0.75f : gr;
+                    // one soft round picture, tinted: the same as a round gradient from the middle out, far cheaper
+                    const auto& dot = glowDot (lk.colour);
+                    g.setColour (juce::Colours::black.withAlpha (a));   // (the picture drawn at this opacity)
                     for (auto p : centres)
-                    {
-                        g.setGradientFill (juce::ColourGradient (lk.colour.withAlpha (a), p, lk.colour.withAlpha (0.0f), p.translated (rr, 0), true));
-                        g.fillEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (p));
-                    }
+                        g.drawImage (dot, juce::Rectangle<float> (rr * 2, rr * 2).withCentre (p), juce::RectanglePlacement::stretchToFit, false);
 
                     if (f.faceAudience)
                     {

@@ -532,7 +532,11 @@ void HedronProcessor::computeFrame (double dt, std::optional<double> ppq, std::o
         if (blackoutParam->load() < 0.5f)
         {
             if (workLight.load (std::memory_order_relaxed)) applyWorkLight (show, frame, kWorkLightLevel);
-            else if (rehearsalShowing.load (std::memory_order_relaxed)) applyRehearsalLights (show, frame);
+            else if (rehearsalShowing.load (std::memory_order_relaxed))
+            {
+                rehearsalBeat += dt * (bpm.has_value() && *bpm > 1.0 ? *bpm : 120.0) / 60.0;   // (a look's effects run at the tempo)
+                applyRehearsalLights (show, frame, rehearsalBeat);
+            }
         }
         applyBrightnessLimit (intensityMask, brightnessLimit.load (std::memory_order_relaxed), frame);
         applyTestLocked (frame);

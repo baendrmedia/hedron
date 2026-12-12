@@ -117,6 +117,13 @@ TubeView::TubeView (sl::app::AppSession& s, HedronProcessor& p) : session (s)
     context.setContinuousRepainting (false);
     plainNow = ! plainLook();   // (so useLook sets everything up)
     useLook();
+    // frames on the screen's beat; the timer only stands in when the screen gives none (no window yet, a hidden one)
+    vblank = juce::VBlankAttachment (this, [this] (double screenTime)
+    {
+        // which pictures to draw goes by the screen's own times (even, unlike when this call comes)
+        vblankAt = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        tick (vblankAt, screenTime);
+    });
     startTimerHz (60);
 }
 
@@ -134,7 +141,7 @@ void TubeView::useLook()
     shown.clear();
     if (plainNow) { if (context.isAttached()) context.detach(); }
     else if (useGl) context.attachTo (*this);
-    setMouseCursor (plainNow ? juce::MouseCursor::NormalCursor : juce::MouseCursor::NoCursor);   // the CRT look draws its own pointer
+    setMouseCursor (juce::MouseCursor::NormalCursor);   // (the computer's own pointer in both themes: Ui::pointer)
     stage->themeChanged();
     repaint();
 }
@@ -153,14 +160,31 @@ void TubeView::visibilityChanged() { if (isShowing()) { grabKeyboardFocus(); } }
 
 void TubeView::timerCallback()
 {
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    if (now - vblankAt > 0.1) tick (now, now);
+}
+
+void TubeView::tick (double now, double beat)
+{
     if (! isShowing()) return;
     useLook();
-    // sixty times a second while a hand is on it, half that otherwise, a few times while nobody can be looking
-    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-    const bool hand = now - touchedAt < 0.6, away = ! juce::Process::isForegroundProcess() && ! session.isPlaying();
-    ++ticks;
-    if (shotFile == juce::File() && ! hand && ticks % (away ? 12 : 2) != 0) return;
+    // sixty times a second while a hand is on it or the lights move (a fast strobe looks uneven at 30), thirty
+    // otherwise, five while nobody can be looking; on a faster screen (120 Hz) every second of its pictures
+    const bool fast = now - touchedAt < 0.6 || session.isPlaying() || stage->lively();
+    const bool away = ! juce::Process::isForegroundProcess() && ! session.isPlaying();
+    const double hz = fast ? 60.0 : away ? 5.0 : 30.0;
+    if (shotFile == juce::File() && std::abs (beat - drewAt) < 0.75 / hz) return;
+    drewAt = beat;
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
     drawFrame();
+    const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    for (auto* times : { &drawTimes, &stageTimes })
+        while (! times->empty() && now - times->front() > 1.0) times->pop_front();
+    for (auto* cost : { &frameCost, &stageCost })
+        while (! cost->empty() && now - cost->front().first > 1.0) cost->pop_front();
+    drawTimes.push_back (now);
+    frameCost.push_back ({ now, ms });
+    if (stageDrewNow) { stageTimes.push_back (now); stageCost.push_back ({ now, stageMsNow }); }
     if (shotFile != juce::File() && ++shotFrames == 90)
     {
         // a picture of the framebuffer as it is; the tube's own picture follows from the thread that draws it
@@ -178,7 +202,20 @@ bool TubeView::stageFrame()
     stage->setColours (tube.c);
     // (a sheet or a menu over it: the mouse is theirs)
     stage->place (ask, juce::Rectangle<float> ((float) ask.x, (float) ask.y, (float) ask.w, (float) ask.h) * k, ! pages->sheetOpen() && ! tube.menuOpen());
-    return ask.on && stage->render (pixelScale());
+    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    // Terminal: a pixel a point (its own pixels are two points; at the screen's full resolution the stage took most of
+    // the frame's time, its glows above all); Plain: sharp, at the screen's resolution
+    const bool fresh = ask.on && stage->render (plainNow ? pixelScale() : 1.0f);
+    stageMsNow = juce::Time::getMillisecondCounterHiRes() - t0;
+    return fresh;
+}
+
+double TubeView::frameMs (bool stageOnly, bool slowest) const
+{
+    const auto& cost = stageOnly ? stageCost : frameCost;
+    double most = 0.0, sum = 0.0;
+    for (const auto& c : cost) { most = juce::jmax (most, c.second); sum += c.second; }
+    return slowest ? most : (cost.empty() ? 0.0 : sum / (double) cost.size());
 }
 
 void TubeView::drawFrame()
@@ -197,14 +234,17 @@ void TubeView::drawFrame()
     tube.end();
     tube.pointer();
     const bool newStage = stageFrame();
+    stageDrewNow = newStage;
     if (const auto t = stage->isVisible() ? stage->tip() : juce::String(); t.isNotEmpty()) tube.tip = t;
-    if (plainNow)
     {
         const auto* under = tube.mouse.on ? tube.under() : nullptr;
         const auto cursor = under == nullptr ? Region::arrow : under->cursor;
         const auto want = cursor == Region::ew ? juce::MouseCursor::LeftRightResizeCursor : cursor == Region::ns ? juce::MouseCursor::UpDownResizeCursor
                         : cursor == Region::cross ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor;
         if (getMouseCursor() != juce::MouseCursor (want)) setMouseCursor (want);
+    }
+    if (plainNow)
+    {
         auto parts = plain::changes (tube.s.cmds, shown, plain::unit);
         if (shownColours.bg != tube.c.bg || shown.empty()) { parts.clear(); parts.add (getLocalBounds()); }
         shown.swap (tube.s.cmds);
@@ -298,7 +338,7 @@ void TubeView::newOpenGLContextCreated()
     glGenTextures (1, &stageTexture);
     glBindTexture (GL_TEXTURE_2D, stageTexture);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);   // (a pixel a point: square, as the tube's)
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     stageTexW = stageTexH = 0;

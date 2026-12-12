@@ -1735,6 +1735,11 @@ void TimelinePage::drawPads (Ui& u)
             s.unclip();
             auto& reg = u.region (id ("padgroup", r.index), labelX, vy, right - labelX, vh);
             reg.wheel = [this] (float dy, const juce::ModifierKeys& k) { onWheel (dy, k); };
+            // the middle button drags the view along here too (the left one does nothing on a group's line)
+            reg.anyButton = true;
+            reg.down = [this] (const Pointer& m, const juce::ModifierKeys& k) { if (k.isMiddleButtonDown()) onDown (m, k); };
+            reg.drag = [this] (const Pointer& m, const juce::ModifierKeys& k) { if (gesture == Gesture::Pan) onDrag (m, k); };
+            reg.up = [this] { if (gesture == Gesture::Pan) onUp(); };
             reg.tip = r.name + ": the pads that flash these lights";
             continue;
         }

@@ -1,0 +1,34 @@
+# The rehearsal lights can show a look of the library instead of Hedron's warm white: the look's menu (Use for the
+# rehearsal lights, again for the warm white), saved with the show; Stage mode's button says it and goes back on its
+# right-click menu. The look's own values are on the lights while the set is stopped.
+click "Close setup"
+demo newcomer
+wait 1000
+window 1440x900
+tube on
+tube tab Show
+expect rehearsal look = warm white
+expect light names = RGBW Par L, RGBW Par R, Drum back L, Drum back R, Bar L, Bar R, Ignition, Head L, Head R
+tube click "stagemode"
+expect stage up = yes
+tube key "w"
+expect rehearsal lights = yes
+wait 300
+expect light "RGBW Par L" = 255 120 50 0 255 0 0 0
+tube key "escape"
+tube tab Show
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank1"
+tube rclick "look1"
+tube click "menu:Use for the rehearsal lights"
+expect rehearsal look = Dark blue
+tube click "stagemode"
+wait 300
+expect light "RGBW Par L" = 12 0 0 255 0 0 0 0
+expect tube tip "stagerehearsal" contains the look "Dark blue"
+tube rclick "stagerehearsal"
+tube click "menu:A warm white (Hedron's)"
+expect rehearsal look = warm white
+wait 300
+expect light "RGBW Par L" = 255 120 50 0 255 0 0 0

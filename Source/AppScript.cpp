@@ -1058,6 +1058,10 @@ struct AppScript::Run final : private juce::Timer
             auto* tube = tubeView();
             if (q[1] == "shown") return yesNo (tube != nullptr && tube->isShowing());
             if (tube == nullptr) return "the tube is off";
+            if (q[1] == "fps") return juce::String (tube->framesPerSecond());          // (before the refresh below adds one)
+            if (q[1] == "stagefps") return juce::String (tube->stagePicturesPerSecond());
+            if (q[1] == "framems") return juce::String (tube->frameMs (false, q.size() > 2 && q[2] == "slowest"), 1);
+            if (q[1] == "stagems") return juce::String (tube->frameMs (true, q.size() > 2 && q[2] == "slowest"), 1);
             tube->refresh();
             auto& ui = tube->ui();
             if (q[1] == "tab") return sl::tube::Frontend::tabName (tube->frontend().tab);
@@ -1299,6 +1303,13 @@ struct AppScript::Run final : private juce::Timer
         if (all == "show part") return juce::String (s.processor.getCurrentPart() + 1);
         if (all == "blackout") return yesNo (s.blackout());
         if (all == "rehearsal lights") return yesNo (s.rehearsalLights());
+        // what they show: the look's name, or "warm white" (Hedron's own)
+        if (all == "rehearsal look")
+            return s.processor.readShow ([] (const Show& sh)
+            {
+                return juce::isPositiveAndBelow (sh.rehearsalLook, (int) sh.presets.size()) && ! sh.presets[(size_t) sh.rehearsalLook].isEmpty()
+                         ? sh.presets[(size_t) sh.rehearsalLook].name : juce::String ("warm white");
+            });
         // a head's aim for a head position: "116 165", or "guess 116 165" when it wasn't aimed there
         if (what == "aim" && q.size() == 3)
             return s.processor.readShow ([&] (const Show& sh)

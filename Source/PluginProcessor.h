@@ -104,6 +104,7 @@ public:
     /** The Hedron app: the rehearsal lights are switched on in Stage mode (rehearsalLights), and the lights show them
         now (rehearsalShowing: switched on and the set isn't playing; set before each block). Blackout still wins. */
     std::atomic<bool> rehearsalLights { false }, rehearsalShowing { false };
+    double rehearsalBeat = 0.0;   // (the audio thread's: how far a rehearsal look's effects have run)
     /** The Hedron app: Stage mode's Work light (a clean white over everything, playing or not, until it's switched
         off again; blackout still wins), and the place's brightness limit (1 = full; 0.7 a club, 0.35 a rehearsal
         room) that scales every light's brightness, the work light's and the rehearsal lights' too. */

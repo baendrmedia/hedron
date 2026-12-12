@@ -563,6 +563,10 @@ bool Ui::otherPressed (const juce::ModifierKeys& mods)
 {
     mouse.on = true;
     const auto* r = pick();
+    // the middle button goes through what doesn't take it (a name, a tip) to what does behind it (it drags a view along)
+    if (mods.isMiddleButtonDown() && r != nullptr && ! (r->anyButton && r->down))
+        for (size_t i = regs.size(); i-- > modalFrom;)
+            if (const auto& q = regs[i]; q.anyButton && q.down && mouse.x >= q.x && mouse.x < q.x + q.w && mouse.y >= q.y && mouse.y < q.y + q.h) { r = &q; break; }
     if (r == nullptr || ! r->anyButton || ! r->down) return false;
     if (! focusId.empty()) stopTyping (true);
     activeOn = true; activeId = r->id;
@@ -583,7 +587,11 @@ bool Ui::wheeled (float deltaY, const juce::ModifierKeys& mods)
 
 void Ui::pointer()
 {
-    if (! mouse.on || still || plainLook()) return;   // (Plain has the computer's own)
+    // Both themes use the computer's own pointer for now: one drawn into the picture moves only as often as the
+    // picture does, so it lagged behind the hand (and the system's showed over the stage view as well). On again:
+    // kOwnPointer, and TubeView's NoCursor in Terminal.
+    constexpr bool kOwnPointer = false;
+    if (! kOwnPointer || ! mouse.on || still || plainLook()) return;
     const Region* r = activeOn ? live() : pick();
     if (r != nullptr && r->cursor == Region::cross)
     {

@@ -717,7 +717,9 @@ window that is full screen already stays as it is.</p>
 <li><strong>Rehearsal lights</strong> (top right, or <strong>W</strong>): at rehearsals, while the set is stopped, every light shows a full warm
   white and the Ignition a pure white, so you can see each other; the moving heads go dark where they point. It goes
   over the lights between songs. PLAY brings the show back at once, and BLACKOUT still wins. Hedron remembers it on
-  this computer: switch it off for a gig, and the between-songs look does that job there.</li>
+  this computer: switch it off for a gig, and the between-songs look does that job there. <strong>They can show a look of
+  your own instead:</strong> a look's menu in the Library (Show page) has <strong>Use for the rehearsal lights</strong> (click it again
+  for the warm white); it's saved with the show, and right-clicking the button says which one it is or goes back.</li>
 <li><strong>Brightness</strong> (bottom right): how bright the lights get at this place, at most: <strong>Rehearsal 35 %</strong>, <strong>Club 70 %</strong>
   or <strong>full</strong>. Every light is scaled by it (the work light and the rehearsal lights too), so a quiet verse stays
   quieter than the chorus, only all of it less bright: for a small room, or lights that blind the front row. It's
@@ -1970,8 +1972,10 @@ markers</em>), undo and redo, and at the right <strong>View: Lights | Show</stro
 </table>
 <p>A <strong>click</strong> moves REAPER's cursor there, snapped to the grid (hold Alt for no snapping). While REAPER is stopped the
 lights also switch to the part you clicked, so you can see it.</p>
-<p>The <strong>eye sign</strong> at the top right of the toolbar (plugin: the <strong>Stage</strong> menu) shows the visualizer next to the timeline (the
-frame beside it has <strong>Wider</strong> and <strong>Narrower</strong> to share the room, and <strong>Hide</strong>), or not at all. Hedron remembers it.</p>
+<p>The <strong>eye sign</strong> at the top right of the toolbar (plugin: the <strong>Stage</strong> menu) shows the visualizer next to the timeline, all
+the way down (the frame beside it has <strong>Wider</strong> and <strong>Narrower</strong> to share the room, <strong>Window</strong> and <strong>Hide</strong>), or not at all.
+<strong>Window</strong> puts it in a window of its own, for a second screen or a projector: it stays open on every page and in Stage
+mode, and closing it (or the eye) brings it back next to the timeline. Hedron remembers both, and where the window was.</p>
 <p><strong>Writing the lights.</strong> The hits are the flash notes in the song's MIDI item on the Hedron track; the timeline changes
 them for you. Pick a tool (the key in brackets also works):</p>
 <table>
@@ -2472,7 +2476,7 @@ early or late on a computer (a screen or audio interface with its own delay), mo
 pads, their fade-outs and the part back to where REAPER stopped, so a flash just after that point doesn't show.</p>
 <p><strong>Strobes and flashes keep an even beat.</strong> The lights get about 40 frames a second, but a light that jumps (a strobe
 or flash switching on or off) goes out at once, so a fast strobe look flashes evenly. The visualizer shows 60 pictures a
-second while the song plays (30 when stopped).</p>
+second while the song plays or the lights move (30 when nothing moves), each on one of the screen's own pictures.</p>
 <p><strong>Strobe limits</strong> (every look and pad, the factory's, yours and the made ones): a light never flashes more than <strong>8
 times a second</strong>, whatever the tempo (a 1/16 strobe at 180 BPM is slowed to that), and a strobe (more than 4 flashes a
 second) <strong>holds steady</strong> at its average brightness once it has gone on for <strong>8 seconds</strong>, in the same look or the same

@@ -133,6 +133,13 @@ expect tube timeline stage = 240
 tube shot stage
 tube click "stagenarrower"
 expect tube timeline stage = 192
+# a window of its own (a second screen); the eye, or closing the window, brings it back
+tube click "stagewindow"
+expect tube timeline stage = window
+expect tube has "tlstagemap" = no
+tube click "tlstage"
+expect tube timeline stage = 192
+expect tube has "tlstagemap" = yes
 tube click "stagehide"
 expect tube timeline stage = hidden
 

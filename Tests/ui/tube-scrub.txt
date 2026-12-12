@@ -1,0 +1,38 @@
+# The song's bar goes where it is clicked or dragged: in the bottom line and in Stage mode (not while its mouse is
+# locked), stopped and while the set plays (it plays on from there).
+click "Close setup"
+demo newcomer
+wait 1000
+window 1440x900
+tube on
+tube tab Show
+expect position ~ 0
+
+# the bottom line's bar
+tube click "songbar"
+expect position > 60
+tube drag "songbar" to 0.1
+expect position < 60
+expect position > 5
+tube drag "songbar" to 0
+expect position ~ 0
+
+# Stage mode's bar, stopped and playing
+tube click "stagemode"
+expect stage up = yes
+tube click "stagebar"
+expect position > 60
+tube drag "stagebar" to 0
+expect position ~ 0
+tube click "stageplay"
+expect playing = yes
+tube drag "stagebar" to 0.5
+expect playing = yes
+expect position > 60
+# locked: nothing
+tube key "l"
+tube drag "stagebar" to 0.05
+expect position > 60
+tube key "l"
+tube key "spacebar"
+expect playing = no

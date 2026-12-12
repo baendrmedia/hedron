@@ -3,7 +3,7 @@
 #  1. the source: tools/release/export-public.sh puts it in the public repository, tagged build-<n> (the AGPL's
 #     "source for every build");
 #  2. the build: CI in the public repository (free there) builds that tag for Windows, macOS and Linux;
-#  3. the zips for the shop: Hedron-Windows.zip and Hedron-macOS.zip in ~/Desktop/Hedron build <n>, to upload there;
+#  3. the zips for the shop: Hedron-Windows.zip, Hedron-macOS.zip and Hedron-Linux.zip in ~/Desktop/Hedron/Builds/Build <n>, to upload there;
 # Then upload the zips to the shop and publish the product there, and only then announce it:
 #   tools/release/announce.sh <n>   the release on the releases page (what every installed Hedron's update check sees)
 #   tools/release/publish.sh
@@ -47,13 +47,13 @@ done
 gh run watch "$RUN" --repo "$PUB_SRC" --exit-status
 
 # 3. the zips for the shop
-OUT="$HOME/Desktop/Hedron build $N"
+OUT="$HOME/Desktop/Hedron/Builds/Build $N"
 WORK=$(mktemp -d)
 mkdir -p "$OUT"
 gh run download "$RUN" --repo "$PUB_SRC" --dir "$WORK"
-for P in Windows macOS; do
+for P in Windows macOS Linux; do
   (cd "$WORK/Hedron-$P" && zip -qry "$OUT/Hedron-$P.zip" .)
 done
 
 printf '%s\n' "$SHA" > "$OUT/.commit"
-echo "Build $N is in $OUT. Upload both zips to the shop, publish the product there, then run: tools/release/announce.sh $N"
+echo "Build $N is in $OUT. Upload the three zips to the shop, publish the product there, then run: tools/release/announce.sh $N"

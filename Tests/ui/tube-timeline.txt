@@ -23,6 +23,12 @@ expect tube timeline lane "Count-ins" =
 expect tube has "toolpaint" = no
 expect tube has "link" = no
 tube shot show
+# the audio tracks taller by an edge (the next track's name used to cover most of it)
+expect tube timeline audioheight = 30
+tube drag "laneedge0" by 0,40
+expect tube timeline audioheight = 70
+tube drag "laneedge0" by 0,-40
+expect tube timeline audioheight = 30
 
 # the view: Follow, the grid, zoom, the whole song, the bar along the bottom, the wheel
 # (the grid is kept from run to run: back to how it starts)

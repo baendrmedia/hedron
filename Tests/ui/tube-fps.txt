@@ -1,0 +1,28 @@
+# The stage view keeps up with a strobe: 60 pictures a second while the song plays (the screen's own beat; a fast strobe
+# flashes unevenly at 30), also while stopped as long as the lights move, 30 once nothing does. The demo a user opens; the show's output is off.
+click "Close setup"
+demo newcomer
+wait 1000
+window 1440x900
+tube on
+tube tab Show
+expect tube tab = Show
+wait 1500
+expect tube fps < 40
+
+# the song plays: every frame, and a new picture of the stage in each
+tube tab Set
+tube rclick "song0"
+tube click "menu:Play"
+expect playing = yes
+tube tab Show
+wait 1500
+expect tube fps > 52
+expect tube stagefps > 52
+
+# stopped, the look keeps running on the lights: still every frame
+tube key "spacebar"
+expect playing = no
+wait 1500
+expect tube stagefps > 25
+expect tube fps > 52

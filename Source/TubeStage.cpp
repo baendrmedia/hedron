@@ -147,6 +147,7 @@ private:
         Px ink = 0;                     // its words' color (0: the usual)
         juce::String tip;
         std::function<void()> act, down, up;
+        std::function<void()> context;  // the right button (a menu of its own)
     };
 
     //==============================================================================
@@ -207,6 +208,7 @@ private:
         r.on = k.lit;
         r.tip = inert ? juce::String ("The mouse is locked: L unlocks it (the keys still work)") : k.tip;
         if (! live) return;
+        if (k.context) r.context = k.context;
         if (k.hold)
         {
             const auto kid = k.id;
@@ -475,6 +477,21 @@ private:
         {
             s.fill (ix + 1, barY + 1, juce::roundToInt ((float) (iw - 2) * (float) juce::jlimit (0.0, 1.0, view.progress)), 4, c.acc);
             for (double at : view.partStarts) s.vline (ix + juce::roundToInt ((double) (iw - 1) * at), barY - 2, 10, at <= view.progress ? c.hi : c.dim);
+            // a click or a drag along it goes there (not while the mouse is locked)
+            if (view.barTo > view.barFrom)
+            {
+                auto& bar = u.region ("stagebar", ix, barY - 5, iw, 16);
+                if (locked) bar.tip = "The mouse is locked: L unlocks it";
+                else
+                {
+                    auto go = [this, ix, iw, from = view.barFrom, to = view.barTo] (const Pointer& m, const juce::ModifierKeys&)
+                    {
+                        session.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - ix) / (double) juce::jmax (1, iw - 1)) * (to - from));
+                    };
+                    bar.down = go; bar.drag = go; bar.cursor = Region::ew;
+                    bar.tip = playing ? "Click or drag along the song to go there: it plays on from there" : "Click or drag along the song to go there";
+                }
+            }
         }
 
         // right: playing or stopped, the time in the song, the time left
@@ -617,9 +634,27 @@ private:
             const bool on = session.rehearsalLights();
             Key k; k.id = "stagerehearsal"; k.label = W < 800 ? "Rehearsal" : "Rehearsal lights"; k.lit = on;
             k.act = [this] { session.setRehearsalLights (! session.rehearsalLights()); };
-            k.tip = "Rehearsal lights: while the set is stopped every light a warm white, to see between songs; PLAY brings the show back (W)";
+            const auto look = processor.readShow ([] (const sl::Show& sh)
+            {
+                return juce::isPositiveAndBelow (sh.rehearsalLook, (int) sh.presets.size()) && ! sh.presets[(size_t) sh.rehearsalLook].isEmpty()
+                         ? sh.presets[(size_t) sh.rehearsalLook].name : juce::String();
+            });
+            k.tip = "Rehearsal lights: while the set is stopped " + (look.isNotEmpty() ? "the look \"" + look + "\"" : juce::String ("every light a warm white"))
+                    + ", to see between songs; PLAY brings the show back (W). Right-click: what they show";
             const int bw = keyW (k.label);
-            r -= 6 + bw; key (u, k, r, y, bw, 18);
+            r -= 6 + bw;
+            k.context = [this, ui = &u, bx = r, y, look]
+            {
+                std::vector<MenuItem> items;
+                MenuItem own; own.label = "A warm white (Hedron's)"; own.on = look.isEmpty();
+                own.act = [this] { processor.editShow ([] (sl::Show& sh) { sh.rehearsalLook = -1; }); };
+                items.push_back (own);
+                if (look.isNotEmpty()) { MenuItem it; it.label = "The look: " + look; it.on = true; items.push_back (it); }
+                MenuItem how; how.label = "Another look: its menu in the Library (Show page)"; how.off = true;
+                items.push_back (how);
+                ui->menu (items, bx, y + 18, 0, 18);
+            };
+            key (u, k, r, y, bw, 18);
         }
         // one dot per thing the show needs: fine a filled square, not in use a hollow one, trouble a warning sign
         int x = 6;

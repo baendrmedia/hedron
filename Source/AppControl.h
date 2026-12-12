@@ -115,6 +115,7 @@ struct StageView
                                                // of the song after it in the set, played tonight or not)
     std::vector<double> partStarts;            // where the song's part changes are, as a share of the song (0..1)
     double progress = 0.0;                     // 0..1 through the song (count-in to the end of its sound)
+    double barFrom = 0.0, barTo = 0.0;         // where progress 0 and 1 are in the set (seconds): a place on the bar to go to
 };
 
 /** Where a song's own sound ends: the end of the last sound that starts in it on the tracks that aren't click or

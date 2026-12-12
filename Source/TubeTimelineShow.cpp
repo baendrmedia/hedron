@@ -364,6 +364,15 @@ void TimelinePage::drawShowLanes (Ui& u)
     auto& overviews = AudioOverviews::instance();
     const juce::String how = tool == Tool::Draw ? " (or click)" : "";
 
+    // under the lanes, all the way down: the room below the last one, and the names (the middle button drags the view
+    // along wherever it is pressed; the left one on the empty room is a click on nothing)
+    {
+        auto& under = u.region ("showbody", labelX, bodyY, right - labelX, bodyH);
+        arm (under);
+        under.down = [this, px0 = px0] (const Pointer& m, const juce::ModifierKeys& k) { if (m.x >= px0 || k.isMiddleButtonDown()) onDown (m, k); };
+    }
+    std::vector<std::function<void()>> edges;   // the lanes' lower edges, over everything (the next lane's name covered half of them)
+
     for (int ri = 0; ri < (int) rows.size(); ++ri)
     {
         const auto& r = rows[(size_t) ri];
@@ -421,15 +430,17 @@ void TimelinePage::drawShowLanes (Ui& u)
         s.unclip();
         u.region ("lanename:" + r.name.toStdString(), labelX, vy, labelW - 1, vh).tip = labelTip;
         if (r.kind == Row::Audio && top + r.h - 3 >= bodyY && top + r.h + 3 <= bottom + 3)
-        {
-            // its lower edge: all the audio lanes taller or shorter (the edge stays under the pointer: every lane above it grows too)
-            auto& edge = u.region ("laneedge" + std::to_string (r.index), labelX, top + r.h - 3, labelW - 1, 6);
-            edge.cursor = Region::ns;
-            edge.tip = "Drag for taller or shorter audio tracks (or Alt + wheel); double-click for the usual";
-            edge.down = [this, i = r.index] (const Pointer& m, const juce::ModifierKeys&) { audioHFrom = audioH; audioHLane = i; audioHDownY = m.y; };
-            edge.drag = [this] (const Pointer& m, const juce::ModifierKeys&) { setAudioHeight (audioHFrom + (m.y - audioHDownY) / (audioHLane + 1)); };
-            edge.dbl = [this] { setAudioHeight (usualAudioH); };
-        }
+            edges.push_back ([this, &u, i = r.index, ey = top + r.h - 3, labelX = labelX, labelW = labelW]
+            {
+                // its lower edge, under the name: all the audio lanes taller or shorter (the edge
+                // stays under the pointer: every lane above it grows too)
+                auto& edge = u.region ("laneedge" + std::to_string (i), labelX, ey, labelW - 1, 6);
+                edge.cursor = Region::ns;
+                edge.tip = "Drag for taller or shorter audio tracks (or Alt + wheel); double-click for the usual";
+                edge.down = [this, i] (const Pointer& m, const juce::ModifierKeys&) { audioHFrom = audioH; audioHLane = i; audioHDownY = m.y; };
+                edge.drag = [this] (const Pointer& m, const juce::ModifierKeys&) { setAudioHeight (audioHFrom + (m.y - audioHDownY) / (audioHLane + 1)); };
+                edge.dbl = [this] { setAudioHeight (usualAudioH); };
+            });
 
         // the lane itself, then its marks over it
         {
@@ -591,6 +602,7 @@ void TimelinePage::drawShowLanes (Ui& u)
     }
     if (gesture == Gesture::MidiMarquee && dragged && ! marquee.isEmpty())
         s.frame (marquee.getX(), marquee.getY(), marquee.getWidth(), marquee.getHeight(), c.acc, 0, true);
+    for (const auto& e : edges) e();
 }
 
 //==============================================================================

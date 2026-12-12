@@ -54,6 +54,9 @@ private:
     DmxFrame frame {};
     juce::Image kickLogo;          // the band's logo on the kick drum, decoded from the show
     juce::String kickLogoSource;
+    // what is the same in every picture, made once for its size and colours: the ground and floor, the haze's light
+    juce::Image groundPicture, hazePicture;
+    juce::String groundKey, hazeKey;
 
     // mouse
     int dragFixture = -1;

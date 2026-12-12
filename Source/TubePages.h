@@ -12,6 +12,7 @@ namespace sl::tube
 {
 
 class Frontend;
+class StageWindow;
 class SessionSheets;
 
 /** One page of the tube (Set, Show, Timeline...). It is drawn again from the app's state every frame: it keeps
@@ -119,6 +120,14 @@ public:
     void stage (Ui&, int x, int y, int w, int h, const std::vector<int>& picked, std::function<void (const std::vector<int>&)> pick);
     /** Where the page that is up wants the stage view in this frame (TubeView puts it there). */
     LiveStage::Ask stageAsk;
+    /** The visualizer in a window of its own (a second screen): open, and open or close it. It stays open across the
+        pages; closing the window puts the visualizer back on the page. */
+    bool stageOut() const { return stageWindow != nullptr; }
+    void setStageOut (bool out);
+    /** The old interface was built again (another theme, another size): its new Set page put its own calls into the
+        session (Setup, Gig check, a song's sheets, REC...), and the one before took them out going. Ours go back in, and
+        the new page's are what the session gets back when the tube goes. */
+    void takeSessionCallsAgain();
     /** The other theme (Terminal, the picture tube, or Plain). */
     std::function<void (bool plain)> onLook;
     /** How big everything is (View > UI size), in percent: the sizes there are on this screen, the one that is on. */
@@ -175,6 +184,8 @@ private:
     // the session's calls that open a song's sheets, REC's and Save as a REAPER project: the tube's while it is up,
     // the old interface's again when it goes (last: given back first)
     std::shared_ptr<void> songSheets;
+    std::unique_ptr<StageWindow> stageWindow;
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);   // (for what is called later, after it may be gone)
 };
 
 /** Makes the session's onShowSong, onShowRecord and onShowRppExport open the tube's sheets (TubeSheetsSong.cpp);

@@ -1,0 +1,34 @@
+# After another theme (the old interface is built again under the tube, its Set page with it), the session's sheets
+# still open in the tube: REC's from the place's Record tab, and Gig check (Setup, a song's sheet and the report go the
+# same way). They opened in the old interface: its new Set page had taken the calls back.
+click "Close setup"
+demo newcomer
+wait 1500
+tube on
+window 1440x900
+tube key "F7"
+tube click "themeplain"
+wait 500
+expect theme contains Plain
+tube click "themeterminal"
+wait 500
+expect theme contains Terminal
+tube tab Set
+
+# the place's Record tab
+tube click "place"
+tube click "menu:Edit..."
+expect tube sheet = Place: Home
+tube click "pe_record"
+expect tube shown = yes
+expect sheet = none
+expect tube sheet contains Record
+tube key "escape"
+
+# the gig check
+tube click "gig"
+expect tube shown = yes
+expect sheet = none
+expect tube sheet = Gig check
+tube key "escape"
+expect tube shown = yes

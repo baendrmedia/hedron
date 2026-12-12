@@ -177,6 +177,16 @@ void ShowPage::lookMenu (Ui& u, int idx, int x, int y)
     MenuItem dup { "Duplicate to the next place", [this, idx] { processor.editShow ([&] (Show& sh) { sh.presets[(size_t) idx + 1] = sh.presets[(size_t) idx]; }); } };
     dup.off = lastInSet || isLocked (idx + 1); m.push_back (dup);
     m.push_back ({});
+    {
+        // what Stage mode's rehearsal lights show while the set is stopped (again: Hedron's own warm white)
+        const auto [isIt, empty] = processor.readShow ([idx] (const Show& sh) { return std::make_pair (sh.rehearsalLook == idx, sh.presets[(size_t) idx].isEmpty()); });
+        MenuItem reh { "Use for the rehearsal lights", [this, idx, isIt = isIt] { processor.editShow ([&] (Show& sh) { sh.rehearsalLook = isIt ? -1 : idx; }); } };
+        reh.on = isIt; reh.off = empty && ! isIt;
+        reh.tip = isIt ? juce::String ("The rehearsal lights show this look: click for Hedron's own warm white again")
+                       : juce::String ("Stage mode's rehearsal lights (W) show this look while the set is stopped, instead of a warm white everywhere");
+        m.push_back (reh);
+    }
+    m.push_back ({});
     MenuItem clear { "Clear", [this, idx] { processor.editShow ([&] (Show& sh) { sh.clearLook (idx); }); }, "trash" };
     clear.off = locked; m.push_back (clear);
     u.menu (m, x, y, 0, 12);

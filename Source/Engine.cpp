@@ -147,6 +147,29 @@ void applyRehearsalLights (const Show& show, DmxFrame& out)
     }
 }
 
+void applyRehearsalLights (const Show& show, DmxFrame& out, double beat)
+{
+    const int look = show.rehearsalLook;
+    if (! juce::isPositiveAndBelow (look, (int) show.presets.size()) || show.presets[(size_t) look].isEmpty())
+    {
+        applyRehearsalLights (show, out);
+        return;
+    }
+    // the look as it is, with its effects running (as lookFrame, LookPreview.h): every channel, the heads where it aims them
+    const auto& p = show.presets[(size_t) look];
+    for (int c = 0; c < kChannels; ++c)
+    {
+        float v = (float) p.values[(size_t) c];
+        const auto& fx = p.fx[(size_t) c];
+        if (fx.shape != FxShape::None)
+        {
+            const double cycle = juce::jmax (1.0 / 64.0, (double) fx.rate);
+            v += ((float) fx.high - v) * Engine::wave (fx.shape, beat / cycle + (double) fx.phase, c);
+        }
+        out[(size_t) c] = (uint8_t) juce::jlimit (0, 255, juce::roundToInt (v));
+    }
+}
+
 void applyTrims (const Show& show, float* frame)
 {
     if (isNeutral (show.trims)) return;

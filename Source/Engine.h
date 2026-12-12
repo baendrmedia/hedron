@@ -22,6 +22,9 @@ void applyHouseLight (const FixtureType&, float* channels);
     can see, an Ignition (by the light's or its type's name) a pure white; moving heads go dark where they point.
     Strobe, program, effect and other channels go to 0. Writes over what the show computed. */
 void applyRehearsalLights (const Show&, DmxFrame&);
+/** The same with the show's own choice (Show::rehearsalLook): that look, its effects `beat` beats in, or Hedron's own
+    when there is none (or it is empty). */
+void applyRehearsalLights (const Show&, DmxFrame&, double beat);
 
 /** The show's brightness trims (Show::trims) on a frame of channel values (0-255 and up, kChannels long): each light's
     dimmer, or its colour without one, times the trim of its kind. Engine::compute does it after the looks, pads and

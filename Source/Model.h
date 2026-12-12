@@ -605,6 +605,9 @@ struct Show
     /** The strobe limits (Engine::kMaxStrobeHz, kMaxStrobeSeconds) for this show: on unless the band switched them
         off (Lights > Calibrate), knowing that fast, long strobe can set off seizures in photosensitive people. */
     bool strobeLimit = true;
+    /** What the rehearsal lights show (the app's Stage mode, while the set is stopped): a look of the library (its index),
+        or -1 for Hedron's own (every light a warm white, the Ignition a pure white, the heads dark). */
+    int rehearsalLook = -1;
     /** Gig check's advice on the light show (Show health: full on all the way, too many colours, a lot of strobe...).
         Off: those lines aren't shown; problems and the sound's and devices' lines still are. */
     bool lightAdvice = true;

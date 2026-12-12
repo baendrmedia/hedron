@@ -689,6 +689,8 @@ public:
         {
             auto* page = new SetPage (*session);
             setPage = page;
+            // (the old interface built again, the tube up: the tube's sheets stay the ones that open)
+            if (auto* t = window != nullptr ? window->getShell().tubeView() : nullptr) t->frontend().takeSessionCallsAgain();
             return page;
         };
         // the Mixer tab: the place's X32 / XR18 (before Help)

@@ -32,6 +32,8 @@ public:
     /** Renders it when it is due, at so many screen pixels a point: true when there is a new picture. */
     bool render (float pixelsPerPoint);
     const juce::Image& picture() const { return image; }
+    /** The lights are moving (the song plays, or they changed in the last half second): the view wants every frame. */
+    bool lively() const;
     /** The page's place for it, in points. */
     juce::Rectangle<float> box() const { return where; }
     /** What the mouse is over explains itself (its buttons). */
@@ -59,6 +61,7 @@ private:
     DmxFrame frame {};
     bool dirty = true;
     double framedAt = 0.0;
+    double changedAt = -1.0e9;    // when the lights last changed (ms)
     float scale = 0.0f;
     std::vector<int> agreed;      // the picked lights, as the page and the stage both know them
 };

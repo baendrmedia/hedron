@@ -305,6 +305,7 @@ StageView stageView (const ShowSet& set, const std::vector<double>& songStarts, 
     v.songLeft = std::max (0.0, soundEnd - position);
     v.soundOver = position >= soundEnd - 1.0e-6 && soundEnd > begins;
     v.progress = soundEnd > sg.start ? juce::jlimit (0.0, 1.0, (position - sg.start) / (soundEnd - sg.start)) : 0.0;
+    v.barFrom = sg.start; v.barTo = soundEnd;
     if (const int nextAt = songTonight (set, songs, v.song + 1, +1); nextAt >= 0)
     {
         const auto& nx = songs[(size_t) nextAt];

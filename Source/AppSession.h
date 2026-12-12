@@ -107,6 +107,8 @@ public:
     /** The same for what's on screen (the title's star, Save set): the light show part as the last check on its own
         thread found it, at most a moment old. Never stalls the window. */
     bool looksDirty() const;
+    /** Starts that check on its own thread (one at a time); looksDirty follows when it is done. */
+    void checkShowLater();
     /** For the scripted click-through: the first place where the light show isn't as it was saved ("" when all is). */
     juce::String showChange() const;
     void newSet();
@@ -437,7 +439,6 @@ private:
     int savedShowRound = 0;                        // +1 whenever savedShow changes: a check from before doesn't count
     bool showChangedSeen = false;                  // the last check's answer
     bool dirtyCheckAgain = false;                  // the show changed while a check ran
-    void checkShowLater();
     void dirtyCheckDone();
     bool showBaselinePending = false;
     int ticks = 0;

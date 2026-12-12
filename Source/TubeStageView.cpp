@@ -103,11 +103,13 @@ bool LiveStage::render (float pixelsPerPoint)
     if (! isVisible() || getWidth() < 8 || getHeight() < 8) return false;
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (pixelsPerPoint != scale) { scale = pixelsPerPoint; dirty = true; }
-    // the lights: thirty times a second while the show or the mouse moves, a few times a second while nothing does
+    // the lights: every frame while they move (a fast strobe needs every one), thirty a second while the mouse is on
+    // it, a few times a second while nothing moves
     DmxFrame f {};
     processor.getPreviewFrame (f);
     const bool changed = std::memcmp (&f, &frame, sizeof (f)) != 0;
-    if (now - framedAt >= (changed || processor.isHostPlaying() || isMouseOver (true) ? 32.0 : 150.0))
+    if (changed) changedAt = now;
+    if (now - framedAt >= (changed || processor.isHostPlaying() ? 0.0 : isMouseOver (true) ? 32.0 : 150.0))
     {
         framedAt = now;
         frame = f;
@@ -122,6 +124,11 @@ bool LiveStage::render (float pixelsPerPoint)
     g.addTransform (juce::AffineTransform::scale ((float) w / (float) getWidth(), (float) h / (float) getHeight()));
     paintEntireComponent (g, true);
     return true;
+}
+
+bool LiveStage::lively() const
+{
+    return isVisible() && (processor.isHostPlaying() || juce::Time::getMillisecondCounterHiRes() - changedAt < 500.0);
 }
 
 juce::String LiveStage::tip() const

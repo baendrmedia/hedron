@@ -1,5 +1,6 @@
 #include "TubePages.h"
 #include "TubeSheetsSetup.h"
+#include "TubeStageWindow.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
 #include "LookPreview.h"
@@ -32,6 +33,28 @@ Frontend::Frontend (AppSession& s, HedronProcessor& p, Look& l) : session (s), p
 }
 
 Frontend::~Frontend() = default;
+
+void Frontend::takeSessionCallsAgain()
+{
+    auto& s = session;
+    const auto setup = s.onShowSetup; const auto gig = s.onShowGigCheck; const auto report = s.onShowReport;
+    const auto song = s.onShowSong; const auto record = s.onShowRecord; const auto rpp = s.onShowRppExport;
+    // (going, they put back what they found: the old page's, gone with it; then the new page's go in their place)
+    songSheets = nullptr;
+    sessionSheets = nullptr;
+    s.onShowSetup = setup; s.onShowGigCheck = gig; s.onShowReport = report;
+    s.onShowSong = song; s.onShowRecord = record; s.onShowRppExport = rpp;
+    sessionSheets = std::make_unique<SessionSheets> (*this);
+    songSheets = takeOverSongSheets (*this);
+}
+
+void Frontend::setStageOut (bool out)
+{
+    if (out == stageOut()) return;
+    if (! out) { stageWindow = nullptr; return; }
+    std::weak_ptr<bool> here = alive;
+    stageWindow = std::make_unique<StageWindow> (processor, [this, here] { if (! here.expired()) setStageOut (false); });
+}
 
 const char* Frontend::tabName (int t) { return juce::isPositiveAndBelow (t, (int) numTabs) ? tabNames[t] : ""; }
 void Frontend::setTab (int t) { tab = juce::jlimit (0, (int) numTabs - 1, t); }
@@ -330,7 +353,7 @@ void Frontend::header (Ui& u)
     if (const double now = juce::Time::getMillisecondCounterHiRes(); now - gigAt > 1000.0)
     {
         gigAt = now;
-        session.isDirty();   // (brings looksDirty up to date)
+        session.checkShowLater();   // (brings looksDirty up to date on its own thread: writing the whole show out took 50 ms)
         const auto items = session.gigCheck();
         gigCount = gigProblems (items);
         gigState = songsOf (session.set()).empty() && gigCount == 0 ? 0 : gigAllGood (items) ? 1 : gigCount > 0 ? 3 : 2;
@@ -484,6 +507,17 @@ void Frontend::footer (Ui& u, int ty, int fy)
         }
         const int hx = x + juce::roundToInt (prog * (double) (w - 2));
         s.fill (hx - 1, ty + 17, 4, 12, c.bg); s.fill (hx, ty + 18, 2, 10, playing ? c.run : c.hi);
+        // a click or a drag along it goes there (playing, it plays on from there)
+        if (view.barTo > view.barFrom)
+        {
+            auto& bar = u.region ("songbar", x, ty + 16, w, 14);
+            auto go = [this, x, w, from = view.barFrom, to = view.barTo] (const Pointer& m, const juce::ModifierKeys&)
+            {
+                session.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - x) / (double) juce::jmax (1, w - 2)) * (to - from));
+            };
+            bar.down = go; bar.drag = go; bar.cursor = Region::ew;
+            bar.tip = "Click or drag along the song to go there";
+        }
     }
 
     x = 6;
