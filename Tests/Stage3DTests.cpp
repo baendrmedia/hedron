@@ -3,6 +3,7 @@
 #include "../Source/Stage3D.h"
 #include "../Source/LookPreview.h"
 #include "../Source/BandFigures.h"
+#include "../Source/StageRenderer.h"
 
 using namespace sl;
 using namespace sl::stage3d;
@@ -457,6 +458,67 @@ void testWheels (int& failures)
     t.wheel = { { "white", 4 }, { "red", 14 }, { "blue", 54 }, { "teal", 74 }, { "purple", 64 } };
     APP_CHECK (colour (64).getRed() > 200 && colour (64).getBlue() > 100);
 }
+/** The picture itself: the band show with a look on, drawn by OpenGL (what Windows and Linux use), lit where the lights
+    are and dark elsewhere; on the Mac also by Metal, and the two nearly the same. A computer without OpenGL (no graphics,
+    no Mesa) says so and goes on. HEDRON_3D_PICTURES=<folder> writes the pictures there to look at. */
+void testPicture (int& failures)
+{
+    auto show = bandShow3D (failures);
+    show.rebuildFactoryLooks();
+    Scene scene;
+    buildScene (show, lookFrame (show.presets[(size_t) (1 * 16 + 10)], 0.5), 0.0, scene);
+    finishScene (scene, 0.0);
+    const int w = 480, h = 270;
+    scene.picture.camera = cameraFor (Look {}, stageSize (show.visual), (float) w, (float) h);
+    auto draw = [&] (Renderer& r, const char* name)
+    {
+        juce::Image img (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+        bool ok = false;
+        {
+            juce::Image::BitmapData d (img, juce::Image::BitmapData::writeOnly);
+            ok = r.render (scene.picture, w, h, d.data, (size_t) d.lineStride);
+        }
+        if (const auto folder = juce::SystemStats::getEnvironmentVariable ("HEDRON_3D_PICTURES", {}); ok && folder.isNotEmpty())
+            if (auto out = juce::File (folder).getChildFile (juce::String (name) + ".png").createOutputStream()) { out->setPosition (0); out->truncate(); juce::PNGImageFormat().writeImageToStream (img, *out); }
+        return ok ? img : juce::Image();
+    };
+    std::string error;
+    auto gl = createOpenGLRenderer (error);
+    if (gl == nullptr) { std::printf ("  (no OpenGL here, the 3D picture isn't checked: %s)\n", error.c_str()); return; }
+    const auto a = draw (*gl, "opengl");
+    APP_CHECK (a.isValid());
+    if (! a.isValid()) return;
+    // lit: the beams make bright pixels, and much of the room stays dark
+    int bright = 0, dark = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+    {
+        const auto c = a.getPixelAt (x, y);
+        bright += juce::jmax (c.getRed(), c.getGreen(), c.getBlue()) > 140; dark += c.getPerceivedBrightness() < 0.1f;
+    }
+    std::printf ("  OpenGL 3D picture: %d bright, %d dark of %d\n", bright, dark, w * h);
+    APP_CHECK (bright > w * h / 400 && dark > w * h / 5);
+    // again, the same size: the same picture
+    const auto again = draw (*gl, "opengl-again");
+    APP_CHECK (again.isValid() && again.getPixelAt (w / 2, h / 2) == a.getPixelAt (w / 2, h / 2));
+   #if JUCE_MAC
+    auto metal = Renderer::create (error);
+    APP_CHECK (metal != nullptr);
+    if (metal == nullptr) return;
+    const auto b = draw (*metal, "metal");
+    APP_CHECK (b.isValid());
+    if (! b.isValid()) return;
+    double diff = 0.0; int far = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+    {
+        const auto p = a.getPixelAt (x, y), q = b.getPixelAt (x, y);
+        const int d = std::abs (p.getRed() - q.getRed()) + std::abs (p.getGreen() - q.getGreen()) + std::abs (p.getBlue() - q.getBlue());
+        diff += d; far += d > 60;
+    }
+    diff /= 3.0 * w * h;
+    std::printf ("  OpenGL against Metal: %.2f apart on average (of 255), %d pixels far apart\n", diff, far);
+    APP_CHECK (diff < 4.0 && far < w * h / 100);
+   #endif
+}
 } // namespace
 
 void runStage3DTests (int& failures)
@@ -471,4 +533,5 @@ void runStage3DTests (int& failures)
     testLogo (failures);
     testBand (failures);
     testWheels (failures);
+    testPicture (failures);
 }

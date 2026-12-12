@@ -46,7 +46,8 @@ struct Picture
 };
 
 /** Draws the 3D stage on the graphics chip, off-screen: the caller gets a picture and paints it like any other, so
-    menus and sheets lie over it as over everything else. Metal on the Mac; nothing yet on the others. */
+    menus and sheets lie over it as over everything else. Metal on the Mac (StageRendererMac.mm), OpenGL on Windows and
+    Linux (StageRendererGL.cpp). */
 class Renderer
 {
 public:
@@ -59,5 +60,10 @@ public:
     /** Into `bgra` (w x h pixels, `stride` bytes a row); waits until it's drawn. False: it didn't work. */
     virtual bool render (const Picture&, int w, int h, uint8_t* bgra, size_t stride) = 0;
 };
+
+/** The OpenGL one, whatever the system (the Mac's Renderer::create gives it with HEDRON_3D_OPENGL=1, to compare it with
+    Metal; the tests do too): nullptr when this computer can't (error says why). */
+std::unique_ptr<Renderer> createOpenGLRenderer (std::string& error);
+bool openGLAvailable();
 
 } // namespace sl::stage3d

@@ -1911,7 +1911,8 @@ The section shows the visualizer, with **Arrange** and **Move** over it, and on 
 ### The stage in 3D
 
 **3D** in the corner of any visualizer (Show, Timeline, Patch, Look, Calibrate) shows the same rig as a stage you can look
-round; **2D** goes back. It's on the Mac for now. The rig is already standing there: Hedron knows your lights' places from
+round; **2D** goes back. On Windows and Linux it needs OpenGL 3.2, which every graphics card of the last ten years has
+(with its driver installed); without it the button isn't there. The rig is already standing there: Hedron knows your lights' places from
 the flat view and guesses only how deep on the stage each one stands.
 
 - **Look around**: drag anywhere (while lights are moved: the middle button, Alt and drag, or the ball in the corner); two
