@@ -345,6 +345,16 @@ void Show::removeFixtures (std::vector<int> indices)
 {
     std::sort (indices.rbegin(), indices.rend());
     indices.erase (std::unique (indices.begin(), indices.end()), indices.end());
+    // the band's own gear deleted here goes from every rig (it's the same light everywhere)
+    for (int i : indices)
+        if (juce::isPositiveAndBelow (i, (int) fixtures.size()) && fixtures[(size_t) i].travels)
+            for (int r = 0; r < (int) rigs.size(); ++r)
+            {
+                if (r == activeRig) continue;
+                auto& list = rigs[(size_t) r].fixtures;
+                const auto name = fixtures[(size_t) i].name;
+                list.erase (std::remove_if (list.begin(), list.end(), [&name] (const Fixture& f) { return f.travels && f.name == name; }), list.end());
+            }
     // the groups set up here lose them (unless another light here has the same name)
     std::vector<std::vector<int>> kept;
     for (int g = 0; g < (int) groups.size(); ++g)
@@ -680,6 +690,13 @@ juce::String Show::patchProblems() const
             }
             owner[(size_t) ch] = i;
         }
+        // a universe the output can't reach: Art-Net and sACN send all eight, the DoReMiDi box two, the Open DMX cable and
+        // the USB Pro one
+        const int reach = (output.mode == OutputMode::OpenDmx || output.mode == OutputMode::UsbPro) ? 1
+                        : (output.mode == OutputMode::ArtNet || output.mode == OutputMode::Sacn || output.mode == OutputMode::Off) ? kUniverses : 2;
+        if (f.universe > reach)
+            problems.add (f.name + " is on universe " + juce::String (f.universe) + ": "
+                          + (reach == 1 ? juce::String ("this output sends universe 1 only") : juce::String ("only Art-Net and sACN send past universe 2")) + ".");
     }
     return problems.joinIntoString ("\n");
 }
@@ -1027,6 +1044,9 @@ static juce::var specToVar (const LookSpec& spec)
                               : op.type == LookOp::Type::Position ? "position" : "set");
         o->setProperty ("role", roleName (op.role));
         o->setProperty ("side", juce::String::charToString ((juce::juce_wchar) op.side));
+        // (a step for one light or a group: older Hedrons read it as its role and side)
+        if (op.light.isNotEmpty()) o->setProperty ("light", op.light);
+        if (op.group.isNotEmpty()) o->setProperty ("group", op.group);
         if (op.type == LookOp::Type::Position)
             o->setProperty ("position", op.colour);
         else if (op.type == LookOp::Type::Colour)
@@ -1084,6 +1104,8 @@ static LookSpec specFromVar (int index, const Preset& preset, const juce::Array<
         op.base = v.hasProperty ("base") ? juce::jlimit (0, 255, (int) v.getProperty ("base", 0)) : -1;
         op.forType = v.getProperty ("for", {}).toString();
         if (op.type == LookOp::Type::Colour) op.slot = v.getProperty ("slot", {}).toString();
+        op.light = v.getProperty ("light", {}).toString();
+        op.group = v.getProperty ("group", {}).toString();
         spec.ops.push_back (op);
     }
     return spec;
@@ -1119,6 +1141,18 @@ juce::String nameForStandIn (const juce::String& name, FixtureRole standIn)
             changed = true;
         }
     return changed ? words.joinIntoString (" ") : juce::String();
+}
+
+std::vector<int> Show::lightsFor (const LookOp& op) const
+{
+    if (op.light.isNotEmpty())
+    {
+        std::vector<int> named;
+        for (int i = 0; i < (int) fixtures.size(); ++i) if (fixtures[(size_t) i].name == op.light) named.push_back (i);
+        return named;
+    }
+    if (op.group.isNotEmpty()) return groupLights (op.group);
+    return fixturesFor (op.role, op.side);
 }
 
 std::vector<int> Show::fixturesFor (FixtureRole role, char side) const
@@ -1270,7 +1304,7 @@ Preset Show::renderSpec (const LookSpec& spec, const SongPalette* palette) const
     for (int spread = 0; spread < 4; ++spread) phases[(size_t) spread] = stagePhases (spread);
 
     for (auto& op : spec.ops)
-        for (int fi : fixturesFor (op.role, op.side))
+        for (int fi : lightsFor (op))
         {
             const auto& f = fixtures[(size_t) fi];
             const auto* t = typeOf (f);
@@ -1409,6 +1443,7 @@ bool Show::addFactoryLibraryIfMissing (const Show& library)
 
 void Show::rebuildFactoryLooks()
 {
+    syncTravelling();     // the band's own gear, as it is on this rig, on every rig (after any change to the patch)
     rebuildFactoryLibrary();
     rebuildHandLooks();   // My looks that follow the rig (and those made on another rig)
     placeHandPads();      // pads set up by hand, on a rig where nobody set their lights
@@ -1495,10 +1530,20 @@ void Show::rebuildFactoryLibrary()
     fitFactoryLooksToRig (*this);
 }
 
+/** How many of a look's channel values a file keeps: two universes always (as Hedron saved them before it had more,
+    so a set on two universes is saved byte for byte as before), more up to the last channel that is set. Reading takes
+    what's there and leaves the rest at 0, so older Hedrons read the first two universes. */
+static size_t savedValueBytes (const Preset& p)
+{
+    size_t n = p.values.size();
+    while (n > (size_t) (2 * kUniverse) && p.values[n - 1] == 0) --n;
+    return n;
+}
+
 /** A look's values and effects into an object ("values", "fx"), as the presets are saved, and back. */
 static void presetToObject (const Preset& p, juce::DynamicObject& o)
 {
-    o.setProperty ("values", juce::Base64::toBase64 (p.values.data(), p.values.size()));
+    o.setProperty ("values", juce::Base64::toBase64 (p.values.data(), savedValueBytes (p)));
     juce::Array<juce::var> fxArr;
     for (int c = 0; c < kChannels; ++c)
     {
@@ -1584,6 +1629,7 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
         if (f.faceBand) o->setProperty ("faceBand", true);
         o->setProperty ("onStand", f.onStand);
         if (f.houseLight) o->setProperty ("houseLight", true);
+        if (f.travels) o->setProperty ("travels", true);
         o->setProperty ("behindDrums", f.behindDrums);
         if (f.role != FixtureRole::Auto) o->setProperty ("role", roleName (f.role));
         if (f.curve != DimmerCurve::Linear) o->setProperty ("curve", curveName (f.curve));
@@ -1642,7 +1688,7 @@ juce::var Show::toVar() const
         o->setProperty ("fadeMs", p.fadeMs);
         o->setProperty ("fadeBeats", p.fadeBeats);
         if (p.autoMade) o->setProperty ("auto", true);
-        o->setProperty ("values", juce::Base64::toBase64 (p.values.data(), p.values.size()));   // standard base64
+        o->setProperty ("values", juce::Base64::toBase64 (p.values.data(), savedValueBytes (p)));   // standard base64
 
         juce::Array<juce::var> fxArr;
         for (int c = 0; c < kChannels; ++c)
@@ -1778,6 +1824,7 @@ juce::var Show::toVar() const
         if (fl.attackBeats > 0.0f) fo->setProperty ("attackBeats", fl.attackBeats);
         if (fl.toDownbeat) fo->setProperty ("toDownbeat", true);
         if (fl.paletteSlot.isNotEmpty()) fo->setProperty ("palette", fl.paletteSlot);
+        if (fl.group.isNotEmpty()) fo->setProperty ("group", fl.group);
         juce::Array<juce::var> fixArr;
         for (int f : fl.fixtures) fixArr.add (f);
         fo->setProperty ("fixtures", fixArr);
@@ -1859,6 +1906,7 @@ juce::var Show::toVar() const
         o->setProperty ("rateHz", output.rateHz);
         if (output.artNetUniverse != 0) o->setProperty ("artNetUniverse", output.artNetUniverse);
         if (output.sacnUniverse != 1) o->setProperty ("sacnUniverse", output.sacnUniverse);
+        if (output.sacnPriority != 100) o->setProperty ("sacnPriority", output.sacnPriority);
         if (output.lightDelayMs != 0.0f) o->setProperty ("lightDelayMs", output.lightDelayMs);
         if (output.stageDelayMs != 0.0f) o->setProperty ("stageDelayMs", output.stageDelayMs);
         if (! output.boxMap.empty())
@@ -1886,8 +1934,10 @@ juce::var Show::toVar() const
             if (i == activeRig) ro->setProperty ("inUse", true);
             else
             {
-                ro->setProperty ("types", typesToVar (rigs[(size_t) i].types));
-                ro->setProperty ("fixtures", fixturesToVar (rigs[(size_t) i].fixtures));
+                // (with the band's own gear as it is on the rig in use, should a change there not have reached it yet)
+                const auto r = withOurGear (rigs[(size_t) i]);
+                ro->setProperty ("types", typesToVar (r.types));
+                ro->setProperty ("fixtures", fixturesToVar (r.fixtures));
             }
             arr.add (ro.release());
         }
@@ -1980,6 +2030,7 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
             fx.faceBand = ! fx.faceAudience && (bool) f.getProperty ("faceBand", false);
             fx.onStand = getOr (f, "onStand", false);
             fx.houseLight = (bool) f.getProperty ("houseLight", false);
+            fx.travels = (bool) f.getProperty ("travels", false);
             fx.behindDrums = getOr (f, "behindDrums", false);
             fx.role = roleFromName (getOr<juce::String> (f, "role", "auto"));
             fx.curve = curveFromName (getOr<juce::String> (f, "curve", "linear"));   // missing: linear, as before curves
@@ -2218,6 +2269,7 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
             fl.attackBeats = juce::jlimit (0.0f, 64.0f, getOr (fv, "attackBeats", 0.0f));
             fl.toDownbeat = getOr (fv, "toDownbeat", false);
             fl.paletteSlot = fv.getProperty ("palette", {}).toString();
+            fl.group = fv.getProperty ("group", {}).toString();
             if (auto* fixArr = fv.getProperty ("fixtures", {}).getArray())
                 for (auto& f : *fixArr)
                     if ((int) f >= 0) fl.fixtures.push_back ((int) f);
@@ -2288,6 +2340,7 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
         os.mode        = (OutputMode) juce::jlimit (0, (int) OutputMode::UsbPro, getOr (o, "mode", 0));
         os.artNetUniverse = juce::jlimit (0, 32766, getOr (o, "artNetUniverse", 0));
         os.sacnUniverse = juce::jlimit (1, 63998, getOr (o, "sacnUniverse", 1));
+        os.sacnPriority = juce::jlimit (0, 200, getOr (o, "sacnPriority", 100));
         os.deviceName  = getOr<juce::String> (o, "device", {});
         os.encode      = (MidiEncodeMode) juce::jlimit (0, 2, getOr (o, "encode", 0));
         os.baseChannel = juce::jlimit (1, 16, getOr (o, "baseChannel", 1));
@@ -2483,7 +2536,7 @@ namespace
         return a.type == b.type && a.role == b.role && a.side == b.side && a.colour == b.colour && a.level == b.level
             && a.kind == b.kind && a.value == b.value && a.shape == b.shape && a.high == b.high
             && std::abs (a.rate - b.rate) < 1.0e-4f && std::abs (a.phase - b.phase) < 1.0e-4f && a.stagePhase == b.stagePhase
-            && a.spread == b.spread && a.base == b.base && a.forType == b.forType;
+            && a.spread == b.spread && a.base == b.base && a.forType == b.forType && a.light == b.light && a.group == b.group;
     }
 }
 

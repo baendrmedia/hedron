@@ -57,8 +57,8 @@ public:
     void close();
     bool isOpen() const { return socket != nullptr; }
 
-    /** Sends DMX 1-512 (and 513-1024 if `secondUniverse`) to where open() was told. */
-    bool send (const DmxFrame&, bool secondUniverse, juce::String& error);
+    /** Sends the first `universes` universes (DMX 1-512, 513-1024 ...) to where open() was told, each as the next universe from the first one. */
+    bool send (const DmxFrame&, int universes, juce::String& error);
 
     /** A developer aid for the tests: the port to send to instead of 6454 / 5568. */
     int portOverride = 0;
@@ -72,7 +72,8 @@ private:
     juce::StringArray targets;     // Art-Net: one address, or each network's broadcast address
     juce::String address;          // as set (empty: everyone)
     int firstUniverse = 0;
-    std::array<uint8_t, 2> sequence { 1, 1 };
+    int priority = 100;     // sACN's priority (OutputSettings::sacnPriority)
+    std::array<uint8_t, kUniverses> sequence {};
     std::array<uint8_t, 16> cid {};
 };
 

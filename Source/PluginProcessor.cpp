@@ -650,6 +650,9 @@ void HedronProcessor::applyTestLocked (DmxFrame& frame) const
         const auto aimIt = testAims.find (fi);
         const int pan = aimIt != testAims.end() ? aimIt->second.pan : testPan.load();
         const int tilt = aimIt != testAims.end() ? aimIt->second.tilt : testTilt.load();
+        // where it points: the guided alignment's Position test, or a head aimed at a named position (Calibrate's
+        // aiming, lit white: it has to point there too, or the beam never moves while it's aimed)
+        const bool points = mode == TestMode::Position || aimIt != testAims.end();
 
         for (int i = 0; i < t->numChannels(); ++i)
         {
@@ -671,10 +674,10 @@ void HedronProcessor::applyTestLocked (DmxFrame& frame) const
                 case ChannelKind::Prism:
                 case ChannelKind::Speed:  v = 0; break;
                 case ChannelKind::ColorWheel: v = 4; break;    // open white (0-9 on the band's heads)
-                case ChannelKind::Pan:    if (mode == TestMode::Position) v = (uint8_t) pan; break;
-                case ChannelKind::Tilt:   if (mode == TestMode::Position) v = (uint8_t) tilt; break;
+                case ChannelKind::Pan:    if (points) v = (uint8_t) juce::jlimit (0, 255, pan); break;
+                case ChannelKind::Tilt:   if (points) v = (uint8_t) juce::jlimit (0, 255, tilt); break;
                 case ChannelKind::PanFine:
-                case ChannelKind::TiltFine: if (mode == TestMode::Position) v = 0; break;
+                case ChannelKind::TiltFine: if (points) v = 0; break;
                 default: break;
             }
         }
@@ -1027,6 +1030,10 @@ void HedronProcessor::replaceShow (Show newShow)
         addFactoryLibraryLocked();   // a show saved without the library (started from nothing) gets it
         show.rebuildFactoryLooks();  // fitted to its rig (as this Hedron fits them)
         rebuildMasksLocked();
+        // the rigs as they came in: what the Patch page's Changes compares with
+        rigsOpened.clear();
+        for (int i = 0; i < (int) show.rigs.size(); ++i)
+            rigsOpened[show.rigs[(size_t) i].name] = i == show.activeRig ? Rig { show.rigName(), show.types, show.fixtures } : show.rigs[(size_t) i];
         ++patchVersion;
     }
 

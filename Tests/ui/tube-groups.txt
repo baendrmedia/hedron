@@ -116,8 +116,28 @@ expect light names contains Lead
 expect group "Singer special" lights = Lead
 expect light "Lead" groups contains Singer special
 expect light "Lead" groups contains Front
-expect tube text "lgroups" contains Singer special
+expect tube tip "lgroups" contains Singer special
 # clicking the Groups line shows the groups
 tube click "lgroups"
 expect tube on "viewgroups" = yes
 tube shot groups-done
+
+# a pad that lights a group: it takes the group's lights, and follows it
+tube tab Show
+tube rclick "pad0"
+tube click "menu:Use the look that is on"
+tube rclick "pad0"
+expect tube menu contains Use the group Singer special
+expect tube menu contains Use the group Heads
+tube click "menu:Use the group Singer special"
+expect flash 1 group = Singer special
+expect flash 1 lights = Lead
+tube rclick "pad0"
+tube click "menu:Use the group Heads"
+expect flash 1 group = Heads
+expect flash 1 lights = Head L, Head R
+# lights set by hand end it
+tube rclick "pad0"
+tube click "menu:Use all lights"
+expect flash 1 group = none
+expect flash 1 lights contains Hazer

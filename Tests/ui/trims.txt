@@ -73,11 +73,14 @@ expect aim "Head L" "Singer" = 116 175
 click "Aim pan -1"
 expect aim "Head L" "Singer" = 115 175
 expect visible "aimed 1/2" = yes
+# it points there while it's aimed, lit white (pan, pan fine, tilt, tilt fine, speed, dimmer ...)
+expect light "Head L" contains 115 0 175 0 0 255
 # the other head, picked by its button
 click "Move Head R"
 expect on "Move Head R" = yes
 click "Aim pan +10"
 expect aim "Head R" "Singer" = 150 165
+expect light "Head R" contains 150 0 165 0 0 255
 expect visible "aimed 2/2" = yes
 expect visible "Head R: pan 150, tilt 165" = yes
 snapshot trims-positions-aiming

@@ -17,9 +17,19 @@ tube click "song2"
 expect song = 3
 expect tube on "song2" = yes
 expect tube text contains Jekyll and Hyde
-tube key "cursor down"
+# the arrows as in Stage mode, on every page: Left / Right the song, Up / Down the part; Page Up / Down the song too
+tube key "cursor right"
 expect song = 4
+tube key "cursor left"
+expect song = 3
+# (Up / Down step the part, not the song: this set's songs have no light show parts, the stepping is tube-stage's)
+tube key "cursor down"
+expect song = 3
 tube key "cursor up"
+expect song = 3
+tube key "page down"
+expect song = 4
+tube key "page up"
 expect song = 3
 
 # play from a song's play sign (the set has problems: the first play shows the gig check, a sheet on the tube)

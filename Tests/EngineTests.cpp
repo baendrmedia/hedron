@@ -1260,7 +1260,7 @@ static void testNetworkDmx()
         CHECK (tx.open (os, err));
         DmxFrame frame {};
         frame[0] = 255; frame[511] = 17; frame[512] = 99;
-        CHECK (tx.send (frame, true, err));
+        CHECK (tx.send (frame, 2, err));
         std::vector<uint8_t> got[2];
         for (auto& g : got)
         {
@@ -1282,10 +1282,65 @@ static void testNetworkDmx()
             CHECK (tx.describe() == "sACN to 127.0.0.1, universe 4");
         }
         // one universe: one packet
-        CHECK (tx.send (frame, false, err));
+        CHECK (tx.send (frame, 1, err));
         std::vector<uint8_t> one (1024);
         CHECK (rx.waitUntilReady (true, 2000) == 1 && rx.read (one.data(), 1024, false) > 0);
         CHECK (rx.waitUntilReady (true, 150) == 0);
+        // a light on universe 5: five packets, the fifth with its channel, as the first universe + 4
+        DmxFrame five {};
+        five[(size_t) (4 * kUniverse + 9)] = 77;
+        CHECK (tx.send (five, 5, err));
+        std::vector<uint8_t> last;
+        for (int k = 0; k < 5; ++k)
+        {
+            last.assign (1024, 0);
+            CHECK (rx.waitUntilReady (true, 2000) == 1);
+            last.resize ((size_t) juce::jmax (0, rx.read (last.data(), (int) last.size(), false)));
+        }
+        if (mode == OutputMode::ArtNet) CHECK (last.size() == 530 && last[14] == 8 && last[18 + 9] == 77);
+        else                            CHECK (last.size() == 638 && last[114] == 8 && last[126 + 9] == 77);
+    }
+
+    // sACN's priority: in the packet, kept with the show, said in the status
+    {
+        const auto hi = netdmx::e131 (1, 1, ch.data(), cid, "Hedron", 150);
+        CHECK (hi[108] == 150);
+        Show pr = Show::demoRig();
+        pr.output.mode = OutputMode::Sacn;
+        pr.output.sacnPriority = 150;
+        Show back;
+        juce::String e2;
+        CHECK (Show::fromVar (pr.toVar(), back, e2) && back.output.sacnPriority == 150);
+        NetDmxSender tx;
+        OutputSettings os;
+        os.mode = OutputMode::Sacn; os.deviceName = "127.0.0.1"; os.sacnPriority = 150;
+        CHECK (tx.open (os, e2) && tx.describe().endsWith ("priority 150"));
+    }
+
+    // eight universes: a light on universe 5 has its channels there; the box can't reach it, Art-Net can
+    {
+        Show u = Show::demoRig();
+        u.fixtures[0].universe = 5;
+        u.fixtures[0].address = 10;
+        CHECK (u.fixtures[0].firstChannel() == 4 * kUniverse + 9 && u.fixtures[0].firstChannel() < kChannels);
+        u.output.mode = OutputMode::MidiDevice;
+        CHECK (u.patchProblems().contains ("is on universe 5: only Art-Net and sACN send past universe 2"));
+        u.output.mode = OutputMode::ArtNet;
+        CHECK (! u.patchProblems().contains ("universe 5"));
+        // a look's values past universe 2 are saved and read back; a look on two universes is saved as before (1024)
+        u.presets[0].values[(size_t) (4 * kUniverse + 9)] = 200;
+        Show back;
+        juce::String e3;
+        CHECK (Show::fromVar (u.toVar(), back, e3));
+        CHECK (back.fixtures[0].universe == 5 && back.presets[0].values[(size_t) (4 * kUniverse + 9)] == 200);
+        const auto text = juce::JSON::toString (Show::demoRig().toVar());
+        const auto v = juce::JSON::parse (text).getProperty ("presets", {})[0].getProperty ("values", {}).toString();
+        CHECK (v.length() == 1368);   // (base64 of 1024 bytes)
+        // the box's encoder sends nothing past universe 2
+        OutputSettings box;
+        box.mode = OutputMode::MidiDevice;
+        juce::MidiMessage m;
+        CHECK (MidiDmxEncoder::messageFor (box, 2 * kUniverse + 5, 64, m) == false);
     }
 
     // the Enttec DMX USB Pro's messages: label 6 with the start code and 512 channels; a reply found in what came back

@@ -1353,6 +1353,14 @@ struct AppScript::Run final : private juce::Timer
         // the kinds of lights ("All, Front, Front L ..."), "group "Outer bars" lights" = its lights on the rig in use in
         // its order ("Bar L, Bar R"; "no such group"), "light "Par 1" groups" = the groups it's in ("Front, Front L, Singer special")
         if (all == "groups") return s.processor.readShow ([&] (const Show& sh) { return names (sh.groups); });
+        // a pad's group: "flash 3 group" = Singer special | none (pads counted from 1, as "flash 3 lights")
+        if (what == "flash" && q.size() == 3 && q[2] == "group")
+            return s.processor.readShow ([&] (const Show& sh)
+            {
+                const int n = q[1].getIntValue() - 1;
+                if (! juce::isPositiveAndBelow (n, (int) sh.flashes.size())) return juce::String ("no such pad");
+                return sh.flashes[(size_t) n].group.isEmpty() ? juce::String ("none") : sh.flashes[(size_t) n].group;
+            });
         if (all == "auto groups") return s.processor.readShow ([&] (const Show& sh) { return names (sh.autoGroups()); });
         if (what == "group" && q.size() == 3 && q[2] == "lights")
             return s.processor.readShow ([&] (const Show& sh)
@@ -1417,7 +1425,7 @@ struct AppScript::Run final : private juce::Timer
         // a light's patch: "light "Par 1" type" (its type's name), address ("2/9" on universe 2), place ("0.10 0.15":
         // x and y), aim, rotation (degrees), size, beam (two decimals), role (its own setting: auto, front ...), faces
         // (audience, band, no), stand, house (yes, no)
-        if (what == "light" && q.size() == 3 && juce::StringArray { "type", "address", "xy", "aim", "rotation", "size", "beam", "role", "faces", "stand", "house" }.contains (q[2]))
+        if (what == "light" && q.size() == 3 && juce::StringArray { "type", "address", "xy", "aim", "rotation", "size", "beam", "role", "faces", "stand", "house", "ours" }.contains (q[2]))
             return s.processor.readShow ([&] (const Show& sh)
             {
                 for (const auto& f : sh.fixtures)
@@ -1432,6 +1440,7 @@ struct AppScript::Run final : private juce::Timer
                     if (q[2] == "beam") return juce::String (f.beamWidth, 2);
                     if (q[2] == "role") return roleName (f.role);
                     if (q[2] == "faces") return juce::String (f.faceAudience ? "audience" : f.faceBand ? "band" : "no");
+                    if (q[2] == "ours") return yesNo (f.travels);   // the band's own gear (on every rig)
                     return yesNo (q[2] == "stand" ? f.onStand : f.houseLight);
                 }
                 return juce::String ("no such light");
@@ -1865,6 +1874,7 @@ struct AppScript::Run final : private juce::Timer
                 if (k == "rate") return juce::String (juce::roundToInt (o.rateHz));
                 if (k == "art-net universe") return juce::String (o.artNetUniverse);
                 if (k == "sacn universe") return juce::String (o.sacnUniverse);
+                if (k == "sacn priority") return juce::String (o.sacnPriority);
                 if (k == "table") return o.boxSetupName.isEmpty() ? juce::String ("none") : o.boxSetupName;
                 if (k == "table size") { int n = 0; for (auto v : o.boxMap) if (v != 0) ++n; return juce::String (n); }
                 return "(no such setting)";

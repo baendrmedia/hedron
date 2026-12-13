@@ -481,11 +481,14 @@ void ShowPage::flashPads (Ui& u, int x, int y, int w, int h)
 
 void ShowPage::padMenu (Ui& u, int i, int x, int y)
 {
-    struct Info { bool empty, latch, bump, downbeat; };
+    struct Info { bool empty, latch, bump, downbeat; juce::String group; juce::StringArray groups; };
     const auto in = processor.readShow ([i] (const Show& sh)
     {
         const auto& f = sh.flashes[(size_t) i];
-        return Info { f.isEmpty(), f.latch, f.bump, f.toDownbeat };
+        Info info { f.isEmpty(), f.latch, f.bump, f.toDownbeat, f.group, {} };
+        for (const auto& g : sh.groups) info.groups.add (g.name);
+        for (const auto& a : sh.autoGroups()) info.groups.add (a.name);
+        return info;
     });
     const auto picked = selection;
     const int lookNow = active;
@@ -508,13 +511,30 @@ void ShowPage::padMenu (Ui& u, int i, int x, int y)
         it.tip = "The pad flashes the look that is on now (pick it in the Library)";
         m.push_back (it);
     }
-    MenuItem useSel { "Use the picked lights (" + juce::String ((int) picked.size()) + ")", [this, i, picked] { processor.editShow ([&] (Show& s) { s.flashes[(size_t) i].fixtures = picked; }); }, "sel" };
+    MenuItem useSel { "Use the picked lights (" + juce::String ((int) picked.size()) + ")", [this, i, picked] { processor.editShow ([&] (Show& s) { s.flashes[(size_t) i].group.clear(); s.flashes[(size_t) i].fixtures = picked; }); }, "sel" };
     useSel.off = in.empty || picked.empty(); useSel.tip = "The pad takes the lights picked in the visualizer"; m.push_back (useSel);
     MenuItem useAll { "Use all lights", [this, i]
     {
-        processor.editShow ([&] (Show& s) { auto& fx = s.flashes[(size_t) i].fixtures; fx.clear(); for (int k = 0; k < (int) s.fixtures.size(); ++k) fx.push_back (k); });
+        processor.editShow ([&] (Show& s) { s.flashes[(size_t) i].group.clear(); auto& fx = s.flashes[(size_t) i].fixtures; fx.clear(); for (int k = 0; k < (int) s.fixtures.size(); ++k) fx.push_back (k); });
     }, "sel" };
     useAll.off = in.empty; m.push_back (useAll);
+    // a group's lights: the pad follows the group (on every rig, and when it changes)
+    for (const auto& name : in.groups)
+    {
+        MenuItem g { "Use the group " + name, [this, i, name]
+        {
+            processor.editShow ([&] (Show& s)
+            {
+                auto& fl = s.flashes[(size_t) i];
+                fl.group = name;
+                fl.selectors.clear();
+                s.placeGroupPads();
+            });
+        }, nullptr };
+        g.on = in.group == name; g.off = in.empty;
+        g.tip = "The pad lights the group's lights, on any rig: when the group changes (Lights page, Patch, Groups), the pad does too";
+        m.push_back (g);
+    }
     MenuItem pick { "Pick its lights", [this, i] { select (processor.readShow ([i] (const Show& s) { return s.flashes[(size_t) i].fixtures; })); }, "eye" };
     pick.off = in.empty; pick.tip = "Its lights are picked in the visualizer"; m.push_back (pick);
     m.push_back ({});

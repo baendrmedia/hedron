@@ -51,6 +51,7 @@ juce_add_plugin(Hedron
 target_sources(Hedron PRIVATE
     Source/Model.cpp
     Source/RigLooks.cpp
+    Source/RigChanges.cpp
     Source/Engine.cpp
     Source/StandStill.cpp
     Source/MidiDmxEncoder.cpp
@@ -321,6 +322,7 @@ target_sources(HedronTests PRIVATE
     Source/BandFigures.cpp
     Source/Model.cpp
     Source/RigLooks.cpp
+    Source/RigChanges.cpp
     Source/Engine.cpp
     Source/StandStill.cpp
     Source/MidiDmxEncoder.cpp

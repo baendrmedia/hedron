@@ -290,6 +290,13 @@ private:
                     editOut ([sacn, n] (OutputSettings& o) { if (sacn) o.sacnUniverse = (int) n; else o.artNetUniverse = (int) n; });
                 }, "The universe DMX 1-512 goes out as over the network (513-1024 as the next one). Ask the venue's light tech which one is free. Art-Net counts from 0, sACN from 1");
             } });
+            if (sacn)
+                list.push_back ({ "sACN priority", [&] (int cx, int cy, int)
+                {
+                    number (u, "midiprio", cx, cy, out.sacnPriority, 0, 200, 1, 0, [this] (double n) { editOut ([n] (OutputSettings& o) { o.sacnPriority = (int) n; }); },
+                            "How much Hedron's lights count when the venue's desk sends the same universe: 100 is the usual, above the desk's Hedron wins, "
+                            "below it the desk wins (ask the light tech)");
+                } });
         }
         int cy = p.y + rows (u, list, p.x, p.y, p.w, cols, 84) + 9;
 

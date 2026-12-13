@@ -1,6 +1,9 @@
 #include "TubePatch.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
+#include "RigChanges.h"
+#include "FilePick.h"
+#include <set>
 
 namespace sl::tube
 {
@@ -59,6 +62,8 @@ public:
 
 private:
     Shared sh;
+    std::unique_ptr<juce::FileChooser> chooser;               // the patch sheet's dialog
+    std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     bool testing = false;
     int testIndex = -1;
     double testNextAt = 0.0, lastDrawn = 0.0;
@@ -78,6 +83,7 @@ private:
         int activeRig = 0;
         juce::String problems;
         bool move = false;
+        bool changed = false;   // the rig in use isn't as it was when the set was opened (Changes)
         struct Group { juce::String name; std::vector<int> lights; bool own = false; };
         std::vector<Group> groups;   // the band's own first, then the ones made from the kinds of lights
         int groupIndex (const juce::String& name) const
@@ -91,7 +97,16 @@ private:
 
     View read() const
     {
-        return processor.readShow ([] (const Show& s)
+        // (the rig as it was opened, read before the show's lock: rigAsOpened takes it itself)
+        const auto rigName = processor.readShow ([] (const Show& s) { return s.rigName(); });
+        const auto opened = processor.rigAsOpened (rigName);
+        if (! opened.has_value()) return processor.readShow ([] (const Show& s) { return readView (s, rigSignature (s.types, s.fixtures)); });
+        const auto openedSignature = rigSignature (*opened);
+        return processor.readShow ([&openedSignature] (const Show& s) { return readView (s, openedSignature); });
+    }
+
+    static View readView (const Show& s, const juce::String& openedSignature)
+    {
         {
             View v;
             v.fx = s.fixtures; v.types = s.types; v.order = typeOrder (s);
@@ -99,10 +114,11 @@ private:
             v.activeRig = s.activeRig;
             v.problems = s.patchProblems();
             v.move = s.visual.editLayout;
+            v.changed = rigSignature (s.types, s.fixtures) != openedSignature;
             for (int g = 0; g < (int) s.groups.size(); ++g) v.groups.push_back ({ s.groups[(size_t) g].name, s.groupLights (g), true });
             for (const auto& a : s.autoGroups()) v.groups.push_back ({ a.name, a.lights, false });
             return v;
-        });
+        }
     }
 
     bool picked (int i) const { return std::find (sh.sel.begin(), sh.sel.end(), i) != sh.sel.end(); }
@@ -132,6 +148,23 @@ private:
         if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->useRigHere) hooks->useRigHere (name);
     }
 
+    /** The rig as a page for the venue's light tech (patchSheetHtml), saved where the band says. */
+    void savePatchSheet()
+    {
+        const auto rig = processor.readShow ([] (const Show& s) { return s.rigName(); });
+        pickFiles (chooser, "Save the patch sheet", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (rig + " patch sheet.html"),
+                   "*.html", juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                   [this, live = std::weak_ptr<bool> (alive), rig] (const juce::Array<juce::File>& picked)
+        {
+            if (live.expired() || picked.isEmpty() || picked.getFirst() == juce::File()) return;
+            auto f = picked.getFirst();
+            if (! f.hasFileExtension ("html;htm")) f = f.withFileExtension ("html");
+            const auto html = processor.readShow ([&rig] (const Show& s) { return patchSheetHtml (s, rig + ": patch sheet"); });
+            if (! f.replaceWithText (html)) { front.say ("Couldn't save the patch sheet", f.getFullPathName()); return; }
+            front.say ("Patch sheet saved", f.getFullPathName() + "\n\nOpen it in a browser to print it or save it as a PDF.");
+        });
+    }
+
     void deleteRig()
     {
         const auto current = processor.readShow ([] (const Show& s) { return s.rigName(); });
@@ -152,6 +185,15 @@ private:
     {
         const auto& c = u.c;
         std::vector<PaneTab> tabs;
+        if (v.changed)
+        {
+            auto ch = paneTab ("rigchanges", "Changes", "eye", [this] { openChanges (front, sh); },
+                               "What your changes to these lights do to the songs since the set was opened: lights gone or new, heads to aim again, parts gone dark");
+            ch.lit = true;
+            tabs.push_back (ch);
+        }
+        tabs.push_back (paneTab ("rigsheet", "Sheet", "save", [this] { savePatchSheet(); },
+                                 "A patch sheet for the venue's light tech: each light's type, mode, universe and DMX addresses, as a page to print or send"));
         tabs.push_back (paneTab ("rignew", "New", "plus", [this] { openRigName (front, sh, false); }, "A new rig: the lights of another room or stage (the place you're in plays with it)"));
         tabs.push_back (paneTab ("rigrename", "Rename", "pencil", [this] { openRigName (front, sh, true); }, "Rename this rig (the places that play with it keep it)"));
         if (v.rigs.size() > 1) tabs.push_back (paneTab ("rigdelete", "Delete", "trash", [this] { deleteRig(); }, "Delete this rig, its lights and their calibration"));
@@ -204,9 +246,32 @@ private:
     void remove()
     {
         const auto sel = sh.sel;
-        stopTest();
-        processor.editShow ([&] (Show& s) { s.removeFixtures (sel); }, true);
-        sh.sel.clear();
+        if (sel.empty()) return;
+        // asked first: what the songs lose (the Patch section has no Undo)
+        const auto [names, used, songs] = processor.readShow ([&sel] (const Show& s)
+        {
+            juce::StringArray n;
+            for (int i : sel) if (juce::isPositiveAndBelow (i, (int) s.fixtures.size())) n.add (s.fixtures[(size_t) i].name);
+            const auto parts = partsLighting (s, sel);
+            std::set<int> inSongs;
+            for (const auto& p : parts) inSongs.insert (p.first);
+            return std::tuple (n, (int) parts.size(), (int) inSongs.size());
+        });
+        const juce::String what = names.size() == 1 ? names[0] : juce::String (names.size()) + " lights";
+        juce::String text = used == 0 ? juce::String ("No song part lights ") + (names.size() == 1 ? "it." : "them.")
+                                      : (names.size() == 1 ? "It's" : "They're") + juce::String (" lit in ") + juce::String (used)
+                                        + (used == 1 ? " song part" : " song parts") + " of " + juce::String (songs) + (songs == 1 ? " song." : " songs.");
+        text << " The looks go on without " << (names.size() == 1 ? "it" : "them") << ", and Changes (over the rig) says what it does to each song. "
+             << "The Patch section has no Undo.";
+        Answer del; del.label = "Delete"; del.icon = "trash"; del.danger = true;
+        del.act = [this, sel]
+        {
+            stopTest();
+            processor.editShow ([&] (Show& s) { s.removeFixtures (sel); }, true);
+            sh.sel.clear();
+        };
+        Answer keep; keep.label = "Keep"; keep.icon = "close";
+        front.ask ("Delete " + what + "?", text, { del, keep });
     }
 
     /** The picked lights (the ones just added): what to set on their displays. */
@@ -587,8 +652,21 @@ private:
         int cx = p.x, cw = twoColumns ? (p.w - 12) / 2 : p.w, cy = p.y;
         auto label = [&] (const char* t, int dy) { u.tx (cx, cy + dy, t, c.dim); };
 
-        // name
+        // name, and whether it's the band's own gear (it goes to every rig)
         label ("Name", 3);
+        const int oursW = Ui::btnW ("Ours");
+        {
+            const bool ours = same ([] (const Fixture& q) { return q.travels; }) && f.travels;
+            BtnOpts og; og.on = ours;
+            og.tip = "Your own gear: it goes with you, so it's the same light on every rig of the set (a change here changes it there), "
+                     "and a venue's new rig can start with only your gear";
+            og.act = [this, ours]
+            {
+                const auto sel = sh.sel;
+                processor.editShow ([&] (Show& s2) { for (int i : sel) s2.setTravels (i, ! ours); }, true);
+            };
+            u.btn ("lours", cx + cw - oursW, cy, "Ours", og);
+        }
         if (n == 1)
         {
             FieldOpts o; o.tip = "The light's name (the flash pads and the visualizer call it this)"; o.hint = "Name";
@@ -597,7 +675,7 @@ private:
                 const auto name = t.trim();
                 if (name.isNotEmpty()) processor.editShow ([&] (Show& s2) { s2.renameFixture (first, name); });
             };
-            u.field ("lname", cx + lw, cy, cw - lw, f.name, o);
+            u.field ("lname", cx + lw, cy, cw - lw - oursW - 3, f.name, o);
         }
         else u.tx (cx + lw, cy + 3, juce::String (n) + " lights", c.ink);
         cy += 21;
@@ -731,6 +809,7 @@ private:
             BtnOpts hs; hs.on = f.houseLight; hs.tip = "A house light: its color stays a warm white whatever the looks do, only its brightness follows the show";
             hs.act = [this, on = f.houseLight] { editPicked ([on] (Fixture& q) { q.houseLight = ! on; }); };
             u.btn ("lhouse", cx + lw + used2 + 3, cy, "House", hs);
+
         }
     }
 };

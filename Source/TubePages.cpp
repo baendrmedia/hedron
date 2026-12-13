@@ -452,10 +452,10 @@ void Frontend::footer (Ui& u, int ty, int fy)
         BtnOpts o; o.icon = ic; o.act = std::move (act); o.tip = t;
         x += u.btn (kid, x, by, {}, o) + gap;
     };
-    key ("songprev", "prevsong", [this] { session.stepSong (-1); }, "Go to the song before (Page Up)", 3);
-    key ("songnext", "nextsong", [this] { session.stepSong (1); }, "Go to the next song (Page Down)", 6);
-    key ("partprev", "left", [this] { session.stepPart (-1); }, "Go to the part before", 3);
-    key ("partnext", "right", [this] { session.stepPart (1); }, "Go to the next part", 12);
+    key ("songprev", "prevsong", [this] { session.stepSong (-1); }, "Go to the song before (Left, Page Up)", 3);
+    key ("songnext", "nextsong", [this] { session.stepSong (1); }, "Go to the next song (Right, Page Down)", 6);
+    key ("partprev", "left", [this] { session.stepPart (-1); }, "Go to the part before (Up)", 3);
+    key ("partnext", "right", [this] { session.stepPart (1); }, "Go to the next part (Down)", 12);
 
     s.text (bigFont(), x, ty + 3, clockText (pos), playing ? c.run : c.hi); x += 84 + 12;
     juce::String barNow = "-", bpm = "-";
@@ -536,7 +536,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
         reg.tip = "The " + name + " page";
         x += tw + 6;
     }
-    const juce::String hint = u.tip.isNotEmpty() ? u.tip : session.collecting() ? session.collectLine() : juce::String ("Space: play / stop   PgUp / PgDn: song");
+    const juce::String hint = u.tip.isNotEmpty() ? u.tip : session.collecting() ? session.collectLine() : juce::String ("Space: play / stop   Left / Right: song   Up / Down: part");
     if (W - 6 - x > 60) u.txr (W - 6, fy + 3, Ui::fit (hint, (W - 12 - x) / 6), u.tip.isNotEmpty() ? c.ink : c.dim);
 }
 

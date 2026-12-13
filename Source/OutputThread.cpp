@@ -226,13 +226,14 @@ void OutputThread::run()
             {
                 lastNetSentMs = now;
                 lastNetFrame = frame;
-                // universe 2 only when a light is patched there
-                const bool second = std::any_of (patched.begin() + kUniverse, patched.end(), [] (bool b) { return b; });
+                // as many universes as the lights are patched on (universe 1 always)
+                int universes = 1;
+                for (int c = kChannels; --c >= kUniverse;) if (patched[(size_t) c]) { universes = c / kUniverse + 1; break; }
                 const juce::ScopedLock sl (configLock);
                 if (net.isOpen())
                 {
                     juce::String err;
-                    const bool ok = net.send (frame, second, err);
+                    const bool ok = net.send (frame, universes, err);
                     if (ok == netFailing)
                     {
                         netFailing = ! ok;

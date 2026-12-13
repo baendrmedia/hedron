@@ -6,6 +6,7 @@ namespace sl
 /** The status byte (0x9n / 0xBn / 0xAn) and number for a DMX channel, or false if there is none. */
 static bool addressFor (const OutputSettings& cfg, int dmxChannel, int& status, int& number)
 {
+    if (dmxChannel >= 2 * kUniverse) return false;   // (the box has two DMX outputs: universes 3 and up go out over the network only)
     if (cfg.encode == MidiEncodeMode::BoxSetup)
     {
         const auto m = cfg.boxMessageFor (dmxChannel);

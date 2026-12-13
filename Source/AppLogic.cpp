@@ -3041,6 +3041,10 @@ std::vector<GigItem> gigCheck (const ShowSet& set, const OutputLayout& layout, c
                                        : " Dark here: " + in.looksDarkHere.joinIntoString (", ") + "; the others are Hedron's own version.");
         out.push_back ({ L::Advice, text, "Look at them on this rig (Show tab, Library) before the gig." });
     }
+    if (in.rigChanged)
+        // (a line to read, not a warning: changing the lights is what a band does before a gig)
+        out.push_back ({ L::Ok, "The lights of \"" + in.rigName + "\" changed since the set was opened.",
+                         "Lights page, Patch: Changes says what it does to the songs (parts gone dark, lights no song uses)." });
 
     // the engine room
     if (in.deviceOpen)

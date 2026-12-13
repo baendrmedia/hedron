@@ -28,10 +28,13 @@ void openLibrary (Frontend&, Shared&);
 /** A fixture type's channels in DMX order, its name and shape: changed, saved as a new one, or deleted. fresh: a
     type that isn't in the show yet (from the library, or a blank one); note: what to say first. */
 void openType (Frontend&, Shared&, int typeIndex, const FixtureType* fresh = nullptr, const juce::String& note = {});
-/** A new rig (empty, or a copy of the one in use), or the one in use renamed. */
+/** A new rig (empty, a copy of the one in use, or only the band's own gear), or the one in use renamed. */
 void openRigName (Frontend&, Shared&, bool rename);
 /** A new group of the picked lights, or the picked group (one of the band's, by index) renamed. */
 void openGroupName (Frontend&, Shared&, int renameGroup = -1);
+/** What the changes to the rig in use do to the songs, since the set was opened (or Got it): lights gone, new, of
+    another type or address, heads to aim again, song parts gone dark. Got it makes the rig as it is the new start. */
+void openChanges (Frontend&, Shared&);
 /** A photo of the light's DMX chart: the file chooser, then the old interface's chart reader over the window. */
 void openChart (Frontend&, Shared&);
 /** Replaces the show with the demo rig (asked first when there are lights). */

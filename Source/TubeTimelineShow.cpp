@@ -915,6 +915,8 @@ bool TimelinePage::showKey (const juce::KeyPress& k, juce::juce_wchar c)
 {
     if (k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey) || (c == 'x' && ! k.getModifiers().isAltDown())) { deleteShowPicks(); return true; }
     if (k.isKeyCode (juce::KeyPress::leftKey) || k.isKeyCode (juce::KeyPress::rightKey)) { nudgeShowPicks (k.isKeyCode (juce::KeyPress::rightKey), k.getModifiers().isAltDown()); return true; }
+    // (Up / Down with picks: theirs too, so editing them doesn't step the part; they have no rows to move to)
+    if (k.isKeyCode (juce::KeyPress::upKey) || k.isKeyCode (juce::KeyPress::downKey)) return true;
     return false;
 }
 

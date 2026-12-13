@@ -188,8 +188,14 @@ tube click "menu:sACN"
 expect tube has "midinet" = yes
 tube click "midinet+"
 expect lights midi sacn universe = 2
+# sACN's priority (against the venue's desk), sACN only
+expect tube has "midiprio" = yes
+expect lights midi sacn priority = 100
+tube click "midiprio+"
+expect lights midi sacn priority = 101
 tube click "outmode"
 tube click "menu:Art-Net"
+expect tube has "midiprio" = no
 tube click "midinet"
 tube type "7"
 tube key "return"

@@ -1,5 +1,6 @@
 #include "FilePick.h"
 #include "AppSession.h"
+#include "RigChanges.h"
 #include "AppAsk.h"
 #include "RppExport.h"
 #include "HostText.h"
@@ -2487,8 +2488,11 @@ bool AppSession::keyPressed (const juce::KeyPress& k)
     }
     if (mods.isAltDown() || mods.isCtrlDown()) return false;
     const int code = k.getKeyCode();
+    // the arrows as in Stage mode: Left / Right the song, Up / Down the part (a page that has a use for them, like the
+    // Timeline with hits picked, takes them first); Page Up / Down the song too (a laptop may have no such keys)
+    const bool arrow = code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey || code == juce::KeyPress::upKey || code == juce::KeyPress::downKey;
     if (code == juce::KeyPress::spaceKey || code == juce::KeyPress::homeKey || code == juce::KeyPress::endKey
-        || code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey)
+        || code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey || arrow)
     {
         if (keyRepeated (code)) return true;   // held: the first press was the press
         if (code == juce::KeyPress::spaceKey)         { if (stageUp) togglePlay(); else togglePause(); }
@@ -2499,8 +2503,10 @@ bool AppSession::keyPressed (const juce::KeyPress& k)
             const bool home = code == juce::KeyPress::homeKey;
             if (const int to = songTonight (set(), songs, home ? 0 : (int) songs.size() - 1, home ? +1 : -1); to >= 0) goToSong (to);
         }
-        else if (code == juce::KeyPress::pageUpKey)   stepSong (-1);
-        else                                          stepSong (+1);
+        else if (code == juce::KeyPress::pageUpKey || code == juce::KeyPress::leftKey)   stepSong (-1);
+        else if (code == juce::KeyPress::upKey)                                           stepPart (-1);
+        else if (code == juce::KeyPress::downKey)                                         stepPart (+1);
+        else                                                                              stepSong (+1);
         return true;
     }
     return padKeyPressed (k);
@@ -2603,10 +2609,12 @@ std::vector<GigItem> AppSession::gigCheck()
     for (const auto& sg : songInfos)
         healthSongs.push_back ({ sg.name, sg.start, sg.end, -1, notTonight (set(), sg) });
     const auto& marks = set().markers;
-    processor.readShow ([&in, &data, &healthSongs, &songInfos, &marks] (const Show& sh)
+    const auto openedRig = processor.rigAsOpened (processor.readShow ([] (const Show& sh) { return sh.rigName(); }));
+    processor.readShow ([&in, &data, &healthSongs, &songInfos, &marks, &openedRig] (const Show& sh)
     {
         in.rigs = (int) sh.rigs.size();
         in.rigName = sh.rigName();
+        in.rigChanged = openedRig.has_value() && rigSignature (*openedRig) != rigSignature (sh.types, sh.fixtures);
         for (const auto& look : sh.looksMadeElsewhere())
         {
             const auto name = presetLabel (look.index) + (look.name.isNotEmpty() ? " " + look.name : juce::String());

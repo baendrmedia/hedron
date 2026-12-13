@@ -5,6 +5,7 @@
 #include "../Source/AppLogic.h"
 #include "../Source/AutoLook.h"
 #include "../Source/Engine.h"
+#include "../Source/RigChanges.h"
 #include <set>
 
 using namespace sl;
@@ -274,18 +275,12 @@ void testDemoRig (int& failures)
         const auto* h = putMine (demo, i, demo.presets[(size_t) i]);
         APP_CHECK (h != nullptr);
         if (h == nullptr) continue;
-        if (i < 4)
-        {
-            APP_CHECK (h->follows && h->reason.isEmpty());
-            APP_CHECK (sameValues (demo, demo.renderHandLook (*h), demo.presets[(size_t) i]));
-            if (! h->follows) std::printf ("  demo look %s: %s\n", names[i].toRawUTF8(), h->reason.toRawUTF8());
-        }
-        else
-        {
-            // the colours drift with a phase for each channel of each par: not something the rig's roles can say
-            APP_CHECK (! h->follows && h->reason.isNotEmpty());
-            std::printf ("  demo look %s stays as made: %s\n", names[i].toRawUTF8(), h->reason.toRawUTF8());
-        }
+        // (Rainbow drift: the colours drift with a phase for each channel of each par, which the rig's roles can't say;
+        // each par's own steps, under its name, do)
+        APP_CHECK (h->follows && h->reason.isEmpty());
+        APP_CHECK (sameValues (demo, demo.renderHandLook (*h), demo.presets[(size_t) i]));
+        if (! h->follows) std::printf ("  demo look %s: %s\n", names[i].toRawUTF8(), h->reason.toRawUTF8());
+        if (i == 4) APP_CHECK (std::any_of (h->spec.ops.begin(), h->spec.ops.end(), [] (const LookOp& op) { return op.light.isNotEmpty(); }));
     }
     // the red chase runs across the stage: written as a chase, not as each par's own phase
     const auto* chase = demo.handLook (kNumPresets + 1);
@@ -411,8 +406,8 @@ void testBandRig (int& failures)
         APP_CHECK (std::any_of (hc->spec.ops.begin(), hc->spec.ops.end(), [] (const LookOp& op) { return op.stagePhase && op.spread == 0; }));
     }
 
-    // a look that can't come back the same: the two drum pars and the front pars each their own way... and two
-    // lights on the same side, different
+    // two lights on the same side, different: their kind and side can't say it, the second one's own steps (by its
+    // name) do, so the look follows the rig
     auto two = band;
     two.fixtures[(size_t) fixtureNamed (two, "RGBW Par R")].x = 0.3f;   // both front pars on the left now
     Preset odd;
@@ -422,15 +417,59 @@ void testBandRig (int& failures)
     set (two, odd, "RGBW Par R", ChannelKind::Dimmer, 255);
     set (two, odd, "RGBW Par R", ChannelKind::Blue, 255);
     const auto* ho = putMine (two, 2, odd);
-    APP_CHECK (ho != nullptr && ! ho->follows && ho->reason == "the two left front lights differ");
+    APP_CHECK (ho != nullptr && ho->follows && ho->reason.isEmpty());
     if (ho != nullptr)
     {
-        // it stays as made: on this rig, and when the patch changes
+        APP_CHECK (sameValues (two, two.renderHandLook (*ho), odd));
+        APP_CHECK (std::any_of (ho->spec.ops.begin(), ho->spec.ops.end(), [] (const LookOp& op) { return op.light == "RGBW Par R"; }));
+        APP_CHECK (std::none_of (ho->spec.ops.begin(), ho->spec.ops.end(), [] (const LookOp& op) { return op.light == "RGBW Par L"; }));
+        // the same on this rig when the patch changes
         two.rebuildFactoryLooks();
-        APP_CHECK (samePreset (two.presets[(size_t) (kNumPresets + 2)], odd));
-        two.fixtures[(size_t) fixtureNamed (two, "Bar L")].address = 100;
-        two.rebuildFactoryLooks();
-        APP_CHECK (samePreset (two.presets[(size_t) (kNumPresets + 2)], odd));
+        APP_CHECK (sameValues (two, two.presets[(size_t) (kNumPresets + 2)], odd));
+        // a rig without that light: its kind and side's steps light the others (no light by that name: nobody)
+        auto other = two;
+        other.renameFixture (fixtureNamed (other, "RGBW Par R"), "Front 2");
+        const auto here = other.renderHandLook (*other.handLook (kNumPresets + 2));
+        const auto& f2 = other.fixtures[(size_t) fixtureNamed (other, "Front 2")];
+        const auto* t2 = other.typeOf (f2);
+        APP_CHECK (here.values[(size_t) (f2.firstChannel() + t2->indexOfKind (ChannelKind::Red))] == 255);
+        APP_CHECK (here.values[(size_t) (f2.firstChannel() + t2->indexOfKind (ChannelKind::Blue))] == 0);
+    }
+
+    // lights a group of the band's lights the same way: the steps by the group's name, so they land on its lights on
+    // any rig
+    {
+        auto g = two;
+        auto copy = g.fixtures[(size_t) fixtureNamed (g, "RGBW Par R")];
+        copy.name = "RGBW Par R2";
+        copy.address = 200;
+        copy.x = 0.32f;
+        g.fixtures.push_back (copy);
+        APP_CHECK (g.addGroup ("Blues", { fixtureNamed (g, "RGBW Par R"), fixtureNamed (g, "RGBW Par R2") }) == 0);
+        Preset blues;
+        blues.name = "Blues";
+        set (g, blues, "RGBW Par L", ChannelKind::Dimmer, 255);
+        set (g, blues, "RGBW Par L", ChannelKind::Red, 255);
+        for (auto* n : { "RGBW Par R", "RGBW Par R2" }) { set (g, blues, n, ChannelKind::Dimmer, 255); set (g, blues, n, ChannelKind::Blue, 255); }
+        const auto* hb = putMine (g, 4, blues);
+        APP_CHECK (hb != nullptr && hb->follows);
+        if (hb != nullptr)
+        {
+            APP_CHECK (sameValues (g, g.renderHandLook (*hb), blues));
+            APP_CHECK (std::any_of (hb->spec.ops.begin(), hb->spec.ops.end(), [] (const LookOp& op) { return op.group == "Blues"; }));
+            APP_CHECK (std::none_of (hb->spec.ops.begin(), hb->spec.ops.end(), [] (const LookOp& op) { return op.light.isNotEmpty(); }));
+            // the group holds another light now: the look's blue goes there
+            g.setGroupLights (0, { fixtureNamed (g, "RGBW Par L") });
+            const auto moved = g.renderHandLook (*g.handLook (kNumPresets + 4));
+            const auto& fl = g.fixtures[(size_t) fixtureNamed (g, "RGBW Par L")];
+            APP_CHECK (moved.values[(size_t) (fl.firstChannel() + g.typeOf (fl)->indexOfKind (ChannelKind::Blue))] == 255);
+        }
+        // saved and read back: the steps' lights and groups come along
+        Show again;
+        juce::String e;
+        APP_CHECK (Show::fromVar (g.toVar(), again, e));
+        const auto* ha = again.handLook (kNumPresets + 4);
+        APP_CHECK (ha != nullptr && std::any_of (ha->spec.ops.begin(), ha->spec.ops.end(), [] (const LookOp& op) { return op.group == "Blues"; }));
     }
 
     // a light whose type has a kind of channel twice (a pixel bar's segments): only the first can be named
@@ -969,6 +1008,250 @@ void testGroups (int& failures)
     APP_CHECK (s.groups.size() == 1 && s.groups[0].name == "Outer");
 }
 
+/** What a rig's changes do to the songs (RigChanges): nothing for the same rig; lights gone, new, of another type, at
+    another address, counted as another kind; song parts that went dark. */
+void testRigChanges (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show s;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, s, err));
+    s.rebuildFactoryLooks();
+    const Rig before { s.rigName(), s.types, s.fixtures };
+    APP_CHECK (rigChanges (s, before).empty());
+    APP_CHECK (rigSignature (before) == rigSignature (s.types, s.fixtures));
+    APP_CHECK (! s.songs.empty());
+
+    // every light is lit somewhere in the songs
+    int head = -1;
+    for (int i = 0; i < (int) s.fixtures.size() && head < 0; ++i)
+        if (const auto* t = s.typeOf (s.fixtures[(size_t) i]); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0) head = i;
+    APP_CHECK (head >= 0);
+    APP_CHECK (! partsLighting (s, { head }).empty());
+
+    // a head gone, a par of another type at another address, a new light nobody lights
+    Show now = s;
+    const auto headName = now.fixtures[(size_t) head].name;
+    now.removeFixtures ({ head });
+    int par = -1;
+    for (int i = 0; i < (int) now.fixtures.size() && par < 0; ++i)
+        if (const auto* t = now.typeOf (now.fixtures[(size_t) i]); t != nullptr && t->indexOfKind (ChannelKind::Pan) < 0 && t->indexOfKind (ChannelKind::Red) >= 0) par = i;
+    APP_CHECK (par >= 0);
+    const auto parName = now.fixtures[(size_t) par].name;
+    int other = -1;
+    for (int t = 0; t < (int) now.types.size() && other < 0; ++t)
+        if (t != now.fixtures[(size_t) par].typeIndex && now.types[(size_t) t].indexOfKind (ChannelKind::Red) >= 0 && now.types[(size_t) t].indexOfKind (ChannelKind::Pan) < 0) other = t;
+    APP_CHECK (other >= 0);
+    now.fixtures[(size_t) par].typeIndex = other;
+    now.fixtures[(size_t) par].address = 300;
+    Fixture hazer;
+    hazer.name = "Smoke";
+    hazer.typeIndex = -1;
+    for (int t = 0; t < (int) now.types.size(); ++t) if (now.types[(size_t) t].name.startsWith ("Hazer")) hazer.typeIndex = t;
+    if (hazer.typeIndex < 0) { now.types.push_back ({ "Hazer (2ch)", FixtureShape::Haze, { ChannelKind::Haze, ChannelKind::Fan } }); hazer.typeIndex = (int) now.types.size() - 1; }
+    hazer.address = 400;
+    now.fixtures.push_back (hazer);
+    now.rebuildFactoryLooks();
+    const auto ch = rigChanges (now, before);
+    APP_CHECK (! ch.empty());
+    const auto text = ch.lights.joinIntoString ("\n");
+    APP_CHECK (text.contains ("Gone: " + headName + " (lit in "));
+    APP_CHECK (text.contains ("New: Smoke.") && text.contains ("No song part lights Smoke yet."));
+    APP_CHECK (text.contains (parName + "'s type is " + now.types[(size_t) other].name + " now (was "));
+    APP_CHECK (text.contains (parName + ": DMX 300 now (was ") && text.contains ("Set its display to d300."));
+
+    // another kind of moving head: aim it again
+    {
+        Show h = s;
+        h.fixtures[(size_t) head].aims["Singer"] = { 120, 150 };
+        const Rig hb { h.rigName(), h.types, h.fixtures };
+        int otherHead = -1;
+        for (int t = 0; t < (int) h.types.size() && otherHead < 0; ++t)
+            if (t != h.fixtures[(size_t) head].typeIndex && h.types[(size_t) t].indexOfKind (ChannelKind::Pan) >= 0) otherHead = t;
+        APP_CHECK (otherHead >= 0);
+        h.fixtures[(size_t) head].typeIndex = otherHead;
+        h.rebuildFactoryLooks();
+        APP_CHECK (rigChanges (h, hb).lights.joinIntoString (" ").contains ("aim it again for Singer"));
+    }
+
+    // a light moved to the other side counts as another kind
+    {
+        Show m = s;
+        const float x = m.fixtures[(size_t) par].x;
+        m.fixtures[(size_t) par].x = 1.0f - x;
+        m.rebuildFactoryLooks();
+        if (fixtureSide (m.fixtures[(size_t) par]) != fixtureSide (s.fixtures[(size_t) par]))
+            APP_CHECK (rigChanges (m, before).lights.joinIntoString (" ").contains (parName + " counts as "));
+    }
+
+    // only one light left: parts go dark or lose light, and the songs say so
+    {
+        Show one = s;
+        std::vector<int> all;
+        for (int i = 1; i < (int) one.fixtures.size(); ++i) all.push_back (i);
+        one.removeFixtures (all);
+        one.rebuildFactoryLooks();
+        const auto c1 = rigChanges (one, before);
+        APP_CHECK (! c1.songs.isEmpty());
+        const auto songs = c1.songs.joinIntoString ("\n");
+        APP_CHECK (songs.contains ("dark now") || songs.contains ("fewer lights in"));
+    }
+}
+
+/** Pads that light a group: its lights on every rig, following the group; renamed with it; set by hand or the group
+    deleted, they keep their lights; saved with the set. */
+void testGroupPads (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show s;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, s, err));
+    s.rebuildFactoryLooks();
+    APP_CHECK (s.addGroup ("Singer special", { 2, 0 }) == 0);
+    int pad = -1;
+    for (int i = 0; i < kNumFlashes && pad < 0; ++i) if (s.flashes[(size_t) i].isEmpty()) pad = i;
+    APP_CHECK (pad >= 0);
+    s.flashes[(size_t) pad] = { "Singer", 3, { 1 }, false };
+    s.flashes[(size_t) pad].group = "Singer special";
+    s.placeGroupPads();
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 2, 0 }));
+    s.readHandPads();
+    APP_CHECK (s.flashes[(size_t) pad].group == "Singer special");   // (Hedron placed them: not a change by hand)
+
+    // the group changes: the pad follows
+    s.setGroupLights (0, { 3 });
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 3 }));
+    // the patch changes (a light deleted before it): the pad follows
+    s.removeFixtures ({ 0 });
+    s.rebuildFactoryLooks();
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 2 }));
+    // another rig: the group's lights there
+    const auto ours = s.rigName();
+    const int other = s.addRig ("Club", true);
+    s.useRig (other);
+    s.setGroupLights (0, { 0, 1 });
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 0, 1 }));
+    s.useRig (s.rigIndex (ours));
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 2 }));
+    // renamed with the group
+    APP_CHECK (s.renameGroup (0, "Vocals"));
+    APP_CHECK (s.flashes[(size_t) pad].group == "Vocals");
+    // saved and read back
+    {
+        Show again;
+        APP_CHECK (Show::fromVar (s.toVar(), again, err));
+        APP_CHECK (again.flashes[(size_t) pad].group == "Vocals");
+        APP_CHECK (again.flashes[(size_t) pad].fixtures == (std::vector<int> { 2 }));
+    }
+    // a pad made from a kinds-of-lights group follows that one
+    {
+        Show k = s;
+        k.flashes[(size_t) pad].group = "Bars";
+        k.placeGroupPads();
+        APP_CHECK (k.flashes[(size_t) pad].fixtures == k.groupLights ("Bars") && ! k.flashes[(size_t) pad].fixtures.empty());
+    }
+    // its lights set by hand: it's a hand-set pad from now on
+    {
+        Show h = s;
+        h.flashes[(size_t) pad].fixtures = { 4 };
+        h.readHandPads();
+        APP_CHECK (h.flashes[(size_t) pad].group.isEmpty());
+        APP_CHECK (h.flashes[(size_t) pad].fixtures == (std::vector<int> { 4 }));
+        APP_CHECK (h.flashes[(size_t) pad].handRigs.count (h.rigName()) == 1);
+    }
+    // the group deleted: the pad keeps its lights
+    s.removeGroup (0);
+    APP_CHECK (s.flashes[(size_t) pad].group.isEmpty());
+    APP_CHECK (s.flashes[(size_t) pad].fixtures == (std::vector<int> { 2 }));
+}
+
+/** The band's own gear goes with it: the same light on every rig, changed here and changed there, renamed and deleted
+    everywhere; a venue's rig started with only that gear; saved so; the patch sheet for the venue's light tech. */
+void testOurGear (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show s;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, s, err));
+    s.rebuildFactoryLooks();
+    const auto ours = s.rigName();
+    const int bar = fixtureNamed (s, "Bar L");
+    const int drum = fixtureNamed (s, "Drum back L");
+    APP_CHECK (bar >= 0 && drum >= 0);
+    // a club with lights of its own
+    const int club = s.addRig ("Club", false);
+    s.useRig (club);
+    Fixture house;
+    house.name = "House par";
+    house.typeIndex = 1;
+    house.address = 100;
+    s.fixtures.push_back (house);
+    s.rebuildFactoryLooks();
+    s.useRig (s.rigIndex (ours));
+    // the bars and a drum light are our gear: they turn up at the club, its own light stays
+    s.setTravels (fixtureNamed (s, "Bar L"), true);
+    s.setTravels (fixtureNamed (s, "Drum back L"), true);
+    auto names = [] (const std::vector<Fixture>& list) { juce::StringArray n; for (const auto& f : list) n.add (f.name); return n; };
+    {
+        const auto& c = s.rigs[(size_t) s.rigIndex ("Club")].fixtures;
+        APP_CHECK (names (c).contains ("Bar L") && names (c).contains ("Drum back L") && names (c).contains ("House par"));
+    }
+    // changed here: changed there (after the patch changed)
+    s.fixtures[(size_t) fixtureNamed (s, "Bar L")].address = 200;
+    s.rebuildFactoryLooks();
+    {
+        const auto& c = s.rigs[(size_t) s.rigIndex ("Club")].fixtures;
+        for (const auto& f : c) if (f.name == "Bar L") APP_CHECK (f.address == 200 && f.travels);
+    }
+    // a change not followed by a patch change (where it stands) goes along when the rig is switched, and when saved
+    s.fixtures[(size_t) fixtureNamed (s, "Bar L")].x = 0.11f;
+    {
+        const auto saved = s.toVar();
+        Show again;
+        APP_CHECK (Show::fromVar (saved, again, err));
+        const int ci = again.rigIndex ("Club");
+        APP_CHECK (ci >= 0);
+        bool found = false;
+        for (const auto& f : again.rigs[(size_t) ci].fixtures) if (f.name == "Bar L") { found = true; APP_CHECK (std::abs (f.x - 0.11f) < 1.0e-4f && f.travels); }
+        APP_CHECK (found);
+    }
+    s.useRig (s.rigIndex ("Club"));
+    APP_CHECK (std::abs (s.fixtures[(size_t) fixtureNamed (s, "Bar L")].x - 0.11f) < 1.0e-4f);
+    // edited at the club: back home it's the same
+    s.fixtures[(size_t) fixtureNamed (s, "Bar L")].address = 300;
+    s.useRig (s.rigIndex (ours));
+    APP_CHECK (s.fixtures[(size_t) fixtureNamed (s, "Bar L")].address == 300);
+    APP_CHECK (fixtureNamed (s, "House par") < 0);   // (the club's own light stays there)
+    // renamed: renamed everywhere
+    s.renameFixture (fixtureNamed (s, "Drum back L"), "Kit back L");
+    APP_CHECK (names (s.rigs[(size_t) s.rigIndex ("Club")].fixtures).contains ("Kit back L")
+               && ! names (s.rigs[(size_t) s.rigIndex ("Club")].fixtures).contains ("Drum back L"));
+    // a venue's rig with only our gear
+    const int venue = s.addRigWithOurGear ("Festival");
+    APP_CHECK (names (s.rigs[(size_t) venue].fixtures) == juce::StringArray ({ "Bar L", "Kit back L" })
+               || names (s.rigs[(size_t) venue].fixtures) == juce::StringArray ({ "Kit back L", "Bar L" }));
+    // deleted here: gone everywhere
+    s.removeFixtures ({ fixtureNamed (s, "Kit back L") });
+    APP_CHECK (! names (s.rigs[(size_t) s.rigIndex ("Club")].fixtures).contains ("Kit back L"));
+    APP_CHECK (! names (s.rigs[(size_t) venue].fixtures).contains ("Kit back L"));
+    // not ours any more: it stops going along (and the club's copy isn't ours either)
+    s.setTravels (fixtureNamed (s, "Bar L"), false);
+    for (const auto& f : s.rigs[(size_t) s.rigIndex ("Club")].fixtures) if (f.name == "Bar L") APP_CHECK (! f.travels);
+    s.fixtures[(size_t) fixtureNamed (s, "Bar L")].address = 400;
+    s.rebuildFactoryLooks();
+    for (const auto& f : s.rigs[(size_t) s.rigIndex ("Club")].fixtures) if (f.name == "Bar L") APP_CHECK (f.address == 300);
+
+    // the patch sheet: every light, its type, mode and addresses, its groups
+    s.addGroup ("Sides", { fixtureNamed (s, "Bar L") });
+    const auto html = patchSheetHtml (s, "Our rig: patch sheet");
+    APP_CHECK (html.startsWith ("<!DOCTYPE html>") && html.contains ("<h1>Our rig: patch sheet</h1>"));
+    for (const auto& f : s.fixtures) APP_CHECK (html.contains ("<td>" + f.name + "</td>"));
+    APP_CHECK (html.contains ("<td class=\"n\">400-") && html.contains ("<td>Sides</td>"));
+}
+
 }
 
 void runRigTests (int& failures)
@@ -982,5 +1265,8 @@ void runRigTests (int& failures)
     testHandPadsOnAnotherRig (failures);
     testPlaces (failures);
     testGroups (failures);
+    testRigChanges (failures);
+    testGroupPads (failures);
+    testOurGear (failures);
     reportRealSet();
 }

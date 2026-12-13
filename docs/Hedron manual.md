@@ -417,7 +417,8 @@ are these:
 | Key | What it does |
 |---|---|
 | **Space** | Play / pause: PLAY goes on from where it stopped (in Stage mode Space stops and goes to the song's start, see *Play, stop and the song jumps* below). At the end of the set Hedron stops by itself. |
-| **Page Up / Page Down** | To the start of this song, then the song before / the next song. While the set plays it keeps playing from there. On the Set page the arrow keys do the same while the set is stopped; while it plays they only choose which song's tracks are shown, so a key brushed mid-song can't make the set jump. |
+| **Left / Right** (or **Page Up / Page Down**) | To the start of this song, then the song before / the next song. While the set plays it keeps playing from there. The same keys as in Stage mode, on every page. |
+| **Up / Down** | The part before / the next part, as in Stage mode. On the Timeline, with hits picked, the arrows move them instead (Left / Right along the grid, Up / Down to another pad). In a field you type into they move the cursor, and on the Help page Up / Down scroll. |
 | **Home / End** | The first / the last song (that is played tonight). |
 | **Alt + Up / Down** | On the Set page: the selected song one place up or down in the set. |
 | **Cmd/Ctrl+S**, **Cmd/Ctrl+Z** | Save the set (Shift: Save as, a set folder). Undo (Shift: redo): one history for what you change on the Set page and on the Timeline page. |
@@ -449,7 +450,7 @@ silence is left out of every file by the same amount, and the music starts right
 
 - **PLAY** plays from where the set is.
 - **In the window** (Space, the transport's play key, the *Set* menu, a song's play button) STOP **pauses**:
-  the set stays where it stopped, and PLAY goes on from there. The song-before key (Page Up) goes back to the song's start.
+  the set stays where it stopped, and PLAY goes on from there. The song-before key (Left or Page Up) goes back to the song's start.
 - **In Stage mode and from the foot switch** STOP stops and the set goes to **the start of the song it is in**: PLAY
   then starts that song from its count-in, the restart at a gig. If the song's own sound was already over (you
   stopped in the pause after it), the set goes to the next song's start.
@@ -700,6 +701,14 @@ also plays with the first one, and the line next to the box and the Gig check sa
   Wi-Fi) and **OUT** to *Art-Net* or *sACN* (E1.31), whichever their desk or nodes take. Ask the venue early which
   lights they have, their DMX addresses and modes, and which DMX line or universe you get. Make a rig for them before
   the day (New rig..., add their lights with their types), and pick it for that place.
+    - **Your own gear:** pick a light you always bring (the drum lights, the bars) and switch **Ours** on (Lights >
+      Patch, next to the light's name). It's the same light on every rig of the set: a new address, type or place here
+      is the same there, deleting or renaming it does it everywhere. **New rig > Our gear** starts a venue's rig with
+      only your own gear, so you add just the house lights.
+    - **Sheet** (over the rig) saves a page for the venue's light tech: each light's name, type, channel mode,
+      universe and DMX addresses, its groups and whether it's yours. Open it in a browser to print it or send it as a PDF.
+    - **Try it before the day:** pick the venue's rig for that place, and the visualizer and the 3D view play the set on
+      its lights; **Changes** says which song parts lose light.
     - **An Enttec DMX USB Pro** (or a clone that speaks its language, like a DMXking ultraDMX): **OUT** to *Enttec DMX
       USB Pro* and the interface. It makes the DMX itself, so it is steadier than the Open DMX cable on a busy computer.
       It sends DMX 1-512 only (one output; the Pro Mk2's second one needs Enttec's own software): lights patched on
@@ -708,7 +717,12 @@ also plays with the first one, and the line next to the box and the Gig check sa
     - **Where it goes:** *Every node (broadcast)* / *Every receiver (multicast)*, or type the address of their node or
       desk in the box next to OUT (four numbers, like `2.0.0.10`).
     - **The universe:** Lights page > MIDI, *Art-Net universe of DMX 1* (counted from 0) or *sACN universe of DMX 1*
-      (from 1). DMX 1-512 go out as that universe, 513-1024 as the next one (only when a light is patched there).
+      (from 1). Hedron has eight universes (U1-U8 on the Patch page): U1 goes out as that universe, U2 as the next one
+      and so on, as far as lights are patched. Only Art-Net and sACN send past U2 (the DoReMiDi box has two outputs,
+      the Open DMX cable and the USB Pro one); the Patch page says when a light is out of the output's reach.
+    - **sACN priority** (sACN only, next to the universe): when the venue's desk sends the same universe too, the
+      receivers take the sender with the higher priority. 100 is the usual: set Hedron above the desk's for the show,
+      below it to let the desk take over. Ask the light tech.
     - Hedron sends whole frames at the MIDI section's *Frames per second* (40), and at once when a light jumps. It
       can't tell whether anything takes them: the Gig check says so. Try a light before the doors open, and keep their
       desk from sending the same universe at the same time (most nodes take the last packet, and the lights flicker).
@@ -1425,10 +1439,12 @@ look again from what it read and compares the two:
 
 - **Follows the rig** (the line under the look's name): it comes out the same, so Hedron can build it for other
   lights too: another place's rig, a light you moved or added. On the lights you made it on nothing changes.
-- **Made for this rig:** and why, for example *the two left front lights differ* (two lights of the same kind on the
-  same side set differently) or *Bar L has channels only that light knows* (a pixel bar's second segment): Hedron
-  can't say that for other lights, so the look stays exactly as you made it, for this rig. On another rig Hedron
-  plays the closest version it could read.
+- Two lights of the same kind on the same side set differently are fine: the one that differs gets a step of its own,
+  under its name (or one of your groups gets it, when the group's lights all do the same; see *Groups* under the
+  Patch section).
+- **Made for this rig:** and why, for example *Bar L has channels only that light knows* (a pixel bar's second
+  segment) or *Par 2 shares its name with another light*: Hedron can't say that for other lights, so the look stays
+  exactly as you made it, for this rig. On another rig Hedron plays the closest version it could read.
 - **Keep exactly as made** (under the line): tick it for a look that must stay exactly as it is on this rig. Hedron
   never builds it again here, not even when you move a light. On another rig Hedron plays its own version of it (the
   line says *Made for Our rig: Hedron's own version here*), or it stays dark there when Hedron found nothing in it
@@ -1821,13 +1837,13 @@ The list shows every light, its type and its DMX addresses. `2/9` means universe
 - **Add** (above the list) opens the *Add lights* sheet: pick a type (or find one, see below), say **How many**, the first
   **Address** (the next free one unless you type one) and a **Name**, and press **Add**. Several lights get numbered and
   placed in a row. With no lights yet, **Load** the demo rig puts a small example rig in, to try things out.
-- **Duplicate** copies the picked lights to the next free addresses. **Delete** removes them. Both show when lights are picked.
+- **Duplicate** copies the picked lights to the next free addresses. **Delete** removes them (it asks first). Both show when lights are picked.
 - A line under the list says what to set on the light's display, in the display's own words (*Set Par 1's display to d001
   and the light to its 7-channel mode*).
 - **Test each** (under the list): one light after the other goes white for a moment, gets picked in the list and
   is named with its DMX address ("RGBW Par 3 (DMX 9-12)"). Walk the rig and check that the right light comes on.
   Press it again to stop (it also stops when you leave the page).
-- Problems (overlapping addresses, lights past 512) show in red under the list.
+- Problems (overlapping addresses, lights past 512, a light on a universe the output can't reach) show in red under the list.
 
 ### Groups
 
@@ -1848,7 +1864,29 @@ Over the list, **Lights** and **Groups** switch what it shows.
 - Your groups belong to the set. **Each rig has its own lights in them**: on a rig where you haven't set a group up,
   it holds the lights with the same names; once you change it there, that rig keeps its own.
 
-For now the groups are for organising your rig: looks and pads don't use them yet.
+**Pads and looks use them.** A flash pad can light a group (right-click it on the Show page: **Use the group ...**):
+it takes the group's lights on whatever rig plays, and when the group changes, so does the pad. Picking its lights by
+hand ends that. Your own looks find your groups too: when a look lights a group of yours its own way (the two singer
+spots blue, the rest red), Hedron keeps it as that group's step, so the blue lands on that group's lights on another
+rig. A single light that does something of its own keeps a step under its name: on a rig without a light of that name
+the others carry on as their kind and side do.
+
+### When your rig changes
+
+A par dies and the new one is another model, you buy a hazer, the heads move to the front: change the lights here,
+and the looks follow by themselves. **Changes** (over the rig, in the Rig pane) shows up as soon as the lights aren't
+as they were when you opened the set, and says what your changes do:
+
+- **The lights**: which are **gone** (and in how many song parts they were lit), which are **new** (and whether any
+  song part lights them yet), a light whose **type** changed (keep its name: it keeps its place, its groups and its
+  aims), one at **another address** (with what to set on its display), one that **counts as another kind** now (moved
+  to the other side, say), and a moving head that's **another kind of head**: aim it again for its positions
+  (Lights > Calibrate).
+- **The songs**: the parts that are **dark now**, and the parts with **fewer lights** than before.
+
+**Got it** makes the lights as they are the new start: Changes goes away until you change them again. **Close** keeps
+the list. **Delete** (under the lights) asks first and says in how many song parts the picked lights are lit, because the
+Patch section has no Undo.
 
 ### Finding your light in the fixture library
 

@@ -1,0 +1,70 @@
+# A venue's rig (the tube's Lights page, Patch): the band's own gear (a light's Gear line, Our own) goes to every rig
+# and stays the same there; New rig > Our gear starts a rig with only that gear; Sheet saves the patch sheet for the
+# venue's light tech; a light on universe 5 and what the output can reach. Unit tests: RigTests.cpp testOurGear,
+# EngineTests (eight universes, sACN priority).
+demo
+click "Close setup"
+wait 500
+window 1440x900
+rig demo
+wait 300
+tube on
+tube tab Lights
+expect tube on "lightsec0" = yes
+expect show fixtures = 9
+
+# Par 1 and Head L are our own gear
+tube click "light0"
+expect tube on "lours" = no
+tube click "lours"
+expect light "Par 1" ours = yes
+expect tube on "lours" = yes
+tube click "light4"
+tube click "lours"
+expect light "Head L" ours = yes
+expect light "Par 2" ours = no
+tube shot venue-ours
+
+# a venue's rig with only our gear
+tube click "rignew"
+expect tube sheet = A new rig
+expect tube has "rigours" = yes
+tube click "rigname"
+tube type "Festival"
+tube key "return"
+tube click "rigours"
+expect tube sheet = none
+expect rigs = Our rig, Festival
+expect rig = Festival
+expect light names = Par 1, Head L
+expect light "Par 1" ours = yes
+# a house light added there
+rig add "RGB Par (3ch)" "House 1" 0.5
+expect light names = Par 1, Head L, House 1
+# our gear changed at the venue is changed at home
+tube click "light0"
+tube click "laddr"
+tube type "50"
+tube key "return"
+expect light "Par 1" address = 50
+tube click "rigpick"
+tube click "menu:Our rig"
+expect rig = Our rig
+expect light "Par 1" address = 50
+expect light names lacks House 1
+
+# the patch sheet for the venue's light tech
+files $TMP/Our rig patch sheet.html
+tube click "rigsheet"
+expect tube sheet = Patch sheet saved
+expect filetext $TMP/Our rig patch sheet.html contains <td>Par 1</td>
+expect filetext $TMP/Our rig patch sheet.html contains <td>Head L</td>
+expect filetext $TMP/Our rig patch sheet.html contains ours
+tube key "escape"
+
+# eight universes to pick from (what each output reaches: the unit tests)
+tube click "light1"
+tube click "luni"
+expect tube menu contains U8
+tube click "menu:U5"
+expect light "Par 2" address contains 5/

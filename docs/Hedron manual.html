@@ -579,8 +579,12 @@ are these:</p>
 <td>Play / pause: PLAY goes on from where it stopped (in Stage mode Space stops and goes to the song's start, see <em>Play, stop and the song jumps</em> below). At the end of the set Hedron stops by itself.</td>
 </tr>
 <tr>
-<td><strong>Page Up / Page Down</strong></td>
-<td>To the start of this song, then the song before / the next song. While the set plays it keeps playing from there. On the Set page the arrow keys do the same while the set is stopped; while it plays they only choose which song's tracks are shown, so a key brushed mid-song can't make the set jump.</td>
+<td><strong>Left / Right</strong> (or <strong>Page Up / Page Down</strong>)</td>
+<td>To the start of this song, then the song before / the next song. While the set plays it keeps playing from there. The same keys as in Stage mode, on every page.</td>
+</tr>
+<tr>
+<td><strong>Up / Down</strong></td>
+<td>The part before / the next part, as in Stage mode. On the Timeline, with hits picked, the arrows move them instead (Left / Right along the grid, Up / Down to another pad). In a field you type into they move the cursor, and on the Help page Up / Down scroll.</td>
 </tr>
 <tr>
 <td><strong>Home / End</strong></td>
@@ -633,7 +637,7 @@ silence is left out of every file by the same amount, and the music starts right
 <ul>
 <li><strong>PLAY</strong> plays from where the set is.</li>
 <li><strong>In the window</strong> (Space, the transport's play key, the <em>Set</em> menu, a song's play button) STOP <strong>pauses</strong>:
-  the set stays where it stopped, and PLAY goes on from there. The song-before key (Page Up) goes back to the song's start.</li>
+  the set stays where it stopped, and PLAY goes on from there. The song-before key (Left or Page Up) goes back to the song's start.</li>
 <li><strong>In Stage mode and from the foot switch</strong> STOP stops and the set goes to <strong>the start of the song it is in</strong>: PLAY
   then starts that song from its count-in, the restart at a gig. If the song's own sound was already over (you
   stopped in the pause after it), the set goes to the next song's start.</li>
@@ -916,6 +920,14 @@ also plays with the first one, and the line next to the box and the Gig check sa
   Wi-Fi) and <strong>OUT</strong> to <em>Art-Net</em> or <em>sACN</em> (E1.31), whichever their desk or nodes take. Ask the venue early which
   lights they have, their DMX addresses and modes, and which DMX line or universe you get. Make a rig for them before
   the day (New rig..., add their lights with their types), and pick it for that place.<ul>
+<li><strong>Your own gear:</strong> pick a light you always bring (the drum lights, the bars) and switch <strong>Ours</strong> on (Lights &gt;
+  Patch, next to the light's name). It's the same light on every rig of the set: a new address, type or place here
+  is the same there, deleting or renaming it does it everywhere. <strong>New rig &gt; Our gear</strong> starts a venue's rig with
+  only your own gear, so you add just the house lights.</li>
+<li><strong>Sheet</strong> (over the rig) saves a page for the venue's light tech: each light's name, type, channel mode,
+  universe and DMX addresses, its groups and whether it's yours. Open it in a browser to print it or send it as a PDF.</li>
+<li><strong>Try it before the day:</strong> pick the venue's rig for that place, and the visualizer and the 3D view play the set on
+  its lights; <strong>Changes</strong> says which song parts lose light.</li>
 <li><strong>An Enttec DMX USB Pro</strong> (or a clone that speaks its language, like a DMXking ultraDMX): <strong>OUT</strong> to <em>Enttec DMX
   USB Pro</em> and the interface. It makes the DMX itself, so it is steadier than the Open DMX cable on a busy computer.
   It sends DMX 1-512 only (one output; the Pro Mk2's second one needs Enttec's own software): lights patched on
@@ -924,7 +936,12 @@ also plays with the first one, and the line next to the box and the Gig check sa
 <li><strong>Where it goes:</strong> <em>Every node (broadcast)</em> / <em>Every receiver (multicast)</em>, or type the address of their node or
   desk in the box next to OUT (four numbers, like <code>2.0.0.10</code>).</li>
 <li><strong>The universe:</strong> Lights page &gt; MIDI, <em>Art-Net universe of DMX 1</em> (counted from 0) or <em>sACN universe of DMX 1</em>
-  (from 1). DMX 1-512 go out as that universe, 513-1024 as the next one (only when a light is patched there).</li>
+  (from 1). Hedron has eight universes (U1-U8 on the Patch page): U1 goes out as that universe, U2 as the next one
+  and so on, as far as lights are patched. Only Art-Net and sACN send past U2 (the DoReMiDi box has two outputs,
+  the Open DMX cable and the USB Pro one); the Patch page says when a light is out of the output's reach.</li>
+<li><strong>sACN priority</strong> (sACN only, next to the universe): when the venue's desk sends the same universe too, the
+  receivers take the sender with the higher priority. 100 is the usual: set Hedron above the desk's for the show,
+  below it to let the desk take over. Ask the light tech.</li>
 <li>Hedron sends whole frames at the MIDI section's <em>Frames per second</em> (40), and at once when a light jumps. It
   can't tell whether anything takes them: the Gig check says so. Try a light before the doors open, and keep their
   desk from sending the same universe at the same time (most nodes take the last packet, and the lights flicker).</li>
@@ -1821,10 +1838,12 @@ look again from what it read and compares the two:</p>
 <ul>
 <li><strong>Follows the rig</strong> (the line under the look's name): it comes out the same, so Hedron can build it for other
   lights too: another place's rig, a light you moved or added. On the lights you made it on nothing changes.</li>
-<li><strong>Made for this rig:</strong> and why, for example <em>the two left front lights differ</em> (two lights of the same kind on the
-  same side set differently) or <em>Bar L has channels only that light knows</em> (a pixel bar's second segment): Hedron
-  can't say that for other lights, so the look stays exactly as you made it, for this rig. On another rig Hedron
-  plays the closest version it could read.</li>
+<li>Two lights of the same kind on the same side set differently are fine: the one that differs gets a step of its own,
+  under its name (or one of your groups gets it, when the group's lights all do the same; see <em>Groups</em> under the
+  Patch section).</li>
+<li><strong>Made for this rig:</strong> and why, for example <em>Bar L has channels only that light knows</em> (a pixel bar's second
+  segment) or <em>Par 2 shares its name with another light</em>: Hedron can't say that for other lights, so the look stays
+  exactly as you made it, for this rig. On another rig Hedron plays the closest version it could read.</li>
 <li><strong>Keep exactly as made</strong> (under the line): tick it for a look that must stay exactly as it is on this rig. Hedron
   never builds it again here, not even when you move a light. On another rig Hedron plays its own version of it (the
   line says <em>Made for Our rig: Hedron's own version here</em>), or it stays dark there when Hedron found nothing in it
@@ -2342,13 +2361,13 @@ left the list of your lights, in the middle the visualizer, and on the right the
 <li><strong>Add</strong> (above the list) opens the <em>Add lights</em> sheet: pick a type (or find one, see below), say <strong>How many</strong>, the first
   <strong>Address</strong> (the next free one unless you type one) and a <strong>Name</strong>, and press <strong>Add</strong>. Several lights get numbered and
   placed in a row. With no lights yet, <strong>Load</strong> the demo rig puts a small example rig in, to try things out.</li>
-<li><strong>Duplicate</strong> copies the picked lights to the next free addresses. <strong>Delete</strong> removes them. Both show when lights are picked.</li>
+<li><strong>Duplicate</strong> copies the picked lights to the next free addresses. <strong>Delete</strong> removes them (it asks first). Both show when lights are picked.</li>
 <li>A line under the list says what to set on the light's display, in the display's own words (<em>Set Par 1's display to d001
   and the light to its 7-channel mode</em>).</li>
 <li><strong>Test each</strong> (under the list): one light after the other goes white for a moment, gets picked in the list and
   is named with its DMX address ("RGBW Par 3 (DMX 9-12)"). Walk the rig and check that the right light comes on.
   Press it again to stop (it also stops when you leave the page).</li>
-<li>Problems (overlapping addresses, lights past 512) show in red under the list.</li>
+<li>Problems (overlapping addresses, lights past 512, a light on a universe the output can't reach) show in red under the list.</li>
 </ul>
 <h3 id="groups">Groups</h3>
 <p>A <strong>group</strong> is a few lights you name together, the way a lighting desk has them: <em>Singer special</em>, <em>Outer bars</em>.
@@ -2368,7 +2387,27 @@ Over the list, <strong>Lights</strong> and <strong>Groups</strong> switch what i
 <li>Your groups belong to the set. <strong>Each rig has its own lights in them</strong>: on a rig where you haven't set a group up,
   it holds the lights with the same names; once you change it there, that rig keeps its own.</li>
 </ul>
-<p>For now the groups are for organising your rig: looks and pads don't use them yet.</p>
+<p><strong>Pads and looks use them.</strong> A flash pad can light a group (right-click it on the Show page: <strong>Use the group ...</strong>):
+it takes the group's lights on whatever rig plays, and when the group changes, so does the pad. Picking its lights by
+hand ends that. Your own looks find your groups too: when a look lights a group of yours its own way (the two singer
+spots blue, the rest red), Hedron keeps it as that group's step, so the blue lands on that group's lights on another
+rig. A single light that does something of its own keeps a step under its name: on a rig without a light of that name
+the others carry on as their kind and side do.</p>
+<h3 id="when-your-rig-changes">When your rig changes</h3>
+<p>A par dies and the new one is another model, you buy a hazer, the heads move to the front: change the lights here,
+and the looks follow by themselves. <strong>Changes</strong> (over the rig, in the Rig pane) shows up as soon as the lights aren't
+as they were when you opened the set, and says what your changes do:</p>
+<ul>
+<li><strong>The lights</strong>: which are <strong>gone</strong> (and in how many song parts they were lit), which are <strong>new</strong> (and whether any
+  song part lights them yet), a light whose <strong>type</strong> changed (keep its name: it keeps its place, its groups and its
+  aims), one at <strong>another address</strong> (with what to set on its display), one that <strong>counts as another kind</strong> now (moved
+  to the other side, say), and a moving head that's <strong>another kind of head</strong>: aim it again for its positions
+  (Lights &gt; Calibrate).</li>
+<li><strong>The songs</strong>: the parts that are <strong>dark now</strong>, and the parts with <strong>fewer lights</strong> than before.</li>
+</ul>
+<p><strong>Got it</strong> makes the lights as they are the new start: Changes goes away until you change them again. <strong>Close</strong> keeps
+the list. <strong>Delete</strong> (under the lights) asks first and says in how many song parts the picked lights are lit, because the
+Patch section has no Undo.</p>
 <h3 id="finding-your-light-in-the-fixture-library">Finding your light in the fixture library</h3>
 <p>Before typing channels by hand, look the light up: in the <em>Add lights</em> sheet press <strong>Library</strong>. It searches the
 Open Fixture Library (open-fixture-library.org), a free collection of over 600 lights made by lighting people.</p>

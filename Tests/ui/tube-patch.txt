@@ -191,6 +191,12 @@ expect light "Front L copy" house = yes
 expect light "Front L copy" address = 104
 expect tube on "light5" = yes
 tube click "lightdel"
+expect tube sheet = Delete Front L copy?
+expect tube text contains The Patch section has no
+tube click "answer1"
+expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4, Front L copy
+tube click "lightdel"
+tube click "answer0"
 expect light names = Front L, Wash 1, Wash 2, Wash 3, Wash 4
 expect tube has "lightdel" = no
 

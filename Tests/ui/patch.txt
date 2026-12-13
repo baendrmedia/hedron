@@ -6,6 +6,8 @@
 # Test each light, Duplicate and Delete still work. (The demo set has no lights.)
 demo
 click "Close setup"
+# (a moment for the window to take the keys again once the setup is gone: F4 could get lost)
+wait 500
 key "F4"
 click "Patch"
 expect on "Patch" = yes

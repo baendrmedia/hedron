@@ -41,14 +41,17 @@ expect my look "Red, mine" = kept as made
 expect text "Does the look follow the rig?" = Made for this rig: kept exactly as made
 expect light "Par 1" = 255 255 0 0 0
 
-# a look of my own on an empty slot: the two left front pars differ, so it stays as made, and says why
+# a look of my own on an empty slot: the pars on each side differ (one lit, one dark), which their kind and side can't
+# say; steps for the dark ones by their names do, so it follows the rig
 click "My A2"
+# (a moment for the slot to be the look that's on: a channel set right away could land before it, and be lost)
+wait 500
 light set "Par 1" Dimmer 255
 light set "Par 1" Red 200
 light set "Par 3" Dimmer 255
 light set "Par 3" Blue 255
-expect text "Does the look follow the rig?" contains Made for this rig: the two left front lights differ
-expect my looks = 0 of 2 follow
+expect text "Does the look follow the rig?" = Follows the rig
+expect my looks = 1 of 2 follow
 expect light "Par 1" = 255 200 0 0 0
 expect light "Par 3" = 255 0 0 255 0
 snapshot rigs-look-made
@@ -105,7 +108,7 @@ expect text "Does the look follow the rig?" = Made for Our rig: Hedron's own ver
 expect light "Club L" = 255 0 0
 expect light "Club R" = 255 0 0
 click "My A2"
-expect text "Does the look follow the rig?" = Made for Our rig: Hedron's own version here
+expect text "Does the look follow the rig?" = Follows the rig
 expect light "Club L" = 200 0 0
 expect light "Club R" = 0 0 255
 # a factory look follows too
@@ -113,8 +116,8 @@ click "Factory"
 click "Orange"
 expect light "Club L" = 255 70 0
 # the gig check names the looks made for the other rig
-expect gig contains 2 of My looks are made for another rig and kept as made there: My A1 Red, mine (Our rig), My A2 (Our rig).
-expect gig contains Here Hedron plays its own version of them.
+expect gig contains 1 of My looks is made for another rig and kept as made there: My A1 Red, mine (Our rig).
+expect gig contains Here Hedron plays its own version of it.
 expect gig contains Light rig: "Club".
 
 # another place: it has no rig of its own, the set's first plays (Our rig); the looks are as they were made
@@ -129,7 +132,7 @@ key "F2"
 click "My looks"
 click "My A2"
 expect light "Par 1" = 255 200 0 0 0
-expect text "Does the look follow the rig?" contains Made for this rig: the two left front lights differ
+expect text "Does the look follow the rig?" = Follows the rig
 expect gig lacks made for another rig
 # the place picks the club's rig on the Patch section
 key "F4"

@@ -2391,8 +2391,8 @@ TransportBar::TransportBar (AppSession& s) : session (s)
     playButton.onClick = [this] { session.togglePause(); };
     prevButton.onClick = [this] { session.stepSong (-1); };
     nextButton.onClick = [this] { session.stepSong (+1); };
-    prevButton.setTooltip ("To the start of this song, then the song before (Page Up).");
-    nextButton.setTooltip ("The next song (Page Down).");
+    prevButton.setTooltip ("To the start of this song, then the song before (Left, Page Up).");
+    nextButton.setTooltip ("The next song (Right, Page Down).");
     time.setJustificationType (juce::Justification::centredRight);
     hint.setJustificationType (juce::Justification::centredRight);
     hint.setMinimumHorizontalScale (0.7f);

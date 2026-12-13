@@ -608,6 +608,7 @@ struct GigInput
     juce::String placeRigMissing;              // the rig the place names that the set doesn't have ("": none)
     juce::StringArray looksForOtherRigs;       // My looks kept as made on another rig ("My A3 Heads star"), and
     juce::StringArray looksDarkHere;           // ... those of them that stay dark here
+    bool rigChanged = false;                   // the rig in use isn't as it was when the set was opened (Patch: Changes)
     ShowHealth health;                         // the light show's health, song by song (showHealth)
     std::function<bool (const juce::File&)> exists;
 };

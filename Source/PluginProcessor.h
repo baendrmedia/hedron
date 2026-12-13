@@ -72,6 +72,22 @@ public:
     }
 
     void replaceShow (sl::Show newShow);
+    /** A rig as it was when the show came in (a set opened) or when the band last said Got it on the Patch page's
+        Changes, by name: what Changes compares the rig with. The rig in use, when it has none yet (a set without a light
+        show, a rig made since): as it is now, from now on. None for another rig that has none. */
+    std::optional<sl::Rig> rigAsOpened (const juce::String& name)
+    {
+        const juce::ScopedLock lock (showLock);
+        if (const auto it = rigsOpened.find (name); it != rigsOpened.end()) return it->second;
+        if (name != show.rigName()) return std::nullopt;
+        return rigsOpened[name] = sl::Rig { show.rigName(), show.types, show.fixtures };
+    }
+    /** The rig in use as it is now is what Changes compares with from now on (Got it). */
+    void rigChangesSeen()
+    {
+        const juce::ScopedLock lock (showLock);
+        rigsOpened[show.rigName()] = sl::Rig { show.rigName(), show.types, show.fixtures };
+    }
     bool saveShowFile (const juce::File&, juce::String& error) const;
     bool loadShowFile (const juce::File&, juce::String& error);
 
@@ -316,6 +332,7 @@ private:
     sl::Corrections corrections;
     std::vector<int> testFixtures;   // under showLock
     std::map<int, sl::Fixture::Aim> testAims;   // under showLock
+    std::map<juce::String, sl::Rig> rigsOpened;    // under showLock: the rigs as the show came in (rigAsOpened)
     std::atomic<int> testMode { 0 }, testPan { 128 }, testTilt { 128 };
 
     sl::Engine engine;

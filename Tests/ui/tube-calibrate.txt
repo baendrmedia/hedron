@@ -159,11 +159,16 @@ expect aim "Head L" "Singer" = 116 175
 tube click "calaimpan-1"
 expect aim "Head L" "Singer" = 115 175
 expect tube text "calaimreadout" contains Head L: pan 115, tilt 175
+# the head points there while it's aimed, lit white (pan, pan fine, tilt, tilt fine, speed, dimmer, strobe, R G B W), in
+# the visualizer and to the light
+expect light "Head L" = 115 0 175 0 0 255 0 255 255 255 255
+expect light "Head R" contains 140 0 165 0
 # the other head by its button, then picked on the stage
 tube click "calaimhead5"
 expect tube on "calaimhead5" = yes
 tube click "calaimpan+10"
 expect aim "Head R" "Singer" = 150 165
+expect light "Head R" contains 150 0 165 0
 tube click "calmap"
 tube click "callight4"
 expect tube on "calaimhead4" = yes

@@ -70,28 +70,6 @@ namespace
         return k == ChannelKind::Gobo || k == ChannelKind::Prism || k == ChannelKind::Generic || k == ChannelKind::ColorWheel;
     }
 
-    juce::String count (int n)
-    {
-        static const char* words[] = { "no", "one", "two", "three", "four", "five", "six", "seven", "eight" };
-        return n >= 0 && n < 9 ? juce::String (words[n]) : juce::String (n);
-    }
-
-    juce::String lightsWord (FixtureRole r, int n)
-    {
-        const bool many = n != 1;
-        switch (r)
-        {
-            case FixtureRole::Back:   return many ? "drum lights" : "drum light";
-            case FixtureRole::Bar:    return many ? "bars" : "bar";
-            case FixtureRole::Head:   return many ? "moving heads" : "moving head";
-            case FixtureRole::Centre: return many ? "middle lights" : "middle light";
-            case FixtureRole::Front:
-            case FixtureRole::Auto:
-            case FixtureRole::NumRoles: break;
-        }
-        return many ? "front lights" : "front light";
-    }
-
     /** The name of a wheel slot with this value: the plainest one when several share it. */
     juce::String slotName (const FixtureType& t, int value)
     {
@@ -291,9 +269,14 @@ LookReading Show::readLook (const Preset& look) const
     Preset now = render();
 
     // the steps for one light, on top of what the steps before give it
-    auto stepsFor = [&] (const Light& l, FixtureRole role, char side)
+    auto stepsFor = [&] (const Light& l, FixtureRole role, char side, const juce::String& lightName = {}, const juce::String& groupName = {})
     {
-        auto add = [&] (LookOp op) { op.role = role; op.side = side; spec.ops.push_back (op); return spec.ops.size() - 1; };
+        auto add = [&] (LookOp op)
+        {
+            op.role = role; op.side = side; op.light = lightName; op.group = groupName;
+            spec.ops.push_back (op);
+            return spec.ops.size() - 1;
+        };
         const auto& list = effects[l.index];
         const Effect* dimOnColour = nullptr;
         for (const auto& e : list) if (e.onColour) dimOnColour = &e;
@@ -387,7 +370,7 @@ LookReading Show::readLook (const Preset& look) const
         }
     };
 
-    juce::StringArray reasons;
+    // by kind and side: one light of each says it for all of them
     for (auto role : { FixtureRole::Front, FixtureRole::Back, FixtureRole::Bar, FixtureRole::Centre, FixtureRole::Head })
         for (char side : { 'L', 'R', 'C' })
         {
@@ -399,29 +382,53 @@ LookReading Show::readLook (const Preset& look) const
             for (const auto* l : group) if (! l->dark (look)) { rep = l; break; }
             stepsFor (*rep, role, side);
             now = render();
-            const int wrong = (int) std::count_if (group.begin(), group.end(), [&] (const Light* l) { return ! l->same (now, look); });
-            if (wrong == 0) continue;
-            if (group.size() > 1 && rep->same (now, look))
-            {
-                const auto where = role == FixtureRole::Centre && side == 'C' ? juce::String() : juce::String (side == 'L' ? "left " : side == 'R' ? "right " : "middle ");
-                reasons.addIfNotAlreadyThere ("the " + count ((int) group.size()) + " " + where + lightsWord (role, (int) group.size()) + " differ");
-            }
-            else
-            {
-                // a light whose type has a kind of channel more than once (a pixel bar's segments): only the first one
-                // of each kind can be named
-                bool twice = false;
-                for (int i = 0; i < rep->t->numChannels() && ! twice; ++i)
-                {
-                    const auto k = rep->t->channels[(size_t) i];
-                    const auto c = (size_t) (rep->first + i);
-                    if (rep->t->indexOfKind (k) != i
-                        && (std::abs ((int) now.values[c] - (int) look.values[c]) > 1 || ! sameFx (now.fx[c], look.fx[c])))
-                        twice = true;
-                }
-                reasons.addIfNotAlreadyThere (rep->f->name + (twice ? " has channels only that light knows" : " comes out different"));
-            }
         }
+
+    // what kinds and sides can't say: one of the band's groups whose lights all differ from the rest the same way (its
+    // steps by the group's name, so they land on its lights on any rig), then each light that's still off by its name
+    for (int g = 0; g < (int) groups.size(); ++g)
+    {
+        const auto members = groupLights (g);
+        if (members.size() < 2) continue;   // (one light: by its name, below)
+        std::vector<const Light*> in;
+        for (int m : members) for (const auto& l : lights) if (l.index == m) in.push_back (&l);
+        if (in.size() != members.size()) continue;
+        if (! std::all_of (in.begin(), in.end(), [&] (const Light* l) { return ! l->same (now, look); })) continue;
+        const size_t before = spec.ops.size();
+        stepsFor (*in.front(), in.front()->role, in.front()->side, {}, groups[(size_t) g].name);
+        now = render();
+        if (! std::all_of (in.begin(), in.end(), [&] (const Light* l) { return l->same (now, look); }))
+        {
+            spec.ops.resize (before);
+            now = render();
+        }
+    }
+    for (const auto& l : lights)
+    {
+        if (l.same (now, look)) continue;
+        stepsFor (l, l.role, l.side, l.f->name);
+        now = render();
+    }
+
+    // still off: why
+    juce::StringArray reasons;
+    for (const auto& l : lights)
+    {
+        if (l.same (now, look)) continue;
+        // a light whose type has a kind of channel more than once (a pixel bar's segments): only the first one of each
+        // kind can be named; two lights of one name can't be told apart
+        bool twice = false;
+        for (int i = 0; i < l.t->numChannels() && ! twice; ++i)
+        {
+            const auto k = l.t->channels[(size_t) i];
+            const auto c = (size_t) (l.first + i);
+            if (l.t->indexOfKind (k) != i && (std::abs ((int) now.values[c] - (int) look.values[c]) > 1 || ! sameFx (now.fx[c], look.fx[c])))
+                twice = true;
+        }
+        const bool sameName = std::count_if (lights.begin(), lights.end(), [&l] (const Light& o) { return o.f->name == l.f->name; }) > 1;
+        reasons.addIfNotAlreadyThere (l.f->name + (twice ? " has channels only that light knows"
+                                                         : sameName ? " shares its name with another light" : " comes out different"));
+    }
 
     out.ops = spec.ops;
     bool exact = true;
@@ -482,6 +489,7 @@ void Show::readHandLooks()
 
         // new, or changed by hand: read (again) on the rig in use
         HandLook fresh;
+        fresh.readAgain = true;   // (read just now)
         if (h != nullptr) fresh.keep = h->keep;
         const auto r = readLook (p);
         fresh.spec.index = i;
@@ -499,6 +507,21 @@ void Show::readHandLooks()
         if (h != nullptr) *h = std::move (fresh);
         else handLooks.push_back (std::move (fresh));
     }
+
+    // a look that didn't follow, on the rig it was made on with its lights as they were: read once more, as a set from
+    // before steps for single lights and groups said why not (it follows now if those can say it)
+    for (auto& h : handLooks)
+    {
+        if (h.follows || h.keep || h.readAgain || h.rig != rigName()) continue;
+        if (key.isEmpty()) key = rigKey();
+        if (h.rigKey != key) continue;
+        h.readAgain = true;
+        const auto r = readLook (h.made);
+        if (! r.exact) continue;
+        h.spec.ops = r.ops;
+        h.follows = true;
+        h.reason.clear();
+    }
 }
 
 Preset Show::renderHandLook (const HandLook& h) const
@@ -512,7 +535,10 @@ Preset Show::renderHandLook (const HandLook& h) const
                               // the light of lights this rig doesn't have: fronts off, bars red, no bars: red fronts)
     {
         LookSpec own = h.spec;
-        own.ops.erase (std::remove_if (own.ops.begin(), own.ops.end(), [&has] (const LookOp& o) { return ! has.count (o.role); }), own.ops.end());
+        own.ops.erase (std::remove_if (own.ops.begin(), own.ops.end(), [&has] (const LookOp& o)
+        {
+            return o.light.isEmpty() && o.group.isEmpty() && ! has.count (o.role);   // (a light's or a group's: by name)
+        }), own.ops.end());
         const auto p = renderSpec (own);
         for (size_t i = 0; i < fixtures.size(); ++i)
         {
@@ -533,20 +559,20 @@ Preset Show::renderHandLook (const HandLook& h) const
     }
     spec.ops.erase (std::remove_if (spec.ops.begin(), spec.ops.end(), [&] (const LookOp& op)
     {
-        if (has.count (op.role)) return false;
+        if (has.count (op.role) || op.light.isNotEmpty() || op.group.isNotEmpty()) return false;
         const auto landed = fixturesFor (op.role, op.side);
         return std::any_of (landed.begin(), landed.end(), [&ownSteps] (int i) { return ownSteps.count (i) > 0; });
     }), spec.ops.end());
     auto p = renderSpec (spec);
     juce::String name = h.made.name;
     // a look for moving heads on a rig without any: on the lights that stand in for them (as the factory looks)
-    const bool forHeads = std::any_of (spec.ops.begin(), spec.ops.end(), [] (const LookOp& op) { return op.role == FixtureRole::Head; });
+    const bool forHeads = std::any_of (spec.ops.begin(), spec.ops.end(), [] (const LookOp& op) { return op.role == FixtureRole::Head && op.light.isEmpty() && op.group.isEmpty(); });
     if (forHeads && ! has.count (FixtureRole::Head) && ! lightsSomething (*this, p))
         for (auto standIn : headStandIns())
         {
             if (! has.count (standIn)) continue;
             LookSpec moved = spec;
-            for (auto& op : moved.ops) if (op.role == FixtureRole::Head) op.role = standIn;
+            for (auto& op : moved.ops) if (op.role == FixtureRole::Head && op.light.isEmpty() && op.group.isEmpty()) op.role = standIn;
             auto q = renderSpec (moved);
             if (! lightsSomething (*this, q)) continue;
             p = q;
@@ -636,6 +662,7 @@ bool Show::useRig (int index)
     if (! juce::isPositiveAndBelow (index, (int) rigs.size()) || index == activeRig) return false;
     readHandLooks();   // (a change to a look that wasn't read yet is read on the rig it was made on)
     readHandPads();    // (the same for a pad's lights)
+    syncTravelling();  // (the band's own gear, as it is here, on every rig)
     activeRig = juce::jlimit (0, (int) rigs.size() - 1, activeRig);
     auto& was = rigs[(size_t) activeRig];
     was.types = types;
@@ -765,6 +792,13 @@ void Show::readHandPads()
 {
     for (auto& fl : flashes)
     {
+        // a pad that lights a group: its lights changed by hand end that (it's set by hand from now on)
+        if (fl.group.isNotEmpty())
+        {
+            if (fl.isEmpty() || ! fl.placedKnown || fl.fixtures == fl.placed) continue;
+            fl.group.clear();
+            fl.home.clear(); fl.homeAll = false; fl.handRigs.clear(); fl.rigFixtures.clear(); fl.placedKnown = false;
+        }
         if (fl.isEmpty() || ! fl.selectors.empty())
         {
             if (fl.isEmpty()) { fl.home.clear(); fl.homeAll = false; fl.handRigs.clear(); fl.rigFixtures.clear(); fl.placedKnown = false; }
@@ -817,11 +851,23 @@ std::vector<int> Show::padLightsHere (const Flash& fl) const
     return out;
 }
 
-void Show::placeHandPads()
+void Show::placeGroupPads()
 {
     for (auto& fl : flashes)
     {
-        if (fl.isEmpty() || ! fl.selectors.empty() || fl.handRigs.count (rigName()) > 0) continue;
+        if (fl.isEmpty() || fl.group.isEmpty()) continue;
+        fl.fixtures = groupLights (fl.group);
+        fl.placed = fl.fixtures;
+        fl.placedKnown = true;
+    }
+}
+
+void Show::placeHandPads()
+{
+    placeGroupPads();
+    for (auto& fl : flashes)
+    {
+        if (fl.isEmpty() || ! fl.selectors.empty() || fl.group.isNotEmpty() || fl.handRigs.count (rigName()) > 0) continue;
         if (fl.home.empty() && ! fl.homeAll) continue;   // nothing known about its lights: left as it is
         fl.fixtures = padLightsHere (fl);
         fl.placed = fl.fixtures;
@@ -943,13 +989,28 @@ bool Show::renameGroup (int group, const juce::String& name)
     const auto n = name.trim();
     if (! juce::isPositiveAndBelow (group, (int) groups.size()) || n.isEmpty() || isAutoGroupName (n)) return false;
     if (const int other = groupIndex (n); other >= 0 && other != group) return false;
+    const auto old = groups[(size_t) group].name;
     groups[(size_t) group].name = n;
+    // the pads and look steps that use it go by its new name
+    for (auto& fl : flashes) if (fl.group == old) fl.group = n;
+    for (auto& h : handLooks) for (auto& op : h.spec.ops) if (op.group == old) op.group = n;
+    for (auto& spec : lookSpecs) for (auto& op : spec.ops) if (op.group == old) op.group = n;
     return true;
 }
 
 void Show::removeGroup (int group)
 {
-    if (juce::isPositiveAndBelow (group, (int) groups.size())) groups.erase (groups.begin() + group);
+    if (! juce::isPositiveAndBelow (group, (int) groups.size())) return;
+    const auto name = groups[(size_t) group].name;
+    groups.erase (groups.begin() + group);
+    // its pads keep the lights they have, set by hand from now on (read as that on this rig)
+    for (auto& fl : flashes)
+        if (fl.group == name)
+        {
+            fl.group.clear();
+            fl.home.clear(); fl.homeAll = false; fl.handRigs.clear(); fl.rigFixtures.clear(); fl.placedKnown = false;
+        }
+    readHandPads();
 }
 
 void Show::setGroupLights (int group, const std::vector<int>& lights)
@@ -959,6 +1020,7 @@ void Show::setGroupLights (int group, const std::vector<int>& lights)
     for (int i : lights)
         if (juce::isPositiveAndBelow (i, (int) fixtures.size())) names.addIfNotAlreadyThere (fixtures[(size_t) i].name);
     groups[(size_t) group].lights[rigName()] = names;
+    placeGroupPads();   // (its pads light what it holds now)
 }
 
 void Show::moveGroup (int group, int to)
@@ -1010,6 +1072,70 @@ void Show::renameFixture (int fixture, const juce::String& name)
         else names.set (at, name);
     }
     fixtures[(size_t) fixture].name = name;
+    // the band's own gear: the same light on every rig, renamed there too
+    if (fixtures[(size_t) fixture].travels)
+        for (int r = 0; r < (int) rigs.size(); ++r)
+            if (r != activeRig)
+                for (auto& f : rigs[(size_t) r].fixtures) if (f.travels && f.name == old) f.name = name;
+}
+
+//==============================================================================
+// The band's own gear goes with it to every rig
+
+Rig Show::withOurGear (const Rig& other) const
+{
+    Rig r = other;
+    for (const auto& f : fixtures)
+    {
+        if (! f.travels) continue;
+        const auto* t = typeOf (f);
+        if (t == nullptr) continue;
+        // its type there: the same one (name and channels), else a copy of it
+        int type = -1;
+        for (int k = 0; k < (int) r.types.size() && type < 0; ++k)
+            if (r.types[(size_t) k].name == t->name && r.types[(size_t) k].channelListString() == t->channelListString()) type = k;
+        if (type < 0) { r.types.push_back (*t); type = (int) r.types.size() - 1; }
+        auto copy = f;
+        copy.typeIndex = type;
+        auto it = std::find_if (r.fixtures.begin(), r.fixtures.end(), [&f] (const Fixture& o) { return o.name == f.name; });
+        if (it != r.fixtures.end()) *it = copy;
+        else r.fixtures.push_back (copy);
+    }
+    return r;
+}
+
+void Show::syncTravelling()
+{
+    if (std::none_of (fixtures.begin(), fixtures.end(), [] (const Fixture& f) { return f.travels; })) return;
+    for (int r = 0; r < (int) rigs.size(); ++r)
+    {
+        if (r == activeRig) continue;
+        auto synced = withOurGear (rigs[(size_t) r]);
+        rigs[(size_t) r].types = std::move (synced.types);
+        rigs[(size_t) r].fixtures = std::move (synced.fixtures);
+    }
+}
+
+void Show::setTravels (int fixture, bool on)
+{
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return;
+    const auto name = fixtures[(size_t) fixture].name;
+    fixtures[(size_t) fixture].travels = on;
+    for (int r = 0; r < (int) rigs.size(); ++r)
+        if (r != activeRig)
+            for (auto& f : rigs[(size_t) r].fixtures) if (f.name == name) f.travels = on;
+    if (on) syncTravelling();
+}
+
+int Show::addRigWithOurGear (const juce::String& name)
+{
+    Rig r;
+    r.name = freeRigName (name);
+    r.types = builtinTypes();
+    r = withOurGear (r);
+    r.name = freeRigName (name);
+    rigs.push_back (std::move (r));
+    return (int) rigs.size() - 1;
 }
 
 } // namespace sl

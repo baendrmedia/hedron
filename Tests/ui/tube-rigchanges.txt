@@ -1,0 +1,71 @@
+# What a rig's changes do to the songs (the tube's Lights page, Patch: Changes over the rig, TubePatchSheets.cpp; the
+# lines from RigChanges.cpp): it shows when the lights aren't as they were when the set was opened; the sheet lists
+# lights new, gone, of another type, at another address, and the songs' parts; Got it makes the rig as it is the new
+# start. Deleting lights asks first and says how many song parts light them. Unit tests: RigTests.cpp testRigChanges.
+demo
+click "Close setup"
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+expect tube on "lightsec0" = yes
+expect show fixtures = 0
+# the set opened without lights: nothing has changed yet (the rig takes its start when the Patch section first sees it)
+expect tube has "rigchanges" = no
+
+# the demo rig put in: all new
+rig demo
+wait 300
+expect show fixtures = 9
+expect tube has "rigchanges" = yes
+tube click "rigchanges"
+expect tube sheet = What changed
+expect tube tip "changestext" contains New: Par 1, Par 2
+expect tube has "changesok" = yes
+tube shot rigchanges-new
+# Close keeps the list; Got it makes this the new start
+tube click "changesclose"
+expect tube sheet = none
+expect tube has "rigchanges" = yes
+tube click "rigchanges"
+tube click "changesok"
+expect tube sheet = none
+expect tube has "rigchanges" = no
+
+# a head deleted: asked first, with what the songs lose
+tube click "light4"
+expect tube text "lname" = Head L
+tube click "lightdel"
+expect tube sheet = Delete Head L?
+expect tube text contains song part
+tube click "answer1"
+expect show fixtures = 9
+tube click "lightdel"
+tube click "answer0"
+expect show fixtures = 8
+expect light names lacks Head L
+expect tube has "rigchanges" = yes
+
+# a par at another address
+tube click "light0"
+tube click "laddr"
+tube type "100"
+tube key "return"
+expect light "Par 1" address = 100
+
+tube click "rigchanges"
+expect tube tip "changestext" contains Gone: Head L
+expect tube tip "changestext" contains Par 1: DMX 100 now (was 1). Set its display to d100.
+tube shot rigchanges-gone
+tube click "changesok"
+expect tube has "rigchanges" = no
+
+# put back where it was: nothing to say again until something else changes
+tube click "light0"
+tube click "laddr"
+tube type "1"
+tube key "return"
+expect tube has "rigchanges" = yes
+tube click "rigchanges"
+expect tube tip "changestext" contains Par 1: DMX 1 now (was 100).
+tube click "changesclose"

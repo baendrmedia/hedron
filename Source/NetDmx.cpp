@@ -120,6 +120,7 @@ bool NetDmxSender::open (const OutputSettings& s, juce::String& error)
     mode = s.mode;
     address = s.deviceName.trim();
     firstUniverse = mode == OutputMode::Sacn ? juce::jlimit (1, 63998, s.sacnUniverse) : juce::jlimit (0, 32766, s.artNetUniverse);
+    priority = juce::jlimit (0, 200, s.sacnPriority);
     if (mode != OutputMode::ArtNet && mode != OutputMode::Sacn) { error = "Not a network output"; return false; }
     if (! netdmx::validAddress (address)) { error = "\"" + address + "\" isn't an address (four numbers, like 2.0.0.10)"; return false; }
     if (netdmx::testRun() && address != "127.0.0.1") { error = "A test run sends to 127.0.0.1 only"; return false; }
@@ -140,15 +141,15 @@ bool NetDmxSender::open (const OutputSettings& s, juce::String& error)
 
     socket = std::make_unique<juce::DatagramSocket> (true);   // (broadcast allowed)
     if (socket->getRawSocketHandle() < 0) { socket.reset(); error = "The computer gave Hedron no network socket"; return false; }
-    sequence = { 1, 1 };
+    sequence.fill (1);
     return true;
 }
 
-bool NetDmxSender::send (const DmxFrame& frame, bool secondUniverse, juce::String& error)
+bool NetDmxSender::send (const DmxFrame& frame, int universes, juce::String& error)
 {
     if (socket == nullptr) { error = "Not open"; return false; }
     bool sentAny = false;
-    for (int u = 0; u < (secondUniverse ? 2 : 1); ++u)
+    for (int u = 0; u < juce::jlimit (1, kUniverses, universes); ++u)
     {
         const int universe = firstUniverse + u;
         const auto* data = frame.data() + (size_t) (u * kUniverse);
@@ -162,7 +163,7 @@ bool NetDmxSender::send (const DmxFrame& frame, bool secondUniverse, juce::Strin
         }
         else
         {
-            const auto p = netdmx::e131 (universe, seq, data, cid, "Hedron");
+            const auto p = netdmx::e131 (universe, seq, data, cid, "Hedron", priority);
             const auto to = address.isNotEmpty() ? address : netdmx::multicastGroup (universe);
             if (socket->write (to, portOverride > 0 ? portOverride : netdmx::kSacnPort, p.data(), (int) p.size()) == (int) p.size()) sentAny = true;
         }
@@ -175,7 +176,7 @@ juce::String NetDmxSender::describe() const
 {
     juce::String t = mode == OutputMode::Sacn ? "sACN to " : "Art-Net to ";
     t << (address.isEmpty() ? (mode == OutputMode::Sacn ? juce::String ("every receiver") : juce::String ("every node")) : address)
-      << ", universe " << firstUniverse;
+      << ", universe " << firstUniverse << (mode == OutputMode::Sacn && priority != 100 ? ", priority " + juce::String (priority) : juce::String());
     return t;
 }
 

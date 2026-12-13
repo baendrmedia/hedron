@@ -1,4 +1,5 @@
 #include "TubePatch.h"
+#include "RigChanges.h"
 #include "TubeView.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
@@ -635,11 +636,15 @@ namespace
             name = rename ? now : suggested;
         }
 
-        void make (bool copy)
+        void make (bool copy, bool ourGear = false)
         {
             const auto wanted = name.trim();
             juce::String made;
-            front.processor.editShow ([&] (Show& s) { const int at = s.addRig (wanted, copy); made = s.rigs[(size_t) at].name; });
+            front.processor.editShow ([&] (Show& s)
+            {
+                const int at = ourGear ? s.addRigWithOurGear (wanted) : s.addRig (wanted, copy);
+                made = s.rigs[(size_t) at].name;
+            });
             if (auto* hooks = front.processor.appHooks; hooks != nullptr && hooks->useRigHere) hooks->useRigHere (made);
             sh.sel.clear();
             front.closeSheet();
@@ -676,6 +681,17 @@ namespace
             }
             BtnOpts cp; cp.icon = "copy"; cp.tip = "A new rig with a copy of " + current + "'s lights"; cp.act = [this] { make (true); };
             bx -= Ui::btnW ("Copy"); u.btn ("rigcopy", bx, y + h - 18, "Copy", cp);
+            const int ours = front.processor.readShow ([] (const Show& s2)
+            {
+                return (int) std::count_if (s2.fixtures.begin(), s2.fixtures.end(), [] (const Fixture& f) { return f.travels; });
+            });
+            if (ours > 0)
+            {
+                BtnOpts og; og.icon = "plus"; og.tip = "A new rig with only your own gear (" + juce::String (ours) + (ours == 1 ? " light" : " lights")
+                                                       + "): a venue's rig, to add the house lights to";
+                og.act = [this] { make (false, true); };
+                bx -= Ui::btnW ("Our gear") + 6; u.btn ("rigours", bx, y + h - 18, "Our gear", og);
+            }
             BtnOpts em; em.icon = "plus"; em.tip = "A new rig without lights"; em.act = [this] { make (false); };
             bx -= Ui::btnW ("Add") + 6; u.btn ("rigempty", bx, y + h - 18, "Add", em);
         }
@@ -692,6 +708,94 @@ void openAdd (Frontend& f, Shared& sh) { f.open (std::make_unique<AddSheet> (f, 
 void openLibrary (Frontend& f, Shared& sh) { f.open (std::make_unique<LibrarySheet> (f, sh)); }
 void openType (Frontend& f, Shared& sh, int typeIndex, const FixtureType* fresh, const juce::String& note) { f.open (std::make_unique<TypeSheet> (f, sh, typeIndex, fresh, note)); }
 void openRigName (Frontend& f, Shared& sh, bool rename) { f.open (std::make_unique<RigSheet> (f, sh, rename)); }
+
+namespace
+{
+    /** Text broken into lines of at most `chars` letters, at spaces. */
+    juce::StringArray wrapped (const juce::String& text, int chars)
+    {
+        juce::StringArray lines;
+        juce::String line;
+        for (const auto& word : juce::StringArray::fromTokens (text, " ", ""))
+        {
+            if (line.isNotEmpty() && line.length() + 1 + word.length() > chars) { lines.add (line); line.clear(); }
+            line << (line.isEmpty() ? "" : " ") << word;
+        }
+        if (line.isNotEmpty()) lines.add (line);
+        return lines;
+    }
+
+    /** Changes: what the rig's changes do to the songs (RigChanges), worked out once when it opens. */
+    struct ChangesSheet final : Sheet
+    {
+        Frontend& front;
+        RigChanges changes;
+        juce::String rig;
+        bool known = true;
+
+        explicit ChangesSheet (Frontend& f) : front (f)
+        {
+            title = "What changed";
+            width = 600; height = 360;
+            rig = front.processor.readShow ([] (const Show& s) { return s.rigName(); });
+            const auto before = front.processor.rigAsOpened (rig);
+            known = before.has_value();
+            if (known)
+            {
+                const auto now = front.processor.readShow ([] (const Show& s) { return s; });
+                changes = rigChanges (now, *before);
+            }
+        }
+
+        void draw (Ui& u, int x, int y, int w, int h) override
+        {
+            const auto& c = u.c;
+            int cy = y + 3;
+            const juce::String intro = ! known ? "\"" + rig + "\" was made since the set was opened: there's nothing to compare it with yet."
+                                     : changes.empty() ? "The lights of \"" + rig + "\" are as they were when the set was opened (or when you last said Got it)."
+                                     : "What your changes to the lights of \"" + rig + "\" do, since the set was opened (or you last said Got it). "
+                                       "The looks follow the lights by themselves; this says where it shows.";
+            cy += u.wrap (x, cy, w, intro, c.dim) + 6;
+            // the lines, a heading over each kind, broken to the sheet's width
+            struct Row { juce::String text; bool head = false; bool first = false; };
+            std::vector<Row> rows;
+            const int chars = juce::jmax (20, (w - 18) / 6);
+            auto add = [&] (const juce::String& heading, const juce::StringArray& lines)
+            {
+                if (lines.isEmpty()) return;
+                rows.push_back ({ heading, true });
+                for (const auto& line : lines)
+                {
+                    bool first = true;
+                    for (const auto& part : wrapped (line, chars)) { rows.push_back ({ part, false, first }); first = false; }
+                }
+            };
+            add ("The lights", changes.lights);
+            add ("The songs", changes.songs);
+            const int listH = y + h - 24 - cy;
+            u.list ("changeslist", x, cy, w, listH, (int) rows.size(), 12, [&] (int i, int rx, int ry, int rw)
+            {
+                const auto& r = rows[(size_t) i];
+                if (r.head) { u.tx (rx, ry, r.text, c.info); return; }
+                if (r.first) u.tx (rx + 3, ry, "-", c.dim);
+                u.tx (rx + 12, ry, Ui::fit (r.text, (rw - 12) / 6), c.ink);
+            });
+            // a check for the scripts: every line as one text
+            u.region ("changestext", x, cy, w, juce::jmax (12, listH)).tip = (changes.lights.joinIntoString (" ") + " " + changes.songs.joinIntoString (" ")).trim();
+            int bx = x + w;
+            BtnOpts cl; cl.icon = "close"; cl.tip = "Close (the list stays until you say Got it)"; cl.act = [this] { front.closeSheet(); };
+            bx -= Ui::btnW ("Close"); u.btn ("changesclose", bx, y + h - 18, "Close", cl);
+            if (known && ! changes.empty())
+            {
+                BtnOpts ok; ok.icon = "check"; ok.tip = "The lights as they are now are the new start: the list is empty until you change them again";
+                ok.act = [this] { front.processor.rigChangesSeen(); front.closeSheet(); };
+                bx -= Ui::btnW ("Got it") + 6; u.btn ("changesok", bx, y + h - 18, "Got it", ok);
+            }
+        }
+    };
+}
+
+void openChanges (Frontend& f, Shared&) { f.open (std::make_unique<ChangesSheet> (f)); }
 
 namespace
 {

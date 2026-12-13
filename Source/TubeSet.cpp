@@ -101,15 +101,8 @@ public:
         const bool up = k.isKeyCode (juce::KeyPress::upKey), down = k.isKeyCode (juce::KeyPress::downKey);
         // Alt + Up / Down: the selected song one place up or down in the set
         if (mods.isAltDown() && ! mods.isCommandDown() && ! mods.isCtrlDown() && (up || down)) { moveSong (sel, sel + (up ? -1 : 1)); return true; }
-        if (mods.isAnyModifierKeyDown()) return false;
-        // the arrows walk the songs too. While the set plays they only say which song's tracks are shown: a key
-        // brushed mid-show mustn't make the set jump
-        const int step = up || k.isKeyCode (juce::KeyPress::leftKey) ? -1 : down || k.isKeyCode (juce::KeyPress::rightKey) ? 1 : 0;
-        if (step == 0) return false;
-        const int n = (int) songsOf (session.set()).size();
-        if (session.isPlaying()) sel = juce::jlimit (0, juce::jmax (0, n - 1), sel + step);
-        else session.stepSong (step);
-        return true;
+        // (the plain arrows are the app's, as in Stage mode: Left / Right the song, Up / Down the part)
+        return false;
     }
 
     bool wantsFiles (const juce::StringArray& files) override

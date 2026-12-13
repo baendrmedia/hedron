@@ -13,7 +13,8 @@ namespace sl
 {
 
 constexpr int kUniverse    = 512;                       // channels in one DMX universe
-constexpr int kUniverses   = 2;                         // the DoReMiDi box drives two (DMX 513+ = universe 2)
+constexpr int kUniverses   = 8;                         // Art-Net and sACN send up to eight; the DoReMiDi box drives two
+                                                         // (DMX 513+ = universe 2), the Open DMX cable and the USB Pro one
 constexpr int kChannels    = kUniverse * kUniverses;    // channels Hedron computes, both universes back to back
 constexpr int kBanks       = 8;
 constexpr int kPadsPerBank = 16;
@@ -170,6 +171,9 @@ struct Fixture
         as `depth`). Not aimed there: from its aim and what it faces. */
     bool aimedAt = false;
     float aimX = 0.5f, aimHeight = 0.0f, aimDepth = 0.5f;
+    /** The band's own gear, which goes with it to every room: the same light (by name) on every rig of the set, kept
+        the same there (its type, address, place, calibration); a new rig for a venue can start with just these. */
+    bool travels = false;
 };
 
 /** The curve a newly added light of this type gets: LED for types that mix colour (red, green, blue, white, amber
@@ -291,6 +295,10 @@ struct LookOp
     /** Colour: "main", "accent" or "neutral": in a song with a colour palette the light takes that colour of it
         instead (a factory look that's about something else than its colour); `colour` in a song without one. */
     juce::String slot;
+    /** Who the step is for, when not a role and side: one light by name (a light this rig doesn't have: nobody), or one
+        of the band's groups by name (its lights on the rig that plays). A light's step beats its group's and its role's,
+        as it comes after them. */
+    juce::String light, group;
 };
 
 /** A song's colours, as a lighting designer gives each song one colour identity: its main colour, an accent for the
@@ -369,6 +377,7 @@ struct HandLook
     // what Hedron last put in the slot (not saved): a slot that no longer matches was changed by hand, and is read again
     Preset shown;
     bool hasShown = false;
+    bool readAgain = false;      // (not saved) read once more with what Hedron can say now (groups, single lights)
 };
 
 /** What a look does, read from its channels as intent for the rig it's on. */
@@ -563,6 +572,9 @@ struct Flash
     /** > 0: pressed, it fades in over this many beats instead of cutting in (a blackout pad with this and a fade out:
         the lights fade to black and back). Last, so the pads written out in braces keep their order. */
     float attackBeats = 0.0f;
+    /** A pad that lights a group (the band's own or one made from the kinds of lights): on every rig it takes the group's
+        lights there, and follows when the group changes. Lights set by hand on the pad end it. */
+    juce::String group;
 
     bool isEmpty() const { return preset < 0; }
 };
@@ -585,6 +597,8 @@ struct OutputSettings
     float rateHz    = 40.0f;          // frames per second sent out
     int artNetUniverse = 0;           // Art-Net: the universe DMX 1-512 goes out as (513-1024 as the next one)
     int sacnUniverse = 1;             // sACN (E1.31): the same, counted from 1
+    int sacnPriority = 100;           // sACN: how much Hedron's data counts against other senders of the same universe
+                                      // (0-200; a venue's desk at 100 and Hedron above it: Hedron's wins, below: the desk's)
     float lightDelayMs = 0.0f;        // light timing: > 0 the lights later, < 0 earlier (Hedron then reports that much
                                       // latency to the host); the stage view stays with the sound either way
     float stageDelayMs = 0.0f;        // stage view timing: > 0 the stage view later, < 0 earlier than the sound
@@ -653,6 +667,15 @@ struct Show
     int presetForPart (int song, int part) const;
     /** How many song parts use a library look. */
     int timesUsed (int preset) const;
+    /** The band's own gear (Fixture::travels) on the rig in use, put on every other rig of the set as it is here (a
+        light of the same name there is replaced, a missing one added, with its type). */
+    void syncTravelling();
+    /** Another rig with the band's own gear as it is on the rig in use (what syncTravelling makes of it). */
+    Rig withOurGear (const Rig& other) const;
+    /** Marks a light as the band's own gear (or not), on every rig that has a light of its name. */
+    void setTravels (int fixture, bool travels);
+    /** A new rig that starts with the band's own gear (only): its index. */
+    int addRigWithOurGear (const juce::String& name);
     /** Removes lights and fixes flashes that pointed at them or past them. */
     void removeFixtures (std::vector<int> indices);
     int nextFreeAddress (int universe = 1) const;   // first address after the last light on that universe
@@ -663,6 +686,11 @@ struct Show
 
     /** The lights a look step or a flash pad means on this rig: the role (or the nearest one the rig has) on that side. */
     std::vector<int> fixturesFor (FixtureRole role, char side) const;
+    /** The lights a look step is for on this rig: its light by name, its group, else its role (or the nearest one the
+        rig has) on its side. */
+    std::vector<int> lightsFor (const LookOp&) const;
+    /** Pads that light a group take its lights on this rig (after the group or the patch changed). */
+    void placeGroupPads();
     /** A factory look made for this rig from its intent; with a palette, its steps that take a song colour take it. */
     Preset renderSpec (const LookSpec&, const SongPalette* palette = nullptr) const;
     /** Each light's phase in a chase across the stage (LookOp::spread: 0 left to right, 1 right to left, 2 outside
