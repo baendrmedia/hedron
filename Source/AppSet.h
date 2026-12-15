@@ -186,6 +186,8 @@ struct SetTrack
     juce::String midiDevice;                   // Midi: the output device's name (empty: none chosen yet)
     int reaperMidiOut = -1;                    // Midi: REAPER's device index from an imported project, -1 = none
     int midiChannel = 0;                       // Midi: 0 = as recorded, 1-16 = everything on that channel
+    bool sendClock = false;                    // Midi: MIDI clock (24 a beat) to its device, at the set's tempo where it
+                                               // is, playing or not (a Helix's delays and modulation follow it)
     double playOffset = 0.0;                   // Midi and Hedron: the track's events go out this much later (seconds;
                                                // < 0 earlier, e.g. -0.067 so a Helix switches on the beat), as REAPER's
                                                // track playback offset; the timeline still shows them on the grid

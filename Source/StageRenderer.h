@@ -27,7 +27,17 @@ struct Vertex { float px, py, pz, nx, ny, nz, r, g, b, glow, u = 0.0f, v = 0.0f,
 
 /** A light's beam. Metres: x to the audience's right, y up from the stage, z towards the audience (0 = the stage's
     front edge). shaft: how much of the beam shows in the air (0: only what it lands on). */
-struct Beam { V3 pos, dir; float r = 0.0f, g = 0.0f, b = 0.0f, level = 0.0f; float halfAngleDeg = 8.0f, lens = 0.06f, reach = 12.0f, shaft = 1.0f; };
+struct Beam { V3 pos, dir; float r = 0.0f, g = 0.0f, b = 0.0f, level = 0.0f; float halfAngleDeg = 8.0f, lens = 0.06f, reach = 12.0f, shaft = 1.0f;
+              /** The gobo it throws (0 open, 1-7 the shapes: dots, star, breakup, bars, ring, triangles, cross) and how far
+                  it's turned (turns, 0..1). */
+              int gobo = 0; float goboTurn = 0.0f; };
+/** A beam's gobo for the shaders, in one number: the shape, and the turn as the fraction. */
+inline float goboCode (const Beam& b)
+{
+    if (b.gobo <= 0) return 0.0f;
+    const float t = b.goboTurn - std::floor (b.goboTurn);
+    return (float) (b.gobo > 7 ? 7 : b.gobo) + (t < 0.999f ? t : 0.0f);
+}
 
 struct Camera { V3 eye { 0.0f, 1.8f, 6.0f }, target { 0.0f, 1.4f, -2.0f }; float fovDeg = 36.0f; };
 

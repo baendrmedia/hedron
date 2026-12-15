@@ -1,8 +1,8 @@
 #include "TubeSet.h"
 #include "TubeSheetsSong.h"
 #include "AppSession.h"
-#include "AppSheets.h"
 #include "TubeSheetsSetup.h"
+#include "TubeSheetsCommon.h"
 #include "SetCollect.h"
 #include "PluginProcessor.h"
 
@@ -34,6 +34,92 @@ namespace
         static const int fake = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_FAKE_METERS", {}).getIntValue();
         return fake > 0 ? juce::jmin (64, fake) : juce::jmin (64, session.engine.numOutputs());
     }
+
+    /** "Songs from another set": that set's songs and its shelf's, ticked here; Add copies them to the end of this
+        set (with their tracks, lights and MIDI changes). */
+    struct SongsOfSetSheet final : Sheet
+    {
+        Frontend& front;
+        AppSession& session;
+        ShowSet other;
+        juce::StringArray names;          // its songs, then its shelf's
+        int songCount = 0;
+        std::vector<bool> ticked;
+
+        SongsOfSetSheet (Frontend& f, AppSession& s, const ShowSet& o, const juce::String& setName) : front (f), session (s), other (o)
+        {
+            for (const auto& sg : songsOf (other)) names.add (sg.name);
+            songCount = names.size();
+            for (const auto& sh : other.shelf) { const auto ss = songsOf (sh); names.add (ss.empty() ? juce::String ("(no name)") : ss[0].name); }
+            ticked.assign ((size_t) names.size(), false);
+            title = "Songs of \"" + setName + "\"";
+            width = 420;
+            height = 18 + 3 + 15 + 6 + juce::jlimit (2, 14, names.size() + (other.shelf.empty() ? 0 : 1)) * 12 + 6 + 18 + 6 + 3;
+        }
+
+        int count() const { return (int) std::count (ticked.begin(), ticked.end(), true); }
+
+        void draw (Ui& u, int x, int y, int w, int h) override
+        {
+            auto& s = u.s; const auto& c = u.c;
+            int ry = y + 3;
+            u.tx (x + 6, ry, Ui::fit ("Tick the songs to copy to the end of this set.", (w - 12) / 6), c.ink);
+            ry += 15 + 6;
+            const int listH = h - (ry - y) - 6 - 18 - 6;
+            // the rows: its songs, then (under a heading) its shelf's
+            std::vector<int> rows;
+            for (int i = 0; i < songCount; ++i) rows.push_back (i);
+            if (songCount < names.size()) { rows.push_back (-1); for (int i = songCount; i < names.size(); ++i) rows.push_back (i); }
+            u.list ("fs_songs", x + 6, ry, w - 12, listH, (int) rows.size(), 12, [&] (int r, int a, int b, int cw)
+            {
+                const int k = rows[(size_t) r];
+                if (k < 0) { u.tx (a + 3, b, "On its shelf", c.info); return; }
+                const auto rid = k < songCount ? "fs_song" + std::to_string (k) : "fs_shelf" + std::to_string (k - songCount);
+                const bool on = ticked[(size_t) k], over = u.hot (rid);
+                if (over) s.block (a, b, cw, 12, c.faint, 1);
+                s.frame (a + 3, b + 2, 8, 8, on ? c.on : c.dim);
+                if (on) s.block (a + 5, b + 4, 4, 4, c.on);
+                u.tx (a + 18, b, Ui::fit (names[k], (cw - 21) / 6), on ? c.hi : c.ink);
+                auto& reg = u.region (rid, a, b, cw, 12);
+                reg.on = on;
+                reg.click = [this, k] { ticked[(size_t) k] = ! ticked[(size_t) k]; };
+                reg.tip = (on ? "Leave out " : "Copy ") + names[k] + (k < songCount ? juce::String() : juce::String (" (from its shelf)"));
+            });
+            const int by = y + h - 18 - 3;
+            int bx = x + 6;
+            if (songCount > 1)
+            {
+                const bool all = std::all_of (ticked.begin(), ticked.begin() + songCount, [] (bool t) { return t; });
+                BtnOpts o; o.on = all; o.tip = all ? "Untick all its songs" : "All " + juce::String (songCount) + " of its songs";
+                o.act = [this, all] { for (int i = 0; i < songCount; ++i) ticked[(size_t) i] = ! all; };
+                bx += u.btn ("fs_all", bx, by, "All songs", o) + 6;
+            }
+            const int n = count();
+            const juce::String verb = n > 1 ? "Add " + juce::String (n) + " songs" : juce::String ("Add");
+            int rx = x + w - 6 - Ui::btnW (verb);
+            action (u, "fs_add", rx, by, verb, "plus", [this] { commit(); }, n == 0 ? juce::String ("Tick a song first") : "Copies them to the end of this set (Return)", n == 0);
+            rx -= 6 + Ui::btnW ("Cancel");
+            action (u, "fs_cancel", rx, by, "Cancel", "close", [this] { front.closeSheet(); }, "No songs from it (Esc)");
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k.isKeyCode (juce::KeyPress::returnKey)) { commit(); return true; }
+            return false;
+        }
+
+        void commit()
+        {
+            std::vector<int> songs, shelved;
+            for (int i = 0; i < (int) ticked.size(); ++i)
+                if (ticked[(size_t) i]) (i < songCount ? songs : shelved).push_back (i < songCount ? i : i - songCount);
+            if (songs.empty() && shelved.empty()) return;
+            auto& sess = session;
+            const auto from = other;
+            front.closeSheet();
+            sess.addSongsFrom (from, songs, shelved);
+        }
+    };
 }
 
 /** The Set page: the top row (the set's file, Save, Undo, Redo, the place, the gig check, Set up), the songs, the
@@ -44,7 +130,13 @@ namespace
 class SetPage final : public Page
 {
 public:
-    explicit SetPage (Frontend& f) : Page (f) {}
+    explicit SetPage (Frontend& f) : Page (f)
+    {
+        // "Songs from another set": its songs to tick in a sheet of the tube (not the computer's own menu)
+        session.pickSongsOf = [this] (const ShowSet& other, const juce::String& name) { front.open (std::make_unique<SongsOfSetSheet> (front, session, other, name)); };
+    }
+    ~SetPage() override { session.pickSongsOf = nullptr; }
+    sl::app::AppSession& session { *app };   // (the app's page: there is a session)
 
     void draw (Ui& u, int x, int y, int w, int h) override
     {
@@ -76,14 +168,14 @@ public:
             cuesPane (u, ox, y + 69, Ow, 57, false);
             drumsPane (u, ox, y + 138, Ow, 39);
             outputsPane (u, ox, y + 189, Ow, h - 189, false);
-            const int ph = 57;
+            const int ph = padsShown() ? 57 : 6;
             padsPane (u, tx0, y + h - ph, tw, ph);
             tracksPane (u, tx0, y, tw, h - ph - 12, songs);
         }
         else
         {
             // the pads under the songs, two by four; a row of three small panes under the tracks
-            const int ph = 99, rh = 39;
+            const int ph = padsShown() ? 99 : 6, rh = 39;
             songsPane (u, x, y, Sw, h - ph - 12, songs);
             padsPane (u, x, y + h - ph, Sw, ph);
             const int ow = juce::jmax (120, (tw - 18) / 4 - 6), mw = (tw - 18 - ow) / 3;
@@ -162,6 +254,7 @@ private:
     bool showAll = false;              // every track of the set, not only the selected song's
     int dragFrom = -1, dropAt = -1, dragY0 = 0;
     bool dragging = false;
+    double dragScrollAt = 0.0;         // a song dragged to the list's edge scrolls it, a row at a time
     int renamingSong = -1, renamingTrack = -1;
     bool renameSeen = false;
 
@@ -177,7 +270,6 @@ private:
     std::array<double, 64> limitUntil {};
     double meterAt = 0.0;
 
-    void classic (std::unique_ptr<sl::app::Sheet> sheet) { if (front.onClassicSheet) front.onClassicSheet (std::move (sheet)); }
     void popup (std::vector<MenuItem> items) { if (ui != nullptr) ui->menu (std::move (items), ui->mouse.x - 6, ui->mouse.y + 6, 0, 12); }
     static MenuItem item (const juce::String& label, std::function<void()> act, const juce::String& tip = {}, bool off = false, bool on = false)
     {
@@ -303,6 +395,21 @@ private:
         m.push_back (item ("Line up with click", [this] { session.lineUpWithClick(); }, "Lines the original songs and drums up with the click",
                            ! session.hasOriginalSongs() || session.lineUpRunning()));
         m.push_back (line());
+        const bool still = ! session.isPlaying();
+        m.push_back (item ("Import a song file...", [this] { session.importSongFile(); }, "A .hedronsong (a song exported from a set), at the end of the set", ! still));
+        m.push_back (item ("Songs from another set...", [this] { session.songsFromAnotherSet(); }, "Songs of another set (its shelf's too), copied to the end of this one", ! still));
+        m.push_back (line());
+        m.push_back (item ("Export the light show...", [this] { host.saveLightShow (front); }, "The light show alone (looks, pads, parts, rig) as a .hedron file, for another set or the plugin in REAPER"));
+        m.push_back (item ("Import a light show...", [this] { host.loadLightShow (front); }, "A light show from a .hedron file into this set (looks, pads, parts, rig). The songs' sound isn't in it"));
+        {
+            // the lights while the doors are open, before the first song (after a song: each song's settings)
+            const bool dark = session.darkBeforeFirstSong();
+            m.push_back (item ("Before the first song: warm front light", [this] { session.setDarkBeforeFirstSong (false); },
+                               "Until the first song starts the lights show the between-songs look, a warm front light", false, ! dark));
+            m.push_back (item ("Before the first song: dark", [this] { session.setDarkBeforeFirstSong (true); },
+                               "Until the first song starts the lights stay dark", false, dark));
+        }
+        m.push_back (line());
         m.push_back (item ("Record...", [this] { front.open (makeRecordSheet (front, "record")); }, "What to record here"));
         m.push_back (item ("Recordings...", [this] { front.open (makeRecordSheet (front, "takes")); }, "The takes recorded so far"));
         if (ui != nullptr) ui->menu (std::move (m), x, y + 18, 0, 18);
@@ -348,12 +455,16 @@ private:
         int ty = p.y + 6;
         u.txc (p.x, p.w, ty, "No songs yet. How do you want to start?", c.hi);
         ty += 24;
-        struct Way { const char* bid; const char* ic; const char* verb; const char* title; const char* body; std::function<void()> act; };
-        const std::vector<Way> ways {
+        struct Way { const char* bid; const char* ic; const char* verb; juce::String title; juce::String body; std::function<void()> act; };
+        std::vector<Way> ways {
             { "startdemo", "play", "Try", "The demo", "Two songs with their light show. Press play and watch the Show page: no lights or files needed.", [this] { session.openDemo(); } },
             { "startsong", "plus", "Add", "A song", "From its audio files: the backing track, click, guide... Hedron asks what each file is, the name and the tempo.", [this] { session.addSongFromFiles(); } },
             { "startopen", "open", "Open", "A Hedron set", "A .hedronset file or a set's folder, from another computer or a USB stick.", [this] { session.openSet(); } },
-            { "startrpp", "open", "Import", "A REAPER project", "Your .RPP: its songs, tracks, click, MIDI and light show come over. The project isn't changed.", [this] { session.openReaperProject(); } } };
+            { "startrpp", "open", "Import", "A REAPER project", "Your .RPP: its songs, tracks, click, MIDI and light show come over. The project isn't changed.", [this] { session.openReaperProject(); } },
+            { "startset", "copy", "Copy", "Another set's songs", "Songs of another Hedron set (its shelf's too), with their tracks, lights and MIDI changes.", [this] { session.songsFromAnotherSet(); } },
+            { "startfile", "open", "Import", "A song file", "A .hedronsong: a song exported from a set, with its light show and audio files.", [this] { session.importSongFile(); } } };
+        if (const int shelved = (int) session.set().shelf.size(); shelved > 0)
+            ways.push_back ({ "startshelf", "up", "Shelf", "The shelf (" + juce::String (shelved) + ")", "Songs put aside in this set: put one back into it.", [this] { shelfMenu(); } });
         const int cols = p.w >= 4 * 132 + 18 ? 4 : 2, bw = (p.w - (cols - 1) * 6) / cols;
         int bh = 0;
         for (const auto& wy : ways) bh = juce::jmax (bh, 12 + 6 + u.wrap (0, 0, bw - 12, wy.body, 0, false) + 6 + 18 + 6);
@@ -367,7 +478,7 @@ private:
             u.s.clip (q.x, q.y, q.w, q.h);
             u.wrap (q.x, q.y, q.w, wy.body, c.ink);
             u.s.unclip();
-            BtnOpts o; o.icon = wy.ic; o.act = wy.act; o.tip = juce::String (wy.title) + ": " + wy.body;
+            BtnOpts o; o.icon = wy.ic; o.act = wy.act; o.tip = wy.title + ": " + wy.body;
             u.btn (wy.bid, q.x + q.w - Ui::btnW (wy.verb), q.y + q.h - 18, wy.verb, o);
         }
         ty += 6 + rows * (bh + 12);
@@ -399,6 +510,20 @@ private:
         const auto out = songsLeftOut (set);
         const int top = u.scrollOf ("setsongs");
         u.list ("setsongs", p.x, p.y, p.w, listH, n, 12, [&] (int i, int a, int ry, int cw) { songRow (u, i, a, ry, cw, songs, out, p.y, top); }, sel);
+        // a song dragged to the list's top or bottom edge: the list scrolls under it, a row at a time
+        if (dragging && u.now - dragScrollAt > 0.08)
+        {
+            const int rows = juce::jmax (1, listH / 12), edge = 6;
+            int t = top;
+            if (u.mouse.y < p.y + edge && t > 0) --t;
+            else if (u.mouse.y > p.y + rows * 12 - edge && t < n - rows) ++t;
+            if (t != top)
+            {
+                u.scrollTo ("setsongs", t);
+                dropAt = juce::jlimit (0, n, t + (u.mouse.y - p.y + 6) / 12);
+                dragScrollAt = u.now;
+            }
+        }
         u.tx (p.x, p.y + p.h - 12, Ui::fit (setTotalText (set, songs), p.w / 6), u.c.dim);
     }
 
@@ -412,6 +537,8 @@ private:
         const auto rid = id ("song", i);
         const bool over = u.hot (rid);
         if (isSel) s.block (a, ry, cw, 12, over ? c.selhi : c.sel, 1); else if (over) s.block (a, ry, cw, 12, c.faint, 1);
+        // audio files dragged over the page: the song they would go to (more files for it)
+        if (front.dropHover && u.mouse.x >= a && u.mouse.x < a + cw && u.mouse.y >= ry && u.mouse.y < ry + 12) s.frame (a, ry, cw, 12, c.acc, 1);
         auto& reg = u.region (rid, a, ry, cw, 12);
         reg.on = isSel;
         reg.tip = sg.name + (leftOut ? juce::String (" (not tonight)") : juce::String()) + ": click to go there, double-click to play, drag to move, right-click for more";
@@ -460,11 +587,12 @@ private:
         else u.tx (a + 33, ry, Ui::fit (sg.name, chars), col);
         const double len = sg.end - sg.start;
         const Px nc = isSel ? c.on : c.num;
-        if (leftOut) u.txr (a + cw - 3, ry, "out", d);
+        const int right = a + cw - 3;
+        if (leftOut) u.txr (right, ry, "out", d);
         else
         {
-            if (wide) u.txr (a + cw - 3 - 7 * 6, ry, juce::String (juce::roundToInt (session.set().tempo.bpmAt (sg.start + 0.01))), nc);
-            u.txr (a + cw - 3, ry, timeText (len), nc);
+            if (wide) u.txr (right - 7 * 6, ry, juce::String (juce::roundToInt (session.set().tempo.bpmAt (sg.start + 0.01))), nc);
+            u.txr (right, ry, timeText (len), nc);
         }
         // where the dragged song lands
         if (dragging && dropAt == i) s.fill (a, ry, cw, 1, c.hot);
@@ -847,7 +975,14 @@ private:
     {
         auto& s = u.s; const auto& c = u.c;
         const auto& set = session.set();
-        auto p = u.pane (x, y, w, h, "Sample pads");
+        const bool shown = padsShown();
+        PaneTab fold; fold.id = "padsfold"; fold.icon = shown ? "chevdown" : "chevup"; fold.label = shown ? "Hide" : "Show";
+        fold.tip = shown ? "Fold the sample pads away (the tracks get the room)" : "The sample pads: sounds fired by hand, by a key or a note";
+        fold.act = [this, shown] { setPadsShown (! shown); };
+        int used = 0;
+        for (const auto& pd : set.samplePads) if (pd.file.isNotEmpty()) ++used;
+        auto p = u.pane (x, y, w, h, "Sample pads", shown || used == 0 ? juce::String() : "  " + juce::String (used), { fold });
+        if (! shown) return;
         const int cols = w < 300 ? 2 : h < 57 ? 8 : 4, pw = (p.w - (cols - 1) * 6) / cols;
         for (int i = 0; i < 8; ++i)
         {
@@ -857,8 +992,9 @@ private:
             const auto pid = id ("smp", i);
             const int bx = p.x + (i % cols) * (pw + 6), by = p.y + (i / cols) * 21;
             const bool on = have && (u.held (pid) || session.player.sampleSounding (i));
+            const bool dropHere = front.dropHover && u.mouse.x >= bx && u.mouse.x < bx + pw && u.mouse.y >= by && u.mouse.y < by + 18;
             if (on) s.block (bx, by, pw, 18, c.hi, 1);
-            else { if (have) s.block (bx, by, pw, 18, c.well, 1); s.frame (bx, by, pw, 18, missing ? c.bad : have ? (u.hot (pid) ? c.ink : c.line) : c.faint, 1, ! have); }
+            else { if (have) s.block (bx, by, pw, 18, c.well, 1); s.frame (bx, by, pw, 18, dropHere ? c.acc : missing ? c.bad : have ? (u.hot (pid) ? c.ink : c.line) : c.faint, 1, ! have && ! dropHere); }
             u.tx (bx + 6, by + 3, juce::String (i + 1), on ? c.black : c.dim);
             const auto name = have ? (pad->name.isNotEmpty() ? pad->name : "Pad " + juce::String (i + 1)) : juce::String ("Empty");
             u.tx (bx + 18, by + 3, Ui::fit (name, (pw - 24) / 6), on ? c.black : missing ? c.bad : have ? c.ink : c.line);
@@ -883,7 +1019,16 @@ private:
         }
     }
 
-    void padSound (int pad, const juce::File& f)
+    bool padsShown() const { return session.settings.file().getBoolValue ("padsShown", true); }
+    void setPadsShown (bool on) { session.settings.file().setValue ("padsShown", on); }
+
+    void padSound (int pad, const juce::File& file)
+    {
+        // (into the set's Media folder first)
+        session.copyIntoSet ({ file }, [this, pad] (const juce::Array<juce::File>& placed) { if (! placed.isEmpty()) padSoundNow (pad, placed[0]); });
+    }
+
+    void padSoundNow (int pad, const juce::File& f)
     {
         session.edit ("Pad sound", [&] (ShowSet& st)
         {

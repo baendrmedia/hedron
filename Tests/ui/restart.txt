@@ -1,23 +1,32 @@
-# Two starts. This one: the setup steps to the end, a set saved, a place picked. The second (restart.2.txt): no
-# setup steps again, the set is back, the place too, the panels open or folded as they were left, and the keys work at once.
+# Two starts, on the tube. This one: the setup steps to the end, a set saved, a place picked. The second (restart.2.txt):
+# no setup steps again, the set is back, the place too, and the keys work at once.
+# (not in the new interface yet: panels kept open or folded from one start to the next, the Set page's All tracks and
+# the metronome's panel; the tube draws them folded at every start)
 places examples
-click "Next"
-click "Play at Laptop"
-click "Next"
-click "Next"
-click "Next"
-click "Done: gig check"
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+expect tube shown = yes
+tube click "setup"
+expect tube sheet contains Setup
+tube click "s_step0"
+tube click "s_next"
+tube click "s2_place2"
+expect place contains Laptop
+tube click "s_next"
+tube click "s_next"
+tube click "s_next"
+tube click "s_next"
 expect setup done = yes
-key "escape"
+expect tube sheet = Gig check
+tube key "escape"
+expect tube sheet = none
 demo
 expect set = Demo set
 expect place contains Laptop
-click "Mute Backing track"
+tube tab Set
+tube click "tmute1"
+expect track "Backing track" muted = yes
 appmenu File > Save
 expect dirty = no
-# the folded panels: what's opened here is open at the next start (the tracks' boxes, the metronome)
-expect visible "All tracks" = no
-click "Edit tracks"
-expect visible "All tracks" = yes
-click "Edit the metronome"
-expect visible "Metronome sound" = yes

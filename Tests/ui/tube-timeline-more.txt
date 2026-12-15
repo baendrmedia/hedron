@@ -1,15 +1,21 @@
 # The tube's Timeline page, more of it: the view (Ctrl + wheel zooms, the wheel scrolls the rows, Alt + wheel and the
 # ruler's menu make them taller, the middle button pans), the right button (a drag erases), what a click would draw,
 # the stage pane, Record, the parts' Look and Speed, Add a part here, and the Song menu: Name the marks, Flashes from
-# the drums (and again), Make a starter light show. In Show: a clip's Start at its first sound. All undone.
+# the drums (and again), Make a starter light show. In Show: a clip's Start at its first sound and Replace the audio. All undone.
 click "Close setup"
 music "$TMP/audio/Starter.wav" 120 drums "$TMP/audio/Starter drums.wav"
 files $TMP/audio/Starter.wav ; $TMP/audio/Starter drums.wav
-click "New song from audio files"
-type "Tempo" = 120
-select "Count-in" = 2 bars
-click "Add the song"
-expect sheet = none
+tube on
+tube tab Set
+appmenu File > New song from audio files...
+expect tube sheet = New song
+tube click "ns_tempo"
+tube type "120"
+tube key "return"
+tube click "ns_countin"
+tube click "menu:2 bars"
+tube click "ns_add"
+expect tube sheet = none
 expect song "Starter" parts = Intro, Verse, Chorus, Outro, End
 expect song "Starter" flashes = 32
 rig demo
@@ -136,25 +142,29 @@ expect tube timeline stage = 180
 # a window of its own (a second screen); the eye, or closing the window, brings it back
 tube click "stagewindow"
 expect tube timeline stage = window
-expect tube has "tlstagemap" = no
+expect tube has "livestage" = no
 tube click "tlstage"
 expect tube timeline stage = 180
-expect tube has "tlstagemap" = yes
+expect tube has "livestage" = yes
 tube click "stagehide"
 expect tube timeline stage = hidden
 
-# --- Record: the pads played while the song plays become hits (one undo step); its options
+# --- Record (Mark's right-click): the pads played while the song plays become hits (one undo step); its options
 tube click "padfilter"
 tube click "menu:Used pads"
-tube click "tlrecopts"
+expect tube has "tlrec" = no
+tube rclick "mark"
+expect tube menu contains Record the pads
 expect tube menu contains Loop the part while recording
 expect tube menu contains Quantize the take
 tube key "escape"
 tube lane click "Ruler" bar 22
 key "spacebar"
 expect playing = yes
-tube click "tlrec"
+tube rclick "mark"
+tube click "menu:Record the pads"
 expect tube timeline recording = yes
+expect tube has "tlrec" = yes
 expect tube timeline note contains Recording from bar
 tube press "padname2"
 expect tube timeline take = 1
@@ -165,7 +175,7 @@ expect tube timeline recording = no
 expect playing = no
 # (in bar 22, on whichever beat the press came: the steps before it take a moment)
 expect tube timeline lane "Big hit" bars contains 22.
-expect undo = Hedron: record 1 hit
+expect undo = Hedron: record 1 hit (all repeats)
 expect tube timeline note contains Recorded 1 hit
 tube key "z"
 expect song "Starter" flashes = 32
@@ -244,6 +254,26 @@ tube lane rclick "Backing track" bar 3
 expect tube menu contains Start at its first sound
 tube click "menu:Start at its first sound"
 expect tube timeline note = It starts with its sound already.
+expect track "Backing track" clip 1 offset = 3.99
+
+# --- Show: a clip's Replace the audio: another recording in its place, where it matches the old one (here the song's
+# drums alone, which sit in their file just where they do in the song's)
+expect track "Backing track" clip 1 file = Starter.wav
+expect track "Backing track" clip 1 position = 4.00
+files $TMP/audio/Starter drums.wav
+tube lane rclick "Backing track" bar 3
+expect tube menu contains Replace the audio...
+tube click "menu:Replace the audio..."
+timeout 30000
+expect tube timeline note contains plays in place of the old recording
+timeout 2000
+expect track "Backing track" clip 1 file = Starter drums.wav
+expect track "Backing track" clip 1 offset = 3.99
+expect track "Backing track" clip 1 position = 4.00
+expect track "Backing track" clip 1 rate = 1.0000
+expect undo = Replace the audio
+tube key "z"
+expect track "Backing track" clip 1 file = Starter.wav
 expect track "Backing track" clip 1 offset = 3.99
 tube click "tooldraw"
 tube lane hover "Say" bar 9

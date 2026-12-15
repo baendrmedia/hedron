@@ -7,12 +7,13 @@ places examples
 demo
 click "Later"
 wait 1500
-# song 3 goes on into song 4 (the Set tab's right-click menu); the others wait for PLAY
-mouse rclick "Songs list" 120,115
-menu "Go on into the next song"
+# song 3 goes on into song 4 (the Set page's right-click menu); the others wait for PLAY
+tube on
+tube tab Set
+tube rclick "song2"
+tube click "menu:Go on into next"
 expect song 3 goes on = yes
 key "home"
-tube on
 expect tube shown = yes
 expect stage up = no
 
@@ -229,5 +230,3 @@ expect playing = no
 # Esc leaves too
 tube key "escape"
 expect stage up = no
-tube off
-expect tube shown = no

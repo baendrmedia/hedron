@@ -44,6 +44,149 @@ juce::File drums (const juce::File& dir, const juce::String& name, double bpm, d
     return f;
 }
 
+/** A made-up song (hits at random 16ths at 150 bpm, from seed's dice, for `songSeconds`) as a recording: from `lead`
+    seconds in, played `speed` times as fast; `hats` louder or softer (a different mix of the same song). */
+juce::File recording (const juce::File& dir, const juce::String& name, int seed, double songSeconds, double lead, double speed, float hats)
+{
+    const int sr = 44100;
+    const double sixteenth = 15.0 / 150.0;
+    juce::Random dice (seed);
+    std::vector<std::pair<double, int>> hits;   // song seconds, what (0 kick, 1 snare, 2 hat)
+    for (double t = 0.0; t < songSeconds; t += sixteenth)
+        if (const int r = dice.nextInt (10); r < 6) hits.push_back ({ t, r < 2 ? 0 : r < 3 ? 1 : 2 });
+    const double seconds = lead + songSeconds / speed + 1.0;
+    juce::AudioBuffer<float> b (2, (int) (seconds * sr));
+    b.clear();
+    juce::Random noise (seed * 31 + 1);
+    for (const auto& [st, what] : hits)
+    {
+        const int at = (int) std::round ((lead + st / speed) * sr);
+        for (int i = 0; i < (int) (0.2 * sr) && at + i < b.getNumSamples(); ++i)
+        {
+            const double x = i / (double) sr;
+            double v = 0.0;
+            if (what == 0) v = std::sin (2.0 * juce::MathConstants<double>::pi * 55.0 * x * (1.0 + 2.0 * std::exp (-x * 40.0))) * std::exp (-x * 18.0);
+            else if (what == 1) v = (noise.nextFloat() * 2.0 - 1.0) * std::exp (-x * 30.0) * 0.8;
+            else v = (noise.nextFloat() * 2.0 - 1.0) * std::exp (-x * 120.0) * hats;
+            for (int ch = 0; ch < 2; ++ch) b.addSample (ch, at + i, (float) (v * 0.4));
+        }
+    }
+    auto f = dir.getChildFile (name + ".wav");
+    f.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (f), sr, 2, 24, {}, 0));
+    if (w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    return f;
+}
+
+/** Replace the audio: the mix in place of the demo, lined up with it (and as fast as it, to the end). */
+void replaceRecording (const juce::File& dir, int& failures)
+{
+    const double f = 1.002;   // the mix plays 0.2 % faster than the demo
+    const auto demo = recording (dir, "demo", 5, 200.0, 1.0, 1.0, 0.25f);
+    const auto mix = recording (dir, "mix", 5, 200.0, 2.5, f, 0.6f);
+    const auto other = recording (dir, "other song", 9, 200.0, 1.0, 1.0, 0.25f);
+    ShowSet set;
+    set.file = dir.getChildFile ("t.hedronset");
+    set.tempo.set ({ TempoPoint { 0.0, 150.0, 4, 4 } });
+    SetTrack t;
+    t.name = "Track";
+    t.role = Role::Original;
+    AudioClip c;
+    c.file = demo.getFullPathName();
+    c.position = 10.0;
+    c.offset = 0.5;
+    c.length = 202.0 - 0.5;   // to the demo's end (1 s in, 200 s of song, 1 s after)
+    c.gain = 0.5f;
+    c.fadeOut = 0.2;
+    c.loop = true;
+    t.clips.push_back (c);
+    set.tracks.push_back (t);
+
+    const auto m = matchRecording (set, c, mix);
+    // the song's moment at the clip's start (10 s, 0.5 s into the demo: 0.5 s before its first hit) is 2.5 - 0.5 / f
+    // into the mix; the mix played at 1 / f keeps it with the demo
+    std::printf ("  replace: offset %.4f (wanted %.4f), rate %.5f (wanted %.5f), %.0f %% alike%s\n", m.offset, 2.5 - 0.5 / f, m.rate, 1.0 / f,
+                 m.match * 100.0, m.rateMeasured ? "" : ", rate not measured");
+    APP_CHECK (m.found && m.rateMeasured && m.oldToEnd);
+    APP_CHECK (std::abs (m.offset - (2.5 - 0.5 / f)) < 0.003);
+    APP_CHECK (std::abs (m.rate - 1.0 / f) < 2.0e-4);
+    APP_CHECK (std::abs (m.fileLength - (2.5 + 200.0 / f + 1.0)) < 0.01);
+
+    auto replaced = set;
+    APP_CHECK (replaceClipAudio (replaced, 0, 0, mix, m).isEmpty());
+    const auto& r = replaced.tracks[0].clips[0];
+    APP_CHECK (r.file.endsWith ("mix.wav") && r.name == "mix" && ! r.loop);
+    APP_CHECK (std::abs (r.position - 10.0) < 1.0e-9 && r.gain == 0.5f && r.fadeOut == 0.2);
+    APP_CHECK (std::abs (r.length - (m.fileLength - m.offset) / m.rate) < 1.0e-6);   // the old one played to the end: so does the new one
+    // measured again: the mix where the demo was, as fast
+    const auto again = matchRecording (replaced, r, mix);
+    APP_CHECK (again.found && std::abs (again.offset - r.offset) < 0.003 && std::abs (again.rate - r.rate) < 2.0e-4);
+
+    // a new file that starts later than the clip: the clip starts with its sound
+    {
+        AudioMatch late = m;
+        late.offset = -1.0; late.rate = 1.0;
+        auto s2 = set;
+        APP_CHECK (replaceClipAudio (s2, 0, 0, mix, late).isEmpty());
+        APP_CHECK (std::abs (s2.tracks[0].clips[0].position - 11.0) < 1.0e-9 && s2.tracks[0].clips[0].offset == 0.0);
+    }
+    // another song: not found, it plays from its start where the clip starts
+    {
+        const auto no = matchRecording (set, c, other);
+        std::printf ("  replace with another song: %s (%.0f %% alike)\n", no.found ? "found" : no.problem.toRawUTF8(), no.match * 100.0);
+        APP_CHECK (! no.found && no.problem.isNotEmpty());
+        auto s3 = set;
+        APP_CHECK (replaceClipAudio (s3, 0, 0, other, no).isEmpty());
+        APP_CHECK (s3.tracks[0].clips[0].offset == 0.0 && std::abs (s3.tracks[0].clips[0].position - 10.0) < 1.0e-9);
+    }
+    // a file that can't be read, a clip that isn't there
+    {
+        auto s4 = set;
+        const auto bad = matchRecording (s4, c, dir.getChildFile ("nope.wav"));
+        APP_CHECK (! bad.found && bad.fileLength == 0.0 && replaceClipAudio (s4, 0, 0, dir.getChildFile ("nope.wav"), bad).isNotEmpty());
+        APP_CHECK (replaceClipAudio (s4, 0, 3, mix, m).isNotEmpty());
+        APP_CHECK (s4.tracks[0].clips[0].file == c.file);
+    }
+}
+
+/** A song whose audio REAPER slowed by a hair (the band's Der Alte Mann: samples 99.92 %, the guide 99.999 %, a short
+    beep 134 % on purpose): found, said, and played at normal speed again. */
+void offSpeedSongsTest (int& failures)
+{
+    using namespace sl::app;
+    ShowSet set;
+    TimelineMarker region;
+    region.region = true; region.number = 1; region.name = "Der Alte Mann"; region.time = 0.0; region.end = 430.0;
+    set.markers.push_back (region);
+    SetTrack samples; samples.name = "Samples"; samples.role = Role::Samples;
+    AudioClip a; a.file = "Media/Samples-glued.wav"; a.position = 0.0; a.length = 420.1721017139389; a.offset = 1433.7; a.rate = 0.99919524800818;
+    samples.clips.push_back (a);
+    SetTrack guide; guide.name = "Guide"; guide.role = Role::Cues;
+    AudioClip g; g.file = "Media/05-Guide-glued-06.wav"; g.position = 0.0; g.length = 419.7; g.rate = 0.99998727129703;
+    AudioClip beep; beep.file = "Media/beep.wav"; beep.position = 425.0; beep.length = 0.7; beep.rate = 1.341667;
+    guide.clips = { g, beep };
+    SetTrack orig; orig.name = "Track"; orig.role = Role::Original;
+    AudioClip o; o.file = "Media/03 Banshee - Der Alte Mann(1).wav"; o.position = 2.3; o.length = 417.8; o.rate = 1.0;
+    orig.clips.push_back (o);
+    set.tracks = { samples, guide, orig };
+
+    const auto songs = offSpeedSongs (set);
+    APP_CHECK (songs.size() == 1);
+    if (songs.empty()) return;
+    APP_CHECK (songs[0].song == 0 && songs[0].clips.size() == 2);
+    APP_CHECK (std::abs (songs[0].drift - 420.1721017139389 * (1.0 - 0.99919524800818)) < 1.0e-9);
+    APP_CHECK (offSpeedText (songs[0]) == "99.92 to 99.999 %");
+    APP_CHECK (normalSpeed (set, songs[0].clips) == 2);
+    APP_CHECK (set.tracks[0].clips[0].rate == 1.0 && std::abs (set.tracks[0].clips[0].length - 420.1721017139389 * 0.99919524800818) < 1.0e-9);
+    APP_CHECK (set.tracks[0].clips[0].position == 0.0 && set.tracks[0].clips[0].offset == 1433.7);
+    APP_CHECK (set.tracks[1].clips[1].rate == 1.341667);   // (on purpose: left)
+    APP_CHECK (offSpeedSongs (set).empty() && offSpeed (set, 0).clips.empty());
+    // only the guide's hair: too little to drift (5 ms), not said
+    set.tracks[1].clips[0].rate = 0.99998727129703;
+    APP_CHECK (offSpeedSongs (set).empty() && offSpeed (set, 0).clips.size() == 1);
+}
+
 void realSongs (int& failures)
 {
     juce::File project;
@@ -177,6 +320,23 @@ void runLineUpTests (int& failures)
         const auto r = measureLineUp (missing, lineUpClips (missing));
         APP_CHECK (r.size() == 1 && ! r[0].sure && applyLineUp (missing, r) == 0 && lineUpReport (r).contains ("left as it is"));
     }
+    replaceRecording (dir, failures);
+    {
+        // (a look at two real files: HEDRON_MATCH="old.wav;offset;new.wav")
+        const auto spec = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("HEDRON_MATCH", {}), ";", "");
+        if (spec.size() == 3)
+        {
+            ShowSet s;
+            AudioClip c; c.file = spec[0]; c.offset = spec[1].getDoubleValue();
+            juce::AudioFormatManager fm; fm.registerBasicFormats();
+            if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (juce::File (spec[0]))); r != nullptr)
+                c.length = (double) r->lengthInSamples / r->sampleRate - c.offset;
+            const auto m = matchRecording (s, c, juce::File (spec[2]));
+            std::printf ("  match: %s offset %.3f rate %.5f %.0f %%  %s\n%s", m.found ? "found" : "not found", m.offset, m.rate, m.match * 100.0,
+                         m.problem.toRawUTF8(), m.detail.toRawUTF8());
+        }
+    }
+    offSpeedSongsTest (failures);
     realSongs (failures);
     dir.deleteRecursively();
 }

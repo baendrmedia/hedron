@@ -3,16 +3,16 @@
 #include "TubeView.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
-#include "PatchPage.h"
 #include "FixtureLibrary.h"
-#include "ChartReader.h"
 #include "ChartOcr.h"
+#include "ChartParse.h"
 #include "FilePick.h"
 
 namespace sl::tube::patch
 {
 
 using namespace sl::app;
+
 
 namespace
 {
@@ -626,6 +626,8 @@ namespace
         Shared& sh;
         bool rename;
         juce::String name, current, problem;
+        std::unique_ptr<juce::FileChooser> chooser;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
         RigSheet (Frontend& f, Shared& s, bool r) : front (f), sh (s), rename (r)
         {
@@ -648,6 +650,27 @@ namespace
             if (auto* hooks = front.processor.appHooks; hooks != nullptr && hooks->useRigHere) hooks->useRigHere (made);
             sh.sel.clear();
             front.closeSheet();
+        }
+
+        /** A rig file (Patch page, Export) as a new rig of this set. */
+        void fromFile()
+        {
+            pickFiles (chooser, "A rig file", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.hedronrig",
+                       juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                       [this, live = std::weak_ptr<bool> (alive)] (const juce::Array<juce::File>& picked)
+            {
+                if (live.expired() || picked.isEmpty() || ! picked.getFirst().existsAsFile()) return;
+                const auto v = juce::JSON::parse (picked.getFirst().loadFileAsString());
+                juce::String error, made;
+                front.processor.editShow ([&] (Show& s)
+                {
+                    if (const int at = s.addRigFromVar (v, error); at >= 0) made = s.rigs[(size_t) at].name;
+                });
+                if (made.isEmpty()) { problem = "\"" + picked.getFirst().getFileName() + "\": " + error; return; }
+                if (auto* hooks = front.processor.appHooks; hooks != nullptr && hooks->useRigHere) hooks->useRigHere (made);
+                sh.sel.clear();
+                front.closeSheet();
+            });
         }
 
         void renameNow()
@@ -694,6 +717,9 @@ namespace
             }
             BtnOpts em; em.icon = "plus"; em.tip = "A new rig without lights"; em.act = [this] { make (false); };
             bx -= Ui::btnW ("Add") + 6; u.btn ("rigempty", bx, y + h - 18, "Add", em);
+            BtnOpts ff; ff.icon = "open"; ff.tip = "A rig from a rig file (Export, on another set's Patch page): its lights, types, addresses, calibration, aims and groups";
+            ff.act = [this] { fromFile(); };
+            bx -= Ui::btnW ("From file") + 6; u.btn ("rigfile", bx, y + h - 18, "From file", ff);
         }
 
         bool keyPressed (const juce::KeyPress& k) override
@@ -861,42 +887,362 @@ namespace
 
 void openGroupName (Frontend& f, Shared& sh, int renameGroup) { f.open (std::make_unique<GroupSheet> (f, sh, renameGroup)); }
 
+namespace
+{
+//==============================================================================
+/** A fixture type from a photo of the light's DMX chart: the computer's own text recognition reads the photo (offline,
+    ChartOcr.h), Hedron works out the channels (ChartParse.h), and this sheet shows the photo beside what Hedron made of
+    it, one row per channel, to check and correct before the type is added. Rows Hedron guessed weakly say so in orange.
+    The photo: a click zooms in there, drag to look around, a click again shows it whole. */
+struct ChartSheet final : Sheet
+{
+    ChartSheet (Frontend& f, Shared& s, const juce::File& photo) : front (f), sh (s)
+    {
+        title = "A light from a photo";
+        width = 700; height = 420;
+        read (photo);
+    }
+    ~ChartSheet() override { *alive = false; }
+
+    Frontend& front;
+    Shared& sh;
+    juce::File file;
+    bool reading = false;
+    std::vector<OcrPage> pages;
+    std::vector<chart::Reading> readings;     // one per page
+    int page = 0, mode = -1;
+    std::map<std::pair<int, int>, std::vector<ChannelKind>> chosen;   // (page, mode) -> the kinds as set here
+    juce::String name;
+    bool nameEdited = false, shapeEdited = false;
+    int shape = 0;
+    juce::String status, pictureMessage;
+    int statusTone = 0;                       // 0 dim, 1 orange (worth checking), 2 red (didn't work)
+    // the photo: zoomed in (centre in the picture's pixels) or whole
+    float zoom = 1.0f;
+    juce::Point<float> centre, downAt, downCentre;
+    bool dragged = false;
+    std::shared_ptr<const juce::Image> shown;  // the part of the photo on the sheet
+    juce::Rectangle<int> shownPart;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+
+    const chart::Reading* current() const { return juce::isPositiveAndBelow (page, (int) readings.size()) ? &readings[(size_t) page] : nullptr; }
+    const chart::Mode* currentMode() const { const auto* rd = current(); return rd != nullptr && juce::isPositiveAndBelow (mode, (int) rd->modes.size()) ? &rd->modes[(size_t) mode] : nullptr; }
+    const juce::Image* picture() const { return juce::isPositiveAndBelow (page, (int) pages.size()) && pages[(size_t) page].picture.isValid() ? &pages[(size_t) page].picture : nullptr; }
+
+    void say (const juce::String& t, int tone) { status = t; statusTone = tone; }
+
+    void read (const juce::File& f)
+    {
+        file = f;
+        reading = true;
+        pages.clear(); readings.clear(); chosen.clear();
+        page = 0; mode = -1; zoom = 1.0f; shown = nullptr;
+        nameEdited = shapeEdited = false;
+        name.clear();
+        pictureMessage = "Reading the chart...";
+        say ("Reading the chart... (the first time can take a few seconds)", 0);
+        auto stillHere = alive;
+        // the reading away from the message thread; whatever goes wrong comes back as a message on the sheet
+        const bool started = juce::Thread::launch ([this, stillHere, f]
+        {
+            juce::String error;
+            std::vector<OcrPage> found;
+            std::vector<chart::Reading> parsed;
+            try
+            {
+                found = readChart (f, error, 30, [stillHere] { return ! *stillHere; });
+                for (const auto& p : found) parsed.push_back (chart::read (p.lines));
+            }
+            catch (const std::exception& e) { found.clear(); parsed.clear(); error = "Hedron couldn't read the picture: " + juce::String (e.what()); }
+            catch (...) { found.clear(); parsed.clear(); error = "Hedron couldn't read the picture."; }
+            juce::MessageManager::callAsync ([this, stillHere, gotPages = std::move (found), gotReadings = std::move (parsed), error]() mutable
+            {
+                if (! *stillHere) return;
+                reading = false;
+                pages = std::move (gotPages);
+                readings = std::move (gotReadings);
+                if (error.isNotEmpty() || pages.empty())
+                {
+                    pictureMessage = "Couldn't read the picture.";
+                    say (error.isNotEmpty() ? error : juce::String ("Couldn't read the picture."), 2);
+                    return;
+                }
+                // a PDF: the page with the biggest chart
+                auto size = [this] (int i) { const auto& rd = readings[(size_t) i]; return rd.bestMode < 0 ? 0 : (int) rd.modes[(size_t) rd.bestMode].channels.size() * 10 + (int) rd.modes.size(); };
+                int best = 0;
+                for (int i = 1; i < (int) readings.size(); ++i) if (size (i) > size (best)) best = i;
+                showPage (best);
+            });
+        });
+        if (! started)
+        {
+            reading = false;
+            pictureMessage = "Couldn't read the picture.";
+            say ("Hedron couldn't start reading the picture. Try again.", 2);
+        }
+    }
+
+    void showPage (int p)
+    {
+        if (! juce::isPositiveAndBelow (p, (int) pages.size())) return;
+        page = p; zoom = 1.0f; shown = nullptr;
+        pictureMessage = "Couldn't show the picture (Hedron still read it).";
+        const auto& rd = readings[(size_t) p];
+        if (rd.modes.empty()) { mode = -1; name.clear(); say (rd.problem, 1); return; }
+        showMode (rd.bestMode);
+    }
+
+    juce::String defaultName() const
+    {
+        const auto* rd = current();
+        const auto* md = currentMode();
+        return (rd != nullptr && rd->name.isNotEmpty() ? rd->name : juce::String ("Light from a photo")) + " (" + juce::String (md != nullptr ? (int) md->channels.size() : 0) + "ch)";
+    }
+
+    void showMode (int m)
+    {
+        const auto* rd = current();
+        if (rd == nullptr || ! juce::isPositiveAndBelow (m, (int) rd->modes.size())) return;
+        mode = m;
+        const auto& md = rd->modes[(size_t) m];
+        auto& kinds = chosen[{ page, m }];
+        if (kinds.size() != md.channels.size()) { kinds.clear(); for (const auto& c : md.channels) kinds.push_back (c.kind); }
+        if (! nameEdited) name = defaultName();
+        if (! shapeEdited) shape = (int) chart::shapeFor (kinds, rd->name);
+        const int unsure = (int) std::count_if (md.channels.begin(), md.channels.end(), [] (const chart::Channel& c) { return ! c.sure; });
+        juce::String text;
+        if (! rd->numbered) text << "No channel numbers were found: the rows are in the order they stand on the chart. ";
+        if (md.note.isNotEmpty()) text << md.note << " ";
+        text << "Check each row against the chart" << (rd->modes.size() > 1 ? " (in the mode your light is set to)" : "")
+             << (unsure > 0 ? ": the orange rows are guesses." : ".")
+             << " Fix what a channel is where Hedron got it wrong, then Add the type.";
+        say (text, unsure > 0 || md.note.isNotEmpty() || ! rd->numbered ? 1 : 0);
+    }
+
+    bool canAdd() const { return ! reading && currentMode() != nullptr && ! currentMode()->channels.empty(); }
+
+    void addType()
+    {
+        if (! canAdd()) return;
+        const auto* rd = current();
+        const auto it = chosen.find ({ page, mode });
+        const auto t = chart::toFixtureType (*rd, mode, name.trim().isEmpty() ? defaultName() : name.trim(), it != chosen.end() ? it->second : std::vector<ChannelKind>(), (FixtureShape) shape);
+        if (t.channels.empty()) return;
+        // as Add does with a type made by hand (the colour wheel's slots read from the chart come along)
+        int index = -1;
+        front.processor.editShow ([&] (Show& s) { s.types.push_back (t); index = (int) s.types.size() - 1; }, true);
+        sh.addType = index; sh.addName.clear();
+        front.closeSheet();
+        openType (front, sh, index, nullptr, "Added \"" + t.name + "\" from the photo: it's the type to add. Set the light to that mode, Add it, then Test each light.");
+    }
+
+    void anotherPhoto()
+    {
+        auto stillHere = alive;
+        pickFiles (chartChooser, "Pick a photo of the DMX chart", file.getParentDirectory(), sl::chartFileWildcard(),
+                   juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                   [this, stillHere] (const juce::Array<juce::File>& files) { if (*stillHere && ! files.isEmpty()) read (files.getFirst()); });
+    }
+
+    //==============================================================================
+    /** The photo in this box, fitted (or zoomed in), with the channel numbers Hedron read framed (orange: a guess). */
+    void drawPhoto (Ui& u, int x, int y, int w, int h, int hilite)
+    {
+        const auto& c = u.c;
+        u.s.block (x, y, w, h, c.well, 1);
+        const auto* img = picture();
+        if (img == nullptr)
+        {
+            const int hh = u.wrap (x + 12, 0, w - 24, pictureMessage, c.dim, false);
+            u.wrap (x + 12, y + (h - hh) / 2, w - 24, pictureMessage, c.dim);
+            return;
+        }
+        const float iw = (float) img->getWidth(), ih = (float) img->getHeight();
+        const float fit = juce::jmin ((float) w / iw, (float) (h - 12) / ih);
+        // the part of the photo that shows, and where (tube pixels)
+        juce::Rectangle<float> part, box;
+        if (zoom <= 1.0f) { part = { 0.0f, 0.0f, iw, ih }; box = juce::Rectangle<float> (iw * fit, ih * fit).withCentre ({ (float) x + (float) w * 0.5f, (float) y + (float) (h - 12) * 0.5f }); }
+        else
+        {
+            const float s = fit * zoom;
+            part = juce::Rectangle<float> ((float) w / s, (float) (h - 12) / s).withCentre (centre);
+            part = part.constrainedWithin ({ 0.0f, 0.0f, iw, ih });
+            box = juce::Rectangle<float> (part.getWidth() * s, part.getHeight() * s).withCentre ({ (float) x + (float) w * 0.5f, (float) y + (float) (h - 12) * 0.5f });
+        }
+        const auto partI = part.getSmallestIntegerContainer().getIntersection (img->getBounds());
+        if (partI.isEmpty()) return;
+        if (shown == nullptr || partI != shownPart) { shownPart = partI; shown = std::make_shared<const juce::Image> (img->getClippedImage (partI)); }
+        const auto b = box.toNearestInt();
+        u.s.image (b.getX(), b.getY(), b.getWidth(), b.getHeight(), shown);
+        // the channel numbers' frames
+        if (const auto* md = currentMode())
+        {
+            const float sc = pages[(size_t) page].pictureScale, kx = box.getWidth() / juce::jmax (1.0f, part.getWidth()), ky = box.getHeight() / juce::jmax (1.0f, part.getHeight());
+            u.s.clip (x, y, w, h - 12);
+            for (int i = 0; i < (int) md->channels.size(); ++i)
+            {
+                const auto& ch = md->channels[(size_t) i];
+                if (ch.numberBox.isEmpty()) continue;
+                const auto r = ch.numberBox * sc;
+                const int fx = juce::roundToInt (box.getX() + (r.getX() - part.getX()) * kx) - 2, fy = juce::roundToInt (box.getY() + (r.getY() - part.getY()) * ky) - 2;
+                const int fw = juce::roundToInt (r.getWidth() * kx) + 4, fh = juce::roundToInt (r.getHeight() * ky) + 4;
+                const Px col = ch.sure ? c.acc : c.warn;
+                if (i == hilite) u.s.thickFrame (fx - 1, fy - 1, fw + 2, fh + 2, col, 0, 2);
+                else u.s.frame (fx, fy, fw, fh, col);
+            }
+            u.s.unclip();
+        }
+        auto& r = u.region ("chartphoto", x, y, w, h - 12);
+        r.tip = zoom > 1.0f ? "Drag to look around, click to see it whole" : "Click to zoom in there";
+        r.down = [this, box, part] (const Pointer& p, const juce::ModifierKeys&)
+        {
+            dragged = false; downAt = { (float) p.x, (float) p.y }; downCentre = centre;
+            // (where a click would zoom in: that point of the photo)
+            if (zoom <= 1.0f) centre = { part.getX() + ((float) p.x - box.getX()) / juce::jmax (0.01f, box.getWidth()) * part.getWidth(),
+                                         part.getY() + ((float) p.y - box.getY()) / juce::jmax (0.01f, box.getHeight()) * part.getHeight() };
+        };
+        r.drag = [this, fit] (const Pointer& p, const juce::ModifierKeys&)
+        {
+            if (zoom <= 1.0f || juce::Point<float> ((float) p.x, (float) p.y).getDistanceFrom (downAt) < 2.0f) return;
+            dragged = true;
+            centre = downCentre - (juce::Point<float> ((float) p.x, (float) p.y) - downAt) / (fit * zoom);
+        };
+        r.up = [this] { if (dragged) return; zoom = zoom > 1.0f ? 1.0f : 3.0f; };
+        u.txr (x + w - 3, y + h - 12, zoom > 1.0f ? "Drag to look around, click to see it whole" : "Click to zoom in", c.dim);
+    }
+
+    void draw (Ui& u, int x, int y, int w, int h) override
+    {
+        const auto& c = u.c;
+        const int lw = juce::jmax (180, (w * 9) / 20), rx = x + lw + 12, rw = w - lw - 12;
+        const auto* md = currentMode();
+
+        // which row the pointer is on (its number is framed brighter in the photo)
+        int hilite = -1;
+        if (md != nullptr)
+            for (int i = 0; i < (int) md->channels.size() && hilite < 0; ++i)
+                if (u.hot ("chartrow" + std::to_string (i)) || u.hot ("chartkind" + std::to_string (i))) hilite = i;
+
+        // the photo, its file, another one
+        u.tx (x, y, "The photo", c.hi);
+        drawPhoto (u, x, y + 15, lw, h - 15 - 24, hilite);
+        {
+            BtnOpts o; o.icon = "folder"; o.tip = "Read another photo of the chart (straighter, closer, another page)"; o.act = [this] { anotherPhoto(); };
+            const int bw = Ui::btnW ("Another photo...");
+            if (reading) { u.s.frame (x + lw - bw, y + h - 18, bw, 18, c.faint, 1); u.tx (x + lw - bw + 27, y + h - 15, "Another photo...", c.line); }
+            else u.btn ("chartanother", x + lw - bw, y + h - 18, "Another photo...", o);
+            u.tx (x, y + h - 15, Ui::fit (file.getFileName(), (lw - bw - 6) / 6), c.dim);
+        }
+
+        // what Hedron read
+        int cy = y;
+        u.tx (rx, cy, "What Hedron read", c.hi);
+        cy += 15;
+        const Px tone = statusTone == 2 ? c.bad : statusTone == 1 ? c.warn : c.dim;
+        u.s.clip (rx, cy, rw, 48);
+        auto& st = u.region ("chartstatus", rx, cy, rw, 48);
+        st.tip = status;
+        u.wrap (rx, cy, rw, status, tone);
+        u.s.unclip();
+        cy += 51;
+        const int labelW = 66, fw = rw - labelW;
+        auto label = [&] (const juce::String& t) { u.tx (rx, cy + 3, t, c.dim); };
+        const bool any = md != nullptr && ! reading;
+        if (pages.size() > 1)
+        {
+            juce::StringArray items;
+            for (int i = 0; i < (int) pages.size(); ++i) items.add ("Page " + juce::String (i + 1) + (readings[(size_t) i].modes.empty() ? juce::String() : "  (a chart)"));
+            label ("Page");
+            u.choice ("chartpage", rx + labelW, cy, fw, items, page, [this] (int i) { showPage (i); }, "The PDF's page with the DMX chart. Hedron picked the one with the most channels", reading);
+            cy += 21;
+        }
+        label ("Type name");
+        {
+            FieldOpts o; o.tip = "The type's name, as the type list will show it"; o.off = ! any;
+            o.commit = [this] (const juce::String& t) { name = t; nameEdited = true; };
+            u.field ("chartname", rx + labelW, cy, fw, any ? name : juce::String(), o);
+        }
+        cy += 21;
+        label ("Mode");
+        {
+            juce::StringArray items;
+            if (const auto* rd = current()) for (const auto& m : rd->modes) items.add (m.title());
+            u.choice ("chartmode", rx + labelW, cy, fw, items, mode, [this] (int i) { showMode (i); }, "The chart has several channel modes: pick the one the light is set to (in its menu)", ! any || items.size() < 2);
+        }
+        cy += 21;
+        label ("Looks like");
+        u.choice ("chartshape", rx + labelW, cy, fw, allShapeNames(), shape, [this] (int i) { shape = i; shapeEdited = true; }, "How the light is drawn on the stage", ! any);
+        cy += 24;
+
+        // a row per channel: its number, the words Hedron read (and its values' ranges), what Hedron makes of it
+        u.tx (rx, cy, Ui::fit ("Channel / what the chart says / what it is in Hedron", rw / 6), c.dim);
+        cy += 15;
+        const int listH = y + h - 24 - cy;
+        if (any)
+        {
+            const auto& rows = md->channels;
+            const auto kinds = chosen[{ page, mode }];
+            juce::StringArray kindNames;
+            for (int k = 0; k < (int) ChannelKind::NumKinds; ++k) kindNames.add (kindName ((ChannelKind) k));
+            u.list ("chartrows", rx, cy, rw, listH, (int) rows.size(), 27, [&] (int i, int ix, int iy, int iw)
+            {
+                const auto& ch = rows[(size_t) i];
+                const auto rowId = "chartrow" + std::to_string (i), kindId = "chartkind" + std::to_string (i);
+                if (i % 2 == 0) u.s.fill (ix, iy, iw, 26, c.well);
+                if (! ch.sure) u.s.fill (ix, iy + 1, 2, 24, c.warn);
+                auto& r = u.region (rowId, ix, iy, iw, 26);
+                juce::StringArray ranges;
+                for (const auto& g : ch.ranges) ranges.add (juce::String (g.from) + "-" + juce::String (g.to) + (g.text.isNotEmpty() ? " " + g.text.toLowerCase() : juce::String()));
+                if (! ch.wheel.empty()) ranges.insert (0, "colour slots read: " + juce::String ((int) ch.wheel.size()));
+                r.tip = "What the chart says for channel " + juce::String (ch.number) + (ch.note.isNotEmpty() ? ". " + ch.note : juce::String())
+                      + (ranges.isEmpty() ? juce::String() : " (" + ranges.joinIntoString ("; ") + ")");
+                const int kw = juce::jmin (114, iw / 2);
+                u.tx (ix + 5, iy + 1, "Ch " + juce::String (i + 1), c.dim);
+                const juce::String words = ch.words.isEmpty() ? juce::String ("(no words read)") : "\"" + ch.words + "\"";
+                u.tx (ix + 41, iy + 1, Ui::fit (words, (iw - 41 - kw - 6) / 6), ch.words.isEmpty() ? c.dim : ch.sure ? c.hi : c.warn);
+                const auto second = ranges.size() > 1 || ! ch.wheel.empty() ? ranges.joinIntoString ("; ") : juce::String();
+                if (! ch.sure) u.txr (ix + iw - 3, iy + 14, "Hedron wasn't sure", c.warn);
+                u.tx (ix + 41, iy + 14, Ui::fit (second, (iw - 41 - (ch.sure ? 3 : 114) - 6) / 6), c.dim);
+                const int k = juce::isPositiveAndBelow (i, (int) kinds.size()) ? (int) kinds[(size_t) i] : (int) ch.kind;
+                u.choice (kindId, ix + iw - kw, iy, kw, kindNames, k, [this, i] (int now)
+                {
+                    auto& ks = chosen[{ page, mode }];
+                    if (juce::isPositiveAndBelow (i, (int) ks.size())) ks[(size_t) i] = (ChannelKind) now;
+                }, "What channel " + juce::String (i + 1) + " does in Hedron. Change it if Hedron got it wrong: " + sl::ui::kindDescription ((ChannelKind) k));
+            });
+        }
+
+        // Add the type, Cancel
+        {
+            BtnOpts a; a.icon = "check"; a.act = [this] { addType(); }; a.tip = "Adds the fixture type as you see it here. It's then in the type list, ready to patch";
+            const int aw = Ui::btnW ("Add the type"), cw = Ui::btnW ("Cancel");
+            if (canAdd()) u.btn ("chartadd", x + w - aw, y + h - 18, "Add the type", a);
+            else { u.s.frame (x + w - aw, y + h - 18, aw, 18, c.faint, 1); u.tx (x + w - aw + 27, y + h - 15, "Add the type", c.line); }
+            BtnOpts n; n.act = [this] { front.closeSheet(); }; n.tip = "Adds nothing (Esc)";
+            u.btn ("chartcancel", x + w - aw - 6 - cw, y + h - 18, "Cancel", n);
+        }
+    }
+};
+
+}
+
 void openChart (Frontend& front, Shared& sh)
 {
-    // the old interface's chart reader, over the whole window (the tube under it), as the old Patch tab opens it
     pickFiles (chartChooser, "Pick a photo of the DMX chart", juce::File::getSpecialLocation (juce::File::userPicturesDirectory), sl::chartFileWildcard(),
                juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-               [&front, &sh] (const juce::Array<juce::File>& files)
-    {
-        if (files.isEmpty()) return;
-        juce::Component* host = nullptr;
-        for (int i = 0; i < juce::Desktop::getInstance().getNumComponents() && host == nullptr; ++i)
-            if (auto* win = dynamic_cast<juce::ResizableWindow*> (juce::Desktop::getInstance().getComponent (i)))
-                if (auto* content = win->getContentComponent())
-                    for (auto* child : content->getChildren())
-                        if (dynamic_cast<TubeView*> (child) != nullptr) { host = content; break; }
-        if (host == nullptr) return;
-        front.closeSheet();
-        auto sheet = std::make_unique<sl::ui::ChartReader::Overlay> (files.getFirst());
-        sheet->reader.onAdd = [&front, &sh] (const FixtureType& t)
-        {
-            // as Add does with a type made by hand (the colour wheel's slots read from the chart come along)
-            int index = -1;
-            front.processor.editShow ([&] (Show& s) { s.types.push_back (t); index = (int) s.types.size() - 1; }, true);
-            sh.addType = index; sh.addName.clear();
-            openType (front, sh, index, nullptr, "Added \"" + t.name + "\" from the photo: it's the type to add. Set the light to that mode, Add it, then Test each light.");
-        };
-        sheet->reader.onClose = [&sh]
-        {
-            // later: this runs inside the reader's own button
-            juce::MessageManager::callAsync ([&sh] { sh.chart = nullptr; });
-        };
-        sheet->setBounds (host->getLocalBounds());
-        host->addAndMakeVisible (*sheet);
-        sheet->toFront (false);
-        sheet->reader.grabKeyboardFocus();
-        sh.chart = std::move (sheet);
-    });
+               [&front, &sh] (const juce::Array<juce::File>& files) { if (! files.isEmpty()) openChartFile (front, sh, files.getFirst()); });
+}
+
+void openChartFile (Frontend& front, Shared& sh, const juce::File& file)
+{
+    front.open (std::make_unique<ChartSheet> (front, sh, file));
+}
+
+bool takesChartFile (const juce::File& f)
+{
+    for (const auto& w : juce::StringArray::fromTokens (sl::chartFileWildcard(), ";", ""))
+        if (f.hasFileExtension (w.fromFirstOccurrenceOf ("*.", false, false))) return true;
+    return false;
 }
 
 }

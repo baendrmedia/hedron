@@ -1,5 +1,6 @@
 # A venue's rig (the tube's Lights page, Patch): the band's own gear (a light's Gear line, Our own) goes to every rig
-# and stays the same there; New rig > Our gear starts a rig with only that gear; Sheet saves the patch sheet for the
+# and stays the same there; New rig > Our gear starts a rig with only that gear; Export and New > From file take a rig
+# to another set and back; Sheet saves the patch sheet for the
 # venue's light tech; a light on universe 5 and what the output can reach. Unit tests: RigTests.cpp testOurGear,
 # EngineTests (eight universes, sACN priority).
 demo
@@ -61,6 +62,25 @@ expect filetext $TMP/Our rig patch sheet.html contains <td>Par 1</td>
 expect filetext $TMP/Our rig patch sheet.html contains <td>Head L</td>
 expect filetext $TMP/Our rig patch sheet.html contains ours
 tube key "escape"
+
+# the rig as a file of its own, and back in as a new rig (New > From file): its lights, the place plays with it
+files $TMP/Our rig.hedronrig
+tube click "rigexport"
+expect tube sheet = Rig exported
+expect filetext $TMP/Our rig.hedronrig contains hedronrig
+expect filetext $TMP/Our rig.hedronrig contains Head L
+tube key "escape"
+files $TMP/Our rig.hedronrig
+tube click "rignew"
+expect tube sheet = A new rig
+tube click "rigfile"
+expect tube sheet = none
+expect rigs = Our rig, Festival, Our rig 2
+expect rig = Our rig 2
+expect light "Head L" address = 21
+tube click "rigpick"
+tube click "menu:Our rig"
+expect rig = Our rig
 
 # eight universes to pick from (what each output reaches: the unit tests)
 tube click "light1"

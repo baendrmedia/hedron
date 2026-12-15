@@ -67,10 +67,15 @@ void LiveDrums::setBuiltIn (int drum, int sound) { change (drum, "Drum sound", [
 void LiveDrums::useFileAgain (int drum) { change (drum, "Drum sound", [] (DrumTrigger& d) { d.usePlugin = false; }); }
 void LiveDrums::usePluginFor (int drum) { change (drum, "Drum sound", [] (DrumTrigger& d) { d.usePlugin = true; }); }
 
-void LiveDrums::setFile (int drum, const juce::File& f)
+void LiveDrums::setFile (int drum, const juce::File& file)
 {
-    const auto path = storedPath (session.set(), f);
-    change (drum, "Drum sound", [&path] (DrumTrigger& d) { d.file = path; d.usePlugin = false; });
+    // (into the set's Media folder first)
+    session.copyIntoSet ({ file }, [this, drum] (const juce::Array<juce::File>& placed)
+    {
+        if (placed.isEmpty()) return;
+        const auto path = storedPath (session.set(), placed[0]);
+        change (drum, "Drum sound", [&path] (DrumTrigger& d) { d.file = path; d.usePlugin = false; });
+    });
 }
 
 bool LiveDrums::playedByPlugin (int drum) const { const auto* d = get (drum); return d != nullptr && d->usePlugin && hasPlugin(); }

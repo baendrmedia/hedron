@@ -48,11 +48,9 @@ tube click "light0"
 expect light "Par 1" xy = 0.14 0.14
 tube drag "light0" by 20,0
 expect light "Par 1" xy = 0.14 0.14
-tube off
-key "F4"
-click "Layout"
-click "Edit layout (drag fixtures)"
-tube on
+tube tab Lights
+tube click "lightsec1"
+tube click "lookmove"
 tube tab Show
 tube drag "light0" by 20,0
 expect light "Par 1" place != 0.14 0.14

@@ -175,6 +175,23 @@ expect pad 5 key = 5
 expect tube text "smp4" contains long
 tube click "undo"
 expect pad 5 file =
+# the pads fold away (remembered) and come back
+tube click "padsfold"
+expect tube has "smp0" = no
+tube click "padsfold"
+expect tube has "smp0" = yes
+
+# the File menu: another set's songs, a song file, the light show alone, the lights before the first song
+tube click "file"
+expect tube has "menu:Songs from another set..." = yes
+expect tube has "menu:Import a song file..." = yes
+expect tube has "menu:Export the light show..." = yes
+expect tube has "menu:Import a light show..." = yes
+tube click "menu:Before the first song: dark"
+expect dark before the first song = yes
+tube click "file"
+tube click "menu:Before the first song: warm front light"
+expect dark before the first song = no
 
 # the metronome: on / off, its volume, the rest in its sheet
 expect metronome on = yes

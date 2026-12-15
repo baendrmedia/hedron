@@ -65,7 +65,8 @@ Screen::Cmd* Screen::rec (Cmd::Type type, int x, int y, int w, int h, Px c)
 {
     // (nothing of it in the clip: nothing to paint)
     if (cx1 <= cx0 || cy1 <= cy0) return nullptr;
-    if (type != Cmd::Line && (x >= cx1 || y >= cy1 || x + w <= cx0 || y + h <= cy0)) return nullptr;
+    const int k = type == Cmd::Disc || type == Cmd::Ring ? 16 : 1;   // (their place in sixteenths of a pixel)
+    if (type != Cmd::Line && (x >= cx1 * k || y >= cy1 * k || x + w <= cx0 * k || y + h <= cy0 * k)) return nullptr;
     cmds.emplace_back();
     auto& m = cmds.back();
     m.type = type; m.x = x; m.y = y; m.w = w; m.h = h; m.c = c;
@@ -207,22 +208,68 @@ void Screen::wave (int x, int y, int w, int half, Px c, Px quiet, const std::fun
 
 void Screen::image (int x, int y, int w, int h, const std::shared_ptr<const juce::Image>& img)
 {
-    if (img == nullptr || w <= 0 || h <= 0) return;
+    if (img == nullptr || ! img->isValid() || w <= 0 || h <= 0) return;
     if (plainLook()) { if (auto* m = rec (Cmd::Picture, x, y, w, h, 0xffffffff)) m->image = img; return; }
     const juce::Image::BitmapData data (*img, juce::Image::BitmapData::readOnly);
-    for (int r = juce::jmax (y, cy0); r < juce::jmin (y + h, cy1); ++r)
-        for (int q = juce::jmax (x, cx0); q < juce::jmin (x + w, cx1); ++q)
+    const int r0 = juce::jmax (y, cy0), r1 = juce::jmin (y + h, cy1), q0 = juce::jmax (x, cx0), q1 = juce::jmin (x + w, cx1);
+    if (data.width == w && data.height == h && img->getFormat() == juce::Image::ARGB && data.pixelStride == 4)
+    {
+        // a pixel a tube pixel (the stage view's picture): row by row, as it is (premultiplied: dark where it's clear)
+        for (int r = r0; r < r1; ++r)
+        {
+            const auto* src = reinterpret_cast<const Px*> (data.getLinePointer (r - y)) + (q0 - x);
+            auto* dst = buf.data() + (size_t) (r * W + q0);
+            for (int q = q0; q < q1; ++q, ++src, ++dst) if ((*src >> 24) > 24) *dst = *src | 0xff000000u;
+        }
+        return;
+    }
+    for (int r = r0; r < r1; ++r)
+        for (int q = q0; q < q1; ++q)
         {
             const auto c = data.getPixelColour (juce::jlimit (0, data.width - 1, (q - x) * data.width / w), juce::jlimit (0, data.height - 1, (r - y) * data.height / h));
             if (c.getAlpha() > 24) buf[(size_t) (r * W + q)] = rgb (c.withMultipliedBrightness (c.getFloatAlpha()).withAlpha (1.0f));
         }
 }
 
-void Screen::hole (int x, int y, int w, int h)
+void Screen::disc (float cx, float cy, float r, Px c)
 {
-    if (w <= 0 || h <= 0) return;
-    if (plainLook()) { rec (Cmd::Hole, x, y, w, h, 0); return; }
-    fill (x, y, w, h, 0);   // (no alpha: TubeView's shader puts the stage there)
+    if (r <= 0.0f) return;
+    if (plainLook())
+    {
+        auto f = [] (float v) { return juce::roundToInt (v * 16.0f); };
+        rec (Cmd::Disc, f (cx - r), f (cy - r), f (2.0f * r), f (2.0f * r), c);
+        return;
+    }
+    // the pixels whose middles are inside (one at the least)
+    const int y0 = (int) std::floor (cy - r), y1 = (int) std::ceil (cy + r);
+    bool any = false;
+    for (int yy = y0; yy <= y1; ++yy)
+    {
+        const float dy = (float) yy + 0.5f - cy;
+        if (std::abs (dy) > r) continue;
+        const float half = std::sqrt (r * r - dy * dy);
+        const int xa = (int) std::ceil (cx - half - 0.5f), xb = (int) std::floor (cx + half - 0.5f);
+        if (xb >= xa) { fill (xa, yy, xb - xa + 1, 1, c); any = true; }
+    }
+    if (! any) px ((int) std::floor (cx), (int) std::floor (cy), c);
+}
+
+void Screen::ring (float cx, float cy, float r, Px c)
+{
+    if (r <= 0.0f) return;
+    if (plainLook())
+    {
+        auto f = [] (float v) { return juce::roundToInt (v * 16.0f); };
+        rec (Cmd::Ring, f (cx - r), f (cy - r), f (2.0f * r), f (2.0f * r), c);
+        return;
+    }
+    // round the circle in short steps, a pixel at each (no gaps: steps under a pixel)
+    const int n = juce::jlimit (8, 2000, (int) std::ceil (r * 7.0f));
+    for (int i = 0; i < n; ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * (float) i / (float) n;
+        px ((int) std::floor (cx + r * std::cos (a)), (int) std::floor (cy + r * std::sin (a)), c);
+    }
 }
 
 void Screen::lineFine (float x0, float y0, float x1, float y1, Px c)
@@ -324,6 +371,8 @@ void Look::load()
     plain = sl::ui::savedTheme() == sl::ui::Theme::Plain;
     phosphor = f.getValue ("tube.phosphor", d.phosphor);
     crt = f.getBoolValue ("tube.simulation", d.crt);
+    pixels = juce::jlimit (0, 6, f.getIntValue ("tube.pixels", 0));
+    if (pixels == 1) pixels = 0;
     auto num = [&] (const char* key, float def) { return juce::jlimit (0.0f, 1.0f, (float) f.getDoubleValue (key, def)); };
     contrast = num ("tube.contrast", d.contrast); bright = num ("tube.brightness", d.bright);
     scan = num ("tube.scanlines", d.scan); soft = num ("tube.softness", d.soft); grille = num ("tube.grille", d.grille);
@@ -337,6 +386,7 @@ void Look::save() const
     f.setValue ("tube.type", colour ? "color" : "mono");
     f.setValue ("tube.phosphor", phosphor);
     f.setValue ("tube.simulation", crt);
+    f.setValue ("tube.pixels", pixels);
     f.setValue ("tube.contrast", contrast); f.setValue ("tube.brightness", bright);
     f.setValue ("tube.scanlines", scan); f.setValue ("tube.softness", soft); f.setValue ("tube.grille", grille);
     f.setValue ("tube.glow", glow); f.setValue ("tube.glowSize", glowSize); f.setValue ("tube.flicker", flicker);
@@ -417,6 +467,8 @@ static const std::map<std::string, std::vector<const char*>>& icons()
         { "plus", { "", "....#", "....#", "....#", ".#######", "....#", "....#", "....#" } },
         { "minus", { "", "", "", "", ".#######" } },
         { "pencil", { "......##", ".....#..#", "....#..#", "...#..#", "..#..#", ".#..#", ".###", ".##" } },
+        { "fullout", { "###...###", "#.......#", "#.......#", "", "", "", "#.......#", "#.......#", "###...###" } },
+        { "fullin", { "..#...#..", "..#...#..", "###...###", "", "", "", "###...###", "..#...#..", "..#...#.." } },
         { "screen", { "#########", "#.......#", "#.......#", "#.......#", "#.......#", "#########", "....#", "..#####" } },
         { "blackout", { "#########", "##.....##", "#.#...#.#", "#..#.#..#", "#...#...#", "#..#.#..#", "#.#...#.#", "##.....##", "#########" } },
         { "check", { "", "", "........#", ".......#", "#.....#", ".#...#", "..#.#", "...#" } },
@@ -444,6 +496,7 @@ static const std::map<std::string, std::vector<const char*>>& icons()
         { "paste", { "..#####", "##.###.##", "#.......#", "#.#####.#", "#.......#", "#.#####.#", "#.......#", "#.......#", "#########" } },
         { "copy", { "######", "#....#", "#..######", "#..#.#..#", "#..#.#..#", "####.#..#", "...#....#", "...#....#", "...######" } },
         { "open", { "", ".###", "#...####", "#.......#", "#..######", "#.#......#", "##......#", "########" } },
+        { "window", { "", "#########", "#########", "#.......#", "#.......#", "#.......#", "#.......#", "#########" } },
         { "help", { "..#####", ".#.....#", ".......#", "......#", "....##", "....#", "", "....#", "....#" } },
         { "bulb", { "..#####", ".#.....#", ".#.....#", ".#.....#", "..#...#", "...#.#", "...###", "...###", "....#" } },
         { "clock", { "..#####", ".#..#..#", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#", "..#####" } },
@@ -471,7 +524,7 @@ std::vector<juce::String> signNames()
 //==============================================================================
 // the pointer and the regions
 
-void Ui::begin() { regs.clear(); modalFrom = 0; fieldSeen = false; }
+void Ui::begin() { regs.clear(); modalFrom = 0; fieldSeen = false; tipCut.clear(); }
 
 Region& Ui::region (const std::string& id, int x, int y, int w, int h)
 {
@@ -483,9 +536,17 @@ Region& Ui::region (const std::string& id, int x, int y, int w, int h)
 
 const Region* Ui::pick (bool needWheel, bool needDbl) const
 {
+    // (a region only the scripts reach: when one aims at it)
+    if (! scriptAim.empty())
+        for (size_t i = regs.size(); i-- > modalFrom;)
+        {
+            const auto& r = regs[i];
+            if (r.scriptOnly && r.id == scriptAim && mouse.x >= r.x && mouse.x < r.x + r.w && mouse.y >= r.y && mouse.y < r.y + r.h && (! needWheel || r.wheel) && (! needDbl || r.dbl)) return &r;
+        }
     for (size_t i = regs.size(); i-- > modalFrom;)
     {
         const auto& r = regs[i];
+        if (r.scriptOnly) continue;
         if (mouse.x >= r.x && mouse.x < r.x + r.w && mouse.y >= r.y && mouse.y < r.y + r.h && (! needWheel || r.wheel) && (! needDbl || r.dbl)) return &r;
     }
     return nullptr;
@@ -603,6 +664,29 @@ void Ui::pointer()
     for (int j = 0; j < 15; ++j)
         for (int i = 0; arrow[j][i] != 0; ++i)
             if (arrow[j][i] != ' ') s.fill (mouse.x + i, mouse.y + j, 1, 1, arrow[j][i] == '#' ? c.black : c.white);
+}
+
+void Ui::tipBox()
+{
+    boxShown = false;
+    // the tip the bottom line cut, of what the pointer rests on now (not while a button is held: a drag shows its value)
+    const bool want = tipCut.isNotEmpty() && tipCut == tip && mouse.on && ! activeOn && ! still;
+    if (! want) { boxTip.clear(); return; }
+    if (boxTip != tipCut) { boxTip = tipCut; boxSince = now; }
+    if (now - boxSince < 0.45) return;
+    // as wide as it needs, up to 60 letters; below the pointer and to its right, else where there is room
+    const int most = juce::jmin (60 * 6, s.W - 18);
+    if (most < 60) return;
+    const int textW = juce::jmin (most, textWidth (boxTip));
+    const int h = wrap (0, 0, textW, boxTip, c.ink, false) + 6, w = textW + 12;
+    int x = mouse.x + 12, y = mouse.y + 18;
+    if (x + w > s.W - 3) x = juce::jmax (3, s.W - 3 - w);
+    if (y + h > s.H - 3) y = mouse.y - 6 - h;
+    if (y < 3) y = juce::jmax (3, juce::jmin (s.H - 3 - h, mouse.y + 18));
+    s.block (x, y, w, h, c.well, 1);
+    s.frame (x, y, w, h, c.dim, 1);
+    wrap (x + 6, y + 3, textW, boxTip, c.ink);
+    boxShown = true;
 }
 
 //==============================================================================

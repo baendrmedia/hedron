@@ -24,6 +24,8 @@ void openPlace (Frontend&);
 void openReport (Frontend&);
 /** A text to read (and copy). */
 void openText (Frontend&, const juce::String& title, const juce::String& text);
+/** About Hedron: the build, the licence, the ASIO notices with Steinberg's logo (TubeHelp.cpp). */
+void openAbout (Frontend&);
 /** The foot switch: its input, and per command a Learn ("press the pedal"). */
 void openFootSwitch (Frontend&);
 
@@ -97,7 +99,7 @@ namespace setup
         project (Setup's step 3, the report's sheet). */
     struct Report
     {
-        explicit Report (Frontend& f) : front (f), session (f.session) {}
+        explicit Report (Frontend& f) : front (f), session ((*f.app)) {}
         Frontend& front;
         sl::app::AppSession& session;
         void draw (Ui&, int x, int y, int w, int h);

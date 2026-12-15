@@ -1,4 +1,5 @@
 #include "Visualizer.h"
+#include "VisualizerPen.h"
 #include <map>
 #include "HostText.h"
 #include "LookPreview.h"
@@ -12,63 +13,25 @@ Visualizer::Visualizer (HedronProcessor& p, UiState& s) : processor (p), state (
     setOpaque (true);
     setWantsKeyboardFocus (true);
     setMouseClickGrabsKeyboardFocus (false);   // (only while lights are being moved: then its keys are Blender's)
-    markTrueColour (*this);   // the light colours as they are: no scanlines or tint from the CRT overlay
     setTitle ("Lights on stage");
-
-    static const char* const names[] = { "Audience", "Drummer", "Side", "Top", "Fly" };
-    static const char* const tips[] = { "The stage as the audience sees it.", "Out over the band, from behind the drummer.", "From the side.", "From above: easiest for moving lights.",
-                                        "The camera goes slowly round the stage by itself, until you turn it or pick a view." };
-    for (int i = 0; i < 5; ++i)
-    {
-        auto& b = viewButtons[(size_t) i];
-        b.setButtonText (names[i]);
-        b.setTooltip (tips[i]);
-        b.onClick = [this, i] { if (i == 4) setFlying (! flying); else showView ((stage3d::View) i); };
-        addChildComponent (b);
-    }
-    flatButton.setTooltip ("The stage view flat, from the front.");
-    deepButton.setTooltip ("The stage view in 3D: drag to look around, scroll to come closer.");
-    for (auto* b : { &flatButton, &deepButton })
-    {
-        b->onClick = [this, b]
-        {
-            threeD() = b == &deepButton;
-            failed3D = false;
-            uiSettings().setValue ("stage3D", threeD());
-            updateButtons();
-            repaint();
-        };
-        addChildComponent (*b);
-    }
-    moveButton.setTooltip ("Move and point the lights, as in Blender: G moves, R turns, T points at the mouse. The same switch as Edit layout on "
-                           "the Lights tab.");
-    moveButton.onClick = [this]
-    {
-        processor.editShow ([on = ! editing()] (Show& s) { s.visual.editLayout = on; });
-        updateButtons();
-        repaint();
-        if (editing()) grabKeyboardFocus();
-    };
-    {
-        static const char* const words[] = { "Move", "Rotate", "Point" };
-        static const char* const about[] = { "Drag the lights, or an arrow for one direction. Key: G (then X, Y or Z).",
-                                             "Drag a ring to turn the beam, or the yellow dot to swing it. Key: R (then X, Y or Z; twice to swing).",
-                                             "Press where the light should go: the singer, the drums, the floor, the wall. Key: T." };
-        for (int i = 0; i < 3; ++i)
-        {
-            auto& b = toolButtons[(size_t) i];
-            b.setButtonText (words[i]);
-            b.setTooltip (about[i]);
-            b.onClick = [this, i] { useTool ((Tool) i); };
-            addChildComponent (b);
-        }
-        mirrorButton.setTooltip ("The light on the other side of the stage (the same kind, in the same place) does the same, mirrored.");
-        mirrorButton.setClickingTogglesState (true);
-        mirrorButton.onClick = [this] { grabKeyboardFocus(); repaint(); };
-        addChildComponent (mirrorButton);
-    }
-    addChildComponent (moveButton);
     updateButtons();
+}
+
+void Visualizer::pick2D3D (bool deep)
+{
+    threeD() = deep;
+    failed3D = false;
+    uiSettings().setValue ("stage3D", threeD());
+    updateButtons();
+    repaint();
+}
+
+void Visualizer::toggleMove()
+{
+    processor.editShow ([on = ! editing()] (Show& s) { s.visual.editLayout = on; });
+    updateButtons();
+    repaint();
+    if (editing()) grabKeyboardFocus();
 }
 
 bool& Visualizer::threeD() { static bool on = uiSettings().getBoolValue ("stage3D", false); return on; }
@@ -289,13 +252,6 @@ void Visualizer::paint (juce::Graphics& g)
 {
     if (wants3D() && paint3D (g)) return;
     paintFront (g);
-    if (failed3D && threeD())
-    {
-        g.setColour (colours::text);
-        g.setFont (fonts::mono (12.0f));
-        g.drawFittedText ("The 3D view doesn't work here" + (whyNo3D.isNotEmpty() ? ": " + whyNo3D : juce::String()) + ". Press 3D to try again.",
-                          getLocalBounds().reduced (8).removeFromBottom (32), juce::Justification::bottomLeft, 2);
-    }
 }
 
 void Visualizer::refreshLogo (const VisualSettings& vs)
@@ -598,42 +554,7 @@ void Visualizer::paintFront (juce::Graphics& g)
                     }
                 }
 
-                if (state.isSelected ((int) i))
-                {
-                    g.setColour (colours::accent);
-                    if (t->shape == FixtureShape::Bar)
-                    {
-                        const auto e = barHalfExtent (r);
-                        g.drawRoundedRectangle (juce::Rectangle<float> (e.x * 2.0f + r, e.y * 2.0f + r).withCentre (c), 4.0f, 2.0f);
-                    }
-                    else
-                        g.drawEllipse (juce::Rectangle<float> (r * 3.2f, r * 3.2f).withCentre (c), 2.0f);
-                }
-
                 g.restoreState();
-
-                // lights tucked behind the kit only get a label while selected, to keep it readable
-                if ((vs.showLabels || vs.showAddress) && (! f.behindDrums || state.isSelected ((int) i)))
-                {
-                    juce::String label;
-                    if (vs.showLabels)  label << f.name;
-                    if (vs.showAddress) label << (label.isEmpty() ? "" : "  ") << "@" << f.addressText();
-                    g.setColour (colours::dim);
-                    g.setFont (fonts::mono (11.0f));
-                    const bool upright = t->shape == FixtureShape::Bar && std::abs (std::sin (juce::degreesToRadians (f.rotation))) > 0.7f;
-                    if (upright)
-                    {
-                        // standing bars: label beside them, so it doesn't collide with whatever sits on top
-                        g.drawFittedText (label, juce::Rectangle<int> ((int) (c.x + r * 1.4f), (int) (c.y - 7.0f), 110, 14),
-                                          juce::Justification::centredLeft, 1);
-                    }
-                    else
-                    {
-                        const float above = juce::jmax (r * 1.6f, bodyHalfHeight (*t, f, r) + r * 0.6f);
-                        g.drawFittedText (label, juce::Rectangle<int> ((int) (c.x - 60), (int) (c.y - above - 16.0f), 120, 14),
-                                          juce::Justification::centred, 1);
-                    }
-                }
             }
         };
 
@@ -709,29 +630,60 @@ void Visualizer::paintFront (juce::Graphics& g)
         }
 
         drawFixtures (false);
-
-        if (show.fixtures.empty())
-        {
-            g.setColour (colours::dim);
-            g.setFont (fonts::mono (15.0f));
-            g.drawFittedText (runningAsApp() ? "No fixtures yet. Add your lights on the Lights tab, Patch." : "No fixtures yet. Add your lights on the Patch tab.",
-                              getLocalBounds(), juce::Justification::centred, 2);
-        }
-
-        if (vs.editLayout)
-        {
-            g.setColour (colours::accent);
-            g.setFont (fonts::mono (11.0f));
-            g.drawText ("EDIT LAYOUT: drag fixtures to move them", getLocalBounds().reduced (8).removeFromTop (16), juce::Justification::topLeft);
-        }
     }) (paintCopy());
+}
 
-    if (rubberBanding)
+void Visualizer::drawNames2D (Pen& pen)
+{
+    auto& u = pen.u;
+    const auto& show = paintShow;   // (as the last picture had it)
+    const auto& vs = show.visual;
+    if (show.fixtures.empty())
     {
-        g.setColour (colours::accent.withAlpha (0.15f));
-        g.fillRect (rubberBand);
-        g.setColour (colours::accent);
-        g.drawRect (rubberBand, 1.0f);
+        const auto t = runningAsApp() ? "No fixtures yet. Add your lights on the Lights tab, Patch." : "No fixtures yet. Add your lights on the Patch tab.";
+        const int hh = pen.words (0, 0, pen.w - 24, t, u.c.dim, false);
+        pen.words (pen.x + 12, pen.y + (pen.h - hh) / 2, pen.w - 24, t, u.c.dim);
+        return;
+    }
+    // the picked lights' names first (always shown), then the others where they don't lie over one
+    for (const bool first : { true, false })
+    for (size_t i = 0; i < show.fixtures.size(); ++i)
+    {
+        const auto& f = show.fixtures[i];
+        const auto* t = show.typeOf (f);
+        if (t == nullptr) continue;
+        const bool picked = state.isSelected ((int) i);
+        if (picked != first) continue;
+        const auto c = fixturePos (f);
+        const float r = fixtureRadius (f, vs);
+        if (picked)
+        {
+            if (t->shape == FixtureShape::Bar)
+            {
+                // round the bar, turned as it is
+                const auto e = barHalfExtent (r) + juce::Point<float> (r * 0.5f, r * 0.5f);
+                const float a = juce::degreesToRadians (f.rotation);
+                const juce::Point<float> along (std::cos (a), std::sin (a)), across (-std::sin (a), std::cos (a));
+                const juce::Point<float> corners[] = { c - along * e.x - across * e.y, c + along * e.x - across * e.y, c + along * e.x + across * e.y, c - along * e.x + across * e.y };
+                for (int q = 0; q < 4; ++q) pen.line (corners[q], corners[(q + 1) % 4], u.c.acc, true);
+            }
+            else pen.ring (c, r * 1.6f, u.c.acc);
+        }
+        // lights tucked behind the kit only get a label while picked, to keep it readable
+        if (! (vs.showLabels || vs.showAddress) || (f.behindDrums && ! picked)) continue;
+        juce::String label;
+        if (vs.showLabels) label << f.name;
+        if (vs.showAddress) label << (label.isEmpty() ? "" : "  ") << "@" << f.addressText();
+        const auto at = pen.at (c);
+        const bool upright = t->shape == FixtureShape::Bar && std::abs (std::sin (juce::degreesToRadians (f.rotation))) > 0.7f;
+        if (upright)
+            // standing bars: the label beside them, so it doesn't collide with whatever sits on top
+            u.tx (juce::roundToInt (at.x + r * 1.4f / pen.k), juce::roundToInt (at.y) - 6, sl::tube::Ui::fit (label, 18), picked ? u.c.hi : u.c.dim);
+        else
+        {
+            const float above = juce::jmax (r * 1.6f, bodyHalfHeight (*t, f, r) + r * 0.6f) / pen.k;
+            pen.textAt (at.x, at.y - above - 13.0f, label, picked ? u.c.hi : u.c.dim, 22, picked);
+        }
     }
 }
 

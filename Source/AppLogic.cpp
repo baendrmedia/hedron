@@ -2566,6 +2566,57 @@ std::vector<ClipKey> songClips (const ShowSet& set, int song)
     return out;
 }
 
+OffSpeed offSpeed (const ShowSet& set, int song)
+{
+    OffSpeed o;
+    o.song = song;
+    for (const auto& k : songClips (set, song))
+    {
+        const auto* c = findClip (set, k);
+        if (c == nullptr || c->muted) continue;
+        const double off = std::abs (c->rate - 1.0);
+        if (off < 1.0e-7 || off >= 0.01) continue;   // (100 %, or meant: a sound played faster on purpose)
+        o.clips.push_back (k);
+        if (o.clips.size() == 1) o.slowest = o.fastest = c->rate;
+        o.slowest = std::min (o.slowest, c->rate);
+        o.fastest = std::max (o.fastest, c->rate);
+        o.drift = std::max (o.drift, c->length * off);   // (a second of the file takes 1 / rate on the timeline)
+    }
+    return o;
+}
+
+std::vector<OffSpeed> offSpeedSongs (const ShowSet& set)
+{
+    std::vector<OffSpeed> out;
+    const int n = (int) songsOf (set).size();
+    for (int i = 0; i < n; ++i)
+        if (auto o = offSpeed (set, i); o.drift >= 0.02) out.push_back (std::move (o));
+    return out;
+}
+
+juce::String offSpeedText (const OffSpeed& o)
+{
+    auto pct = [] (double r)
+    {
+        const auto two = juce::String (r * 100.0, 2);
+        return two == "100.00" ? juce::String (r * 100.0, 3) : two;   // (99.999: not quite)
+    };
+    return pct (o.slowest) == pct (o.fastest) ? pct (o.slowest) + " %" : pct (o.slowest) + " to " + pct (o.fastest) + " %";
+}
+
+int normalSpeed (ShowSet& set, const std::vector<ClipKey>& which)
+{
+    int n = 0;
+    for (const auto& k : which)
+        if (auto* c = findClip (set, k); c != nullptr && c->rate > 0.0 && c->rate != 1.0)
+        {
+            c->length *= c->rate;   // the same stretch of the file, at its own speed
+            c->rate = 1.0;
+            ++n;
+        }
+    return n;
+}
+
 int songOfClips (const ShowSet& set, const std::vector<ClipKey>& which)
 {
     const auto songs = songsOf (set);
@@ -2850,6 +2901,15 @@ std::vector<GigItem> gigCheck (const ShowSet& set, const OutputLayout& layout, c
     }
     else if (! songs.empty())
         out.push_back ({ L::Ok, "All audio files are there.", {} });
+    for (const auto& o : offSpeedSongs (set))
+    {
+        if (! juce::isPositiveAndBelow (o.song, (int) songs.size()) || notTonight (set, songs[(size_t) o.song])) continue;
+        const bool slower = o.slowest < 1.0;
+        out.push_back ({ L::Advice, "\"" + songs[(size_t) o.song].name + "\": its audio plays a hair " + (slower ? "slower" : "faster") + " than recorded ("
+                                        + offSpeedText (o) + "), so it drifts from the click: " + juce::String (o.drift, 2) + " s by its end.",
+                         "Usually by accident in REAPER (items that follow the beats get a new speed when a tempo marker changes). Recorded to this tempo? "
+                         "Right-click its audio on the Timeline (Show) and pick Normal speed." });
+    }
     if (in.loading)
         out.push_back ({ L::Advice, "Still loading the songs...",
                          "You can play already. Song jumps are instant once this line is gone." });
@@ -3031,6 +3091,14 @@ std::vector<GigItem> gigCheck (const ShowSet& set, const OutputLayout& layout, c
                          "Pick the rig for this place on the Lights tab (Patch)." });
     else if (in.rigs > 1)
         out.push_back ({ L::Ok, "Light rig: \"" + in.rigName + "\".", {} });
+    if (in.lightsMode != 0 && ! in.headsNotSetUp.isEmpty())
+    {
+        const int n = in.headsNotSetUp.size();
+        out.push_back ({ L::Advice, (n == 1 ? "The moving head " + in.headsNotSetUp[0] + " isn't set up"
+                                            : "The moving heads " + in.headsNotSetUp.joinIntoString (", ") + " aren't set up") + " yet: "
+                                    + (n == 1 ? "it" : "they") + " may point somewhere else than the visualizer shows.",
+                         "Lights > Calibrate > Heads: Set up, about two minutes a head, with the lights on." });
+    }
     if (! in.looksForOtherRigs.isEmpty())
     {
         const int n = in.looksForOtherRigs.size(), dark = in.looksDarkHere.size();

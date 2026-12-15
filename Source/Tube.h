@@ -100,8 +100,11 @@ public:
     void wave (int x, int y, int w, int half, Px c, Px quiet, const std::function<float (float a, float b)>& level);
     /** A picture stretched over this box. (CRT: its pixels as they fall; Plain: smooth.) */
     void image (int x, int y, int w, int h, const std::shared_ptr<const juce::Image>&);
-    /** A hole the stage view shows through (TubeView): what is drawn after it lies over it. */
-    void hole (int x, int y, int w, int h);
+    /** A filled round, centred at (cx, cy), r tube pixels across from the middle (CRT: the pixels whose middles are
+        inside; Plain: smooth). */
+    void disc (float cx, float cy, float r, Px c);
+    /** Its outline, a line thick. */
+    void ring (float cx, float cy, float r, Px c);
 
     /** The same type k times as large, every pixel of a glyph a k x k block (Stage mode, read from a distance).
         Returns the width used. */
@@ -112,8 +115,9 @@ public:
     /** What Plain is asked to paint, in order. */
     struct Cmd
     {
-        enum Type : juce::uint8 { Fill, Dots, Pat, Block, Frame, Line, Text, Icon, Tri, Wave, Picture, Hole } type = Fill;
+        enum Type : juce::uint8 { Fill, Dots, Pat, Block, Frame, Line, Text, Icon, Tri, Wave, Picture, Disc, Ring } type = Fill;
         juce::uint8 a = 0;        // Block, Frame: the corner; Frame: + 128 dashed, + 64 thick; Pat: the level; Icon: how many times; Tri: which way; Line: 1 in sixteenths; Text: 1 bold
+                                  // (Disc, Ring: x, y the middle and w the radius, in sixteenths)
         Px c = 0, c2 = 0;
         int x = 0, y = 0, w = 0, h = 0;                 // Line: w, h are the other end
         juce::Rectangle<int> clip;
@@ -145,6 +149,7 @@ struct Look
     juce::String phosphor { "amber" };  // the phosphor of the monochrome monitor, the theme of the color one
     bool plain = false;                 // the Plain look (kept as the app's theme, so the plugin and the app agree)
     bool crt = true;                    // the tube simulation
+    int pixels = 0;                     // the screen's pixels across a tube pixel (2 to 6); 0: Auto (2, or 3 on a Retina screen)
     float contrast = 1.0f, bright = 1.0f;
     float scan = 0.5f, soft = 0.5f, grille = 0.5f, glow = 0.5f, glowSize = 0.5f, flicker = 0.5f;
     float hue = 0.08f, sat = 0.8f;      // the color of "custom"
@@ -189,6 +194,8 @@ struct Region
     bool on = false;                 // a button that is lit (for the scripts)
     float value = -1.0f;             // a slider's or fader's value, 0..1 (for the scripts)
     bool anyButton = false;          // the middle and right buttons press it too (down, drag, up: the mods say which button)
+    bool scriptOnly = false;         // only the scripts reach it (a page's way to a light under the stage view, which has
+                                     // the real mouse): the pointer goes through it, a script aiming at it gets it
 };
 
 struct BtnOpts
@@ -253,12 +260,20 @@ public:
     Palette c;
     Pointer mouse;
     juce::String tip;           // of the control under the pointer
+    /** The line that shows `tip` (the bottom line) sets this when it had to cut it: the pointer resting on the
+        control then shows the whole of it in a box beside the pointer (tipBox). */
+    juce::String tipCut;
     double now = 0.0;           // seconds
     bool still = false;         // no animation (pictures)
+    std::string scriptAim;      // the region a script aims at (TubeView::aim): it is reached even when scriptOnly
 
     void begin();               // before a frame's drawing
     void end();                 // after it: what the pointer is over
     void pointer();             // draws the pointer
+    /** After end(): the whole tip in a box by the pointer, when the bottom line cut it and the pointer has rested on
+        the control a moment. */
+    void tipBox();
+    bool tipBoxShown() const { return boxShown; }
 
     // input (TubeView)
     void pressed (const juce::ModifierKeys&);
@@ -275,6 +290,8 @@ public:
     const Region* regionAt (const juce::String& id) const;   // the scripts and the tests
     const Region* under() const { return pick(); }           // what the pointer would act on
     const std::vector<Region>& regions() const { return regs; }
+    /** The region made last (to give it more: a right-click, say). */
+    Region* lastRegion() { return regs.empty() ? nullptr : &regs.back(); }
 
     Region& region (const std::string& id, int x, int y, int w, int h);
     bool hot (const std::string& id) const;
@@ -328,6 +345,9 @@ public:
 private:
     std::vector<Region> regs;
     std::string hoverId, activeId;
+    juce::String boxTip;              // the cut tip the pointer rests on, since boxSince
+    double boxSince = 0.0;
+    bool boxShown = false;
     bool activeOn = false;
     float activeV0 = 0.0f;
     int activeX0 = 0, activeY0 = 0;

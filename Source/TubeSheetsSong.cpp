@@ -147,7 +147,7 @@ namespace
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
-        SamplePadSheet (Frontend& f, int p) : front (f), session (f.session), pad (p)
+        SamplePadSheet (Frontend& f, int p) : front (f), session ((*f.app)), pad (p)
         {
             title = "Sample pad " + juce::String (p + 1);
             width = 504; height = 12 + 3 + 24 + 6 + 6 * 21 + 12 + 6 + 18 + 6;
@@ -178,15 +178,21 @@ namespace
                 if (was.expired()) return;
                 const auto f = picked.getFirst();
                 if (! f.existsAsFile()) return;
-                // (a new pad gets the key with its number, if no pad has it: the pad then shows how to fire it)
-                const int numberKey = '1' + pad;
-                bool taken = pad > 8;
-                for (const auto& other : session.set().samplePads) taken = taken || other.key == numberKey;
-                change ("Pad sound", [&] (SamplePad& p)
+                // (into the set's Media folder first)
+                session.copyIntoSet ({ f }, [this, was] (const juce::Array<juce::File>& placed)
                 {
-                    if (p.file.isEmpty() && p.key == 0 && p.midiNote < 0 && ! taken) p.key = numberKey;
-                    p.file = storedPath (session.set(), f);
-                    if (p.name.isEmpty()) p.name = f.getFileNameWithoutExtension();
+                    if (was.expired() || placed.isEmpty()) return;
+                    const auto f = placed[0];
+                    // (a new pad gets the key with its number, if no pad has it: the pad then shows how to fire it)
+                    const int numberKey = '1' + pad;
+                    bool taken = pad > 8;
+                    for (const auto& other : session.set().samplePads) taken = taken || other.key == numberKey;
+                    change ("Pad sound", [&] (SamplePad& p)
+                    {
+                        if (p.file.isEmpty() && p.key == 0 && p.midiNote < 0 && ! taken) p.key = numberKey;
+                        p.file = storedPath (session.set(), f);
+                        if (p.name.isEmpty()) p.name = f.getFileNameWithoutExtension();
+                    });
                 });
             });
         }
@@ -372,7 +378,7 @@ namespace
         bool modelSeen = false;
         juce::String bar { "1" }, beat { "1" }, number { "0" }, value { "0" }, status;
 
-        MidiChangesSheet (Frontend& f, int t, int s) : front (f), session (f.session), track (t), song (s)
+        MidiChangesSheet (Frontend& f, int t, int s) : front (f), session ((*f.app)), track (t), song (s)
         {
             title = "MIDI changes";
             width = 660; height = 440;
@@ -511,6 +517,14 @@ namespace
                     const int ms = steps[(size_t) i];
                     editTrack ("MIDI timing", [ms] (SetTrack& tr) { tr.playOffset = -0.001 * ms; });
                 }, "Sends this track's changes earlier (or later) than they're written, so the device has switched when the bar comes. A Helix needs about 67 ms early");
+                ry += 21;
+                // MIDI clock to the device: the set's tempo, all the time
+                BtnOpts ck; ck.on = t->sendClock; ck.icon = "clock";
+                ck.act = [this, on = t->sendClock] { editTrack (on ? "MIDI clock off" : "MIDI clock on", [on] (SetTrack& tr) { tr.sendClock = ! on; }); };
+                ck.tip = "Sends MIDI clock to the device: the set's tempo where it is, playing or stopped, so a Helix's delays and modulation follow the song. "
+                         "On the Helix: Global Settings > MIDI/Tempo, receive MIDI clock on";
+                u.tx (x + 6, ry + 3, "Clock", c.dim);
+                u.btn ("mc_clock", x + 6 + lw, ry, t->sendClock ? "Sends MIDI clock" : "No MIDI clock", ck);
                 ry += 24;
             }
 
@@ -610,7 +624,7 @@ namespace
         juce::String name, tempo { "120" }, num { "4" }, den { "4" }, status;
         Taps taps;
 
-        NewSongSheet (Frontend& f, const AppSession::SongRequest& r) : front (f), session (f.session), request (r), adding (r.toSong >= 0)
+        NewSongSheet (Frontend& f, const AppSession::SongRequest& r) : front (f), session ((*f.app)), request (r), adding (r.toSong >= 0)
         {
             const auto songs = songsOf (session.set());
             title = adding ? "More files for the song" : "New song";
@@ -649,7 +663,7 @@ namespace
             {
                 const int sg = request.toSong;
                 const auto files = request.files;
-                session.edit ("Add files to the song", [&] (ShowSet& set) { addFilesToSong (set, sg, files); });
+                session.addFilesToSongCopied (sg, files);   // (into the set's Media folder first)
                 front.closeSheet();
                 return;
             }
@@ -815,7 +829,7 @@ namespace
         std::vector<double> soundFirst;
         double least = 0.0;
 
-        SongSheet (Frontend& f, int song) : front (f), session (f.session)
+        SongSheet (Frontend& f, int song) : front (f), session ((*f.app))
         {
             region = regionOfSong (session.set(), song);
             title = "Song";
@@ -1049,7 +1063,7 @@ namespace
                     {
                         const int rgn = region;
                         // (this sheet is gone by then: the one that comes back is made anew, for the same song)
-                        front.open (thenBack (front, makePaletteSheet (front, show), [&fr = front, rgn] { return makeSongSheet (fr, songOfRegion (fr.session.set(), rgn)); }));
+                        front.open (thenBack (front, makePaletteSheet (front, show), [&fr = front, rgn] { return makeSongSheet (fr, songOfRegion ((*fr.app).set(), rgn)); }));
                         return;
                     }
                     const auto p = i == 0 ? SongPalette {} : palettePresets()[(size_t) (i - 1)];
@@ -1159,7 +1173,7 @@ namespace
         juce::String status;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
-        SongLevelsSheet (Frontend& f, int song) : front (f), session (f.session)
+        SongLevelsSheet (Frontend& f, int song) : front (f), session ((*f.app))
         {
             region = regionOfSong (session.set(), song);
             title = "Levels";
@@ -1253,7 +1267,7 @@ std::shared_ptr<void> takeOverSongSheets (Frontend& f)
         std::function<void (const juce::String&)> record;
         std::function<void()> rppExport;
     };
-    auto& s = f.session;
+    auto& s = (*f.app);
     auto saved = std::shared_ptr<Saved> (new Saved { s, s.onShowSong, s.onShowRecord, s.onShowRppExport }, [] (Saved* p)
     {
         // the old interface's own again
@@ -1262,24 +1276,9 @@ std::shared_ptr<void> takeOverSongSheets (Frontend& f)
         p->session.onShowRppExport = p->rppExport;
         delete p;
     });
-    const Saved* old = saved.get();
-    // while the old interface has a sheet up (the tube stepped aside for it), what it asks for comes up there
-    auto classicUp = [&f] { return f.classicUp && f.classicUp(); };
-    s.onShowSong = [&f, old, classicUp] (const AppSession::SongRequest& r)
-    {
-        if (classicUp() && old->song) old->song (r);
-        else f.open (makeNewSongSheet (f, r));
-    };
-    s.onShowRecord = [&f, old, classicUp] (const juce::String& page)
-    {
-        if (classicUp() && old->record) old->record (page);
-        else f.open (makeRecordSheet (f, page));
-    };
-    s.onShowRppExport = [&f, old, classicUp]
-    {
-        if (classicUp() && old->rppExport) old->rppExport();
-        else f.open (makeRppExportSheet (f));
-    };
+    s.onShowSong = [&f] (const AppSession::SongRequest& r) { f.open (makeNewSongSheet (f, r)); };
+    s.onShowRecord = [&f] (const juce::String& page) { f.open (makeRecordSheet (f, page)); };
+    s.onShowRppExport = [&f] { f.open (makeRppExportSheet (f)); };
     return saved;
 }
 

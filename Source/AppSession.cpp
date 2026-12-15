@@ -281,6 +281,8 @@ AppSession::~AppSession()
     finishAutosave (true);
     voiceLister.reset();
     lineUpper.reset();
+    replacer.reset();
+    copiers.clear();
     voiceThread.reset();
     roleVoiceThread.reset();
     dirtyCheck.reset();
@@ -1594,6 +1596,31 @@ void AppSession::offerFiles (const juce::Array<juce::File>& files, int toSong)
 
 void AppSession::addNewSong (const juce::String& name, const std::vector<NewFile>& files, const NewSong& how, bool starterShow)
 {
+    // the files into the set's Media folder first, then the song with them
+    juce::Array<juce::File> picked;
+    for (const auto& f : files) picked.add (f.file);
+    copyIntoSet (picked, [this, name, files, how, starterShow] (const juce::Array<juce::File>& placed)
+    {
+        auto moved = files;
+        for (size_t i = 0; i < moved.size() && (int) i < placed.size(); ++i) moved[i].file = placed[(int) i];
+        addNewSongNow (name, moved, how, starterShow);
+    });
+}
+
+void AppSession::addFilesToSongCopied (int song, const std::vector<NewFile>& files)
+{
+    juce::Array<juce::File> picked;
+    for (const auto& f : files) picked.add (f.file);
+    copyIntoSet (picked, [this, song, files] (const juce::Array<juce::File>& placed)
+    {
+        auto moved = files;
+        for (size_t i = 0; i < moved.size() && (int) i < placed.size(); ++i) moved[i].file = placed[(int) i];
+        edit ("Add files to the song", [&] (ShowSet& set) { app::addFilesToSong (set, song, moved); });
+    });
+}
+
+void AppSession::addNewSongNow (const juce::String& name, const std::vector<NewFile>& files, const NewSong& how, bool starterShow)
+{
     double at = 0.0;
     edit ("Add song", [&] (ShowSet& s) { at = addSong (s, name.isEmpty() ? juce::String ("Song") : name, files, 4.0, &how); });
     seek (at);
@@ -2031,27 +2058,11 @@ void AppSession::songsFromSet (const juce::File& picked)
     if (file == juce::File() || ! loadSet (file, other, error)) { tell ("Couldn't open that set", error.isNotEmpty() ? error : juce::String ("There's no set in that folder."), true); return; }
     const auto songs = songsOf (other);
     if (songs.empty() && other.shelf.empty()) { tell ("No songs in it", "\"" + file.getFileNameWithoutExtension() + "\" has no songs.", false); return; }
-    juce::PopupMenu menu;
-    menu.addSectionHeader ("Songs of \"" + file.getFileNameWithoutExtension() + "\": to the end of this set");
-    if (songs.size() > 1) menu.addItem (1, "All " + juce::String ((int) songs.size()) + " songs");
-    for (size_t i = 0; i < songs.size(); ++i) menu.addItem (100 + (int) i, songs[i].name);
-    if (! other.shelf.empty())
-    {
-        menu.addSectionHeader ("On its shelf");
-        for (size_t i = 0; i < other.shelf.size(); ++i)
-        {
-            const auto sh = songsOf (other.shelf[i]);
-            menu.addItem (1000 + (int) i, sh.empty() ? juce::String ("(no name)") : sh[0].name);
-        }
-    }
-    menu.showMenuAsync ({}, [this, other, n = (int) songs.size()] (int r)
-    {
-        std::vector<int> pick, shelved;
-        if (r == 1) for (int i = 0; i < n; ++i) pick.push_back (i);
-        else if (r >= 1000) shelved.push_back (r - 1000);
-        else if (r >= 100) pick.push_back (r - 100);
-        if (! pick.empty() || ! shelved.empty()) addSongsFrom (other, pick, shelved);
-    });
+    // which of them: the window asks (a sheet of the tube); with no window to ask, all of its songs
+    if (pickSongsOf) { pickSongsOf (other, file.getFileNameWithoutExtension()); return; }
+    std::vector<int> all;
+    for (int i = 0; i < (int) songs.size(); ++i) all.push_back (i);
+    addSongsFrom (other, all, {});
 }
 
 bool AppSession::addSongsFrom (const ShowSet& other, const std::vector<int>& songs, const std::vector<int>& shelved)
@@ -2063,6 +2074,26 @@ bool AppSession::addSongsFrom (const ShowSet& other, const std::vector<int>& son
     for (int k : songs) if (auto a = songAlone (other, otherShow, k); ! songsOf (a).empty()) alones.push_back (std::move (a));
     for (int k : shelved) if (juce::isPositiveAndBelow (k, (int) other.shelf.size())) alones.push_back (other.shelf[(size_t) k]);
     if (alones.empty()) return false;
+    // their audio into this set's Media folder first (each file once), then the songs with it
+    juce::Array<juce::File> files;
+    for (const auto& a : alones)
+        for (const auto& t : a.tracks)
+            for (const auto& c : t.clips)
+                if (c.file.isNotEmpty() && a.resolve (c.file).existsAsFile()) files.addIfNotAlreadyThere (a.resolve (c.file));
+    copyIntoSet (files, [this, alones, files] (const juce::Array<juce::File>& placed)
+    {
+        auto moved = alones;
+        for (auto& a : moved)
+            for (auto& t : a.tracks)
+                for (auto& c : t.clips)
+                    if (const int i = files.indexOf (a.resolve (c.file)); i >= 0 && i < placed.size()) c.file = placed[i].getFullPathName();
+        putSongsNow (moved);
+    });
+    return true;
+}
+
+bool AppSession::putSongsNow (const std::vector<ShowSet>& alones)
+{
     juce::StringArray notes;
     const auto first = songsOf (alones.front())[0].name;
     const bool done = changeSongs (alones.size() == 1 ? "Add \"" + first + "\" from another set" : "Add " + juce::String ((int) alones.size()) + " songs from another set",
@@ -2109,6 +2140,162 @@ struct AppSession::LineUpThread final : juce::Thread
 };
 
 bool AppSession::lineUpRunning() const { return lineUpper != nullptr; }
+
+//==============================================================================
+struct AppSession::ReplaceThread final : juce::Thread
+{
+    ReplaceThread (AppSession& s, ShowSet copy, int t, int c, juce::File f, std::function<void (juce::String)> d)
+        : juce::Thread ("Hedron replace audio"), session (&s), set (std::move (copy)), track (t), clip (c), file (std::move (f)), done (std::move (d)) {}
+    ~ReplaceThread() override { stopThread (10000); }
+
+    void run() override
+    {
+        const auto old = set.tracks[(size_t) track].clips[(size_t) clip];
+        const auto m = matchRecording (set, old, file);
+        if (threadShouldExit()) return;
+        juce::MessageManager::callAsync ([weak = session, m, old, t = track, c = clip, f = file, d = done]
+        {
+            if (weak == nullptr) return;
+            weak->replacer.reset();
+            // the clip, if it's still where it was
+            const auto& now = weak->set();
+            int at = -1;
+            if (juce::isPositiveAndBelow (t, (int) now.tracks.size()))
+            {
+                const auto& clips = now.tracks[(size_t) t].clips;
+                if (juce::isPositiveAndBelow (c, (int) clips.size()) && clips[(size_t) c].file == old.file && std::abs (clips[(size_t) c].position - old.position) < 1.0e-6) at = c;
+            }
+            juce::String say;
+            if (at < 0) say = "The clip was changed while Hedron listened: nothing replaced.";
+            else
+            {
+                auto trial = now;
+                say = sl::replaceClipAudio (trial, t, at, f, m);
+                if (say.isEmpty())
+                {
+                    weak->edit ("Replace the audio", [&] (ShowSet& s) { sl::replaceClipAudio (s, t, at, f, m); });
+                    const auto name = "\"" + f.getFileName() + "\"";
+                    if (! m.found)
+                        say = name + " plays from its start where the clip starts: Hedron couldn't hear where it matches the old recording ("
+                              + m.problem + "). Drag it into place, or Line up with click. Z takes it back.";
+                    else
+                    {
+                        say = name + " plays in place of the old recording, lined up with it (" + juce::String (juce::roundToInt (m.match * 100.0)) + " % alike)";
+                        const double pct = (m.rate - 1.0) * 100.0;
+                        if (m.rateMeasured && std::abs (m.rate - 1.0) >= 1.0e-4)
+                            say << ", " << juce::String (std::abs (pct), 2) << " % " << (pct < 0.0 ? "slower" : "faster") << " to stay with it to the end";
+                        say << ". Z takes it back.";
+                    }
+                }
+            }
+            if (d) d (say);
+            weak->sendChangeMessage();
+        });
+    }
+
+    juce::WeakReference<AppSession> session;
+    ShowSet set;
+    int track, clip;
+    juce::File file;
+    std::function<void (juce::String)> done;
+};
+
+//==============================================================================
+struct AppSession::CopyThread final : juce::Thread
+{
+    CopyThread (AppSession& s, std::vector<std::pair<juce::File, juce::File>> c, juce::Array<juce::File> p, std::function<void (const juce::Array<juce::File>&)> t)
+        : juce::Thread ("Hedron copy into media"), session (&s), copies (std::move (c)), places (std::move (p)), then (std::move (t)) {}
+    ~CopyThread() override { stopThread (60000); }
+
+    void run() override
+    {
+        for (const auto& [from, to] : copies)
+        {
+            if (threadShouldExit()) return;
+            juce::String error;
+            if (! copyIntoMedia (from, to, error))
+            {
+                problems.add (error);
+                for (auto& p : places) if (p == to) p = from;   // (linked where it is, then)
+            }
+        }
+        juce::MessageManager::callAsync ([weak = session, self = this]
+        {
+            if (weak == nullptr) return;
+            auto& list = weak->copiers;
+            auto it = std::find_if (list.begin(), list.end(), [self] (const auto& c) { return c.get() == self; });
+            if (it == list.end()) return;
+            std::unique_ptr<CopyThread> done (std::move (*it));
+            list.erase (it);
+            done->waitForThreadToExit (-1);
+            if (! done->problems.isEmpty())
+                weak->tell ("Not copied into the set's folder", done->problems.joinIntoString ("\n")
+                            + "\n\nThe set links to the file where it is: take it along when the set goes to another computer.", true);
+            else weak->notice (juce::String ((int) done->copies.size()) + (done->copies.size() == 1 ? " file copied" : " files copied")
+                               + " into the set's Media folder.");
+            if (done->then) done->then (done->places);
+            weak->sendChangeMessage();
+        });
+    }
+
+    juce::WeakReference<AppSession> session;
+    std::vector<std::pair<juce::File, juce::File>> copies;
+    juce::Array<juce::File> places;
+    std::function<void (const juce::Array<juce::File>&)> then;
+    juce::StringArray problems;
+};
+
+void AppSession::copyIntoSet (const juce::Array<juce::File>& files, std::function<void (const juce::Array<juce::File>&)> then)
+{
+    std::vector<std::pair<juce::File, juce::File>> copies;
+    juce::Array<juce::File> places;
+    juce::int64 bytes = 0;
+    for (const auto& f : files)
+    {
+        bool copy = false;
+        auto to = mediaPlaceFor (set().file, f, copy);
+        // (the same file twice in one go: copied once)
+        for (const auto& [a, b] : copies) if (a == f) { to = b; copy = false; }
+        if (copy) { copies.push_back ({ f, to }); bytes += f.getSize(); }
+        places.add (to);
+    }
+    if (copies.empty()) { if (then) then (places); return; }
+    notice ("Copying " + juce::String ((int) copies.size()) + (copies.size() == 1 ? " file (" : " files (") + megabytes (bytes)
+            + ") into the set's Media folder...");
+    auto t = std::make_unique<CopyThread> (*this, std::move (copies), std::move (places), std::move (then));
+    t->startThread (juce::Thread::Priority::low);
+    copiers.push_back (std::move (t));
+    sendChangeMessage();
+}
+
+void AppSession::replaceClipAudio (int track, double position, const juce::String& file, std::function<void (juce::String)> done)
+{
+    if (replacer != nullptr) return;
+    int clip = -1;
+    if (juce::isPositiveAndBelow (track, (int) set().tracks.size()))
+    {
+        const auto& clips = set().tracks[(size_t) track].clips;
+        for (int i = 0; i < (int) clips.size(); ++i)
+            if (clips[(size_t) i].file == file && std::abs (clips[(size_t) i].position - position) < 1.0e-6) clip = i;
+    }
+    if (clip < 0) return;
+    const auto oldFile = set().resolve (file);
+    pickFiles (chooser, "The new recording to play instead of \"" + oldFile.getFileName() + "\" (the mix for the demo...)",
+               oldFile.getParentDirectory().isDirectory() ? oldFile.getParentDirectory()
+                   : set().file != juce::File() ? set().file.getParentDirectory() : juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+               audioWildcard(), juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+               [this, track, clip, done] (const juce::Array<juce::File>& picked)
+    {
+        if (picked.isEmpty() || replacer != nullptr) return;
+        copyIntoSet ({ picked[0] }, [this, track, clip, done] (const juce::Array<juce::File>& placed)
+        {
+            if (replacer != nullptr || placed.isEmpty()) return;
+            if (done) done ("Listening to \"" + placed[0].getFileName() + "\" to find where it matches the old recording...");
+            replacer = std::make_unique<ReplaceThread> (*this, set(), track, clip, placed[0], done);
+            replacer->startThread();
+        });
+    });
+}
 
 bool AppSession::hasOriginalSongs (const std::vector<int>& songs) const { return ! lineUpClips (set(), songs).empty(); }
 
@@ -2615,6 +2802,10 @@ std::vector<GigItem> AppSession::gigCheck()
         in.rigs = (int) sh.rigs.size();
         in.rigName = sh.rigName();
         in.rigChanged = openedRig.has_value() && rigSignature (*openedRig) != rigSignature (sh.types, sh.fixtures);
+        for (const auto& f : sh.fixtures)
+            if (const auto* t = sh.typeOf (f); t != nullptr && t->indexOfKind (ChannelKind::Pan) >= 0)
+                if (! f.cal.aligned && f.cal.panOffset == 0 && f.cal.tiltOffset == 0 && ! f.cal.panInvert)   // (aligned the old way counts)
+                    in.headsNotSetUp.add (f.name);
         for (const auto& look : sh.looksMadeElsewhere())
         {
             const auto name = presetLabel (look.index) + (look.name.isNotEmpty() ? " " + look.name : juce::String());

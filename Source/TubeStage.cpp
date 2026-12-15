@@ -50,17 +50,17 @@ public:
         // offer to lock the mouse at once)
         locked = false; mixesOn = false; lockOffer = false; row = 0;
         holds.clear();
-        playingSince = session.isPlaying() ? msNow() - lockOfferAfterMs : 0.0;
+        playingSince = host.isPlaying() ? msNow() - lockOfferAfterMs : 0.0;
         bannerAt = 0.0;
     }
 
     void draw (Ui& u, int, int, int W, int H) override
     {
         auto& s = u.s; const auto& c = u.c;
-        session.keysChanged();   // a hold pad's key let go
+        host.keysChanged();   // a hold pad's key let go
         const double now = msNow();
-        const bool playing = session.isPlaying();
-        const auto view = session.stageView();
+        const bool playing = host.isPlaying();
+        const auto view = host.stageView();
         if (now - bannerAt > 200.0 || bannerAt <= 0.0) { bannerAt = now; banner = bannerNow(); dots = dotsNow(); }
         {
             if (! playing) playingSince = 0.0;
@@ -68,13 +68,13 @@ public:
             const double since = playing ? now - playingSince : 0.0;
             lockOffer = playing && ! locked && since >= lockOfferAfterMs && since < lockOfferAfterMs + lockOfferForMs;
         }
-        if (mixesOn && ! session.placeMixer().isSet()) mixesOn = false;
+        if (mixesOn && (app == nullptr || ! app->placeMixer().isSet())) mixesOn = false;
 
         // trouble (no sound, a device gone): a red frame round the whole screen, seen from the drum riser
         if (banner.kind == 1) s.thickFrame (0, 0, W, H, c.bad, 0, 3);
 
         topRow (u, W, view);
-        s.hline (6, 35, W - 12, session.blackout() || banner.kind == 1 ? c.bad : c.line);
+        s.hline (6, 35, W - 12, host.blackout() || banner.kind == 1 ? c.bad : c.line);
         int top = 42;
         const int statusY = H - 21, bottom = statusY - 6;
         if (banner.kind != 0)
@@ -104,25 +104,25 @@ public:
             if (code == juce::KeyPress::escapeKey || lower == 'm') { mixesOn = false; return true; }
             if (mixKey (k)) return true;
         }
-        if (session.padKeyPressed (k)) return true;
+        if (app != nullptr && app->padKeyPressed (k)) return true;
         if (mods.isCommandDown() || mods.isAltDown() || mods.isCtrlDown()) return true;   // no file dialogs over a show
-        if (session.keyRepeated (code)) return true;   // a key held a moment too long isn't pressed twice (Space: play, then stop)
-        if (code == juce::KeyPress::spaceKey)                                              session.togglePlay();
-        else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::pageDownKey)  session.stepSong (+1);
-        else if (code == juce::KeyPress::leftKey || code == juce::KeyPress::pageUpKey)     session.stepSong (-1);
-        else if (code == juce::KeyPress::downKey)                                          session.stepPart (+1);
-        else if (code == juce::KeyPress::upKey)                                            session.stepPart (-1);
-        else if (lower == 'h')                                                             session.helixAgain();
-        else if (lower == 'b')                                                             session.setBlackout (! session.blackout());
+        if (app != nullptr && app->keyRepeated (code)) return true;   // a key held a moment too long isn't pressed twice (Space: play, then stop)
+        if (code == juce::KeyPress::spaceKey)                                              host.togglePlay();
+        else if (code == juce::KeyPress::rightKey || code == juce::KeyPress::pageDownKey)  host.stepSong (+1);
+        else if (code == juce::KeyPress::leftKey || code == juce::KeyPress::pageUpKey)     host.stepSong (-1);
+        else if (code == juce::KeyPress::downKey)                                          host.stepPart (+1);
+        else if (code == juce::KeyPress::upKey)                                            host.stepPart (-1);
+        else if (lower == 'h')                                                             { if (app != nullptr) app->helixAgain(); }
+        else if (lower == 'b')                                                             host.setBlackout (! host.blackout());
         else if (lower == 'l')                                                             setLocked (! locked);
-        else if (lower == 'w' && mods.isShiftDown())                                       session.setWorkLight (! session.workLight());
-        else if (lower == 'w')                                                             session.setRehearsalLights (! session.rehearsalLights());
-        else if (lower == 'r')                                                             session.toggleRecord();
+        else if (lower == 'w' && mods.isShiftDown())                                       host.setWorkLight (! host.workLight());
+        else if (lower == 'w')                                                             { if (app != nullptr) app->setRehearsalLights (! app->rehearsalLights()); }
+        else if (lower == 'r')                                                             { if (app != nullptr) app->toggleRecord(); }
         else if (lower == 'm')                                                             showMixes (true);
         else if (code == juce::KeyPress::escapeKey)
         {
-            if (! session.isPlaying()) leave();
-            else session.notice ("Esc leaves Stage mode only while the set is stopped.");
+            if (! host.isPlaying()) leave();
+            else if (app != nullptr) app->notice ("Esc leaves Stage mode only while the set is stopped.");
         }
         return true;
     }
@@ -252,7 +252,7 @@ private:
                            : "Lock the mouse: clicks and touches do nothing, the keys and the foot switch still work (L)";
             r -= 6 + keyW (k.label); key (u, k, r, 9, keyW (k.label), 18);
         }
-        if (session.placeMixer().isSet())
+        if (app != nullptr && app->placeMixer().isSet())
         {
             // MIXES only where the place has a mixer
             Key k; k.id = "stagemixes"; k.label = "Mixes"; k.lit = mixesOn;
@@ -267,8 +267,9 @@ private:
             x += u.tx (x, 12, " left", c.dim) + 12;
         }
         // recording: said in red next to the clock, with the time left on the disk
-        if (const auto st = session.recState(); st != AppSession::Rec::Off)
+        if (const auto st = app != nullptr ? app->recState() : AppSession::Rec::Off; st != AppSession::Rec::Off)
         {
+            auto& session = *app;
             const auto text = session.recText().toUpperCase() + (session.recSecondsLeft() >= 0.0 ? "  " + TakeRecorder::timeLeftText (session.recSecondsLeft()) + " left on the disk" : juce::String())
                             + (session.engine.recorder.dropped() > 0 ? "  " + juce::String (session.engine.recorder.dropped()) + " dropouts" : juce::String());
             const int room = (r - 12 - x - 12) / 6;
@@ -310,8 +311,8 @@ private:
     void mainColumn (Ui& u, int x, int y, int w, int h, const StageView& view)
     {
         auto& s = u.s; const auto& c = u.c;
-        const bool playing = session.isPlaying();
-        const auto all = songsOf (session.set());
+        const bool playing = host.isPlaying();
+        const auto all = host.songs();
         const bool hasSong = view.song >= 0;
 
         // the keys of the second row: one row of six where they fit, else two of three
@@ -356,12 +357,12 @@ private:
         // the first row: the songs, PLAY and STOP apart (never the same key in the same place)
         {
             const int w1 = w * 21 / 100, mid = w - 2 * w1 - 12, stopW = mid * 42 / 100, playW = mid - stopW - 6;
-            const double into = hasSong ? session.position() - all[(size_t) view.song].start : 0.0;
-            const int before = hasSong ? songTonight (session.set(), all, view.song - 1, -1) : -1;   // (songs left out tonight are passed over)
+            const double into = hasSong ? host.position() - all[(size_t) view.song].start : 0.0;
+            const int before = ! hasSong ? -1 : app != nullptr ? songTonight (app->set(), all, view.song - 1, -1) : view.song - 1;   // (songs left out tonight are passed over)
             const bool canBack = hasSong && (before >= 0 || into > 1.0);
             Key prev; prev.id = "stageprevsong"; prev.icon = "prevsong"; prev.label = "Song"; prev.on = canBack;
             prev.sub = ! hasSong ? juce::String() : ! canBack ? juce::String ("at the first song") : into > 1.0 || before < 0 ? juce::String ("start of this song") : all[(size_t) before].name;
-            prev.act = [this] { session.stepSong (-1); }; prev.tip = "Back to this song's start, then the song before (Left, Page Up)";
+            prev.act = [this] { host.stepSong (-1); }; prev.tip = "Back to this song's start, then the song before (Left, Page Up)";
             key (u, prev, x, yy, w1, row1H);
 
             Key play; play.id = "stageplay"; play.icon = "play"; play.look = Key::go; play.label = "Play";
@@ -374,19 +375,19 @@ private:
             else if (! playing) play.sub = ! hasSong ? juce::String ("plays the set") : view.songName + (into < 0.02 ? ", from its start" : ", from " + clockText (view.songTime));
             else if (view.soundOver && view.next >= 0) play.sub = "now: " + view.nextName;
             else { play.label = "Playing"; play.on = false; play.look = Key::plain; }
-            play.act = [this] { session.play(); }; play.tip = "Play (Space)";
+            play.act = [this] { host.play(); }; play.tip = "Play (Space)";
             key (u, play, x + w1 + 6, yy, playW, row1H);
 
-            const bool foot = session.engine.controlInputNow().isNotEmpty();
+            const bool foot = app != nullptr && app->engine.controlInputNow().isNotEmpty();
             Key stop; stop.id = "stagestop"; stop.icon = "stop"; stop.label = "Stop"; stop.on = playing; stop.hold = true; stop.look = playing ? Key::stop : Key::plain;
             stop.sub = playing ? juce::String ("hold 1 s, or Space") + (foot ? " / foot" : "") : juce::String ("stopped");
-            stop.act = [this] { session.stop(); };
+            stop.act = [this] { host.stop(); };
             stop.tip = "Stops the set: hold it for a second. Space and the foot switch stop at once";
             key (u, stop, x + w1 + 6 + playW + 6, yy, stopW, row1H);
 
             Key next; next.id = "stagenextsong"; next.icon = "nextsong"; next.label = "Song"; next.on = view.next >= 0;
             next.sub = view.next >= 0 ? view.nextName : juce::String ("the last song");
-            next.act = [this] { session.stepSong (+1); }; next.tip = "To the next song (Right, Page Down); while the set plays it plays on";
+            next.act = [this] { host.stepSong (+1); }; next.tip = "To the next song (Right, Page Down); while the set plays it plays on";
             key (u, next, x + w - w1, yy, w1, row1H);
             yy += row1H + 6;
         }
@@ -396,42 +397,56 @@ private:
             std::vector<Key> keys2;
             const int parts = processor.readShow ([&] (const sl::Show& sh)
             {
-                const int at = session.showSong (view.song);
+                const int at = host.showSong (view.song);
                 return juce::isPositiveAndBelow (at, (int) sh.songs.size()) ? (int) sh.songs[(size_t) at].parts.size() : 0;
             });
             {
                 Key k; k.id = "stageprevpart"; k.icon = "left"; k.label = "Part"; k.on = parts > 0; k.sub = parts > 0 ? juce::String() : juce::String ("no light parts");
-                k.act = [this] { session.stepPart (-1); }; k.tip = "The lights' part before (Up)";
+                k.act = [this] { host.stepPart (-1); }; k.tip = "The lights' part before (Up)";
                 keys2.push_back (k);
-                k.id = "stagenextpart"; k.icon = "right"; k.act = [this] { session.stepPart (+1); }; k.tip = "The lights' next part (Down)";
+                k.id = "stagenextpart"; k.icon = "right"; k.act = [this] { host.stepPart (+1); }; k.tip = "The lights' next part (Down)";
                 keys2.push_back (k);
             }
+            if (app != nullptr)   // (the app's MIDI tracks; the plugin's are REAPER's)
             {
+                auto& session = *app;
                 bool anyMidi = false, anyHelix = false;
                 for (const auto& t : session.set().tracks)
                     if (t.kind == SetTrack::Kind::Midi) { anyMidi = true; anyHelix = anyHelix || mentionsHelix (t.name + " ") || mentionsHelix (t.midiDevice + " "); }
                 Key k; k.id = "stagehelix"; k.icon = "note"; k.label = anyHelix || ! anyMidi ? "Helix again" : "Sounds again"; k.on = anyMidi;
                 k.sub = anyMidi ? juce::String ("this part's sounds") : juce::String ("no device in this set");
-                k.act = [this] { session.helixAgain(); }; k.tip = "Sends this part's sounds to the MIDI devices again (H)";
+                k.act = [this] { app->helixAgain(); }; k.tip = "Sends this part's sounds to the MIDI devices again (H)";
                 keys2.push_back (k);
             }
+            if (app == nullptr)   // (the plugin: REAPER records its armed tracks, PLAY + REC)
             {
+                const bool on = processor.isStageRecording();
+                Key k; k.id = "stagerec"; k.icon = "rec"; k.look = on ? Key::danger : Key::plain; k.lit = on; k.on = ! host.isPlaying();
+                k.label = on ? juce::String ("Record: on") : juce::String ("Record");
+                k.sub = host.isPlaying() ? juce::String ("only while stopped") : on ? juce::String ("PLAY records / again: off") : juce::String ("REAPER's armed tracks");
+                k.act = [this] { if (! host.isPlaying()) processor.setStageRecording (! processor.isStageRecording()); };
+                k.tip = "Record: PLAY then records REAPER's armed tracks, every song a take of its own; STOP ends it. Only while REAPER is stopped";
+                keys2.push_back (k);
+            }
+            if (app != nullptr)   // (REC: the app records the set)
+            {
+                auto& session = *app;
                 const auto st = session.recState();
                 const bool recording = st == AppSession::Rec::Recording;
                 Key k; k.id = "stagerec"; k.icon = "rec"; k.look = st == AppSession::Rec::Off ? Key::plain : Key::danger; k.lit = st != AppSession::Rec::Off;
                 k.label = st == AppSession::Rec::Off ? juce::String ("Rec") : st == AppSession::Rec::Ready ? juce::String ("Rec ready") : session.recText();
                 k.sub = recording ? juce::String ("hold 1 s: end the take") : st == AppSession::Rec::Ready ? juce::String ("PLAY records / again: off") : juce::String ("ready to record");
                 k.hold = recording;
-                k.act = [this] { session.toggleRecord(); };
+                k.act = [this] { app->toggleRecord(); };
                 k.tip = "REC: press it to switch it on (PLAY records; while the set plays it records at once). While it records: hold it for a second to end the take (the set plays on). R does the same at once";
                 keys2.push_back (k);
             }
-            const bool blackout = session.blackout();
+            const bool blackout = host.blackout();
             {
-                const bool on = session.workLight();
+                const bool on = host.workLight();
                 Key k; k.id = "stagework"; k.label = "Work light"; k.lit = on;
                 k.sub = on ? (blackout ? juce::String ("the blackout is on") : juce::String ("again: off")) : juce::String ("Shift + W");
-                k.act = [this] { session.setWorkLight (! session.workLight()); };
+                k.act = [this] { host.setWorkLight (! host.workLight()); };
                 k.tip = "Work light: every light a clean white, for a broken string or a tuning break; again and the lights are back to what they were (Shift + W)";
                 keys2.push_back (k);
             }
@@ -439,7 +454,7 @@ private:
                 Key k; k.id = "stagepanic"; k.icon = "blackout"; k.look = Key::danger; k.lit = blackout;
                 k.label = blackout ? "Lights on" : "Stop + blackout"; k.sub = blackout ? juce::String ("the blackout is on") : juce::String ("hold 1 s");
                 k.hold = ! blackout;
-                k.act = [this] { if (session.blackout()) session.setBlackout (false); else session.panic(); };
+                k.act = [this] { if (host.blackout()) host.setBlackout (false); else host.panic(); };
                 k.tip = blackout ? juce::String ("Switch the lights back on (B)") : juce::String ("Stops the set and switches every light off: hold it for a second");
                 keys2.push_back (k);
             }
@@ -456,12 +471,12 @@ private:
     void songPane (Ui& u, int x, int y, int w, int h, const StageView& view)
     {
         auto& s = u.s; const auto& c = u.c;
-        const bool playing = session.isPlaying();
+        const bool playing = host.isPlaying();
         // playing is said by more than a color: a thick frame
         s.frame (x, y, w, h, playing ? c.run : c.line, 4);
         if (playing) s.thickFrame (x, y, w, h, c.run, 4, 3);
         const int ix = x + 12, iy = y + 9, iw = w - 24, ih = h - 18;
-        const int showAt = session.showSong (view.song);
+        const int showAt = host.showSong (view.song);
         const int lightsSong = processor.getShownSong(), lightsPart = processor.getShownPart();
         juce::StringArray labels;
         processor.readShow ([&] (const sl::Show& sh)
@@ -486,7 +501,7 @@ private:
                 {
                     auto go = [this, ix, iw, from = view.barFrom, to = view.barTo] (const Pointer& m, const juce::ModifierKeys&)
                     {
-                        session.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - ix) / (double) juce::jmax (1, iw - 1)) * (to - from));
+                        host.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - ix) / (double) juce::jmax (1, iw - 1)) * (to - from));
                     };
                     bar.down = go; bar.drag = go; bar.cursor = Region::ew;
                     bar.tip = playing ? "Click or drag along the song to go there: it plays on from there" : "Click or drag along the song to go there";
@@ -497,7 +512,8 @@ private:
         // right: playing or stopped, the time in the song, the time left
         const int rw = juce::jmin (iw * 38 / 100, 180), rx = ix + iw - rw;
         {
-            const auto bpm = juce::String (juce::roundToInt (session.set().tempo.bpmAt (session.position() + 0.001))) + " BPM";
+            const double bpmNow = host.bpmAt (host.position() + 0.001);
+            const auto bpm = bpmNow > 0.0 ? juce::String (juce::roundToInt (bpmNow)) + " BPM" : juce::String();
             const auto state = (playing ? "PLAYING  " : "STOPPED  ") + bpm;
             if (playing) s.block (rx, iy, rw, 18, c.go, 1); else s.frame (rx, iy, rw, 18, c.line, 1);
             u.txc (rx, rw, iy + 3, Ui::fit (state, (rw - 6) / 6), playing ? c.white : c.ink);
@@ -541,9 +557,10 @@ private:
     void songsColumn (Ui& u, int x, int y, int w, int h, const StageView& view)
     {
         const auto& c = u.c;
-        const auto& set = session.set();
-        const auto all = songsOf (set);
-        const bool playing = session.isPlaying();
+        static const ShowSet noSet;   // (the plugin: REAPER's set; no sample pads, nothing left out tonight)
+        const auto& set = app != nullptr ? app->set() : noSet;
+        const auto all = host.songs();
+        const bool playing = host.isPlaying();
 
         // the sample pads (eight at most), under the songs
         std::vector<int> pads;
@@ -576,8 +593,8 @@ private:
             r.click = [this, i]
             {
                 // a song that's left out tonight isn't jumped to from here (the Set page brings it back)
-                if (session.leftOutTonight (i)) { session.notice ("That song is left out tonight (Set page: right-click it > Play it tonight)."); return; }
-                session.goToSong (i);
+                if (app != nullptr && app->leftOutTonight (i)) { app->notice ("That song is left out tonight (Set page: right-click it > Play it tonight)."); return; }
+                host.goToSong (i);
             };
         }, view.song);
 
@@ -590,12 +607,12 @@ private:
             const auto& pad = set.samplePads[(size_t) index];
             Key pk; pk.id = id ("stagepad", index); pk.look = Key::pad; pk.icon = "note";
             pk.label = pad.name.isNotEmpty() ? pad.name : "Pad " + juce::String (index + 1);
-            pk.lit = session.player.sampleSounding (index);
-            pk.down = [this, index] { session.player.triggerSample (index); };
+            pk.lit = app->player.sampleSounding (index);
+            pk.down = [this, index] { app->player.triggerSample (index); };
             pk.up = [this, index]
             {
-                const auto& now = session.set().samplePads;
-                if (juce::isPositiveAndBelow (index, (int) now.size()) && now[(size_t) index].hold) session.player.stopSample (index);
+                const auto& now = app->set().samplePads;
+                if (juce::isPositiveAndBelow (index, (int) now.size()) && now[(size_t) index].hold) app->player.stopSample (index);
             };
             pk.tip = pk.label + (pad.key != 0 ? " (key " + juce::KeyPress (pad.key).getTextDescription().toUpperCase() + ")" : pad.midiNote >= 0 ? " (note " + juce::MidiMessage::getMidiNoteName (pad.midiNote, true, true, 3) + ")" : juce::String())
                   + (pad.hold ? ": plays while held" : ": plays it");
@@ -608,8 +625,10 @@ private:
     {
         auto& s = u.s; const auto& c = u.c;
         int r = W - 6;
-        // the place's brightness limit and the rehearsal lights: the lights between songs
+        // the place's brightness limit and the rehearsal lights: the lights between songs (the app's places)
+        if (app != nullptr)
         {
+            auto& session = *app;
             const float l = session.brightnessLimit();
             const juce::String label = "Brightness: " + limitName (l);
             Key k; k.id = "stagelimit"; k.icon = "bulb"; k.label = label; k.lit = l < 0.999f;
@@ -619,10 +638,10 @@ private:
             k.act = [this, ui = &u, bx, y]
             {
                 std::vector<MenuItem> items;
-                const float now = session.brightnessLimit();
+                const float now = app->brightnessLimit();
                 for (const float v : { 0.35f, 0.7f, 1.0f })
                 {
-                    MenuItem m; m.label = limitName (v); m.on = std::abs (now - v) < 0.01f; m.act = [this, v] { session.setBrightnessLimit (v); };
+                    MenuItem m; m.label = limitName (v); m.on = std::abs (now - v) < 0.01f; m.act = [this, v] { app->setBrightnessLimit (v); };
                     items.push_back (m);
                 }
                 ui->menu (items, bx, y + 18, 0, 18);
@@ -630,10 +649,12 @@ private:
             k.tip = "How bright the lights get here, at most: Rehearsal 35 %, Club 70 %, full. Kept in the place";
             key (u, k, r, y, bw, 18);
         }
+        if (app != nullptr)
         {
+            auto& session = *app;
             const bool on = session.rehearsalLights();
             Key k; k.id = "stagerehearsal"; k.label = W < 800 ? "Rehearsal" : "Rehearsal lights"; k.lit = on;
-            k.act = [this] { session.setRehearsalLights (! session.rehearsalLights()); };
+            k.act = [this] { app->setRehearsalLights (! app->rehearsalLights()); };
             const auto look = processor.readShow ([] (const sl::Show& sh)
             {
                 return juce::isPositiveAndBelow (sh.rehearsalLook, (int) sh.presets.size()) && ! sh.presets[(size_t) sh.rehearsalLook].isEmpty()
@@ -671,9 +692,15 @@ private:
         // what the pointer is over, else the keys
         const juce::String keysText = mixesOn ? juce::String ("Space play/stop  Up/Down row  Left/Right 1 dB  Tab next mix  M or Esc close")
                                               : juce::String ("Space play/stop  Left/Right song  Up/Down part  H Helix  R rec  B blackout  L lock  W rehearsal  Shift+W work light")
-                                                    + (session.placeMixer().isSet() ? "  M mixes" : "") + "  Esc leave";
+                                                    + (app != nullptr && app->placeMixer().isSet() ? "  M mixes" : "") + "  Esc leave";
         const juce::String hint = u.tip.isNotEmpty() ? u.tip : keysText;
-        if (const int room = (r - 12 - x) / 6; room >= 10) u.txr (r - 12, y + 3, Ui::fit (hint, room), u.tip.isNotEmpty() ? c.ink : c.dim);
+        if (const int room = (r - 12 - x) / 6; room >= 10)
+        {
+            const auto shown = Ui::fit (hint, room);
+            u.txr (r - 12, y + 3, shown, u.tip.isNotEmpty() ? c.ink : c.dim);
+            if (u.tip.isNotEmpty() && shown != hint) u.tipCut = u.tip;   // the whole of it by the pointer (Ui::tipBox)
+        }
+        else if (u.tip.isNotEmpty()) u.tipCut = u.tip;
     }
 
     //==============================================================================
@@ -685,7 +712,7 @@ private:
     std::vector<int> mixList() const
     {
         std::vector<int> list;
-        for (int b : session.inEarMixes()) if (b <= session.mixer.numBuses()) list.push_back (b);
+        for (int b : app->inEarMixes()) if (b <= app->mixer.numBuses()) list.push_back (b);
         list.push_back (0);
         return list;
     }
@@ -693,7 +720,7 @@ private:
     void showMixes (bool on)
     {
         if (on == mixesOn) return;
-        if (on && ! session.placeMixer().isSet()) return;
+        if (on && (app == nullptr || ! app->placeMixer().isSet())) return;
         mixesOn = on;
         if (on)
         {
@@ -717,7 +744,7 @@ private:
     /** The row picked: 1 dB up or down (the volume: the mix's own). */
     void nudge (int delta)
     {
-        auto& m = session.mixer;
+        auto& m = app->mixer;
         if (row == 0) { m.setMixVolume (mix, deskLaw::step (m.mixVolume (mix), delta, deskLaw::faderSteps)); return; }
         if (row - 1 >= (int) order.size()) return;
         const int strip = order[(size_t) (row - 1)];
@@ -739,7 +766,7 @@ private:
     /** "Gtr Rene +3.0" (the volume: "volume -4.0"), for the scripts. */
     juce::String rowText() const
     {
-        auto& m = session.mixer;
+        auto& m = app->mixer;
         if (row == 0) return "volume " + deskLaw::dbText (m.mixVolume (mix));
         if (row - 1 >= (int) order.size()) return {};
         const int strip = order[(size_t) (row - 1)];
@@ -748,7 +775,7 @@ private:
 
     juce::String volumeName() const
     {
-        auto& m = session.mixer;
+        auto& m = app->mixer;
         if (mix == 0) return "Main volume";
         const auto owner = busOwner (m.busName (mix));
         return (owner.isNotEmpty() ? owner + "'s" : m.busName (mix)) + " volume";
@@ -766,7 +793,7 @@ private:
     void drawMixes (Ui& u, int x, int y, int w, int h)
     {
         auto& s = u.s; const auto& c = u.c;
-        auto& m = session.mixer;
+        auto& m = app->mixer;
         s.block (x, y, w, h, c.bg, 4);
         s.thickFrame (x, y, w, h, c.acc, 4, 2);
         u.region ("stagemixesback", x, y, w, h).wheel = [] (float, const juce::ModifierKeys&) {};   // nothing under it takes the pointer
@@ -813,7 +840,7 @@ private:
 
         if (m.state() != MixerLink::State::Connected)
         {
-            const auto pm = session.placeMixer();
+            const auto pm = app->placeMixer();
             const bool lost = m.state() == MixerLink::State::Lost;
             const auto t = lost ? pm.name + " isn't answering" : "Looking for " + pm.name + "...";
             const int k = textWidth (t, 24) <= iw ? 2 : 1;
@@ -858,7 +885,7 @@ private:
 
         // the mix's own volume
         rowOf ("stagevol", 0, ix, yy, iw, 0, volumeName(), m.mixVolume (mix), m.mixMuted (mix), true,
-               [this] { row = 0; nudge (-1); }, [this] { row = 0; nudge (+1); }, [this] { row = 0; session.mixer.setMixMuted (mix, ! session.mixer.mixMuted (mix)); }, "stagevol");
+               [this] { row = 0; nudge (-1); }, [this] { row = 0; nudge (+1); }, [this] { row = 0; app->mixer.setMixMuted (mix, ! app->mixer.mixMuted (mix)); }, "stagevol");
         yy += 30;
 
         // what it shows, the keys: at the bottom
@@ -876,7 +903,7 @@ private:
             const auto col0 = colour > 0 ? deskColour (colour) : juce::Colour();
             rowOf (id ("stagerow", strip), i + 1, ix + col * (colW + 12), yy + k * 27, colW, colour > 0 ? c.real (col0) : c.line, m.stripName (strip), m.level (mix, strip), m.muted (mix, strip), false,
                    [this, i] { row = i + 1; nudge (-1); }, [this, i] { row = i + 1; nudge (+1); },
-                   [this, i, strip] { row = i + 1; session.mixer.setMuted (mix, strip, ! session.mixer.muted (mix, strip)); }, id ("stagerow", strip));
+                   [this, i, strip] { row = i + 1; app->mixer.setMuted (mix, strip, ! app->mixer.muted (mix, strip)); }, id ("stagerow", strip));
         }
     }
 
@@ -885,16 +912,22 @@ private:
     {
         if (locked == l) return;
         locked = l;
-        if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->lockMouse) hooks->lockMouse (locked);
     }
 
     void leave()
     {
         if (auto* hooks = processor.appHooks; hooks != nullptr && hooks->leaveStage) hooks->leaveStage();
+        else if (processor.appHooks == nullptr) front.toggleStage();   // (the plugin: its window goes back into REAPER's)
     }
 
     Banner bannerNow()
     {
+        if (app == nullptr)   // (the plugin: REAPER plays; what Hedron noticed there)
+        {
+            if (const auto warning = processor.getStageWarning(); warning.isNotEmpty()) return { warning, {}, 2 };
+            return {};
+        }
+        auto& session = *app;
         auto& e = session.engine;
         const auto wanted = e.wantedDevice();
         const bool sound = e.soundRunning(), right = e.onWantedDevice();
@@ -936,6 +969,13 @@ private:
     std::vector<Dot> dotsNow()
     {
         std::vector<Dot> d;
+        if (app == nullptr)   // (the plugin: the lights' output only)
+        {
+            const auto out = processor.readShow ([] (const sl::Show& sh) { return sh.output; });
+            d.push_back (out.mode == sl::OutputMode::Off ? Dot { "Lights off", 2 } : Dot { "Lights", processor.isOutputHealthy() ? 0 : 1 });
+            return d;
+        }
+        auto& session = *app;
         auto& e = session.engine;
         {
             const auto wanted = e.wantedDevice();
@@ -972,6 +1012,8 @@ private:
     /** For the scripted click-through: what the screen says (as the classic Stage mode says it). */
     void tell (const StageView& view)
     {
+        if (app == nullptr) return;   // (the app's scripts read it)
+        auto& session = *app;
         auto& says = session.stageSays;
         says.banner = banner.text;
         says.then = view.next < 0 ? juce::String ("the end of the set")

@@ -3,6 +3,7 @@
 #include "UiCommon.h"
 #include "LookPreview.h"
 #include "Stage3D.h"
+#include "Tube.h"
 
 #include <array>
 
@@ -11,6 +12,10 @@ namespace sl::ui
 
 /** The stage view, as the audience sees it (2D) or as a place you can look round (3D, Stage3D.h): the 2D / 3D buttons in
     its corner switch every stage view, remembered on this computer.
+
+    It paints only the stage itself (paint: the picture). Everything over it, its buttons, the lights' names, the
+    handles, the ball and the line of help, is drawn by the tube (drawOver), so it looks as the rest of the interface
+    does in both themes; the tube passes it the mouse and it has the keys while lights are moved.
 
     2D: fixtures hang where you put them, beams show colour, intensity,
     strobe and moving-head position from the live DMX frame. Click to select, shift-click to add,
@@ -24,8 +29,16 @@ public:
     /** It moves by itself even while the lights stand still (the 3D band, waiting or playing; the flying camera):
         whoever feeds it frames repaints it often while this says so. */
     bool wantsFrames() const;
-    /** 3D is up (not 2D): the new interface's Terminal look puts its picture tube over it. */
+    /** 3D is up (not 2D). */
     bool in3D() const { return showing3D && ! failed3D; }
+    /** What lies over the picture, drawn by the tube in the view's box at (x, y), k points a tube pixel: the buttons,
+        the lights' names, the rubber band, the handles, the ball, the line of help. */
+    void drawOver (sl::tube::Ui&, int x, int y, float k);
+    /** A right-click on a light: its menu, at this place in the view (points); the tube shows it. */
+    std::function<void (std::vector<sl::tube::MenuItem>, juce::Point<float>)> onMenu;
+    /** A close look at the picked light in 3D, whatever the 2D / 3D choice (the moving heads' set-up: the head on the
+        screen moves as the real one should); off: back to the view as it was. */
+    void closeUp (bool on);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -78,16 +91,22 @@ private:
     // beam wider; X, Y or Z for one direction, a number for exactly that much; click or Return keeps it, Esc doesn't.
     /** The 2D / 3D switch (one for all stage views, kept on this computer). */
     static bool& threeD();
-    bool wants3D() const { return threeD() && stage3d::Renderer::available() && ! failed3D; }
+    bool wants3D() const { return (threeD() || closeUpOn) && stage3d::Renderer::available() && ! failed3D; }
+    bool closeUpOn = false, closeUpDue = false, flyingBefore = false;
+    stage3d::Look lookBefore;
     bool editing() const;
     void updateButtons();
     void showView (stage3d::View, float yaw = 0.0f);
     void paintFront (juce::Graphics&);
     bool paint3D (juce::Graphics&);
-    void paintLabels (juce::Graphics&, const stage3d::Lens&);
-    void paintHandles (juce::Graphics&, const stage3d::Lens&);
-    void paintDoing (juce::Graphics&, const stage3d::Lens&);
-    void paintBall (juce::Graphics&, const stage3d::Lens&);
+    // what lies over the picture (drawOver); Pen: from the view's points to the tube's pixels
+    struct Pen;
+    void drawButtons (Pen&);
+    void drawNames2D (Pen&);
+    void drawLabels (Pen&, const stage3d::Lens&);
+    void drawHandles (Pen&, const stage3d::Lens&);
+    void drawDoing (Pen&, const stage3d::Lens&);
+    void drawBall (Pen&, const stage3d::Lens&);
     void refreshLogo (const VisualSettings&);
     stage3d::Lens lens() const;
     int lightAt3D (juce::Point<float>) const;
@@ -103,8 +122,14 @@ private:
     enum class Handle { None, Arrow, Ring, Tip, Spot, Ball };
     struct Grip { Handle what = Handle::None; int axis = -1, light = -1; };
     Grip gripAt (juce::Point<float>) const;
-    juce::Point<float> ballCentre() const { return { (float) getWidth() - 44.0f, 80.0f }; }
-    static constexpr float kBall = 30.0f, kArrow = 74.0f, kRing = 58.0f;
+    // the ball and the buttons are the tube's size: tubeK points a tube pixel (as the last drawOver had it)
+    float tubeK = 2.0f;
+    int buttonsBottom = 20;                      // below the buttons along the top (one row or two), in tube pixels
+    static constexpr float kBallT = 20.0f;       // the ball's radius, in tube pixels
+    float ballRadius() const { return kBallT * tubeK; }
+    juce::Point<float> ballCentre() const { return { (float) getWidth() - (kBallT + 12.0f) * tubeK, ((float) buttonsBottom + kBallT + 10.0f) * tubeK }; }
+    bool ballShown() const { return (float) getWidth() > 165.0f * tubeK && (float) getHeight() > 100.0f * tubeK; }
+    static constexpr float kArrow = 74.0f, kRing = 58.0f;
 
     /** What's being done to the selected lights: with a handle held, or with the mouse loose after a key. */
     enum class Op { None, Move, Turn, Point, Wide };
@@ -131,9 +156,9 @@ private:
     void mouseDrag3D (const juce::MouseEvent&);
     void mouseUp3D (const juce::MouseEvent&);
 
-    juce::TextButton flatButton { "2D" }, deepButton { "3D" }, moveButton { "Move lights" }, mirrorButton { "Mirror" };
-    std::array<juce::TextButton, 5> viewButtons;  // the four views, and Fly
-    std::array<juce::TextButton, 3> toolButtons;
+    bool mirrorOn = false;                       // the Mirror button: the light on the other side does the same
+    void pick2D3D (bool deep);
+    void toggleMove();
     bool showing3D = false, failed3D = false;
     juce::String whyNo3D;
     std::unique_ptr<stage3d::Renderer> renderer;

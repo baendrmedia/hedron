@@ -1,6 +1,8 @@
-# Easier to read: the theme button in the header and View > Theme, the first start's question (theme picker), the
-# manual's text size and the app's on the Help tab, and the Timeline's audio tracks: taller, shorter, as a spectrogram.
-# And a new user's one place, Home.
+# Easier to read, on the tube: the theme button in the header and View > Theme, the Settings page's Theme and Size, the
+# manual's text size and light page on the Help page (Plain only), and the Timeline's audio tracks: taller, shorter, as a
+# spectrogram. And a new user's one place, Home.
+# (not in the new interface yet: the first start's question, which look?, as a sheet a script can bring up; "theme
+# picker" is the old interface's. The tube asks it only on a real first start, never in a script's run.)
 click "Close setup"
 expect places = Home
 expect place = Home
@@ -8,132 +10,154 @@ demo
 expect place = Home
 expect track "Click" goes = Outputs 1/2
 expect track "Backing track" goes = Outputs 1/2
+tube on
+window 1440x900
+expect tube shown = yes
+tube tab Set
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+expect tube tip "tgoes1" contains Outputs 1/2
 
-# the first start asks which look (here by the script); a click tries it on, Start keeps it
+# the look the app starts with; the header's button tries the other one, the Settings page has both
 expect theme contains Terminal
-snapshot readability-set-terminal
-theme picker
-expect visible "Plain theme" = yes
-snapshot readability-picker-terminal
-click "Plain theme"
+tube shot readability-set-terminal
+tube click "theme"
 wait 800
-expect theme contains Plain
-expect visible "Plain theme" = yes
-snapshot readability-picker-plain
-click "Start"
-wait 500
-expect visible "Plain theme" = no
 expect theme = Plain
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-expect sheet = none
-snapshot readability-set-plain
+expect tube sheet = none
+tube shot readability-set-plain
 
-# the header's button, on every tab, and the View menu; what the app does still works after it
-click "F2 SHOW"
-expect visible "Theme" = yes
-snapshot readability-show-plain
-click "Theme"
+# the header's button, on every page, and the View menu; what the app does still works after it
+tube key "F2"
+expect tube has "theme" = yes
+tube shot readability-show-plain
+tube click "theme"
 wait 800
 expect theme = Terminal
-expect tab = F2 SHOW
+expect tube tab = Show
 appmenu View > Theme > Plain
 wait 800
 expect theme = Plain
 appmenu Set > Gig check...
-expect sheet contains GIG CHECK
-key "escape"
-click "F4 LIGHTS"
-snapshot readability-lights-plain
-click "Layout"
-snapshot readability-layout-plain
-click "Calibrate"
-snapshot readability-calibrate-plain
-click "MIDI"
-snapshot readability-midi-plain
-click "Patch"
-click "F5 MIXER"
-snapshot readability-mixer-plain
+expect tube sheet = Gig check
+tube key "escape"
+tube key "F4"
+tube shot readability-lights-plain
+tube click "lightsec1"
+tube shot readability-lights-output-plain
+tube click "lightsec2"
+tube shot readability-lights-tempo-plain
+tube click "lightsec3"
+tube shot readability-lights-midi-plain
+tube click "lightsec0"
+tube key "F5"
+tube shot readability-mixer-plain
 
-# Help: the manual's text, then everything
-click "F6 HELP"
-expect text "Manual's text size" = 100 %
+# Settings: the theme and the size
+tube key "F7"
+expect tube on "themeplain" = yes
+tube shot readability-settings-plain
+tube click "themeterminal"
+wait 800
+expect theme = Terminal
+tube click "themeplain"
+wait 800
+expect theme = Plain
+
+# Help: the manual's text and its light page, then everything
+tube key "F6"
+expect tube tab = Help
+expect tube has "manualbigger" = yes
+expect tube has "manualsmaller" = yes
+expect tube has "manuallight" = yes
 # (a wide window: the manual's lines stay short)
 window 1700x980
-snapshot readability-help-wide
-click "Light manual page"
+tube shot readability-help-wide
+tube click "manuallight"
 wait 400
-snapshot readability-help-light
-click "Dark manual page"
+expect tube on "manuallight" = yes
+tube shot readability-help-light
+tube click "manuallight"
+expect tube on "manuallight" = no
 window 1320x852
-click "Bigger manual text"
-click "Bigger manual text"
-expect text "Manual's text size" = 130 %
-snapshot readability-help-130
-click "Bigger manual text"
-click "Bigger manual text"
-click "Bigger manual text"
-expect text "Manual's text size" = 200 %
-expect enabled "Bigger manual text" = no
-snapshot readability-help-200
-click "Smaller manual text"
-expect text "Manual's text size" = 175 %
-expect text "Whole app's size" = 100 %
-click "Smaller app"
+tube click "manualbigger"
+tube click "manualbigger"
+tube shot readability-help-130
+# (six sizes, from the 11 it starts at: the biggest has no more Bigger)
+tube click "manualbigger"
+tube click "manualbigger"
+expect tube has "manualbigger" = no
+expect tube has "manualsmaller" = yes
+tube shot readability-help-200
+tube click "manualsmaller"
+expect tube has "manualbigger" = yes
+# the whole app's size: from the Settings page, back by the menu
+tube key "F7"
+tube click "uisize"
+expect tube menu contains 90%
+tube click "menu:90%"
 wait 800
 expect ui size = 90 %
-expect text "Whole app's size" = 90 %
-# (back by the menu: a scripted click at 90 % lands beside the button)
 appmenu View > UI size > 100 %
 wait 800
 expect ui size = 100 %
-click "Terminal theme"
+# the other theme and back: the manual keeps its size (Bigger and Smaller are both there, not at an end)
+tube click "themeterminal"
 wait 800
 expect theme = Terminal
-expect tab = F6 HELP
-expect text "Manual's text size" = 175 %
-click "Light manual page"
-snapshot readability-help-terminal-light
-click "Dark manual page"
-snapshot readability-help-terminal
+tube key "F6"
+expect tube tab = Help
+tube shot readability-help-terminal
+tube key "F7"
+tube click "themeplain"
+wait 800
+tube key "F6"
+expect tube has "manualbigger" = yes
+expect tube has "manualsmaller" = yes
+expect tube has "manuallight" = yes
 
-# the Timeline's audio tracks: dragged taller by their edge, from the ruler's menu, and as a spectrogram
+# the Timeline's audio tracks: taller by their edge or Alt + wheel, shorter, as a spectrogram
 music "$TMP/audio/Loud.wav" 120
 files $TMP/audio/Loud.wav
-click "F1 SET"
+tube key "F1"
 appmenu File > New song from audio files...
-click "Add the song"
-key "page down"
-key "page down"
-key "page down"
-key "page down"
-key "page down"
+expect tube sheet = New song
+tube click "ns_add"
+expect tube sheet = none
+tube key "page down"
+tube key "page down"
+tube key "page down"
+tube key "page down"
+tube key "page down"
 expect song = 6
-click "F3 TIMELINE"
-click "Show mode"
-key "f"
-expect audio height = 30
-mouse drag "Timeline" 100,224 to 100,264
-expect audio height = 70
+tube key "F3"
+tube click "viewshow"
+expect tube timeline mode = show
+expect tube timeline audioheight = 30
+tube drag "laneedge0" by 0,40
+expect tube timeline audioheight = 70
 # a double-click on the edge: as it was; and back
-mouse dblclick "Timeline" 100,264
-expect audio height = 30
-mouse drag "Timeline" 100,224 to 100,264
-expect audio height = 70
-mouse rclick "Timeline" 500,8
-menu "Taller audio tracks (Alt + scroll)"
-expect audio height = 82
-expect spectrograms = 0
-select "How the sound is drawn" = Sound: spectrogram
+tube dblclick "laneedge0"
+expect tube timeline audioheight = 30
+tube drag "laneedge0" by 0,40
+expect tube timeline audioheight = 70
+tube wheel "laneedge0" 2 alt
+expect tube timeline audioheight = 82
+tube wheel "laneedge0" -2 alt
+expect tube timeline audioheight = 70
+tube wheel "laneedge0" 2 alt
+expect tube timeline spectra = 0
+tube click "spectrogram"
 wait 2500
-expect spectrograms = 1
-snapshot readability-spectrogram
-mouse rclick "Timeline" 500,8
-menu "The sound as a spectrogram"
+expect tube on "spectrogram" = yes
+expect tube timeline spectra = 1
+tube shot readability-spectrogram
+tube click "spectrogram"
 wait 300
-expect spectrograms = 0
-snapshot readability-waveform
+expect tube on "spectrogram" = no
+tube shot readability-waveform
 # made again in the other theme: as they were
-click "Theme"
+tube click "theme"
 wait 1000
-expect audio height = 82
-snapshot readability-timeline-plain
+expect tube timeline audioheight = 82
+tube shot readability-timeline-terminal

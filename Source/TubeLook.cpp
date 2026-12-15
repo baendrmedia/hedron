@@ -420,8 +420,42 @@ private:
         // the 3D view's stage: the band on it, how wide it is
         toggle ("lookband", x + b + 3 + b2 + 3, "Band", &VisualSettings::showBand, "3D: figures for the singer, two guitarists and the drummer, to see whom the lights hit");
         y += 21;
-        numRow (u, "lookstagew", x, y, w, lw, "Stage width", 3.0f, 20.0f, v.vs.stageWidth, 8.0f, juce::String (v.vs.stageWidth, 1) + " m",
-                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.stageWidth = std::round (val * 2.0f) / 2.0f; }); }, "How wide the stage in the 3D view is (a rehearsal room about 5 m, a club 8, a big stage 12): the lights keep their places on it");    }
+        // the old Look tab's three sizes, one click each, beside the slider
+        const struct { const char* id; const char* label; float m; const char* tip; } sizes[] = {
+            { "lookstagesmall", "Small", 5.0f, "A rehearsal room: the stage 5 m wide" },
+            { "lookstageclub", "Club", 8.0f, "A club stage: 8 m wide" },
+            { "lookstagebig", "Big", 12.0f, "A big stage: 12 m wide" } };
+        int bw = 0;
+        for (const auto& sz : sizes) bw += Ui::btnW (sz.label) + 3;
+        const bool room = w - bw - 3 >= lw + 60;
+        const int rowY = y;   // (numRow moves y on)
+        numRow (u, "lookstagew", x, y, room ? w - bw - 3 : w, lw, "Stage width", 3.0f, 20.0f, v.vs.stageWidth, 8.0f, juce::String (v.vs.stageWidth, 1) + " m",
+                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.stageWidth = std::round (val * 2.0f) / 2.0f; }); }, "How wide the stage in the 3D view is (a rehearsal room about 5 m, a club 8, a big stage 12): the lights keep their places on it");
+        // beside it in a wide pane; always on the slider's right-click
+        if (auto* reg = u.lastRegion(); reg != nullptr && reg->id == "lookstagew")
+            {
+                reg->context = [this, &u]
+                {
+                    std::vector<MenuItem> m;
+                    for (const auto& sz : { std::pair<const char*, float> ("Small: 5 m", 5.0f), std::pair<const char*, float> ("Club: 8 m", 8.0f), std::pair<const char*, float> ("Big: 12 m", 12.0f) })
+                    {
+                        MenuItem it; it.label = sz.first; it.act = [this, w = sz.second] { editVisual ([w] (VisualSettings& vs) { vs.stageWidth = w; }); };
+                        m.push_back (it);
+                    }
+                    u.menu (std::move (m), u.mouse.x - 6, u.mouse.y + 6, 0, 12);
+                };
+                reg->tip += ". Right-click: Small, Club or Big";
+            }
+        if (! room) return;
+        int bx = x + w - bw + 3;
+        const int by = rowY;
+        for (const auto& sz : sizes)
+        {
+            BtnOpts o; o.on = std::abs (v.vs.stageWidth - sz.m) < 0.01f; o.tip = sz.tip;
+            o.act = [this, m = sz.m] { editVisual ([m] (VisualSettings& vs) { vs.stageWidth = m; }); };
+            bx += u.btn (sz.id, bx, by, sz.label, o) + 3;
+        }
+    }
 
     void drumsFace (Ui& u, const View& v, const Box& p)
     {

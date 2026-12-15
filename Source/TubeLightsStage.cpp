@@ -32,6 +32,7 @@ void StagePick::draw (Ui& u, Frontend& front, int sx, int sy, int sw, int sh, co
 
     // the floor: a click picks nothing, a box drawn picks what is in it
     auto& bg = u.region (o.prefix + "map", sx, sy, sw, sh);
+    bg.scriptOnly = true;   // (the stage view has the mouse: these are the scripts' way, AppScript.h)
     bg.tip = "The stage: click a light to pick it, Shift-click for more, or draw a box around lights";
     bg.down = [this] (const Pointer& m, const juce::ModifierKeys& mods)
     {
@@ -67,6 +68,7 @@ void StagePick::draw (Ui& u, Frontend& front, int sx, int sy, int sw, int sh, co
         const auto rid = o.prefix + "light" + std::to_string (i);
         const bool on = picked (i);
         auto& r = u.region (rid, lx - 6, ly - 6, 13, 13);
+        r.scriptOnly = true;
         r.on = on;
         r.cursor = o.move ? Region::cross : Region::arrow;
         r.tip = l.name + ": " + (o.move ? juce::String ("drag it to where it stands, ") : juce::String()) + "click to pick it, Shift-click to pick more"

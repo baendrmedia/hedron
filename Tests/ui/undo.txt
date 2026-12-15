@@ -1,17 +1,19 @@
-# Undo and Redo: the Set tab (button, Cmd+Z, Cmd+Shift+Z, the menu bar), the Timeline tab (Z, Y, its buttons),
-# one history across both, and the star in the title going away when everything is undone.
+# Undo and Redo on the tube: the Set page (the buttons, Cmd+Z, Cmd+Shift+Z, the menu bar), the Timeline page (Z, Y,
+# its buttons), one history across both, and the star in the title going away when everything is undone.
 demo
-click "Later"
+click "Close setup"
 wait 3500
+tube on
+tube tab Set
 appmenu File > Save
 expect dirty = no
-expect enabled "Undo" = no
+expect undo =
 
-click "Mute Backing track"
+tube click "tmute1"
 expect track "Backing track" muted = yes
 expect dirty = yes
-expect tooltip "Undo" contains Mute track
-click "Undo"
+expect tube tip "undo" contains Mute track
+tube click "undo"
 expect track "Backing track" muted = no
 expect dirty = no
 expect title = Hedron - Demo set
@@ -26,42 +28,43 @@ appmenu Edit > Undo
 expect track "Backing track" muted = no
 expect dirty = no
 
-# the Timeline tab: a part marker dropped in Mark mode, taken back and done again
-click "F3 TIMELINE"
-expect tab contains TIMELINE
+# the Timeline page: a part marker dropped in Mark mode, taken back and done again
+tube tab Timeline
+expect tube tab = Timeline
 expect markers = 5
-# (a click in the timeline draws a hit with the Draw tool: the first step here)
-mouse click "Timeline" 500,300
+# (a click on a lane with the Draw tool draws a hit: the first step here)
+tube click "tooldraw"
+tube lane click "Swell" bar 5
 expect undo contains draw
-click "Mark"
-key "3"
+tube click "mark"
+tube lane click "Ruler" bar 15
+tube key "3"
 expect markers = 6
-key "z"
+tube key "z"
 expect markers = 5
-key "y"
+tube key "y"
 expect markers = 6
-click "Undo (Z)"
+tube key "z"
 expect markers = 5
-click "Redo (Y"
+tube key "y"
 expect markers = 6
 key "cmd + z"
 expect markers = 5
 key "cmd + shift + z"
 expect markers = 6
 
-# one history: a Set tab change after it, then both back in order from the Set tab
-click "F1 SET"
-click "Mute Click"
+# one history: a Set page change after it, then both back in order from the Set page
+tube tab Set
+tube click "tmute2"
 expect track "Click" muted = yes
-click "Undo"
+tube click "undo"
 expect track "Click" muted = no
 expect markers = 6
-click "Undo"
+tube click "undo"
 expect markers = 5
 expect undo contains draw
-click "Undo"
+tube click "undo"
 expect undo =
-expect enabled "Undo" = no
 expect dirty = no
 key "cmd + shift + z"
 key "cmd + shift + z"

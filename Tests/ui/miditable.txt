@@ -1,86 +1,111 @@
-# The lights' MIDI out, own table (Lights tab > MIDI > Send DMX as): it starts as the numbering that was on, each
-# channel's message is picked by hand (Note / CC / Aftertouch / Off, MIDI channel, number), Fill with notes or CCs
+# The lights' MIDI out, own table (the tube's Lights page, MIDI section, Send DMX as): it starts as the numbering that was
+# on, each channel's message is picked by hand (Note / CC / Aftertouch / Off, MIDI channel, number), Fill with notes or CCs
 # numbers it again (asking first), Save table writes a text file and Load table reads it back. Nothing goes to real
-# lights (the show's output is off).
+# lights (the show's output is off). This drives the tube; tube-midi.txt goes through the rest of the section.
 demo
 click "Close setup"
 rig demo
-key "F4"
-expect tab contains LIGHTS
-click "MIDI"
-expect on "MIDI" = yes
-expect visible "Mapping table" = no
+wait 500
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec3"
+expect tube on "lightsec3" = yes
+expect tube has "tablefill" = no
+expect tube has "sheetcopy" = yes
 expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
 
 # own table: the notes it was numbered with, now per channel
-select "Send DMX as" = Own table (per channel)
-expect visible "Mapping table" = yes
-expect visible "Fill with notes" = yes
-expect visible "Export note names" = no
+tube click "midiencode"
+tube click "menu:Own table"
+expect lights midi encode = table
+expect tube has "tablefill" = yes
+expect tube has "sheetcopy" = no
+expect tube has "sheetexport" = no
 expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
 expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
-expect text "DMX 1 kind" = Note
-snapshot miditable
+tube shot miditable
 
 # DMX 1 by hand: a control change on channel 14, number 20
-select "DMX 1 kind" = CC
+tube click "tkind1"
+tube click "menu:CC"
 expect dmx 1 midi = MIDI ch 1, CC 0
-select "DMX 1 MIDI channel" = Ch 14
-select "DMX 1 number" = 20
+tube click "tch1"
+tube click "menu:Channel 14"
+tube click "tnum1"
+tube type "20"
+tube key "return"
 expect dmx 1 midi = MIDI ch 14, CC 20
 expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
 # DMX 2 off: not sent, and the line turns red
-select "DMX 2 kind" = Off
+tube click "tkind2"
+tube click "menu:Off"
 expect dmx 2 midi = !! not in the table
-expect enabled "DMX 2 number" = no
-select "DMX 2 kind" = Note
+tube click "tkind2"
+tube click "menu:Note"
 expect dmx 2 midi = MIDI ch 1, note 0 (C-1)
-select "DMX 2 number" = 1
+tube click "tnum2"
+tube type "1"
+tube key "return"
 expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
 
 # saved as text and read back after a change
 files $TMP/table.txt
-click "Save table..."
+tube click "tablesave"
 expect file $TMP/table.txt = yes
-select "DMX 1 number" = 21
+tube click "tnum1"
+tube type "21"
+tube key "return"
 expect dmx 1 midi = MIDI ch 14, CC 21
 files $TMP/table.txt
-click "Load table..."
+tube click "tableload"
 expect dmx 1 midi = MIDI ch 14, CC 20
 expect dmx 2 midi = MIDI ch 1, note 1 (C#-1)
 
-# Fill with CCs asks, then numbers every channel anew (Cancel keeps the table)
-click "Fill with CCs"
-expect alert contains Fill the table again?
-click "Cancel"
+# Fill with CCs asks, then numbers every channel anew (Keep the table keeps it)
+tube click "tablefill"
+tube click "menu:Control changes"
+expect tube sheet = Fill the table again?
+tube click "answer1"
+expect tube sheet = none
 expect dmx 1 midi = MIDI ch 14, CC 20
-click "Fill with CCs"
-click "Fill it"
+tube click "tablefill"
+tube click "menu:Control changes"
+tube click "answer0"
+expect tube sheet = none
 expect dmx 1 midi = MIDI ch 1, CC 0
 expect dmx 2 midi = MIDI ch 1, CC 1
 
 # back to plain notes: the sheet again, and the table is kept for later
-select "Send DMX as" = Note + velocity
-expect visible "Mapping table" = no
-expect visible "Export note names" = yes
+tube click "midiencode"
+tube click "menu:Note + velocity"
+expect lights midi encode = notes
+expect tube has "tablefill" = no
+expect tube has "sheetexport" = yes
 expect dmx 1 midi = MIDI ch 1, note 0 (C-1)
-select "Send DMX as" = Own table (per channel)
+tube click "midiencode"
+tube click "menu:Own table"
 expect dmx 1 midi = MIDI ch 1, CC 0
 
-# the lights over the venue's network (the OUT boxes above): sACN, then Art-Net, to 127.0.0.1 (a test run sends
+# the lights over the venue's network (the output box): sACN, then Art-Net, to 127.0.0.1 (a test run sends
 # nowhere else); the universe row shows only for them
-select "Lights output" = sACN
+expect tube has "midinet" = no
+tube click "outmode"
+tube click "menu:sACN"
 expect lights = 5
-expect visible "Network universe" = yes
-expect visible "CHECK  A test run sends to 127.0.0.1 only" = yes
-type "Lights output device" = 127.0.0.1
+expect tube has "midinet" = yes
+tube click "outdevice"
+tube type "127.0.0.1"
+tube key "return"
 expect lights status = sACN to 127.0.0.1, universe 1
-expect visible "ONLINE  sACN to 127.0.0.1, universe 1" = yes
-select "Lights output" = Art-Net
+tube click "outmode"
+tube click "menu:Art-Net"
 expect lights status = Art-Net to 127.0.0.1, universe 0
-expect text "Lights output device" = 127.0.0.1
-select "Lights output" = Enttec DMX USB Pro
+expect tube text "outdevice" = 127.0.0.1
+tube click "outmode"
+tube click "menu:DMX USB Pro"
 expect lights = 6
-expect visible "Network universe" = no
-expect enabled "Lights output device" = yes
-select "Lights output" = Lights off
+expect tube has "midinet" = no
+tube click "outmode"
+tube click "menu:Lights off"
+expect lights = 0

@@ -158,6 +158,8 @@ public:
     /** Adds the song (one undo step) and goes to it. starterShow: then the Timeline tab makes its first light show from
         its audio (Song > Make a starter light show; its own undo step). */
     void addNewSong (const juce::String& name, const std::vector<NewFile>&, const NewSong&, bool starterShow = false);
+    /** Adds the files to the song (index into songsOf), copied into the set's Media folder first. */
+    void addFilesToSongCopied (int song, const std::vector<NewFile>&);
     /** A song's settings from its sheet: name, how it starts, its tempo changes, the count-in (< 0: as it is). The
         light show's parts move along with the song's sound. One undo step. Not while the set plays (the songs'
         sounds would move under the play head): false then, and nothing is changed. */
@@ -200,6 +202,9 @@ public:
     /** Opens another set and offers its songs (and its shelf's) to copy into this one, at the end. */
     void songsFromAnotherSet();
     void songsFromSet (const juce::File&);
+    /** The window's way to offer that set's songs (the tube's sheet): its set and its name. Without one, all its
+        songs come over. */
+    std::function<void (const ShowSet& other, const juce::String& name)> pickSongsOf;
     /** Copies songs of another set (`songs`: places in it; `shelved`: places on its shelf) to the end of this one. */
     bool addSongsFrom (const ShowSet& other, const std::vector<int>& songs, const std::vector<int>& shelved);
     /** Is a song of the show's setlist one of the set's songs? (No: left over from another set, a light show
@@ -226,6 +231,16 @@ public:
     void lineUpWithClick (const std::vector<int>& songs = {});
     bool lineUpRunning() const;
     bool hasOriginalSongs (const std::vector<int>& songs = {}) const;
+    /** Files added to a saved set are copied into its Media folder first (away from the window: songs are big), so the
+        set's folder has everything it plays (SetCollect.h, mediaPlaceFor). then, on the message thread: each file's
+        place to link to (its copy; the file itself when the set isn't saved yet, it's in the folder already, or the
+        copy failed: said). */
+    void copyIntoSet (const juce::Array<juce::File>&, std::function<void (const juce::Array<juce::File>&)> then);
+    bool copyingIntoSet() const { return ! copiers.empty(); }
+    /** A new recording in place of a clip's (the mix for the demo): asks for the file, finds where it matches the old
+        one (in the background), and puts it there, with Undo. done (what to tell) when it's over. */
+    void replaceClipAudio (int track, double position, const juce::String& file, std::function<void (juce::String)> done);
+    bool replaceRunning() const { return replacer != nullptr; }
     juce::String lastReport;                       // what the last REAPER import brought over, in plain words
     /** The REAPER project the open set came from, until the set is saved for the first time (or another set is
         opened): the report offers to save it next to the project. */
@@ -486,6 +501,12 @@ private:
     std::unique_ptr<VoiceListThread> voiceLister;
     struct LineUpThread;
     std::unique_ptr<LineUpThread> lineUpper;
+    struct ReplaceThread;
+    std::unique_ptr<ReplaceThread> replacer;
+    bool putSongsNow (const std::vector<ShowSet>& alones);
+    void addNewSongNow (const juce::String& name, const std::vector<NewFile>&, const NewSong&, bool starterShow);
+    struct CopyThread;
+    std::vector<std::unique_ptr<CopyThread>> copiers;
     juce::StringArray voiceFailed, voiceList;
     bool voiceListRead = false;
     int voiceCountdown = 0;

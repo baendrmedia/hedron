@@ -34,11 +34,11 @@ public:
             { "glow", "Glow", "Light spilling around bright things.", &look.glow, false },
             { "glowSize", "Glow size", "How far the light spills.", &look.glowSize, false },
             { "flicker", "Flicker", "A soft band drifting down the picture.", &look.flicker, false } };
-        const juce::String tType = color ? "White text; color shows meaning." : "One phosphor, a few brightness levels.", tBright = "Dims the whole picture.", tContrast = "Lower lifts the dark screen.", tCrt = "Draws the screen the way a tube does.",
+        const juce::String tType = color ? "White text; color shows meaning." : "One phosphor, a few brightness levels.", tBright = "Dims the whole picture.", tContrast = "Lower lifts the dark screen.", tCrt = "Draws the screen the way a tube does.", tPixels = "How many of the screen's pixels make one of the tube's.",
                            tTheme = plain ? "Smooth letters and shapes, no effects: the easiest to read." : "An old computer's screen: every pixel is drawn.", tSize = "Everything bigger or smaller.";
         // the explanations are written out where there is room for them; otherwise they are the tips in the bottom line
         auto cost = [&] (const juce::String& t) { return u.wrap (0, 0, right - cx, t, 0, false) + 3; };
-        const int base = 3 + 45 + (plain ? 0 : 21 + 15 + 15 + 6 + 21 + (int) kids.size() * 18), mainCost = cost (tTheme) + cost (tSize) + (plain ? 0 : cost (tType) + cost (tBright) + cost (tContrast) + cost (tCrt));
+        const int base = 3 + 45 + (plain ? 0 : 21 + 21 + 15 + 15 + 6 + 21 + (int) kids.size() * 18), mainCost = cost (tTheme) + cost (tSize) + (plain ? 0 : cost (tType) + cost (tPixels) + cost (tBright) + cost (tContrast) + cost (tCrt));
         int kidCost = 0; for (const auto& k : kids) kidCost += cost (k.text);
         const bool notes = base + mainCost <= p.h, kidNotes = notes && base + mainCost + kidCost <= p.h;
         auto note = [&] (int cy, const juce::String& t, bool show, Px col) { return show ? u.wrap (cx, cy, right - cx, t, col) + 3 : 0; };
@@ -79,6 +79,16 @@ public:
             u.btn ("typemono", cx + used + 3, cy, "Monochrome", b);
         }
         cy += 21; cy += note (cy, tType, notes, c.dim);
+        u.tx (p.x, cy + 3, "Pixels", c.hi);
+        {
+            // Auto as this screen has it (2, or 3 on a Retina one), or a size of one's own
+            const float ps = (float) juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()->scale * juce::Desktop::getInstance().getGlobalScaleFactor();
+            const int autoNow = juce::jmax (2, juce::roundToInt (1.5f * ps));
+            juce::StringArray names { "Auto (" + juce::String (autoNow) + "x)", "2x", "3x", "4x", "5x", "6x" };
+            u.choice ("tubepixels", cx, cy, 90, names, look.pixels >= 2 ? look.pixels - 1 : 0, [this] (int i) { look.pixels = i == 0 ? 0 : i + 1; look.save(); },
+                      "How big the tube's pixels are: so many of the screen's across one. Auto: 2, or 3 on a Retina screen");
+        }
+        cy += 21; cy += note (cy, tPixels, notes, c.dim);
         u.tx (p.x, cy, "Brightness", c.hi); level (cy, "bright", &look.bright, 1.0f, -1.0f, false, "How bright the whole picture is", true); cy += 15;
         cy += note (cy, tBright, notes, c.dim);
         u.tx (p.x, cy, "Contrast", c.hi); level (cy, "contrast", &look.contrast, 1.0f, -1.0f, false, "How dark the screen is behind the text", false); cy += 15;
@@ -128,13 +138,33 @@ public:
             u.tx (p.x + half + 12, sy, "Strength", c.hi); u.slider ("sat", p.x + half + 12 + 54, sy, half - 54, look.sat, [this] (float v) { look.sat = v; look.save(); }, b);
         }
 
+        // the app: Stage mode on this computer
+        int py = y + ph + 12;
+        if (app != nullptr && h - (py - y) >= 36 + 12 + 48)
+        {
+            auto q = u.pane (rx, py, rw, 36, "Stage mode");
+            auto& file = app->settings.file();
+            // (as the app decides it: a run that clicks through the app by itself leaves the window as it is unless
+            // the choice was made in that run's own settings)
+            bool scripted = false;
+            for (const auto* name : { "HEDRON_APP_SCRIPT", "HEDRON_APP_PLAYTEST", "HEDRON_APP_STRESS" })
+                scripted = scripted || juce::SystemStats::getEnvironmentVariable (name, {}).isNotEmpty();
+            const bool full = file.containsKey ("stageFullScreen") ? app->settings.stageFullScreen() : ! scripted;
+            u.tx (q.x, q.y + 3, "Takes the whole screen", c.hi);
+            const int ox = q.x + 24 * 6;
+            u.onoff ("stagefull", ox, q.y, full, [this, full] { app->settings.setStageFullScreen (! full); },
+                     "Stage mode puts the window over the whole screen by itself (Set menu: Stage mode takes the whole screen)");
+            if (q.x + q.w - ox - 48 >= 60) u.tx (ox + 48, q.y + 3, Ui::fit (full ? "the window goes full screen in Stage mode" : "the window stays as it is", (q.x + q.w - ox - 48) / 6), c.dim);
+            py += 36 + 12;
+        }
+
         // a sample of everything the settings change, in the room that is left
-        const int py = y + ph + 12, qh = h - ph - 12;
+        const int qh = h - (py - y);
         if (qh < 48) return;
         p = u.pane (rx, py, rw, qh, "Preview");
         const int end = p.y + p.h; int qy = p.y;
         s.clip (p.x, p.y, p.w, p.h);
-        s.text (bigFont(), p.x, qy, clockText (session.position()), c.run);
+        s.text (bigFont(), p.x, qy, clockText (host.position()), c.run);
         u.tx (p.x + 96, qy, "Whispers in the Void", c.hi);
         { int tx = p.x + 96; tx += u.tx (tx, qy + 12, "now ", c.dim); tx += u.tx (tx, qy + 12, "Chorus  ", c.hot); tx += u.tx (tx, qy + 12, "then ", c.dim); u.tx (tx, qy + 12, "Verse 2", c.ink); }
         qy += 30;

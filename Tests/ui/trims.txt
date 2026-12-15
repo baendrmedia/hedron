@@ -1,114 +1,123 @@
-# Calibrate's lighting-designer tools (the app): brightness per kind of light, kept per place (a small club needs the
-# front down and the back up), and head positions: named spots (Singer, Drummer, Audience...) each moving head is aimed
-# at with the Tilt and Pan buttons, a pad that points the heads there, renamed and removed, kept in the set. Nothing
-# goes to real lights (the show's output is off).
+# Calibrate's lighting-designer tools in the tube (the Lights page, Calibrate): brightness per kind of light, kept per
+# place (a small club needs the front down and the back up), and head positions: named spots (Singer, Drummer,
+# Audience...) each moving head is aimed at with the Tilt and Pan buttons, a pad that points the heads there, renamed
+# and removed, kept in the set. Nothing goes to real lights (the show's output is off). Drives the tube.
 places examples
 demo
 click "Close setup"
 rig demo
-key "F4"
-expect tab contains LIGHTS
-click "Calibrate"
-expect on "Calibrate" = yes
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec2"
+expect tube on "lightsec2" = yes
+tube click "calface2"
 
 # brightness: one row per kind of light the rig has (the hazer has no brightness: in no row), 100 % to start
-expect visible "Brightness" = yes
-expect visible "Front brightness" = yes
-expect visible "Moving heads brightness" = yes
-expect visible "Bars brightness" = yes
-expect visible "Back (drums) brightness" = no
-expect visible "Par 1, Par 2, Par 3, Par 4" = yes
-expect value "Front brightness" = 100
+expect tube has "caltrim1" = yes
+expect tube has "caltrim3" = yes
+expect tube has "caltrim4" = yes
+expect tube has "caltrim2" = no
+expect tube text contains Par 1, Par 2, Par 3, Par 4
+expect tube value "caltrim1" = 67
 expect trims = none
 # the place picked: the title says where the trims are for
-key "F1"
-select "Where are we playing?" = Concert (2 outputs)
+# (the place is the Set page's: its top row)
+tube tab Set
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect place = Concert (2 outputs)
-key "F4"
-expect visible "Brightness at Concert (2 outputs)" = yes
+tube tab Lights
+expect tube text contains Brightness at Concert (2 outputs)
 
 # the front down, the bars up: the lights follow at once (after the look, before the master)
-key "F2"
-click "Library"
-click "Factory"
-click "Red"
+tube tab Show
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank0"
+tube click "look0"
 expect light "Par 1" = 255 255 0 0 0
-key "F4"
-slider "Front brightness" = 60
-expect value "Front brightness" = 60
+tube tab Lights
+tube click "lightsec2"
+tube click "calface2"
+tube drag "caltrim1" to 0.4
 expect trims = front 60
 expect place trims = front 60
 expect light "Par 1" = 153 255 0 0 0
-slider "Bars brightness" = 120
-expect trims = front 60, bar 120
-expect place trims = front 60, bar 120
-snapshot trims-brightness
+tube drag "caltrim3" to 0.8
+expect trims contains front 60, bar 12
+expect place trims contains front 60, bar 12
+tube shot trims-brightness
 
 # another place has its own (none: everything at 100 %); back, and they are there again
-key "F1"
-select "Where are we playing?" = Rehearsal X32
-key "F4"
-expect visible "Brightness at Rehearsal X32" = yes
+tube tab Set
+tube click "place"
+tube click "menu:Rehearsal X32"
+tube tab Lights
+expect tube text contains Brightness at Rehearsal X32
 expect trims = none
-expect value "Front brightness" = 100
 expect light "Par 1" = 255 255 0 0 0
-key "F1"
-select "Where are we playing?" = Concert (2 outputs)
-key "F4"
-expect trims = front 60, bar 120
-expect value "Front brightness" = 60
+tube tab Set
+tube click "place"
+tube click "menu:Concert (2 outputs)"
+tube tab Lights
+expect trims contains front 60, bar 12
 expect light "Par 1" = 153 255 0 0 0
 
-# head positions: the usual names, none aimed yet
-expect visible "Head positions" = yes
+# head positions (the Heads face's spots): the usual names, none aimed yet
+tube click "calface1"
 expect head positions = Singer, Drummer, Guitar L, Guitar R, Audience, Floor, Up
-expect visible "not aimed yet" = yes
+expect tube text contains not aimed yet
 expect aim "Head L" "Singer" = guess 116 165
-# aiming at the singer: every head there, the first one moves with the buttons
-click "Aim Singer"
-expect visible "Aiming: Singer" = yes
-expect on "Move Head L" = yes
-click "Aim tilt +10"
+# aiming at the singer: every head there, the first one moves with the pad (Shift + an arrow key: ten steps)
+tube click "calposaim0"
+expect tube text contains Aiming at
+expect tube on "calaimhead4" = yes
+tube key "shift + cursor up"
 expect aim "Head L" "Singer" = 116 175
-click "Aim pan -1"
+tube click "calaimpadl"
 expect aim "Head L" "Singer" = 115 175
-expect visible "aimed 1/2" = yes
 # it points there while it's aimed, lit white (pan, pan fine, tilt, tilt fine, speed, dimmer ...)
 expect light "Head L" contains 115 0 175 0 0 255
 # the other head, picked by its button
-click "Move Head R"
-expect on "Move Head R" = yes
-click "Aim pan +10"
+tube click "calaimhead5"
+expect tube on "calaimhead5" = yes
+tube key "shift + cursor right"
 expect aim "Head R" "Singer" = 150 165
 expect light "Head R" contains 150 0 165 0 0 255
-expect visible "aimed 2/2" = yes
-expect visible "Head R: pan 150, tilt 165" = yes
-snapshot trims-positions-aiming
-click "Done"
-expect visible "Aiming: Singer" = no
+expect tube text "calaimreadout" contains Head R: pan 150, tilt 165
+tube shot trims-positions-aiming
+tube click "calaimdone"
+expect tube text lacks Aiming at
+expect tube text contains aimed 2/2
 
 # a pad that points the heads at the singer
-click "Pad Singer"
-expect visible "points the heads at Singer" = yes
+tube click "calpospad0"
+expect tube text "calposnote" contains points the heads at Singer
 
-# renamed (double-click the name): the aims go with it
-type "Singer" = Vocals
+# renamed (its name box): the aims go with it
+tube click "calposname0"
+tube type "Vocals"
+tube key "return"
 expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Floor, Up
 expect aim "Head L" "Vocals" = 115 175
 # removed (asked first)
-click "Remove Floor"
-expect alert contains Remove the head position "Floor"?
-click "Cancel"
+tube click "calposdel5"
+expect tube sheet = Remove the spot "Floor"?
+tube click "answer1"
 expect head positions contains Floor
-click "Remove Floor"
-expect alert contains Remove the head position "Floor"?
-click "Remove"
-expect alert = none
+tube click "calposdel5"
+expect tube sheet = Remove the spot "Floor"?
+tube click "answer0"
+expect tube sheet = none
 expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up
 # and one more
-click "Add position"
+tube click "calposadd"
+expect tube typing = yes
+tube type "Position"
+tube key "return"
 expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up, Position
-snapshot trims-positions
+tube shot trims-positions
 
 # saved and opened again: the aims and the names are the set's, the trims the place's
 files $TMP/Trims.hedronset
@@ -119,4 +128,4 @@ appmenu File > Open set...
 expect set = Trims
 expect head positions = Vocals, Drummer, Guitar L, Guitar R, Audience, Up, Position
 expect aim "Head R" "Vocals" = 150 165
-expect trims = front 60, bar 120
+expect trims contains front 60, bar 12

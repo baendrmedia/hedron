@@ -1,7 +1,6 @@
 #include "TubeSheetsSetup.h"
 #include "TubeSet.h"
 #include "AppSession.h"
-#include "AppSheets.h"
 #include "PluginProcessor.h"
 #include "OutputThread.h"
 #include "NetDmx.h"
@@ -16,6 +15,22 @@ namespace sl::tube
 {
 
 using namespace sl::app;
+
+/** Which of Setup's five steps are done: sound, place, songs, devices, the last one's Done. */
+static std::array<bool, 5> setupStepsDone (AppSession& session)
+{
+    std::array<bool, 5> done {};
+    done[0] = session.engine.isOpen() && session.engine.onWantedDevice();
+    done[1] = session.placeChosen();
+    done[2] = ! songsOf (session.set()).empty();
+    done[3] = true;
+    for (const auto& item : session.gigCheck())
+        if (item.level == GigItem::Level::Problem && (item.pick == GigItem::Pick::TrackDevice || item.pick == GigItem::Pick::LightsDevice || item.pick == GigItem::Pick::PadInput))
+            done[3] = false;
+    done[4] = session.settings.setupDone();
+    return done;
+}
+
 
 namespace
 {
@@ -58,7 +73,7 @@ namespace
         // step 5
         double playingUntil = 0.0;
 
-        SetupSheet (Frontend& f, int startStep) : front (f), session (f.session), editor (f), report (f)
+        SetupSheet (Frontend& f, int startStep) : front (f), session ((*f.app)), editor (f), report (f)
         {
             width = 840; height = 500;
             keepUnder = true;   // a question or a sheet it asks for (a new song, a device track) comes over it, and it's back after
@@ -570,11 +585,19 @@ namespace
                 const auto said = chosen.isEmpty() ? juce::String ("No foot switch: Space and the buttons play and stop.")
                                 : at < 0 ? juce::String ("It isn't connected.")
                                 : heard ? juce::String ("It's sending: connected.")
-                                : everHeard == chosen ? juce::String ("Connected. What each pedal does: Set > Foot switch... in the menu.")
+                                : everHeard == chosen ? juce::String ("Connected. What each pedal does: Pedals (right).")
                                                       : juce::String ("Press a pedal now: this line says if it arrives.");
                 const int sx = x + boxW + 12;
-                u.tx (sx, cy + 3, Ui::fit (said, (x + cw - sx) / 6), chosen.isEmpty() ? c.dim : at < 0 ? c.bad : heard ? c.ok : c.dim);
-                u.region ("s4_fstatus", sx, cy, x + cw - sx, 18).tip = said;
+                // what each pedal does: the foot switch sheet (it comes over Setup, and Setup is back after it)
+                const int fw = Ui::btnW ("Pedals"), fx = x + cw - fw;
+                if (scroll.shows (cy, 18))
+                {
+                    BtnOpts fo; fo.icon = "gear"; fo.act = [this] { openFootSwitch (front); };
+                    fo.tip = "What each pedal does: play / stop, next song, next part, the sample pads (Learn, then press the pedal)";
+                    u.btn ("s4_pedals", fx, cy, "Pedals", fo);
+                }
+                u.tx (sx, cy + 3, Ui::fit (said, (fx - 6 - sx) / 6), chosen.isEmpty() ? c.dim : at < 0 ? c.bad : heard ? c.ok : c.dim);
+                u.region ("s4_fstatus", sx, cy, fx - 6 - sx, 18).tip = said;
                 cy += 30;
             }
 
@@ -668,7 +691,7 @@ namespace
 void openSetup (Frontend& f, int step) { f.open (std::make_unique<SetupSheet> (f, step)); }
 
 //==============================================================================
-SessionSheets::SessionSheets (Frontend& f) : session (f.session)
+SessionSheets::SessionSheets (Frontend& f) : session ((*f.app))
 {
     // (the old Set tab's handlers, kept for when the tube goes)
     setupWas = session.onShowSetup;

@@ -4,9 +4,10 @@
 #include "TubeStageView.h"
 #include "Updater.h"
 #include "Model.h"
+#include "TubeHost.h"
 
 class HedronProcessor;
-namespace sl::app { class AppSession; class Sheet; }
+namespace sl::app { class AppSession; }
 
 namespace sl::tube
 {
@@ -36,10 +37,13 @@ public:
         tube pixels. */
     virtual bool wantsFiles (const juce::StringArray&) { return false; }
     virtual void filesDropped (const juce::StringArray&, int, int) {}
+    /** What dropping the files here does, said over the page while they are dragged over it. */
+    virtual juce::String dropText() const { return {}; }
 
 protected:
     Frontend& front;
-    sl::app::AppSession& session;
+    Host& host;                        // the app or the plugin: the transport, the songs, Blackout
+    sl::app::AppSession* const app;    // the app's session (nullptr in the plugin)
     HedronProcessor& processor;
     Look& look;
 };
@@ -81,7 +85,7 @@ struct Answer
 class Frontend
 {
 public:
-    Frontend (sl::app::AppSession&, HedronProcessor&, Look&);
+    Frontend (Host&, HedronProcessor&, Look&);
     ~Frontend();
 
     enum Tab { tabSet, tabShow, tabTimeline, tabLights, tabMixer, tabHelp, tabSettings, numTabs };
@@ -92,9 +96,14 @@ public:
     void draw (Ui&);
     bool keyPressed (const juce::KeyPress&);
 
-    sl::app::AppSession& session;
+    Host& host;
+    sl::app::AppSession* const app;   // the app's session; nullptr in the plugin (no Set, Mixer or the app's sheets there)
     HedronProcessor& processor;
     Look& look;
+    /** The Lights page on this section the next time it is drawn (0 Patch, 1 Look, 2 Calibrate, 3 MIDI; -1: as left). */
+    int lightsSectionAsked = -1;
+    /** Is this tab there (the plugin has no Set and no Mixer)? */
+    bool hasTab (int t) const { return juce::isPositiveAndBelow (t, (int) numTabs) && pages[t] != nullptr; }
 
     // sheets (they open and close between two frames, so one can close itself from its own button)
     void open (std::unique_ptr<Sheet>);
@@ -118,16 +127,19 @@ public:
     /** The stage view (LiveStage), in this box. picked: the lights picked on the page; pick: others were picked on the stage. */
     void stage (Ui&, int x, int y, int w, int h);
     void stage (Ui&, int x, int y, int w, int h, const std::vector<int>& picked, std::function<void (const std::vector<int>&)> pick);
-    /** Where the page that is up wants the stage view in this frame (TubeView puts it there). */
+private:
+    void stage (Ui&, int x, int y, int w, int h, const std::vector<int>& picked, std::function<void (const std::vector<int>&)> pick, bool picks);
+public:
+    /** Where the page that is up wants the stage view in this frame. */
     LiveStage::Ask stageAsk;
+    /** Draws the stage view there, as the page draws it (TubeView's). */
+    std::function<void (Ui&, const LiveStage::Ask&)> drawStage;
+    /** The next stage asked for shows the picked light close up in 3D (once: set it before each Frontend::stage). */
+    bool stageCloseUp = false;
     /** The visualizer in a window of its own (a second screen): open, and open or close it. It stays open across the
         pages; closing the window puts the visualizer back on the page. */
     bool stageOut() const { return stageWindow != nullptr; }
     void setStageOut (bool out);
-    /** The old interface was built again (another theme, another size): its new Set page put its own calls into the
-        session (Setup, Gig check, a song's sheets, REC...), and the one before took them out going. Ours go back in, and
-        the new page's are what the session gets back when the tube goes. */
-    void takeSessionCallsAgain();
     /** The other theme (Terminal, the picture tube, or Plain). */
     std::function<void (bool plain)> onLook;
     /** How big everything is (View > UI size), in percent: the sizes there are on this screen, the one that is on. */
@@ -135,22 +147,11 @@ public:
     std::function<int()> uiSize;
     std::function<void (int)> setUiSize;
 
-    /** Back to the interface this one replaces. */
-    void leave() { if (onLeave) onLeave(); }
-    std::function<void()> onLeave;
-    /** Something the old interface still has to show (a sheet, Stage mode): `show` brings it up there, and the
-        tube is back when that is closed. */
-    std::function<void (std::function<void()> show)> onBridge;
-    void bridge (std::function<void()> show) { if (onBridge) onBridge (std::move (show)); else if (show) show(); }
-    /** A sheet of the old interface's Set tab (a pad's sheet, a song's settings...): it comes up there, and the tube
-        steps aside until it is closed. */
-    std::function<void (std::unique_ptr<sl::app::Sheet>)> onClassicSheet;
-    /** The old interface has a sheet up (the tube stepped aside for it): what that sheet asks for comes up there too. */
-    std::function<bool()> classicUp;
-
     // files dragged onto the window: the page that is up takes them (not while a sheet is open)
     bool wantsFiles (const juce::StringArray& files) { return sheet == nullptr && nextSheet == nullptr && pages[tab] != nullptr && pages[tab]->wantsFiles (files); }
-    void filesDropped (const juce::StringArray& files, int x, int y) { if (wantsFiles (files)) pages[tab]->filesDropped (files, x, y); }
+    void filesDropped (const juce::StringArray& files, int x, int y) { dropHover = false; if (wantsFiles (files)) pages[tab]->filesDropped (files, x, y); }
+    /** Files that this page takes are being dragged over the window: it's outlined, with what a drop does. */
+    bool dropHover = false;
 
     // Stage mode (TubeStage.cpp): while it is up it has the whole screen, instead of the header, the page and the
     // transport. The app brings it up and takes it away (its rules: AppHooks, EditorContent::showStage) and says so
@@ -159,6 +160,9 @@ public:
     void setStageMode (bool);
     /** Stage mode up or away, as F12 does it (it isn't left while the set plays). */
     std::function<void()> onStage;
+    /** The header's Full / Back: the window over the whole screen, the page as it is (no Stage mode), and back. */
+    std::function<void()> onFullScreen;
+    std::function<bool()> isFullScreen;
     void toggleStage() { if (onStage) onStage(); }
     /** The lights' controls of the header, right to left from `right`: Blackout, their level as a bar to drag, the
         output's dot. inert: they don't take the pointer (Stage mode's lock). Returns where they begin. */

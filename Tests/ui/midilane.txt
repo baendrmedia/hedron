@@ -1,127 +1,157 @@
-# The Timeline tab's Show mode: a Helix's changes on its lane. Add (a Draw click, a double-click), the editor's Helix
-# words and Send now, change, move (drag, arrow keys), delete (Delete, Erase, right-click), undo and redo; the Set
-# tab's Changes count and the Changes sheet follow (and the other way round). A made-up MIDI device stands in for
-# the Helix.
+# The tube's Timeline page, Show mode: a Helix's changes on its lane. Add (a Draw click, a double-click), the editor's
+# Helix words and Send, change, move (drag, arrow keys), delete (Delete, Erase, right-click), undo and redo; the Set
+# page's Changes count and the MIDI changes sheet follow (and the other way round). A made-up MIDI device stands in
+# for the Helix. Drives the tube (the new interface).
 demo
 click "Later"
 midi out "Fake Helix"
 wait 2600
-select "Device of Helix Jan" = Fake Helix
+tube on
+tube tab Set
+# (the Helix track is the sixth: its device box)
+tube click "tdev5"
+tube click "menu:Fake Helix"
+expect track "Helix Jan" device = Fake Helix
 expect changes "Helix Jan" = 3
-click "F3 TIMELINE"
-expect timeline mode = lights
-click "Show mode"
-expect timeline mode = show
-expect lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
-expect lane "Helix Jan" bars = 1.1, 17.1, 33.1
-snapshot midilane-show
+tube tab Timeline
+expect tube timeline mode = lights
+tube click "viewshow"
+expect tube timeline mode = show
+expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 17.1, 33.1
+tube shot midilane-show
+# (closer, so the marks have room; the grid: beats)
+tube click "grid"
+tube click "menu:1/4"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
 
 # Draw: a click on the lane opens the editor there (once it's clear it isn't a double-click), as the change before it
-key "d"
-mouse click "Timeline" lane "Helix Jan" bar 3
+tube key "d"
+tube lane click "Helix Jan" bar 3
 wait 700
-expect text "What" = Preset
-expect text "Number" = 02B
-type "Number" = 45A
-expect visible "No preset 45A on a Helix: 01A to 32D." = yes
-expect enabled "Add" = no
-expect enabled "Send now" = no
-type "Number" = 03C
-expect visible "Sends program 10: preset 03C." = yes
-click "Send now"
+expect tube sheet contains New change on Helix Jan, bar 3.1
+expect tube text "chgwhat" contains Preset
+expect tube text "chgnumber" contains 02B
+tube type "45A"
+tube key "return"
+expect tube text contains No preset 45A on a Helix: 01A to 32D.
+tube click "chgok"
+expect tube sheet contains New change
+tube click "chgnumber"
+tube type "03C"
+tube key "return"
+expect tube text contains Sends program 10: preset 03C.
+tube click "chgsend"
 expect received "Fake Helix" contains PC 10 ch1
-expect text "Sent" contains Preset 03C  (program 10)
-click "Add"
-expect lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 3, Snapshot 1
-expect lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
+expect tube text contains Preset 03C  (program 10)
+tube click "chgok"
+expect tube sheet = none
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
 expect undo = Add MIDI change
 expect dirty = yes
 expect changes "Helix Jan" = 4
-expect picked = 1
+expect tube timeline picked = 1
 
 # a double-click with the Select tool: a snapshot at bar 5, beat 3
-key "s"
-mouse dblclick "Timeline" lane "Helix Jan" bar 5.3
-expect text "What" = Preset
-select "What" = Snapshot
-expect text "Number" = 1
-type "Number" = 4
-click "Send now"
+tube key "s"
+tube lane dblclick "Helix Jan" bar 5.3
+expect tube sheet contains New change on Helix Jan, bar 5.3
+expect tube text "chgwhat" contains Preset
+tube click "chgwhat"
+tube click "menu:Snapshot"
+expect tube text "chgnumber" contains 1
+tube click "chgnumber"
+tube type "4"
+tube click "chgsend"
 expect received "Fake Helix" contains CC 69=3 ch1
-click "Add"
-expect lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 4, Snapshot 3, Snapshot 1
-expect lane "Helix Jan" bars = 1.1, 3.1, 5.3, 17.1, 33.1
+tube click "chgok"
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 03C, Snapshot 4, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 5.3, 17.1, 33.1
 
 # a double-click on a mark: its editor (Apply); a preset by its program number
-mouse dblclick "Timeline" lane "Helix Jan" bar 3
-expect text "Number" = 03C
-expect visible "Apply" = yes
-type "Number" = 4
-click "Apply"
-expect lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 4, Snapshot 3, Snapshot 1
+tube lane dblclick "Helix Jan" bar 3
+expect tube sheet contains Change on Helix Jan, bar 3.1
+expect tube text "chgnumber" contains 03C
+expect tube has "chgdelete" = yes
+tube type "4"
+tube click "chgok"
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 4, Snapshot 3, Snapshot 1
 expect undo = Change MIDI change
-# Cancel changes nothing
-mouse dblclick "Timeline" lane "Helix Jan" bar 3
-type "Number" = 01A
-click "Cancel"
-expect lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 4, Snapshot 3, Snapshot 1
+# Escape changes nothing
+tube lane dblclick "Helix Jan" bar 3
+tube type "01A"
+tube key "escape"
+tube key "escape"
+expect tube sheet = none
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 4, Snapshot 3, Snapshot 1
 
 # move: drag to another bar (on the grid); the arrow keys a grid step
-mouse drag "Timeline" lane "Helix Jan" bar 5.3 to bar 7
-expect lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
+tube lane drag "Helix Jan" bar 5.3 to bar 7
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
 expect undo = Move MIDI change
-expect picked = 1
-key "cursor right"
-expect lane "Helix Jan" bars lacks 3.1, 7.1,
-key "cursor left"
-expect lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
+expect tube timeline picked = 1
+tube key "cursor right"
+expect tube timeline lane "Helix Jan" bars lacks 3.1, 7.1,
+tube key "cursor left"
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
 
 # delete: the Delete key (the picked one), the Erase tool, a right-click in any tool
-key "delete"
-expect lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
+tube key "delete"
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
 expect changes "Helix Jan" = 4
-key "e"
-mouse click "Timeline" lane "Helix Jan" bar 3
-expect lane "Helix Jan" bars = 1.1, 17.1, 33.1
-key "s"
-mouse rclick "Timeline" lane "Helix Jan" bar 1
-expect lane "Helix Jan" = Snapshot 3, Snapshot 1
+tube key "e"
+tube lane click "Helix Jan" bar 3
+expect tube timeline lane "Helix Jan" bars = 1.1, 17.1, 33.1
+tube key "s"
+tube lane rclick "Helix Jan" bar 1
+expect tube timeline lane "Helix Jan" = Snapshot 3, Snapshot 1
 expect changes "Helix Jan" = 2
 
 # undo and redo: Z, the button, Cmd+Z, Cmd+Shift+Z
-key "z"
-expect lane "Helix Jan" bars = 1.1, 17.1, 33.1
-click "Undo (Z)"
-expect lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
+tube key "z"
+expect tube timeline lane "Helix Jan" bars = 1.1, 17.1, 33.1
+tube key "z"
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
 key "cmd + z"
-expect lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 7.1, 17.1, 33.1
 key "cmd + shift + z"
-expect lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
-expect lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 3, Snapshot 1
+expect tube timeline lane "Helix Jan" bars = 1.1, 3.1, 17.1, 33.1
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 3, Snapshot 1
 
-# the tooltip says it whole
-seek 30
-mouse move "Timeline" lane "Helix Jan" bar 17
-expect tooltip "Timeline" contains Snapshot 3  (control 69 = 2)
-expect tooltip "Timeline" contains Bar 17.1
+# the tooltip says it whole (the mark's own region)
+expect tube tip "mark0_2" contains Snapshot 3  (control 69 = 2)
+expect tube tip "mark0_2" contains bar 17.1
 
-# the Set tab: the same changes; one added in the Changes sheet shows on the lane
-click "F1 SET"
+# the Set page: the same changes; one added in the MIDI changes sheet shows on the lane
+tube tab Set
 expect changes "Helix Jan" = 4
-click "Changes of Helix Jan"
-expect sheet contains MIDI CHANGES: HELIX JAN
-select "What" = Snapshot
-type "Bar" = 9
-type "Number" = 2
-click "Add"
+tube click "tchg5"
+expect tube sheet = MIDI changes: Helix Jan
+tube click "mc_kind"
+tube click "menu:Snapshot"
+tube click "mc_bar"
+tube type "9"
+tube key "return"
+tube click "mc_number"
+tube type "2"
+tube key "return"
+tube click "mc_add"
 expect changes "Helix Jan" = 5
-click "Close"
-click "F3 TIMELINE"
-expect lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 2, Snapshot 3, Snapshot 1
-key "z"
-expect lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 3, Snapshot 1
+tube click "sheetclose"
+tube tab Timeline
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 2, Snapshot 3, Snapshot 1
+tube key "z"
+expect tube timeline lane "Helix Jan" = Preset 02B, Preset 02A, Snapshot 3, Snapshot 1
 
 # Lights mode: the pads again (a click draws a hit there, not a change)
-click "Lights mode"
-expect timeline mode = lights
+tube click "viewlights"
+expect tube timeline mode = lights
 expect changes "Helix Jan" = 4
+# (the grid as it was, for the next run)
+tube click "grid"
+tube click "menu:Adaptive"

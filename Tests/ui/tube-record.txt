@@ -56,17 +56,6 @@ tube shot record-sheet
 tube click "sheetclose"
 expect tube sheet = none
 
-# the old interface's sheet shows the same: it's the same setup
-tube off
-appmenu Set > Record... (what to record here)
-expect text "Name of input 1" = Kick
-expect text "Name of input 2" = Snare
-expect visible "3 inputs ticked" = yes
-click "Close"
-expect sheet = none
-tube on
-tube tab Set
-
 # Save as a REAPER project (File menu): the place whose outputs, what doesn't go over, the file
 tube click "file"
 tube click "menu:Save as REAPER project..."

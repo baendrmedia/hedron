@@ -470,6 +470,18 @@ void runAppShellTests (int& failures)
                 APP_CHECK (lines[3].group == "MAGA Quark" && lines[3].fix.contains ("amber") && lines[3].pick == GigItem::Pick::None);
             }
         }
+        {   // moving heads the set-up never went through: worth a line (with the lights on), never a problem
+            auto heads = in;
+            heads.headsNotSetUp = { "Head L", "Head R" };
+            const auto again = gigCheck (set, layouts[0], {}, heads);
+            APP_CHECK (gigProblems (again) == 0 && ! gigAllGood (again));
+            bool said = false;
+            for (const auto& g : again)
+                said |= g.text.contains ("Head L, Head R aren't set up") && g.fix.contains ("Calibrate > Heads");
+            APP_CHECK (said);
+            heads.lightsMode = 0;   // no lights today: not worth a line
+            for (const auto& g : gigCheck (set, layouts[0], {}, heads)) APP_CHECK (! g.text.contains ("set up"));
+        }
         {   // the original song goes nowhere in the rehearsal room: that's what it's for, not worth a line
             auto withOriginal = set;
             SetTrack orig;

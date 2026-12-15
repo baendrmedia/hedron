@@ -1,42 +1,48 @@
-# The first start: the five setup steps (the interface, the place, the set, the devices, a try) with Next, Back and
-# the steps' own buttons; the settings folded behind More; picking the place (it remembers the interface); the
+# The first start on the tube: the five setup steps (the interface, the place, the set, the devices, a try) with Next, Back
+# and the steps' own buttons; the settings folded behind More; picking the place (it remembers the interface); the
 # place editor in step 2 (new place, rename, outputs, their names, Test says the role, Delete); the set's buttons
 # and the new song's sheet; the devices (a track for a Helix with a test, the lights, the foot switch); the try.
+# (The tube-setup script has the same sheets walked through with the menus; this one goes by the first start's order
+# and with made-up MIDI devices.)
 places examples
-expect sheet contains SETUP 1
+expect tube sheet contains Setup
 expect setup done = no
-expect enabled "Back" = no
-expect visible "Skip this step" = no
-expect visible "Close setup" = yes
-click "Test 1"
-click "Test 2"
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+tube click "setup"
+tube click "s_step0"
+expect tube sheet = Setup 1: Your audio interface
+expect tube tip "s_back" contains Back
+expect tube has "s_next" = yes
+tube click "s1_test0"
+tube click "s1_test1"
 # the sample rate and the buffer are behind More settings
-expect visible "Sample rate" = no
-click "Sound problems? More settings"
-expect visible "Sample rate" = yes
-click "Fewer settings"
-expect visible "Sample rate" = no
-expect tooltip "Step 1" contains Done
-expect tooltip "Step 2" contains Still open
-click "Next"
-expect sheet contains SETUP 2
-expect sheet contains WHERE ARE WE PLAYING
-expect enabled "Back" = yes
-click "Back"
-expect sheet contains SETUP 1
-click "Step 2"
-expect sheet contains SETUP 2
+expect tube has "s1_rate" = no
+tube click "s1_more"
+expect tube has "s1_rate" = yes
+tube click "s1_more"
+expect tube has "s1_rate" = no
+expect tube tip "s_step0" contains one
+expect tube tip "s_step1" contains still open
+tube click "s_next"
+expect tube sheet = Setup 2: Where are we playing?
+tube click "s_back"
+expect tube sheet = Setup 1: Your audio interface
+tube click "s_step1"
+expect tube sheet = Setup 2: Where are we playing?
 
 # where are we: nothing picked yet; pick one, and the place remembers the interface that's open
 expect place = none
-click "Play at Concert"
+tube click "s2_place1"
 expect place contains Concert
 expect place interface != none
-expect tooltip "Step 2" contains Done
-click "Play at Laptop"
+expect tube tip "s_step1" contains done
+tube click "s2_place2"
 expect place contains Laptop
 
-# an interface plugged in while Setup is up (made-up ones: the real interface isn't touched): kept for the Set tab's
+# an interface plugged in while Setup is up (made-up ones: the real interface isn't touched): kept for the Set page's
 # bar. A Helix is a USB interface too and is never offered, nor is anything with one output.
 interface plug "HX Stomp XL"
 wait 300
@@ -53,157 +59,191 @@ expect interface != Stage box
 interface unplug "Stage box"
 expect offer = none
 
-# the place editor inside the step
-click "Change what goes where..."
-expect visible "+ New place" = yes
-click "+ New place"
+# the place editor inside the step: a new place, named by typing
+tube click "s2_edit"
+expect tube has "pe_new" = yes
+tube click "pe_new"
 expect place = New place
 expect place interface = none
-type "Place name" = Club
+expect tube typing = yes
+tube type "Club"
+tube key "return"
 expect places contains Club
 expect place = Club
 
 # the outputs' names (from the editor); two single outputs
-click "Name the outputs..."
-type "Name of 1/2" = PA
+tube click "pe_names"
+tube click "pe_name0"
+tube type "PA"
+tube key "return"
 expect output names contains PA
-click "Test 1"
-click "Two single outputs 1/2"
-type "Name of output 1" = Click
-type "Name of output 2" = Cues
+tube click "pe_tone0"
+tube click "pe_split0"
+tube click "pe_left0"
+tube type "Click"
+tube key "return"
+tube click "pe_right0"
+tube type "Cues"
+tube key "return"
 expect output names contains Cues
-click "Test 2"
-click "< Back to what goes where"
+tube click "pe_tone1"
+tube click "pe_roles"
 
-select "Backing track goes to" = Click (1)
+tube click "pe_role0"
+tube click "menu:Click (1)"
 expect place role Backing track = Click (1)
 # Test says the role's name on its output (the voice files are made a moment after the first start)
 timeout 30000
 expect role voices = ready
 timeout 2000
-click "Test Backing track"
+tube click "pe_test0"
 expect spoken = song
-select "Click goes to" = Off (not played)
+tube click "pe_role2"
+tube click "menu:Off (not played)"
 expect place role Click = Off
-click "Test Click"
+tube click "pe_test2"
 expect spoken = nothing
-select "Cues goes to" = Cues (2)
-click "Test Cues"
+tube click "pe_role3"
+tube click "menu:Cues (2)"
+tube click "pe_test3"
 expect spoken = cues
 # all in turn: the click goes nowhere here, so the cues come first
-click "Test all in turn"
+tube click "pe_testall"
 expect spoken = cues
-expect visible "Stop the test" = yes
-click "Stop the test"
-click "+ New place"
+expect tube on "pe_testall" = yes
+tube click "pe_testall"
+expect tube on "pe_testall" = no
+tube click "pe_new"
 expect places contains New place
-click "Delete"
+tube click "pe_delete"
 expect places lacks New place
-select "Place" = Club
-click "Delete"
+tube click "pe_place"
+tube click "menu:Club"
+expect place = Club
+tube click "pe_delete"
 expect places lacks Club
-click "< Back to the places"
-expect visible "Change what goes where..." = yes
-click "Next"
-expect sheet contains SETUP 3
+tube click "s2_places"
+expect tube has "s2_edit" = yes
+tube click "s_next"
+expect tube sheet = Setup 3: Your set
 
 # the set: a new song from audio files asks what each file is, the name and the tempo, then the step is back
-click "Start an empty set"
+tube click "s3_new"
 expect set = New set
 tone "$TMP/audio/Opener.wav" 3
 tone "$TMP/audio/Opener click.wav" 3
 files $TMP/audio/Opener.wav ; $TMP/audio/Opener click.wav
-click "New song from audio files..."
-expect sheet contains NEW SONG
-expect text "name" = Opener
-expect text "What is Opener click.wav" = Click
-expect text "What is Opener.wav" = Backing track
-type "name" = First song
-type "Tempo" = 96
-click "Add the song"
-expect sheet contains SETUP 3
+tube click "s3_song"
+expect tube sheet = New song
+expect tube text "ns_name" contains Opener
+expect tube text "ns_role0" contains Backing track
+expect tube text "ns_role1" contains Click
+tube click "ns_name"
+tube type "First song"
+tube key "return"
+tube click "ns_tempo"
+tube type "96"
+tube key "return"
+tube click "ns_add"
+expect tube sheet = Setup 3: Your set
 expect songs = First song
 expect song "First song" tempo = 96.0
 expect tracks contains Click
-expect tooltip "Step 3" contains Done
+expect tube tip "s_step2" contains done
 # open a set: the changes are asked about first; Cancel leaves everything
-click "Open a Hedron set..."
-expect alert contains Save the changes?
-click "Cancel"
+tube click "s3_open"
+expect tube sheet = Save the changes?
+tube key "escape"
 expect songs = First song
-click "Open a REAPER project..."
-click "Cancel"
-click "Next"
-expect sheet contains SETUP 4
+tube click "s3_reaper"
+expect tube sheet = Save the changes?
+tube key "escape"
+expect tube sheet = Setup 3: Your set
+tube click "s_next"
+expect tube sheet = Setup 4: Your devices
 
 # the devices: a track for a Helix with its device and a test, the lights, the foot switch
-click "+ Track for a device (Helix, amp...)"
-expect alert contains A track for a device
-click "Add the track"
+tube click "s4_add"
+expect tube sheet = Device track
+tube type "Helix"
+tube key "return"
+tube click "devadd"
 expect tracks contains Helix
+expect tube sheet = Setup 4: Your devices
 midi out "Fake Helix"
 midi in "Fake pedal"
 wait 2600
-select "Device of Helix" = Fake Helix
+tube click "s4_dev3"
+tube click "menu:Fake Helix"
 expect track "Helix" device = Fake Helix
-click "Send a test"
+tube click "s4_test3"
 expect received "Fake Helix" contains PC 0
-select "The lights go out through" = Open DMX cable
+tube click "s4_mode"
+tube click "menu:Open DMX cable"
 expect lights = 3
-click "Scan"
+tube click "s4_scan"
 # the venue's network: Art-Net to every node (a test run sends to 127.0.0.1 only), then to one address; sACN keeps it
-select "The lights go out through" = Art-Net
+tube click "s4_mode"
+tube click "menu:Art-Net (the venue's network)"
 expect lights = 4
-expect text "Lights device" = Every node (broadcast)
+expect tube text "s4_addr" contains Every node
 expect lights status = A test run sends to 127.0.0.1 only
-type "Lights device" = 127.0.0.1
+tube click "s4_addr"
+tube type "127.0.0.1"
+tube key "return"
 expect lights = 4 127.0.0.1
 expect lights status = Art-Net to 127.0.0.1, universe 0
 expect gig contains Lights: Art-Net to 127.0.0.1, universe 0
 expect gig contains can't tell whether a node or desk takes it
-select "The lights go out through" = sACN
+tube click "s4_mode"
+tube click "menu:sACN / E1.31 (the venue's network)"
 expect lights = 5 127.0.0.1
 expect lights status = sACN to 127.0.0.1, universe 1
-type "Lights device" = 10.0.0
+tube click "s4_addr"
+tube type "10.0.0"
+tube key "return"
 expect lights status contains isn't an address
 expect gig contains The lights' sACN isn't going out
 # the Enttec DMX USB Pro (a test run opens no real interface)
-select "The lights go out through" = Enttec DMX USB Pro
+tube click "s4_mode"
+tube click "menu:Enttec DMX USB Pro"
 expect lights = 6
 expect lights status = A test run opens no DMX interface
 expect gig contains The DMX USB Pro isn't answering
-select "The lights go out through" = Off
+tube click "s4_mode"
+tube click "menu:Off (no lights)"
 expect lights = 0
 expect foot input = none
-select "Foot switch input" = Fake pedal
+tube click "s4_foot"
+tube click "menu:Fake pedal"
 expect foot input = Fake pedal
-expect visible "Press a pedal now" = yes
+expect tube tip "s4_fstatus" contains Press a pedal now
 # (a control change no command listens to: the line only has to see that the pedal sends)
 midi play "Fake pedal" cc 3 127
-expect visible "It's sending" = yes
+expect tube tip "s4_fstatus" contains It's sending
 expect playing = no
-click "Back"
-expect sheet contains SETUP 3
-click "Next"
-click "Next"
-expect sheet contains SETUP 5
+tube click "s_back"
+expect tube sheet = Setup 3: Your set
+tube click "s_next"
+tube click "s_next"
+expect tube sheet = Setup 5: Try it
 
 # try it: the first seconds of the first song
-click "Try the start"
+tube click "s5_play"
 expect playing = yes
-click "Try the start"
+tube click "s5_play"
 expect playing = no
-click "Done: gig check"
-expect sheet contains GIG CHECK
+tube click "s_next"
+expect tube sheet = Gig check
 expect setup done = yes
-key "escape"
-expect sheet = none
+tube key "escape"
+expect tube sheet = none
 
-# Setup again from the Set tab; Close setup and Esc close it
-click "Setup"
-expect sheet contains SETUP
-key "escape"
-expect sheet = none
-click "Setup"
-click "Close setup"
-expect sheet = none
+# Setup again from the Set page; Close and Esc close it
+tube click "setup"
+expect tube sheet contains Setup
+tube key "escape"
+expect tube sheet = none
+tube click "setup"
+tube click "sheetclose"
+expect tube sheet = none

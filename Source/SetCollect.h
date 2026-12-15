@@ -79,6 +79,17 @@ bool writeCollectedZip (const CollectPlan&, const juce::String& setText, const j
 bool collectSet (const ShowSet&, const juce::File& setFile, CollectPlan& plan, ShowSet& saved, juce::String& error,
                  const std::function<bool()>& shouldGo = {}, const std::function<void (const CollectProgress&)>& progress = {});
 
+/** A file added to a saved set (a song's audio, a pad's sound, a recording in place of another) is copied into the
+    set's Media folder first, so the folder has everything the set plays and goes to another computer whole. Where it
+    goes: the file itself when it is in the set's folder already (or the set isn't saved: no folder yet, its first
+    save copies it), else <folder>/Media/<name>, or "<name> (2)" when another file of that name is there (the same
+    file there already, as Save as left it: that one, not copied again). copy: it has to be copied there. */
+juce::File mediaPlaceFor (const juce::File& setFile, const juce::File& file, bool& copy);
+
+/** Copies file to `to` (as <to>.hedronpart first, named at the end; it gets its source's time, as Save as's copies).
+    false: nothing is left behind. */
+bool copyIntoMedia (const juce::File& file, const juce::File& to, juce::String& error);
+
 /** The set in a set folder (dropped on the window, picked in Open): <folder>/<folder name>.hedronset, else the
     newest .hedronset in it. File() when it has none. */
 juce::File setInFolder (const juce::File& folder);

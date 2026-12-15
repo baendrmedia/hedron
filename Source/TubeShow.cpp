@@ -68,12 +68,12 @@ void ShowPage::draw (Ui& u, int x, int y, int w, int h)
 {
     // which song and part: the light show's song of the song the set is in, unless one of the light show's songs
     // that isn't one of the set's (left over from another set) was picked in the setlist
-    const auto songs = songsOf (session.set());
+    const auto songs = host.songs();
     const int nShow = processor.readShow ([] (const Show& sh) { return (int) sh.songs.size(); });
     std::vector<bool> mapped ((size_t) juce::jmax (0, nShow), false);
-    for (int i = 0; i < (int) songs.size(); ++i) if (const int k = session.showSong (i); juce::isPositiveAndBelow (k, nShow)) mapped[(size_t) k] = true;
+    for (int i = 0; i < (int) songs.size(); ++i) if (const int k = host.showSong (i); juce::isPositiveAndBelow (k, nShow)) mapped[(size_t) k] = true;
     const int pc = processor.getCurrentSong();
-    song = juce::isPositiveAndBelow (pc, nShow) && ! mapped[(size_t) pc] && session.isLeftoverSong (pc) ? pc : session.showSong (session.currentSong());
+    song = juce::isPositiveAndBelow (pc, nShow) && ! mapped[(size_t) pc] && host.isLeftoverSong (pc) ? pc : host.showSong (host.currentSong());
     numParts = processor.readShow ([this] (const Show& sh) { return juce::isPositiveAndBelow (song, (int) sh.songs.size()) ? (int) sh.songs[(size_t) song].parts.size() : 0; });
     part = pc == song && juce::isPositiveAndBelow (processor.getCurrentPart(), numParts) ? processor.getCurrentPart() : -1;
     active = processor.getEngine().getActivePreset();
@@ -131,18 +131,25 @@ bool ShowPage::keyPressed (const juce::KeyPress& k)
 void ShowPage::setlist (Ui& u, int x, int y, int w, int h)
 {
     const auto& c = u.c;
-    const auto songs = songsOf (session.set());
+    const auto songs = host.songs();
     const int nShow = processor.readShow ([] (const Show& sh) { return (int) sh.songs.size(); });
     std::vector<bool> mapped ((size_t) juce::jmax (0, nShow), false);
-    for (int i = 0; i < (int) songs.size(); ++i) if (const int k = session.showSong (i); juce::isPositiveAndBelow (k, nShow)) mapped[(size_t) k] = true;
+    for (int i = 0; i < (int) songs.size(); ++i) if (const int k = host.showSong (i); juce::isPositiveAndBelow (k, nShow)) mapped[(size_t) k] = true;
     std::vector<int> extra;   // leftovers
-    for (int k = 0; k < nShow; ++k) if (! mapped[(size_t) k] && session.isLeftoverSong (k)) extra.push_back (k);
+    for (int k = 0; k < nShow; ++k) if (! mapped[(size_t) k] && host.isLeftoverSong (k)) extra.push_back (k);
     const auto names = processor.readShow ([] (const Show& sh) { juce::StringArray n; for (const auto& s : sh.songs) n.add (s.name); return n; });
 
-    int current = session.currentSong();
+    int current = host.currentSong();
     for (size_t e = 0; e < extra.size(); ++e) if (extra[e] == song) current = (int) songs.size() + (int) e;
     PaneTab edit; edit.id = "editset"; edit.icon = "pencil"; edit.label = "Edit"; edit.act = [this] { front.setTab (Frontend::tabSet); };
     edit.tip = "The songs and their order are made on the Set page";
+    if (! host.isApp())
+    {
+        // the plugin: a song is a REAPER region (REAPER keeps their order); Add makes one over the selected audio
+        edit.id = "addsong"; edit.icon = "plus"; edit.label = "Add"; edit.act = [this] { host.addSong (front); };
+        edit.tip = "A new song: select its audio item in REAPER, then Add (a region over it with a count-in). A region you make in REAPER is a song too. "
+                   "The songs' order is REAPER's: move a region there to move its song. Right-click a song: rename, delete";
+    }
     auto p = u.pane (x, y, w, h, "Setlist", {}, { edit });
     u.list ("songs", p.x, p.y, p.w, p.h, (int) (songs.size() + extra.size()), 12, [&] (int i, int a, int b, int rw)
     {
@@ -267,10 +274,12 @@ void ShowPage::steps (Ui& u, const Box& p)
     {
         const bool anyParts = std::any_of (s.songs.begin(), s.songs.end(), [] (const Song& so) { return ! so.parts.empty(); });
         st.push_back ({ "Your lights", "Lights page, Patch: add your lights and their DMX addresses. The example rig is fine for trying it out.", ! s.fixtures.empty(), 0 });
-        st.push_back ({ "A song", "Add the song's audio files: Hedron asks what each one is, the song's name and its tempo. (Click here to do it now.)", ! s.songs.empty(), 1 });
+        st.push_back ({ "A song", host.isApp() ? juce::String ("Add the song's audio files: Hedron asks what each one is, the song's name and its tempo. (Click here to do it now.)")
+                                               : juce::String ("Select the song's audio item in REAPER, then click here: Hedron makes its region (a song is a region). Or make a region in REAPER yourself."),
+                        ! s.songs.empty(), 1 });
         st.push_back ({ "Its parts", "Timeline page: double-click the parts lane and type the part's words (\"Intro 2\", \"Chorus 4 blue\"). Or add looks here.", anyParts, 2 });
         st.push_back ({ "Flashes", "Timeline page: draw hits on a pad's row, or record them while you play the pads.", hits > 0, 2 });
-        st.push_back ({ "Real lights", "Lights page, MIDI: how Hedron reaches the lights. Until then the visualizer shows the show.", s.output.mode != OutputMode::Off, 0 });
+        st.push_back ({ "Real lights", "Lights page, MIDI: how Hedron reaches the lights. Until then the visualizer shows the show.", s.output.mode != OutputMode::Off, 3 });
     });
     const int done = (int) std::count_if (st.begin(), st.end(), [] (const Step& s) { return s.done; });
     u.tx (p.x, p.y, "Getting started", c.hi);
@@ -284,8 +293,13 @@ void ShowPage::steps (Ui& u, const Box& p)
         const int action = s.action;
         r.click = [this, action]
         {
-            if (action == 1) { if (sl::appAddSong()) sl::appAddSong()(); }
-            else front.setTab (action == 2 ? Frontend::tabTimeline : Frontend::tabLights);
+            if (action == 1) host.addSong (front);
+            else
+            {
+                // (the lights' steps: the Lights page at Patch, or at MIDI, as they say)
+                if (action == 0 || action == 3) front.lightsSectionAsked = action;
+                front.setTab (action == 2 ? Frontend::tabTimeline : Frontend::tabLights);
+            }
         };
         if (s.done) u.icon ("check", p.x + 1, ry + 1, c.ok); else u.s.frame (p.x + 2, ry + 2, 7, 7, c.dim);
         u.tx (p.x + 15, ry, Ui::fit (juce::String ((int) i + 1) + " " + s.title, (p.w - 15) / 6), s.done ? c.dim : c.ink);
@@ -309,6 +323,7 @@ void ShowPage::stageView (Ui& u, int x, int y, int w, int h)
 
     // the empty stage: a drag draws a frame, the lights in it are picked
     auto& bg = u.region ("stage", x0, y0, sw, sh);
+    bg.scriptOnly = true;   // (the stage view has the mouse: these are the scripts' way, AppScript.h)
     bg.tip = "Click a light to pick it (Shift: add or take away), drag around several to pick them all";
     bg.cursor = Region::cross;
     struct Spot { int x, y, hw, hh; };
@@ -361,6 +376,7 @@ void ShowPage::stageView (Ui& u, int x, int y, int w, int h)
         const auto& sp = spots[(size_t) i];
         const bool picked = isSelected (i);
         auto& r = u.region (id ("light", i), sp.x - sp.hw - 1, sp.y - sp.hh - 1, sp.hw * 2 + 3, sp.hh * 2 + 3);
+        r.scriptOnly = true;
         r.on = picked;
         r.tip = names[(size_t) i] + (picked ? " (picked)" : "") + ": click to pick it, Shift-click to add it" + (editLayout ? ", drag to move" : "");
         r.down = [this, i] (const Pointer& m, const juce::ModifierKeys& mods)

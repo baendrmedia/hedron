@@ -77,8 +77,3 @@ expect tube sheet = none
 # a tip for what the pointer is over, in the bottom line
 expect tube tip "play" contains Play
 expect tube tip "blackout" contains light
-
-# off again: the old interface as it was
-tube off
-expect tube shown = no
-expect tab = F1 SET

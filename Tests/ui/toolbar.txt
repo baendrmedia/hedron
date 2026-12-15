@@ -1,24 +1,39 @@
-# The app's tidier top: no tempo in the header (the bar along the bottom says it, and the Lights tab with Tap), the
-# lights' slider named for what it does; the Timeline tab without a title, the tool in use in words, the list on Used pads.
+# The app's tidy top, driving the tube: no tempo in the header (the bar along the bottom says it, and the Lights page
+# has the lights' tempo with Tap), the lights' level named for what it does; the Timeline page's tool in use in
+# words (its tips) and the tool the keys and buttons choose.
+# (The old Timeline tab's "Tool in use" line and its "Used pads" list: the tube's tools say what they do in their tips;
+# the pads' rows are the tube's own list, see tube-timeline-lights.txt.)
 demo
 click "Close setup"
-expect visible "switch back on the MIDI tab" = no
-expect visible "Lights brightness" = yes
-expect tooltip "Lights brightness" contains It doesn't change the sound
-click "F4 LIGHTS"
-expect visible "switch back on the MIDI tab" = no
-expect tooltip "Lights tempo" contains back to the set's in the MIDI section
-key "F1"
-key "F3"
-expect timeline mode = lights
-expect text "Tool in use" contains Draw: click a row to add a hit
-expect text "Which pads have rows" = Used pads
-click "Select (S)"
-expect text "Tool in use" contains Select:
-click "Erase (E)"
-expect text "Tool in use" contains Erase:
-click "Draw (D)"
-click "Show mode"
-expect text "Tool in use" = Draw: click a row to add a change
-click "Lights mode"
-expect text "Tool in use" contains add a hit
+tube on
+window 1440x900
+expect tube shown = yes
+expect tube has "master" = yes
+expect tube text "master" contains Lights
+expect tube tip "master" contains How bright the lights are
+# the tempo is on the bar along the bottom, not in the header
+expect tube text contains BPM
+tube key "F4"
+expect tube tab = Lights
+expect tube has "master" = yes
+expect tube has "lightstap" = yes
+expect tube text "lightstempo" contains set
+tube key "F1"
+tube key "F3"
+expect tube tab = Timeline
+expect tube timeline mode = lights
+expect tube tip "tooldraw" contains Draw (D): click a row to add a hit
+tube click "toolselect"
+expect tube timeline tool = select
+expect tube tip "toolselect" contains Select (S)
+tube click "toolerase"
+expect tube timeline tool = erase
+expect tube tip "toolerase" contains Erase (E)
+tube click "tooldraw"
+expect tube timeline tool = draw
+tube click "viewshow"
+expect tube timeline mode = show
+expect tube tip "tooldraw" contains click a lane to add a change
+tube click "viewlights"
+expect tube timeline mode = lights
+expect tube tip "tooldraw" contains click a row to add a hit

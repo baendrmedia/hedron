@@ -5,7 +5,7 @@
 # 5's try and Done (the gig check takes its place). Opened from the Set page, the menu bar, the meter's Set up.
 # (No made-up MIDI devices here.)
 places examples
-expect sheet contains SETUP 1
+expect tube sheet contains Setup 1
 expect setup done = no
 click "Close setup"
 wait 500
@@ -171,6 +171,11 @@ expect tube menu contains (none)
 tube click "menu:(none)"
 expect foot input = none
 expect tube tip "s4_fstatus" contains No foot switch
+# what each pedal does: the foot switch sheet over Setup, and Setup back after it
+tube click "s4_pedals"
+expect tube sheet = Foot switch
+tube click "sheetclose"
+expect tube sheet contains Setup 4
 tube click "s4_pads"
 expect tube menu != none
 tube click "menu-away"
@@ -227,11 +232,3 @@ tube shot s5s
 tube click "sheetclose"
 expect tube sheet = none
 window 1440x900
-
-# off again: the old Setup sheet as it was
-tube off
-expect tube shown = no
-click "Setup"
-expect sheet contains SETUP
-click "Close setup"
-expect sheet = none

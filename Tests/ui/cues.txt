@@ -1,79 +1,93 @@
-# Spoken cues (on, what is said, Voice..., Folder..., Listen), the metronome's switches and the limiter.
+# Spoken cues, driven in the tube (the Set page's Spoken cues and Metronome panes and their sheets): on, what is said,
+# Voice, Folder, Listen, the metronome's switches and the limiter.
 demo
-click "Later"
+click "Close setup"
+wait 500
+tube on
+window 1440x900
+tube tab Set
 expect cues on = yes
-# folded: On, the volume, one line that says what is said, Edit
-expect visible "Listen" = no
-expect visible "Voice..." = no
-expect text "Spoken cues, in words" = Song names, count-in
-expect visible "Only to count the song in" = yes
-expect visible "Metronome sound" = no
-expect text "Metronome, in words" = Click, every beat
-click "Edit the spoken cues"
-expect visible "Voice..." = yes
-click "Listen"
-click "Voice..."
+# the pane: On, the volume, one line that says what is said, Edit
+expect tube has "cueson" = yes
+expect tube has "c_listen" = no
+expect tube has "c_voice" = no
+expect tube has "m_sound" = no
+expect tube text contains Spoken cues
+tube click "cuesedit"
+expect tube sheet = Spoken cues
+expect tube has "c_voice" = yes
+tube click "c_listen"
+tube click "c_voice"
 wait 1500
-expect menu contains The computer's default voice (ticked)
-menu "Daniel"
-expect voice = Daniel
-click "Voice..."
-expect menu contains Daniel (ticked)
-menu "The computer's default voice"
+expect tube menu contains Default voice
+expect tube menu contains Daniel
+# (by its name: a computer with two Daniels lists them with their languages)
+tube click "Daniel"
+expect voice contains Daniel
+tube click "c_voice"
+tube click "menu:Default voice"
 expect voice =
 
 # a folder of your own recordings, and back to Hedron's
-click "Folder..."
-expect menu contains Hedron's own voice files (ticked)
+tube click "c_folder"
+expect tube menu contains Hedron's own files
 tone "$TMP/mycues/one.wav" 1
 files $TMP/mycues
-menu "A folder with your own recordings..."
+tube click "menu:Your recordings..."
 expect cues folder contains mycues
-expect enabled "Voice..." = no
-click "Folder..."
-expect menu contains A folder with your own recordings... (ticked)
-menu "Hedron's own voice files"
+expect tube text "c_folder" contains mycues
+tube click "c_folder"
+expect tube menu contains Your recordings...
+tube click "menu:Hedron's own files"
 expect cues folder =
-expect enabled "Voice..." = yes
-click "Listen"
+tube click "c_listen"
 
-click "Part names"
+tube click "c_parts"
 expect cues parts = yes
-click "Spoken cues on"
+tube click "c_on"
 expect cues on = no
-expect enabled "Listen" = no
-expect enabled "Folder..." = no
-click "Spoken cues on"
+tube click "c_on"
+expect cues on = yes
+tube key "escape"
+expect tube sheet = none
+tube click "cueson"
+expect cues on = no
+tube click "cueson"
 expect cues on = yes
 
-# the metronome: Edit opens it and folds the spoken cues
+# the metronome: Edit opens its sheet
 expect metronome on = yes
-click "Edit the metronome"
-expect visible "Metronome sound" = yes
-expect visible "Listen" = no
-expect text "Spoken cues, in words" = Song names, count-in, part names
-select "Metronome sound" = Cowbell
+tube click "metroedit"
+expect tube sheet = Metronome
+expect tube has "m_sound" = yes
+tube click "m_sound"
+tube click "menu:Cowbell"
 expect metronome sound = 3
-select "Metronome beats" = Triplets
+tube click "m_sub"
+tube click "menu:Triplets"
 expect metronome beats = 3
-click "Accent on the one"
+tube click "m_accent"
 expect metronome accent = yes
-click "Fold the metronome"
-expect visible "Metronome sound" = no
-expect text "Metronome, in words" = Cowbell, triplets, accent on the one
-# the demo set has a click track too: the warning shows also while folded
-expect visible "The set has a click track too: you'll hear both." = yes
-click "Only to count the song in"
+tube key "escape"
+expect tube sheet = none
+# the demo set has a click track too: the warning shows in the pane
+expect tube tip "metrosays" contains A click track plays too
+# count-in only is one step to undo
+tube click "metroedit"
+tube click "m_count"
+expect metronome count-in = yes
 expect undo = Metronome count-in
-key "cmd + z"
-click "Edit the metronome"
-click "Metronome on"
+tube key "escape"
+tube click "undo"
+expect metronome count-in = no
+tube click "metroon"
 expect metronome on = no
-expect enabled "Metronome sound" = no
-key "cmd + z"
+tube click "undo"
 expect metronome on = yes
 
-click "Limiter"
+# the limiter
+expect limiter = yes
+tube click "limiter"
 expect limiter = no
-click "Limiter"
+tube click "limiter"
 expect limiter = yes

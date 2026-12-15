@@ -1,21 +1,25 @@
 # Save as makes a set folder: <name>/<name>.hedronset and Media with a copy of every file the set plays, copied away
 # from the window (a line on the transport bar, the set goes on working), then the set there is the open one. A file
 # that isn't there is said. Stop saving leaves nothing. A set of that name in the folder: asked first. The set file
-# only, the zip, and the folder opened again (picked in Open, dropped on the window).
+# only, the zip, and the folder opened again (picked in Open, dropped on the window). A song added to the saved set:
+# its file copied into the set's Media folder. All of it through the tube's File menu.
 click "Close setup"
 demo
+tube on
+tube tab Set
 expect set = Demo set
 expect set file = $TMP/Demo set/Demo set.hedronset
-click "Mute Backing track"
+tube click "tmute1"
 expect dirty = yes
 
 # Save as into $TMP/Shared: the folder "Gig" with the set and its 17 files. The demo's guide file isn't there: said,
 # and the set still points at it where it was
 files $TMP/Shared/Gig
-appmenu File > Save as...
+tube click "file"
+tube click "menu:Save as..."
 expect dialog = Save the set
-expect alert contains Saved, without the missing files
-click "OK"
+expect tube sheet contains Saved, without the missing files
+tube click "OK"
 expect copying = no
 expect file $TMP/Shared/Gig/Gig.hedronset = yes
 expect file $TMP/Shared/Gig/Media/Blutmond.wav = yes
@@ -34,24 +38,53 @@ expect track "Backing track" muted = yes
 # the old place is as it was
 expect file $TMP/Demo set/Demo set.hedronset = yes
 
+# a song added to the saved set: its file is copied into the set's Media folder and linked there (the set's folder has
+# everything it plays). Undone: the song goes, the copy stays
+music "$TMP/Outside/Neu.wav" 120
+files $TMP/Outside/Neu.wav
+tube click "addsong"
+tube click "menu:From audio files..."
+expect tube sheet = New song
+tube click "ns_tempo"
+tube type "120"
+tube key "return"
+tube click "ns_starter"
+expect tube on "ns_starter" = no
+tube click "ns_add"
+expect file $TMP/Shared/Gig/Media/Neu.wav = yes
+expect clip files contains Media/Neu.wav
+expect clip files lacks $TMP/Outside
+expect undo = Add song
+key "cmd + z"
+expect clip files lacks Neu.wav
+key "cmd + s"
+expect dirty = no
+seek 0
+
 # stopped halfway: nothing in the folder, the set as it was. Meanwhile the window works (a song jump, a question)
 copy pace 400
 files $TMP/Shared/Stopped
-appmenu File > Save as...
+tube click "file"
+tube click "menu:Save as..."
 expect copying contains Copying
 expect copying contains of 17 files
-expect visible "Stop saving" = yes
+tube click "file"
+expect tube menu contains Stop saving
+tube key "escape"
 snapshot collect-copying
 key "page down"
 expect song = 2
 key "cmd + n"
-expect alert contains Hedron is still saving the set
-click "Keep saving"
+expect tube sheet contains Hedron is still saving the set
+tube click "Keep saving"
 expect copying contains Copying
 expect set = Gig
-click "Stop saving"
+tube click "file"
+tube click "menu:Stop saving"
 expect copying = no
-expect visible "Stop saving" = no
+tube click "file"
+expect tube menu lacks Stop saving
+tube key "escape"
 expect saved as contains Stopped
 expect file $TMP/Shared/Stopped = no
 expect set = Gig
@@ -61,24 +94,27 @@ copy pace 0
 # another set saved into Gig's folder: asked first. Cancel leaves both; Replace it puts the set there, and the files
 # that are there already (the same ones) aren't copied again
 files $TMP/Shared/Other.hedronset
-appmenu File > Save as...
-expect alert contains Saved, without the missing files
-click "OK"
+tube click "file"
+tube click "menu:Save as..."
+expect tube sheet contains Saved, without the missing files
+tube click "OK"
 expect set = Other
 expect file $TMP/Shared/Other/Media/Blutmond.wav = yes
 expect clip files contains Media/Blutmond.wav
-click "Mute Backing track"
+tube click "tmute1"
 files $TMP/Shared/Gig
-appmenu File > Save as...
-expect alert contains "Gig" has a set already
-click "Cancel"
+tube click "file"
+tube click "menu:Save as..."
+expect tube sheet contains "Gig" has a set already
+tube click "Cancel"
 expect set = Other
 expect dirty = yes
 files $TMP/Shared/Gig
-appmenu File > Save as...
-click "Replace it"
-expect alert contains Saved, without the missing files
-click "OK"
+tube click "file"
+tube click "menu:Save as..."
+tube click "Replace it"
+expect tube sheet contains Saved, without the missing files
+tube click "OK"
 expect set = Gig
 expect saved as contains the set and 0 files copied
 expect saved as contains 17 files there already
@@ -88,7 +124,8 @@ expect dirty = no
 
 # the set file only: no folder, the paths point at the files where they are
 files $TMP/Only/Just the file.hedronset
-appmenu File > Save the set file only...
+tube click "file"
+tube click "menu:Save set file only..."
 expect dialog = Save the set file only
 expect file $TMP/Only/Just the file.hedronset = yes
 expect file $TMP/Only/Media = no
@@ -97,24 +134,28 @@ expect clip files contains $TMP/Shared/Gig/Media/Blutmond.wav
 
 # the zip: the same folder in one file; the open set stays
 files $TMP/Share.zip
-appmenu File > Save as a zip to share...
+tube click "file"
+tube click "menu:Save as zip..."
 expect dialog = Save as a zip to share
-expect alert contains Written, without the missing files
-click "OK"
+expect tube sheet contains Written, without the missing files
+tube click "OK"
 expect file $TMP/Share.zip = yes
 expect saved as contains Written "Share.zip": the set and 17 files
 expect set = Just the file
 
 # the set folder opened: picked in Open, and dropped on the window
-appmenu File > New set
+tube click "file"
+tube click "menu:New set"
 expect set = New set
 files $TMP/Shared/Gig
-appmenu File > Open set...
+tube click "file"
+tube click "menu:Open..."
 expect set = Gig
 expect set file = $TMP/Shared/Gig/Gig.hedronset
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-appmenu File > New set
+tube click "file"
+tube click "menu:New set"
 expect set = New set
-drop $TMP/Shared/Other on "Open a Hedron set"
+tube drop $TMP/Shared/Other on "startopen"
 expect set = Other
 expect track "Backing track" muted = yes

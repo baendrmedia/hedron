@@ -73,6 +73,19 @@ CalibrateSection::~CalibrateSection()
 {
     stopTimer();
     if (testing()) processor.stopTest();
+    clearPauses();
+}
+
+bool CalibrateSection::keyPressed (const juce::KeyPress& k)
+{
+    // the arrow keys move the head the aim pad moves (Shift: ten steps at a time)
+    if (! padKeys) return false;
+    const int n = k.getModifiers().isShiftDown() ? 10 : 1;
+    if (k.isKeyCode (juce::KeyPress::leftKey))  { padKeys (-n, 0); return true; }
+    if (k.isKeyCode (juce::KeyPress::rightKey)) { padKeys (n, 0); return true; }
+    if (k.isKeyCode (juce::KeyPress::upKey))    { padKeys (0, n); return true; }
+    if (k.isKeyCode (juce::KeyPress::downKey))  { padKeys (0, -n); return true; }
+    return false;
 }
 
 void CalibrateSection::draw (Ui& u, int x, int y, int w, int h)
@@ -81,13 +94,16 @@ void CalibrateSection::draw (Ui& u, int x, int y, int w, int h)
     if (! isTimerRunning()) startTimerHz (30);
     st.prune (processor.readShow ([] (const Show& s) { return (int) s.fixtures.size(); }));
 
-    // back after the section was left while it tested: the alignment and the aiming go on where they were
+    padKeys = nullptr;   // (the aim pad drawn below sets it again)
+    // back after the section was left while it tested: the set-up and the aiming go on where they were
     if (away)
     {
         away = false;
-        if (alignStep > 0) sendAlignPosition();
+        if (wizStep != stepNone) { pauseRange (wizStep >= stepFind && wizStep <= stepLevel); wizSend(); }
         else if (aimingAt.isNotEmpty()) aimTest();
     }
+    // a range lifted while no set-up aligns (an undo brought one back): back on
+    if (wizStep < stepFind || wizStep > stepLevel) clearPauses();
     // the test follows the picked lights; aiming, a head picked on the stage is the one the buttons move
     if (st.sel != lastSel)
     {
@@ -100,7 +116,7 @@ void CalibrateSection::draw (Ui& u, int x, int y, int w, int h)
         applyTest();
     }
 
-    // the stage on the left, the faces on the right (Color and Head in a pane of their own when there's room)
+    // the stage on the left, the faces on the right (Heads in a pane of its own when there's room)
     const int pw = 372;
     const bool two = w >= 2 * pw + 12 + 340;
     const int stageW = w - (two ? 2 * pw + 12 : pw + 6);
@@ -108,10 +124,10 @@ void CalibrateSection::draw (Ui& u, int x, int y, int w, int h)
     const int px = stageW >= 150 ? x + stageW + 6 : x, pwAll = stageW >= 150 ? pw : w;
     if (two)
     {
-        facePane (u, px, y, pw, h, { faceColor, faceHead }, faceA);
-        facePane (u, px + pw + 6, y, pw, h, { faceBright, facePositions, faceAlign, faceTiming }, faceB);
+        facePane (u, px, y, pw, h, { faceHeads }, faceA);
+        facePane (u, px + pw + 6, y, pw, h, { faceColor, faceBright, faceTiming }, faceB);
     }
-    else facePane (u, px, y, pwAll, h, { faceColor, faceHead, faceBright, facePositions, faceAlign, faceTiming }, face);
+    else facePane (u, px, y, pwAll, h, { faceHeads, faceColor, faceBright, faceTiming }, face);
 }
 
 void CalibrateSection::timerCallback()
@@ -125,14 +141,13 @@ void CalibrateSection::timerCallback()
             away = true;
             testOn = false;
             processor.stopTest();
+            clearPauses();   // (the range works again for whatever plays meanwhile)
         }
         return;
     }
-    if (alignStep >= 4)   // the range shown, then the check: the stage view and the real head move together
-    {
-        sweepPhase += 1.0 / 30.0;
-        sendAlignPosition();
-    }
+    phase += 1.0 / 30.0;
+    // the steps where the head moves by itself: the nod, the flip, the sweeps
+    if (wizStep == stepFind || wizStep == stepFlip || wizStep == stepRange || wizStep == stepDone) wizSend();
 }
 
 //==============================================================================
@@ -151,6 +166,8 @@ void CalibrateSection::stagePane (Ui& u, int x, int y, int w, int h)
         u.wrap (p.x, p.y + 3, p.w, "No lights yet: add them in the Patch section, then calibrate them here.", c.dim);
         return;
     }
+    // setting up a head: that head close up in 3D, moving as the real one should
+    front.stageCloseUp = wizStep != stepNone;
     lights::StagePick::Opts o;
     o.prefix = "cal";
     o.move = false;
@@ -160,39 +177,35 @@ void CalibrateSection::stagePane (Ui& u, int x, int y, int w, int h)
 
 void CalibrateSection::facePane (Ui& u, int x, int y, int w, int h, const std::vector<int>& faces, int current)
 {
-    static const char* const names[numFaces] = { "Color", "Head", "Brightness", "Positions", "Align", "Timing" };
+    static const char* const names[numFaces] = { "Color", "Heads", "Brightness", "Timing" };
     static const char* const tips[numFaces] = {
         "Test the picked lights in a color; each color's level out, and the most the dimmer gives",
-        "A moving head: its range, which way is the middle, inverted, and how far it may go",
+        "Set up each moving head step by step, and aim it at the spots (Singer, Drummer ...) once per room",
         "Each kind of light brighter or darker than the looks make it, here (kept per place)",
-        "Where the moving heads point, by name: aim each head at each spot once per room",
-        "Make each real moving head point where the visualizer shows it, step by step",
         "The lights and the visualizer earlier or later than the sound" };
     if (std::find (faces.begin(), faces.end(), current) == faces.end()) current = faces.front();
     std::vector<PaneTab> tabs;
     for (int f : faces)
     {
         PaneTab t; t.id = id ("calface", f); t.label = names[f]; t.on = f == current; t.tip = tips[f];
-        t.act = [this, f] { face = f; (f <= faceHead ? faceA : faceB) = f; };
+        t.act = [this, f] { face = f; (f == faceHeads ? faceA : faceB) = f; };
         tabs.push_back (t);
     }
-    if (current == facePositions || current == faceAlign)
+    if (current == faceHeads)
     {
         // the manual at this very thing (a sign only: the words before it are the faces)
         PaneTab t; t.id = "calhelp"; t.icon = "help";
-        t.tip = current == faceAlign ? "Open the manual at Aligning the moving heads" : "Open the manual at Head positions";
-        t.act = [this, current] { showHelp (front, current == faceAlign ? "aligning-the-moving-heads" : "head-positions"); };
+        t.tip = "Open the manual at Setting up the moving heads";
+        t.act = [this] { showHelp (front, "setting-up-the-moving-heads"); };
         tabs.push_back (t);
     }
     const auto p = u.pane (x, y, w, h, {}, {}, {}, {}, tabs);
     switch (current)
     {
-        case faceColor:     colorFace (u, p); break;
-        case faceHead:      headFace (u, p); break;
-        case faceBright:    brightFace (u, p); break;
-        case facePositions: positionsFace (u, p); break;
-        case faceAlign:     alignFace (u, p); break;
-        default:            timingFace (u, p); break;
+        case faceColor:  colorFace (u, p); break;
+        case faceHeads:  headsFace (u, p); break;
+        case faceBright: brightFace (u, p); break;
+        default:         timingFace (u, p); break;
     }
 }
 
@@ -231,7 +244,7 @@ void CalibrateSection::bottomRow (Ui& u, const Box& p, const juce::String& typeN
     const int y = compact ? compactY : p.y + p.h - 18;
     const auto shortType = typeName.upToFirstOccurrenceOf (" (", false, false);
     BtnOpts cp; cp.icon = "copy";
-    cp.tip = "This calibration to every light of the type " + (shortType.isNotEmpty() ? "\"" + shortType + "\"" : juce::String ("of this light"));
+    cp.tip = "This calibration (not where each head points) to every light of the type " + (shortType.isNotEmpty() ? "\"" + shortType + "\"" : juce::String ("of this light"));
     cp.act = [this]
     {
         const auto sel = st.sel;
@@ -239,8 +252,19 @@ void CalibrateSection::bottomRow (Ui& u, const Box& p, const juce::String& typeN
         {
             if (sel.empty() || ! juce::isPositiveAndBelow (sel.front(), (int) sh.fixtures.size())) return;
             const auto src = sh.fixtures[(size_t) sel.front()];
-            for (auto& f : sh.fixtures)
-                if (f.typeIndex == src.typeIndex) f.cal = src.cal;
+            for (int i = 0; i < (int) sh.fixtures.size(); ++i)
+            {
+                auto& f = sh.fixtures[(size_t) i];
+                if (f.typeIndex != src.typeIndex || i == sel.front()) continue;
+                // each head keeps its own alignment (it hangs its own way) and its aims land where they did
+                const auto before = f.cal;
+                f.cal = src.cal;
+                f.cal.panOffset = before.panOffset; f.cal.tiltOffset = before.tiltOffset;
+                f.cal.panInvert = before.panInvert; f.cal.tiltInvert = before.tiltInvert;
+                f.cal.aligned = before.aligned; f.cal.rangePaused = false;
+                auto unpaused = before; unpaused.rangePaused = false;
+                sh.keepAims (i, unpaused);
+            }
         }, true);
     };
     const int rw = Ui::btnW ("Reset");
@@ -315,27 +339,23 @@ void CalibrateSection::rangeRow (Ui& u, const std::string& sid, int x, int& y, i
     r.dbl = [set] { set (0, 255); };
 }
 
-void CalibrateSection::headFace (Ui& u, const Box& p)
+void CalibrateSection::fineFace (Ui& u, const Box& p)
 {
+    // one head's own numbers, for those who know them: the set-up does all of this step by step
     const auto& c = u.c;
+    if (st.sel != std::vector<int> { fineHead }) { st.sel = { fineHead }; lastSel = st.sel; }
     const auto in = readPicked (processor, st.sel);
-    if (! in.ok)
     {
-        u.wrap (p.x, p.y + 3, p.w, "Pick a moving head on the stage. Its range comes from its manual (only for the visualizer); limits keep it from "
-                                   "pointing somewhere it shouldn't. Invert and limits change what's sent to the head; range and centers only "
-                                   "the visualizer. Where it points: the Align steps.", c.dim);
-        return;
+        BtnOpts b; b.icon = "left"; b.tip = "Back to the heads"; b.act = [this] { fineHead = -1; stopTesting(); };
+        const int used = u.btn ("calfineback", p.x, p.y, "Back", b);
+        u.tx (p.x + used + 6, p.y + 3, Ui::fit ("Fine-tune " + in.name, (p.w - used - 6) / 6), c.hi);
     }
-    int y = p.y;
+    int y = p.y + 24;
+    y += u.wrap (p.x, y, p.w, "The set-up finds all of these by itself; change them here only if you know the head's own numbers. "
+                              "Invert and limits change what's sent to the head, the angles only the visualizer and the movement range. "
+                              "Spots you aimed stay where they are.", c.dim) + 6;
     const bool mv = in.moving();
-    const bool compact = p.h < 24 + 15 + 4 * 15 + 2 * 21 + 21 + 2 * 15 + 24;
     testRow (u, p.x, y, mv);
-    if (! compact || ! mv)
-    {
-        u.tx (p.x, y, mv ? "Moving head" : "Not a moving head", mv ? c.info : c.dim);
-        u.txr (p.x + p.w, y, Ui::fit (in.name, (p.w - 108) / 6), c.hi);
-        y += 15;
-    }
     const int lw = 72, x = p.x, w = p.w;
     const bool off = ! mv;
     const auto deg = juce::String::fromUTF8 ("\xc2\xb0");
@@ -355,35 +375,10 @@ void CalibrateSection::headFace (Ui& u, const Box& p)
             [moveTest] (float v) { moveTest (-1, juce::roundToInt (v)); }, "Tilts the picked heads (the test, in Position)", off, false);
     numRow (u, "calpanrange", x, y, w, lw, "Pan range", 90.0f, 720.0f, in.cal.panRange, 540.0f, juce::String (juce::roundToInt (in.cal.panRange)) + deg,
             [this] (float v) { const float to = std::round (v / 5.0f) * 5.0f; editCal ([to] (Calibration& cal) { cal.panRange = to; }); },
-            "How far it pans from one end to the other (its manual says; for the visualizer)", off);
+            "How far it pans from one end to the other (the set-up's flip check finds it; for the visualizer and the movement range)", off);
     numRow (u, "caltiltrange", x, y, w, lw, "Tilt range", 90.0f, 360.0f, in.cal.tiltRange, 270.0f, juce::String (juce::roundToInt (in.cal.tiltRange)) + deg,
             [this] (float v) { const float to = std::round (v / 5.0f) * 5.0f; editCal ([to] (Calibration& cal) { cal.tiltRange = to; }); },
-            "How far it tilts from one end to the other (its manual says; for the visualizer)", off);
-
-    // the centers, each with Use: what the test is at now
-    auto centerRow = [&] (const std::string& sid, const std::string& useId, const char* label, int now, bool pan, const char* tip, const char* useTip)
-    {
-        u.tx (x, y + 3, label, off ? c.line : c.dim);
-        const int uw = Ui::btnW ("Use");
-        SliderOpts o; o.def = 128.0f / 255.0f; o.snap = o.def; o.off = off; o.tip = juce::String (tip) + ": drag, Shift for fine, double-click for 128";
-        u.slider (sid, x + lw, y + 3, w - lw - 42 - uw - 6, (float) now / 255.0f, [this, pan] (float v)
-        {
-            const int to = juce::roundToInt (v * 255.0f);
-            editCal ([to, pan] (Calibration& cal) { (pan ? cal.panCentre : cal.tiltCentre) = to; });
-        }, o);
-        if (! off)
-        {
-            BtnOpts b; b.icon = "check"; b.tip = useTip;
-            b.act = [this, pan] { const int to = pan ? testPan : testTilt; editCal ([to, pan] (Calibration& cal) { (pan ? cal.panCentre : cal.tiltCentre) = to; }); };
-            u.btn (useId, x + w - 42 - uw, y, "Use", b);
-        }
-        u.txr (x + w, y + 3, juce::String (now), off ? c.line : c.num);
-        y += 21;
-    };
-    centerRow ("calpancenter", "calusepan", "Pan center", in.cal.panCentre, true, "The pan value that faces the audience (for the visualizer)",
-               "Move the real head with Test pan until it faces the audience, then this: that pan is the center");
-    centerRow ("caltiltcenter", "calusetilt", "Tilt center", in.cal.tiltCentre, false, "The tilt value that points straight up (or down when hung; for the visualizer)",
-               "Move the real head with Test tilt until it points straight up (or down when hung), then this: that tilt is the center");
+            "How far it tilts from one end to the other (the set-up's level step finds it; for the visualizer and the movement range)", off);
 
     if (! off)
     {
@@ -410,7 +405,7 @@ void CalibrateSection::headFace (Ui& u, const Box& p)
     };
     rangeRow (u, "calpanlimits", x, y, w, lw, "Pan limits", in.cal.panMin, in.cal.panMax, off, limits (true), "How far the head may pan: it never goes past these");
     rangeRow (u, "caltiltlimits", x, y, w, lw, "Tilt limits", in.cal.tiltMin, in.cal.tiltMax, off, limits (false), "How far the head may tilt: it never goes past these");
-    bottomRow (u, p, in.typeName, compact ? p.y : -1);
+    bottomRow (u, p, in.typeName, -1);
 }
 
 //==============================================================================
@@ -419,7 +414,7 @@ void CalibrateSection::headFace (Ui& u, const Box& p)
 void CalibrateSection::applyTest()
 {
     if (aimingAt.isNotEmpty()) { aimTest(); return; }   // aiming: the heads stay at the position
-    if (alignStep > 0) { sendAlignPosition(); return; } // aligning: the head at the step's position
+    if (wizStep != stepNone) { wizSend(); return; }     // setting up: the head at the step's position
     if (testOn && ! st.sel.empty())
     {
         processor.setTestPosition (testPan, testTilt);
@@ -445,7 +440,16 @@ void CalibrateSection::editCal (std::function<void (Calibration&)> fn)
     {
         for (int i : sel)
             if (juce::isPositiveAndBelow (i, (int) s.fixtures.size()))
-                fn (s.fixtures[(size_t) i].cal);
+            {
+                auto& cal = s.fixtures[(size_t) i].cal;
+                auto before = cal;
+                fn (cal);
+                // (aims are kept where the real head lands as the show plays it: with its range, not lifted)
+                const bool paused = cal.rangePaused;
+                before.rangePaused = cal.rangePaused = false;
+                s.keepAims (i, before);
+                cal.rangePaused = paused;
+            }
     }, true);   // rebuilds the output corrections
 }
 

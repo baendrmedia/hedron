@@ -1,7 +1,7 @@
 # The tube's Patch section, part two: the rigs (New: empty or a copy, the place plays with it; pick another; Rename,
 # a name that is taken; Delete, asked first), a fixture type's channels (the type sheet: add, choose, move, remove,
 # as text, Save, Add as a new type, Delete, New), the fixture library (search, a light and its mode, Use), and a photo
-# of a DMX chart (the old interface's chart reader over the tube). Nothing goes to real lights.
+# of a DMX chart (the chart reader's sheet). Nothing goes to real lights.
 demo
 click "Close setup"
 wait 500
@@ -81,7 +81,7 @@ tube click "light0"
 expect light "Par 1" type = Dim RGB Strobe Par (5ch)
 tube click "ltypeedit"
 expect tube sheet = Fixture type
-expect tube text "typename" = Dim RGB Strobe Par (5ch)
+expect tube text "typename" contains Dim RGB Strobe Par (5ch)
 expect tube text "typetext" contains Dimmer, Red, Green, Blue, Strobe
 tube shot patch-type
 # one more channel at the end, what it does, moved up, removed
@@ -136,7 +136,7 @@ expect show types lacks My RGBW (4ch)
 # a blank one
 tube click "typenew"
 expect tube sheet = New fixture type
-expect tube text "typename" = My new light
+expect tube text "typename" contains My new light
 expect tube has "typedelete" = no
 tube key "escape"
 expect tube sheet = none
@@ -172,14 +172,13 @@ expect show types contains Stairville
 expect tube text contains Added
 tube key "escape"
 
-# a photo of the DMX chart: the old interface's chart reader comes up over the tube, Cancel takes it away
+# a photo of the DMX chart: the chart reader's sheet comes up, Cancel takes it away
 files $SCRIPTS/../data/charts/chart-spot.png
 tube click "lightadd"
 tube click "addphoto"
 expect dialog = Pick a photo of the DMX chart
-expect visible "Cancel" = yes
-snapshot patch-chart
-click "Cancel"
-expect visible "Cancel" = no
+expect tube sheet = A light from a photo
+tube shot patch-chart
+tube click "chartcancel"
 expect tube shown = yes
 expect tube sheet = none

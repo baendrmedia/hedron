@@ -39,7 +39,8 @@ namespace sl::app
         tone <file.wav> <seconds> [after <s>]   writes a quiet tone, to have a sound file (after: that much silence first)
         music <file.wav> <bpm> [drums <file.wav>]   a made-up song with sections (intro, verse, chorus, verse, chorus,
                                           outro, 8 bars each, 2 bars of silence around them), its drums alone too
-        midi out "<name>"                 a made-up MIDI device the app can send to (expect received "<name>" ...)
+        midi out "<name>"                 a made-up MIDI device the app can send to (expect received "<name>" ...;
+                                          expect received "<name>" clock: how many MIDI clock ticks it got)
         midi in "<name>"                  a made-up MIDI controller;  midi play "<name>" note 60 [off | vel 90] | cc 1 127 | program 5
         midi unplug "<name>"
         interface plug|unplug "<name>" [n] a made-up audio interface with n outputs (2) shows up in the list; "opening"
@@ -65,7 +66,7 @@ namespace sl::app
         places examples                   three places (Rehearsal X32, Concert, Laptop) instead of a new user's Home
       The tube (the new interface, Tube.h): its controls are found by their id (the name the code gives them:
       "play", "tab1", "song2") or by what is written on the screen.
-        tube on | off                     the tube instead of the old interface (as View > The old interface)
+        tube on                           (nothing: the tube is the app's interface; kept for the scripts that say it)
         tube tab <name>                   Set, Show, Timeline, Lights, Mixer, Help, Settings
         tube click|dblclick|rclick "<control>"
         tube press "<control>" / tube release       the button held (a flash pad)
@@ -115,10 +116,9 @@ struct ScriptHost
 {
     AppSession& session;
     juce::Component& shell;                               // the main window's content
-    std::function<juce::String()> sheetTitle;             // the Set tab's open sheet
     std::function<void (const juce::File& folder)> loadDemo;
     std::function<void (int failed)> done;
-    std::function<sl::tube::TubeView* (bool on)> setTube;  // the tube (the new interface) on or off; the view when on
+    std::function<sl::tube::TubeView*()> tube;              // the tube: the interface, the whole window
 };
 
 class AppScript

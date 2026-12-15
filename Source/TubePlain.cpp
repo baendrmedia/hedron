@@ -61,6 +61,8 @@ const std::map<juce::String, Sign>& signs()
         { "plus",     { "M12 5 V19 M5 12 H19", "" } },
         { "minus",    { "M5 12 H19", "" } },
         { "pencil",   { "M16.5 3.5 L20.5 7.5 L8 20 L3 21 L4 16 Z M13.5 6.5 L17.5 10.5", "" } },
+        { "fullout",  { "M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15", "" } },
+        { "fullin",   { "M9 4 V9 H4 M15 4 V9 H20 M20 15 H15 V20 M9 20 V15 H4", "" } },
         { "screen",   { "M3 4.5 H21 V16 H3 Z M12 16 V20 M7.5 20 H16.5", "" } },
         { "blackout", { "M4 4 H20 V20 H4 Z M8.5 8.5 L15.5 15.5 M15.5 8.5 L8.5 15.5", "" } },
         { "check",    { "M4 12.5 L9.5 18 L20 6.5", "" } },
@@ -86,6 +88,7 @@ const std::map<juce::String, Sign>& signs()
         { "paste",    { "M8.5 4.5 H4.5 V21 H19.5 V4.5 H15.5 M8 12 H16 M8 16 H16", "M8.5 2.5 H15.5 V7 H8.5 Z" } },
         { "copy",     { "M9 9 H20.5 V20.5 H9 Z M15 9 V3.5 H3.5 V15 H9", "" } },
         { "open",     { "M3 19 V6.5 C3 5.7 3.6 5 4.5 5 H8.5 L11 8 H18 V11 M3 19 L6.5 11 H22 L18.5 19 Z", "" } },
+        { "window",   { "M3 4.5 H21 V19.5 H3 Z", "M3 4.5 H21 V9 H3 Z" } },
         { "help",     { "M8 8.5 C8 6 9.7 4.2 12 4.2 C14.4 4.2 16.2 5.8 16.2 8 C16.2 11 12 11.5 12 15", "M12 18 C12.9 18 13.6 18.7 13.6 19.6 C13.6 20.5 12.9 21.2 12 21.2 C11.1 21.2 10.4 20.5 10.4 19.6 C10.4 18.7 11.1 18 12 18 Z" } },
         { "bulb",     { "M9 16 C9 14 5.8 12.6 5.8 8.8 C5.8 5.4 8.6 2.8 12 2.8 C15.4 2.8 18.2 5.4 18.2 8.8 C18.2 12.6 15 14 15 16 Z M9.5 18.8 H14.5 M10.5 21.3 H13.5", "" } },
         { "clock",    { "M12 3.5 C16.7 3.5 20.5 7.3 20.5 12 C20.5 16.7 16.7 20.5 12 20.5 C7.3 20.5 3.5 16.7 3.5 12 C3.5 7.3 7.3 3.5 12 3.5 Z M12 7 V12 L15.5 14", "" } },
@@ -180,6 +183,8 @@ static juce::uint64 hashOf (const Screen::Cmd& m)
 
 static juce::Rectangle<int> boxOf (const Screen::Cmd& m, float k)
 {
+    if (m.type == Screen::Cmd::Disc || m.type == Screen::Cmd::Ring)
+        return (juce::Rectangle<float> ((float) m.x, (float) m.y, (float) m.w, (float) m.h) / 16.0f).expanded (1.5f).operator* (k).getSmallestIntegerContainer();
     if (m.type == Screen::Cmd::Line && m.a == 1)
         return (juce::Rectangle<float>::leftTopRightBottom ((float) juce::jmin (m.x, m.w), (float) juce::jmin (m.y, m.h), (float) juce::jmax (m.x, m.w), (float) juce::jmax (m.y, m.h)) / 16.0f).expanded (2.0f).operator* (k).getSmallestIntegerContainer();
     auto r = m.type == Screen::Cmd::Line ? juce::Rectangle<int>::leftTopRightBottom (juce::jmin (m.x, m.w), juce::jmin (m.y, m.h), juce::jmax (m.x, m.w) + 1, juce::jmax (m.y, m.h) + 1)
@@ -207,7 +212,7 @@ juce::RectangleList<int> changes (std::vector<Screen::Cmd>& now, const std::vect
     return out;
 }
 
-void paint (juce::Graphics& g, const std::vector<Screen::Cmd>& cmds, const Palette& c, float k, const std::function<void (juce::Graphics&, juce::Rectangle<float>)>& hole)
+void paint (juce::Graphics& g, const std::vector<Screen::Cmd>& cmds, const Palette& c, float k)
 {
     using Cmd = Screen::Cmd;
     const float ds = juce::jmax (0.5f, g.getInternalContext().getPhysicalPixelScaleFactor()), px = 1.0f / ds;
@@ -319,7 +324,8 @@ void paint (juce::Graphics& g, const std::vector<Screen::Cmd>& cmds, const Palet
                 break;
             }
             case Cmd::Picture: g.setOpacity (1.0f); g.drawImage (*m.image, r); break;
-            case Cmd::Hole: if (hole) hole (g, r); break;
+            case Cmd::Disc: g.fillEllipse ((juce::Rectangle<float> ((float) m.x, (float) m.y, (float) m.w, (float) m.h) / 16.0f) * k); break;
+            case Cmd::Ring: g.drawEllipse (((juce::Rectangle<float> ((float) m.x, (float) m.y, (float) m.w, (float) m.h) / 16.0f) * k).reduced (0.7f), 1.4f); break;
         }
     }
     if (clipped) g.restoreState();

@@ -604,6 +604,100 @@ void testPicture (int& failures)
     APP_CHECK (diff < 4.0 && far < w * h / 100);
    #endif
 }
+/** The band's spots with a gobo (Head L) and the prism (Head R) on, pointing at the floor: the floor shows the gobo's
+    shape where it was a plain round spot, the prism makes three, and OpenGL and Metal agree. HEDRON_3D_PICTURES=<folder>
+    writes them there too (gobo-open, gobo-opengl, gobo-metal). */
+void testGoboPicture (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const int hl = named (show, "Head L"), hr = named (show, "Head R");
+    APP_CHECK (hl >= 0 && hr >= 0);
+    if (hl < 0 || hr < 0) return;
+    const auto& type = *show.typeOf (show.fixtures[(size_t) hl]);
+    auto set = [&] (DmxFrame& f, int light, ChannelKind k, int v) { f[(size_t) (show.fixtures[(size_t) light].firstChannel() + type.indexOfKind (k))] = (uint8_t) v; };
+    DmxFrame open {};
+    for (int light : { hl, hr })
+    {
+        show.fixtures[(size_t) light].cal = {};
+        set (open, light, ChannelKind::Dimmer, 255);
+        set (open, light, ChannelKind::Pan, 128);
+        set (open, light, ChannelKind::Tilt, 150);
+    }
+    auto withGobo = open;
+    set (withGobo, hl, ChannelKind::Gobo, 18);    // the second slot: the star
+    set (withGobo, hr, ChannelKind::Gobo, 42);    // the fifth: the ring
+    set (withGobo, hr, ChannelKind::Prism, 20);
+    const int w = 480, h = 270;
+    auto picture = [&] (const DmxFrame& frame, Renderer& r, const char* name)
+    {
+        Scene scene;
+        buildScene (show, frame, 0.0, scene);
+        finishScene (scene, 0.0);
+        scene.picture.camera = cameraFor (Look {}, stageSize (show.visual), (float) w, (float) h);
+        juce::Image img (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+        bool ok = false;
+        {
+            juce::Image::BitmapData d (img, juce::Image::BitmapData::writeOnly);
+            ok = r.render (scene.picture, w, h, d.data, (size_t) d.lineStride);
+        }
+        if (const auto folder = juce::SystemStats::getEnvironmentVariable ("HEDRON_3D_PICTURES", {}); ok && folder.isNotEmpty())
+            if (auto out = juce::File (folder).getChildFile (juce::String (name) + ".png").createOutputStream()) { out->setPosition (0); out->truncate(); juce::PNGImageFormat().writeImageToStream (img, *out); }
+        return std::make_pair (ok ? img : juce::Image(), (int) scene.picture.beams.size());
+    };
+    std::string error;
+    auto gl = createOpenGLRenderer (error);
+    if (gl == nullptr) { std::printf ("  (no OpenGL here, the gobo picture isn't checked: %s)\n", error.c_str()); return; }
+    const auto [a, beamsOpen] = picture (open, *gl, "gobo-open");
+    const auto [b, beamsGobo] = picture (withGobo, *gl, "gobo-opengl");
+    APP_CHECK (a.isValid() && b.isValid());
+    APP_CHECK (beamsGobo == beamsOpen + 2);       // the prism: three beams where there was one
+    if (! a.isValid() || ! b.isValid()) return;
+    int changed = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+        changed += std::abs (a.getPixelAt (x, y).getPerceivedBrightness() - b.getPixelAt (x, y).getPerceivedBrightness()) > 0.08f;
+    std::printf ("  gobo and prism: %d pixels changed of %d\n", changed, w * h);
+    APP_CHECK (changed > w * h / 200);
+    // to look at (with HEDRON_3D_PICTURES): the gobos on the back wall, and a head close up
+    if (juce::SystemStats::getEnvironmentVariable ("HEDRON_3D_PICTURES", {}).isNotEmpty())
+    {
+        auto wall = withGobo;
+        for (int light : { hl, hr }) { set (wall, light, ChannelKind::Pan, 128 + 85); set (wall, light, ChannelKind::Tilt, 128 + 30); }
+        set (wall, hr, ChannelKind::Prism, 0);
+        picture (wall, *gl, "gobo-wall");
+        Scene scene;
+        buildScene (show, withGobo, 0.0, scene);
+        finishScene (scene, 0.0);
+        const auto at = scene.places[(size_t) hl];
+        scene.picture.camera.eye = at + V3 { 0.9f, 0.25f, 1.4f };
+        scene.picture.camera.target = at;
+        scene.picture.camera.fovDeg = 30.0f;
+        scene.picture.workLight = 1.0f;
+        juce::Image img (juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
+        {
+            juce::Image::BitmapData d (img, juce::Image::BitmapData::writeOnly);
+            gl->render (scene.picture, w, h, d.data, (size_t) d.lineStride);
+        }
+        if (auto out = juce::File (juce::SystemStats::getEnvironmentVariable ("HEDRON_3D_PICTURES", {})).getChildFile ("head-close.png").createOutputStream())
+            { out->setPosition (0); out->truncate(); juce::PNGImageFormat().writeImageToStream (img, *out); }
+    }
+   #if JUCE_MAC
+    auto metal = Renderer::create (error);
+    APP_CHECK (metal != nullptr);
+    if (metal == nullptr) return;
+    const auto [c, beamsMetal] = picture (withGobo, *metal, "gobo-metal");
+    APP_CHECK (c.isValid() && beamsMetal == beamsGobo);
+    if (! c.isValid()) return;
+    double diff = 0.0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+    {
+        const auto p = b.getPixelAt (x, y), q = c.getPixelAt (x, y);
+        diff += std::abs (p.getRed() - q.getRed()) + std::abs (p.getGreen() - q.getGreen()) + std::abs (p.getBlue() - q.getBlue());
+    }
+    diff /= 3.0 * w * h;
+    std::printf ("  gobos, OpenGL against Metal: %.2f apart on average (of 255)\n", diff);
+    APP_CHECK (diff < 4.0);
+   #endif
+}
 } // namespace
 
 void runStage3DTests (int& failures)
@@ -619,4 +713,5 @@ void runStage3DTests (int& failures)
     testBand (failures);
     testWheels (failures);
     testPicture (failures);
+    testGoboPicture (failures);
 }

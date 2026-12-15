@@ -6,8 +6,8 @@
 #include "Timeline.h"
 #include "AppLogic.h"
 #include "AutoLook.h"
+#include "SongTools.h"
 
-namespace sl::ui { class TimelinePage; }
 
 namespace sl::tube
 {
@@ -131,7 +131,6 @@ private:
     int tx (double t) const { return px0 + (int) std::floor ((t - viewStart) * pps + 0.5); }
     double xt (int x) const { return viewStart + (double) (x - px0) / pps; }
     bool inSong (double t) const;
-    sl::ui::TimelinePage* classic() const;
 
     // TubeTimelineLights.cpp: the parts lane and the flash pads' rows
     void drawParts (Ui&);
@@ -254,7 +253,7 @@ private:
     // the view
     Ui* ui = nullptr;
     double viewStart = 0.0, pps = 12.0;         // seconds at the left edge; tube pixels a second
-    bool follow = true, showMode = false, linkRepeats = false, markMode = false, fitWanted = true;
+    bool follow = true, showMode = false, linkRepeats = true, markMode = false, fitWanted = true;
     double gridQN = 0.0;
     Tool tool = Tool::Draw;
     juce::String padFilter;
@@ -318,7 +317,11 @@ private:
     juce::String note;
     double noteUntil = 0.0;
     bool noteStays = false;
-    mutable juce::WeakReference<juce::Component> oldPage;   // the old interface's Timeline tab, once found
+    /** The Song menu's tools (Parts from markers, Flashes from the drums, the starter light show): shared with the old
+        interface. What they say comes up along the bottom. */
+    sl::ui::SongTools tools { processor };
+    std::function<void (double)> oldStarterShow;   // who + Song asked before (the old Timeline tab): it asks again once this page is gone
+    const void* oldStarterOwner = nullptr;
 };
 
 }

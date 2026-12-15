@@ -33,9 +33,32 @@ namespace
 {
 // the shaders: the Metal ones (StageRendererMac.mm) line by line, in GLSL 1.50 (OpenGL 3.2); window y is up here
 const char* const kCommon = R"GLSL(
-struct L { vec4 pos, dir, col, misc; };   // pos.w cos outer, dir.w tan, col.w level, misc: lens, reach, shaft, haze
+struct L { vec4 pos, dir, col, misc; };   // pos.w cos outer, dir.w tan, col.w level, misc: lens, reach, shaft, gobo
 layout(std140) uniform U { mat4 vp, ivp; vec4 cam, par, right, up; L l[60]; };   // par: haze, n, w, h; right.w: flare
 float sat (float x) { return clamp (x, 0.0, 1.0); }
+// a gobo: how much light gets through at q (the beam's cross-section, 1 at its edge); g = misc.w: the gobo's number,
+// the fraction its turn (0: open)
+float goboShape (int k, vec2 q)
+{
+    float r = length (q), th = atan (q.y, q.x), m = 1.0;
+    if (k == 1) { m = smoothstep (0.20, 0.15, r); for (int i = 0; i < 6; ++i) m = max (m, smoothstep (0.19, 0.14, length (q - 0.58 * vec2 (cos (float (i) * 1.0472), sin (float (i) * 1.0472))))); }
+    else if (k == 2) m = smoothstep (0.34, 0.20, abs (sin (3.0 * th))) * smoothstep (0.04, 0.12, r);
+    else if (k == 3) m = smoothstep (-0.06, 0.06, sin (q.x * 7.0 + sin (q.y * 5.0) * 1.7) * sin (q.y * 6.0 + sin (q.x * 4.0) * 1.3));
+    else if (k == 4) m = smoothstep (0.16, 0.24, abs (fract (q.x * 2.0 + 0.5) - 0.5));
+    else if (k == 5) m = smoothstep (0.36, 0.42, r) * smoothstep (0.80, 0.74, r) + smoothstep (0.16, 0.11, r);
+    else if (k == 6) m = smoothstep (0.15, 0.30, cos (3.0 * th)) * smoothstep (0.12, 0.22, r);
+    else if (k >= 7) m = max (smoothstep (0.17, 0.11, abs (q.x)), smoothstep (0.17, 0.11, abs (q.y)));
+    return 0.02 + 0.98 * m;
+}
+float goboAt (float g, vec3 rel, vec3 V, float tn)   // rel: from the cone's point to the place
+{
+    int k = int (floor (g));
+    if (k <= 0) return 1.0;
+    vec3 a = normalize (abs (V.y) < 0.95 ? cross (V, vec3 (0.0, 1.0, 0.0)) : cross (V, vec3 (1.0, 0.0, 0.0))), b = cross (V, a);
+    float h = max (dot (rel, V), 1e-3), t = fract (g) * 6.2831853, c = cos (t), s = sin (t);
+    vec2 q = vec2 (dot (rel, a), dot (rel, b)) / (h * tn);
+    return goboShape (k, vec2 (c * q.x - s * q.y, s * q.x + c * q.y));
+}
 #ifdef FRAGMENT
 vec3 worldAt (float depth)   // the place in the room at this pixel, at the depth the stage left there
 {
@@ -73,6 +96,8 @@ void main()
     {
         vec3 d = vW - l[k].pos.xyz; float dist = length (d); d /= max (dist, 1e-3);
         float spot = smoothstep (l[k].pos.w, mix (l[k].pos.w, 1.0, 0.6), dot (d, l[k].dir.xyz));
+        float tnk = max (l[k].dir.w, 0.01);
+        spot *= goboAt (l[k].misc.w, vW - (l[k].pos.xyz - l[k].dir.xyz * (l[k].misc.x / tnk)), l[k].dir.xyz, tnk);
         float lam = sat (dot (n, -d)) * 0.85 + 0.15;
         vec3 hit = l[k].col.rgb * l[k].col.w * spot * 7.0 / (1.0 + 0.45 * dist * dist);
         light += hit * lam;
@@ -81,7 +106,7 @@ void main()
             float s = pow (sat (dot (n, normalize (view - d))), sharp);
             shine += (hit * 1.6 + l[k].col.rgb * l[k].col.w * 0.8 / (1.0 + 0.3 * dist * dist)) * s * gloss;
         }
-        light += l[k].col.rgb * l[k].col.w * 0.05 * l[k].misc.w / (1.0 + 0.6 * dist * dist);
+        light += l[k].col.rgb * l[k].col.w * 0.05 * par.x / (1.0 + 0.6 * dist * dist);
     }
     if (gloss > 0.0) shine += gloss * 0.035 * (pow (1.0 - sat (dot (n, view)), 3.0) + 0.5 * sat (n.y));
     outColour = vec4 (base * light * (1.0 - 0.5 * gloss) + base * self + shine * mix (vec3 (1.0), base * 1.5, sat (gloss * 1.2 - 0.3)), 1.0);
@@ -131,13 +156,13 @@ void main()
     else t1 = min (t1, lo);
     t1 = min (t1, length (worldAt (texelFetch (depth, ivec2 (gl_FragCoord.xy), 0).r) - O));
     if (t1 <= t0) discard;
-    const int S = 6; float sum = 0.0, dt = (t1 - t0) / float (S);
+    int S = l[k].misc.w >= 1.0 ? 14 : 6; float sum = 0.0, dt = (t1 - t0) / float (S);   // (a gobo's shapes need more)
     for (int s = 0; s < S; ++s)
     {
         vec3 p = co + D * (t0 + dt * (float (s) + 0.5));
         float h = dot (p, V), rad = length (p - V * h) / max (h * tn, 1e-3), dist = h - back;
         float edge = sat (1.0 - rad * rad) * smoothstep (1.0, 0.55, dist / l[k].misc.y);
-        float e2 = edge * edge;
+        float e2 = edge * edge * goboAt (l[k].misc.w, p, V, tn);
         sum += e2 * l[k].misc.x * l[k].misc.x / ((l[k].misc.x + dist * tn) * (l[k].misc.x + dist * tn)) + e2 * 0.12 / (1.0 + 0.16 * dist * dist);
     }
     float phase = 0.55 + 0.9 * pow (sat (dot (V, -D)), 6.0);
@@ -455,7 +480,7 @@ private:
             const float a = b.halfAngleDeg * 3.14159265f / 180.0f;
             put (l.pos, b.pos, std::cos (a)); put (l.dir, norm (b.dir), std::tan (a));
             l.col[0] = b.r; l.col[1] = b.g; l.col[2] = b.b; l.col[3] = b.level;
-            l.misc[0] = b.lens; l.misc[1] = b.reach; l.misc[2] = b.shaft; l.misc[3] = haze;
+            l.misc[0] = b.lens; l.misc[1] = b.reach; l.misc[2] = b.shaft; l.misc[3] = goboCode (b);
         }
         u.par[0] = haze; u.par[1] = (float) n; u.par[2] = (float) w; u.par[3] = (float) h;
 

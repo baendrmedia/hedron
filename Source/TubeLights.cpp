@@ -50,6 +50,8 @@ public:
 
     void draw (Ui& u, int x, int y, int w, int h) override
     {
+        if (juce::isPositiveAndBelow (front.lightsSectionAsked, numSections)) choose (front.lightsSectionAsked);
+        front.lightsSectionAsked = -1;
         static const char* const names[numSections] = { "Patch", "Look", "Calibrate", "MIDI" };
         static const char* const tips[numSections] = { "Which lights there are, and where they stand", "The looks the show is made of",
                                                        "How these lights behave: brightness, color, where the heads point", "What sends to the lights, and what plays them" };
@@ -77,6 +79,7 @@ public:
     void shown() override { devicesFor = -1; sections[section]->shown(); }
     bool wantsFiles (const juce::StringArray& files) override { return sections[section]->wantsFiles (files); }
     void filesDropped (const juce::StringArray& files, int fx, int fy) override { sections[section]->filesDropped (files, fx, fy); }
+    juce::String dropText() const override { return sections[section]->dropText(); }
 
 private:
     enum { numSections = 4 };
@@ -242,9 +245,10 @@ private:
             const auto bpm = juce::String (processor.getEngine().getBpm(), 1);
             int tx = sx;
             tx += u.tx (tx, y + 3, bpm, c.num);
-            u.tx (tx + 6, y + 3, host ? "set" : (level >= 1 ? "tap" : "tapped"), host ? c.dim : c.hot);
-            u.region ("lightstempo", sx, y, (level >= 1 ? 9 : 12) * 6, 18).tip = host ? "The lights' tempo: they follow the set's tempo"
-                                                                                    : "The lights' tempo: your tapped or typed tempo (back to the set's: MIDI, Tempo: Follow the set)";
+            const bool inReaper = ! this->host.isApp();
+            u.tx (tx + 6, y + 3, host ? (inReaper ? "host" : "set") : (level >= 1 ? "tap" : "tapped"), host ? c.dim : c.hot);
+            u.region ("lightstempo", sx, y, (level >= 1 ? 9 : 12) * 6, 18).tip = host ? (inReaper ? juce::String ("The lights' tempo: they follow REAPER's tempo") : juce::String ("The lights' tempo: they follow the set's tempo"))
+                                                                                    : juce::String ("The lights' tempo: your tapped or typed tempo (back to the set's: MIDI, Tempo: Follow the set)");
             sx += (level >= 1 ? 9 : 12) * 6 + 3;
             BtnOpts o; o.icon = "clock"; o.tip = "Tap along on the beat (at least twice): the lights switch to the tapped tempo and line their effects up with your taps";
             o.down = [this] { processor.tap(); };   // on the press, not the release, for the timing

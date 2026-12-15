@@ -1,9 +1,14 @@
-# About Hedron (the Mac's Hedron menu; File on Windows): the build and Steinberg's ASIO notices, which its licence asks
-# for in the About box.
+# About Hedron (the Mac's Hedron menu; File on Windows) with the tube up: the build and Steinberg's ASIO notices, which
+# its licence asks for in the About box. (The About box is one of the tube's sheets.)
 demo
 click "Close setup"
+tube on
+expect tube shown = yes
 appmenu Hedron > About Hedron
-expect text "About Hedron text" contains A build made on this computer
-expect text "About Hedron text" contains ASIO is a registered trademark of Steinberg Media Technologies GmbH.
-expect text "About Hedron text" contains registered in Europe and other countries.
-snapshot about
+expect tube sheet = About Hedron
+expect tube tip "abouttext" contains A build made on this computer
+expect tube tip "abouttext" contains ASIO is a registered trademark of Steinberg Media Technologies GmbH.
+expect tube tip "abouttext" contains registered in Europe and other countries.
+tube shot about
+tube click "aboutok"
+expect tube sheet = none

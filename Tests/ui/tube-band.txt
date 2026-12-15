@@ -10,7 +10,7 @@ tube key "F7"
 expect theme contains Terminal
 tube key "F2"
 wait 600
-click "3D"
+tube click "stage3d"
 wait 1500
 tube shot band-bored-a
 wait 2500

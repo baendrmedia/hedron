@@ -127,7 +127,7 @@ namespace
     double nowSeconds() { return juce::Time::getMillisecondCounterHiRes() / 1000.0; }
 }
 
-PlaceEditor::PlaceEditor (Frontend& f) : front (f), session (f.session) {}
+PlaceEditor::PlaceEditor (Frontend& f) : front (f), session ((*f.app)) {}
 
 int PlaceEditor::current (const std::vector<OutputLayout>& all)
 {

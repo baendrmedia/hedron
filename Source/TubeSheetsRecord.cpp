@@ -41,7 +41,7 @@ namespace
         juce::String drumText;
         bool drumsAdded = false;
 
-        RecordSheet (Frontend& f, const juce::String& p) : front (f), session (f.session)
+        RecordSheet (Frontend& f, const juce::String& p) : front (f), session ((*f.app))
         {
             session.setRecordSetupOpen (true);
             width = 720; height = 480;
@@ -305,7 +305,7 @@ namespace
         std::unique_ptr<juce::FileChooser> chooser;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
 
-        explicit RppExportSheet (Frontend& f) : front (f), session (f.session)
+        explicit RppExportSheet (Frontend& f) : front (f), session ((*f.app))
         {
             title = "Save as a REAPER project";
             width = 640; height = 400;

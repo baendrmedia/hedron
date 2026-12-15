@@ -474,8 +474,10 @@ static void testPartFadeDefaults()
 
 static void testStrobeLimits()
 {
-    // a 1/16 strobe at 240 BPM would flash 16 times a second: the engine keeps it to 8, then holds it steady
+    // a 1/16 strobe at 240 BPM would flash 16 times a second: with the limit on, the engine keeps it to 8, then holds it steady
     auto show = makeShow();
+    CHECK (! show.strobeLimit);   // (off unless the band switches it on)
+    show.strobeLimit = true;
     ChannelMask intensity, patched;
     show.buildMasks (intensity, patched);
     auto& p = show.presets[1];
@@ -573,7 +575,7 @@ static void testStrobeLimits()
         k.dtSeconds = 0.001;
         for (int i = 0; i < 300; ++i) { o.compute (off, intensity, 1.0f, false, k, g); on.insert (g[10] > 128 ? 1 : 0); }
         CHECK (on.size() == 2);
-        // saved with the show (only when off), as the light show advice switch
+        // saved with the show (the limit only when on, the advice only when off)
         off.lightAdvice = false;
         juce::var parsed;
         CHECK (juce::JSON::parse (juce::JSON::toString (off.toVar()), parsed).wasOk());
@@ -581,7 +583,9 @@ static void testStrobeLimits()
         juce::String err;
         CHECK (Show::fromVar (parsed, back, err) && ! back.strobeLimit && ! back.lightAdvice);
         CHECK (juce::JSON::parse (juce::JSON::toString (makeShow().toVar()), parsed).wasOk());
-        CHECK (Show::fromVar (parsed, back, err) && back.strobeLimit && back.lightAdvice);
+        CHECK (Show::fromVar (parsed, back, err) && ! back.strobeLimit && back.lightAdvice);
+        CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+        CHECK (Show::fromVar (parsed, back, err) && back.strobeLimit);
     }
 }
 
@@ -892,6 +896,64 @@ static void testCalibration()
     show.presets[4].fx[11] = { FxShape::Sine, 175, 8.0f, 0.0f };
     const auto span = show.lookSpanOf (1);
     CHECK (span[0] == 120 && span[1] == 175 && span[2] == 90 && span[3] == 160);
+
+    // the set-up's helpers: what goes out for a look value, and back; plain, then with a range, then the range lifted
+    {
+        Calibration k;
+        k.panInvert = true; k.panOffset = -20; k.tiltOffset = 12;
+        CHECK (k.sentPan (128.0f) == 255 - 128 - 20 && k.sentTilt (128.0f) == 140);
+        CHECK (std::abs (k.lookForSentPan ((float) k.sentPan (100.0f)) - 100.0f) < 0.01f);
+        CHECK (std::abs (k.lookForSentTilt ((float) k.sentTilt (170.0f)) - 170.0f) < 0.01f);
+        k.rangeOn = true; k.tiltRange = 180.0f; k.tiltFrom = 0.0f; k.tiltTo = 90.0f; k.lookTiltLo = 110; k.lookTiltHi = 150;
+        CHECK (k.sentTilt (130.0f) == 128 + 64 + 12);      // half way in the span: 45 of 180 degrees, +64; then the offset
+        CHECK (std::abs (k.lookForSentTilt ((float) k.sentTilt (130.0f)) - 130.0f) < 0.5f);
+        k.rangePaused = true;                               // lifted by the set-up: the look value goes out as it is
+        CHECK (! k.ranged() && k.sentTilt (130.0f) == 142);
+        // the flip check (half a turn in so many steps) and the level step (a quarter turn of tilt)
+        CHECK (std::abs (panRangeFromHalfTurn (85) - 540.0f) < 0.1f && std::abs (panRangeFromHalfTurn (-128) - 358.6f) < 0.1f);
+        CHECK (std::abs (tiltRangeFromLevel (85) - 270.0f) < 0.1f && tiltRangeFromLevel (1) == 360.0f && panRangeFromHalfTurn (1000) == 90.0f);
+    }
+    // a head's aims stay where the real head lands when its calibration changes (they were set by looking at it)
+    {
+        hc = Calibration {};
+        show.fixtures[1].aims.clear();
+        show.setAim (1, "Singer", { 100, 170 });
+        show.setAim (1, "Drummer", { 150, 95 });
+        CHECK (! show.keepAims (1, hc));                    // nothing changed
+        auto before = hc;
+        hc.panInvert = true; hc.panOffset = 5; hc.tiltOffset = -8;
+        CHECK (show.keepAims (1, before));
+        auto singer = show.fixtures[1].aims["Singer"], drummer = show.fixtures[1].aims["Drummer"];
+        CHECK (hc.sentPan ((float) singer.pan) == before.sentPan (100.0f) && hc.sentTilt ((float) singer.tilt) == before.sentTilt (170.0f));
+        CHECK (hc.sentPan ((float) drummer.pan) == before.sentPan (150.0f) && hc.sentTilt ((float) drummer.tilt) == before.sentTilt (95.0f));
+        // a movement range set later: the spots still land where they did (to within a step)
+        before = hc;
+        const int panOut = before.sentPan ((float) singer.pan), tiltOut = before.sentTilt ((float) singer.tilt);
+        hc.rangeOn = true; hc.tiltFrom = -40.0f; hc.tiltTo = 90.0f; hc.panFrom = -90.0f; hc.panTo = 90.0f;
+        hc.lookTiltLo = 60; hc.lookTiltHi = 220; hc.lookPanLo = 40; hc.lookPanHi = 216;
+        show.keepAims (1, before);
+        singer = show.fixtures[1].aims["Singer"];
+        CHECK (std::abs (hc.sentPan ((float) singer.pan) - panOut) <= 2 && std::abs (hc.sentTilt ((float) singer.tilt) - tiltOut) <= 2);
+        // one it can't reach any more is held at the edge
+        before = hc;
+        hc.rangeOn = false; hc.tiltOffset = 200;
+        show.keepAims (1, before);
+        CHECK (show.fixtures[1].aims["Singer"].tilt >= 0 && show.fixtures[1].aims["Singer"].tilt <= 255);
+        // set up: saved; the range lifted: not saved
+        hc.aligned = true; hc.rangePaused = true;
+        CHECK (juce::JSON::parse (juce::JSON::toString (show.toVar()), parsed).wasOk());
+        Show back4;
+        CHECK (Show::fromVar (parsed, back4, err));
+        CHECK (back4.fixtures[1].cal.aligned && ! back4.fixtures[1].cal.rangePaused && ! Calibration {}.aligned);
+        // what the set-up lifts goes to the light as it is
+        hc = Calibration {}; hc.rangeOn = true; hc.tiltRange = 180.0f; hc.tiltFrom = 0.0f; hc.tiltTo = 90.0f; hc.lookTiltLo = 110; hc.lookTiltHi = 150;
+        hc.rangePaused = true;
+        auto corr5 = show.buildCorrections();
+        DmxFrame q {};
+        q[11] = 130;
+        corr5.apply (q);
+        CHECK (q[11] == 130);
+    }
 }
 
 static void testUserLooks()

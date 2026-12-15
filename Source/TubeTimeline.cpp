@@ -1,5 +1,5 @@
 #include "TubeTimeline.h"
-#include "TimelinePage.h"
+#include "SongTools.h"
 #include "HostText.h"
 #include "AppHost.h"
 
@@ -24,7 +24,7 @@ TimelinePage::TimelinePage (Frontend& f) : Page (f)
     gridQN = st.getDoubleValue ("timelineGrid", 0.0);
     padFilter = st.getValue ("timelinePadFilter", "*used");
     paintPattern = juce::jlimit (0, (int) hitPatterns().size() - 1, st.getIntValue ("timelinePattern", 0));
-    linkRepeats = st.getBoolValue ("timelineLink", false);
+    linkRepeats = st.getBoolValue ("timelineLink", true);
     const auto mode = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_TIMELINE_MODE", {});
     showMode = mode.isNotEmpty() ? mode != "lights" : keepsTimelineMode() && st.getValue ("timelineMode") == "show";
     loopRec = st.getBoolValue ("timelineLoopRec", false);
@@ -37,6 +37,25 @@ TimelinePage::TimelinePage (Frontend& f) : Page (f)
     stageW = juce::jlimit (minStageW, maxStageW, st.getIntValue ("tubeTimelineStageWidth", 192));
     padColours.fill (juce::Colours::white);
     thePage = this;
+
+    tools.say = [this] (const juce::String& m) { say (m); stale = true; };
+    tools.onChanged = [this] { stale = true; };
+    tools.onShowMe = [this] { front.setTab (Frontend::tabTimeline); };
+    tools.askReplace = [this] (const juce::String& title, const juce::String& text, std::function<void()> yes)
+    {
+        front.ask (title, text, { Answer { "Replace", "check", [yes] { yes(); }, true }, Answer { "Keep", "close", {}, false } });
+    };
+    // the app's + Song asks for a starter light show here (and the old Timeline tab again once the tube is gone)
+    oldStarterShow = sl::appStarterShow();
+    oldStarterOwner = sl::appStarterShowOwner();
+    sl::appStarterShow() = [this] (double t) { tools.makeStarterShow (t, sl::ui::SongTools::StarterFrom::NewSong); };
+    sl::appStarterShowOwner() = this;
+    // REAPER's Undo (Cmd+Z anywhere) took back one of the timeline's changes (the plugin)
+    processor.getReaper().onHostUndo = [this] (const juce::String& name, bool redo)
+    {
+        say ((redo ? "Redone: " : "Undone: ") + name.fromFirstOccurrenceOf ("Hedron: ", false, false));
+        stale = true;
+    };
 }
 
 TimelinePage::~TimelinePage()
@@ -48,26 +67,9 @@ TimelinePage::~TimelinePage()
         if (loopChanged) processor.getReaper().setLoop (oldLoopStart, oldLoopEnd, oldRepeat);
     }
     if (pressedPad >= 0) processor.flashReleased (pressedPad);
-    if (auto* c = classic()) c->onMessageShown = nullptr;
+    if (sl::appStarterShowOwner() == this) { sl::appStarterShow() = oldStarterShow; sl::appStarterShowOwner() = oldStarterOwner; }
+    processor.getReaper().onHostUndo = nullptr;
     if (thePage == this) thePage = nullptr;
-}
-
-/** The old interface's Timeline tab, alive under the tube: it still makes what isn't made here (Parts from markers,
-    the starter light show, Flashes from the drums again). What it says comes up here. */
-sl::ui::TimelinePage* TimelinePage::classic() const
-{
-    if (auto* known = oldPage.get()) return static_cast<sl::ui::TimelinePage*> (known);
-    std::function<sl::ui::TimelinePage* (juce::Component&)> find = [&find] (juce::Component& comp) -> sl::ui::TimelinePage*
-    {
-        if (auto* p = dynamic_cast<sl::ui::TimelinePage*> (&comp)) return p;
-        for (auto* child : comp.getChildren()) if (auto* p = find (*child)) return p;
-        return nullptr;
-    };
-    auto& desk = juce::Desktop::getInstance();
-    for (int i = 0; i < desk.getNumComponents(); ++i)
-        if (auto* top = desk.getComponent (i))
-            if (auto* p = find (*top)) { oldPage = p; return p; }
-    return nullptr;
 }
 
 //==============================================================================
@@ -85,9 +87,10 @@ void TimelinePage::say (const juce::String& message)
 
 juce::String TimelinePage::editSet (const juce::String& undoName, const std::function<juce::String (ShowSet&)>& fn)
 {
-    auto next = session.set();
+    if (app == nullptr) return "Only in the Hedron app (REAPER has these in the plugin).";
+    auto next = app->set();
     if (const auto why = fn (next); why.isNotEmpty()) return why;
-    session.edit (undoName, [&next] (ShowSet& s) { s = std::move (next); });
+    app->edit (undoName, [&next] (ShowSet& s) { s = std::move (next); });
     stale = true;
     return {};
 }
@@ -118,6 +121,7 @@ void TimelinePage::pickOnly (const MidiKey* change, const double* count, const d
 void TimelinePage::setShowMode (bool on)
 {
     if (on == showMode) return;
+    if (on && app == nullptr) return;   // (the plugin: REAPER has the rest of the show)
     if (on && recording) stopRecording();   // (Record is the pads': Show has no rows for them)
     showMode = on;
     if (keepsTimelineMode()) sl::ui::uiSettings().setValue ("timelineMode", on ? "show" : "lights");
@@ -136,7 +140,7 @@ void TimelinePage::refresh()
 {
     auto& reaper = processor.getReaper();
     const double now = nowSeconds();
-    const int change = reaper.changeCount(), patch = processor.getPatchVersion(), doc = session.doc.changeCount();
+    const int change = reaper.changeCount(), patch = processor.getPatchVersion(), doc = app != nullptr ? app->doc.changeCount() : 0;
     if (! stale && change == lastChange && patch == lastPatch && doc == lastDoc && now - lastRead < 2.0) return;
     stale = false; lastChange = change; lastPatch = patch; lastDoc = doc; lastRead = now;
 
@@ -172,8 +176,10 @@ void TimelinePage::refresh()
     if (! padFilter.isEmpty() && padFilter != "*used" && std::none_of (groups.begin(), groups.end(), [this] (const PadGroup& g) { return g.name == padFilter; }))
         padFilter = {};
 
-    // the show's lanes: one per MIDI track, the count-ins, the words, the audio tracks with clips
-    const auto& set = session.set();
+    // the show's lanes: one per MIDI track, the count-ins, the words, the audio tracks with clips (the app's set: the
+    // plugin has none, REAPER has them)
+    static const ShowSet noSet;
+    const auto& set = app != nullptr ? app->set() : noSet;
     midiLanes.clear(); countIns.clear(); audioLanes.clear();
     for (int i = 0; i < (int) set.tracks.size(); ++i)
     {
@@ -239,7 +245,7 @@ void TimelinePage::refresh()
 
 bool TimelinePage::inSong (double t) const
 {
-    const auto songs = songsOf (session.set());
+    const auto songs = host.songs();
     return std::any_of (songs.begin(), songs.end(), [t] (const SongInfo& s) { return t >= s.start - 1.0e-6 && t < s.end - 1.0e-6; });
 }
 
@@ -319,7 +325,7 @@ void TimelinePage::clampScroll() { rowScroll = juce::jlimit (0, juce::jmax (0, r
 
 void TimelinePage::seekTo (double t, bool showPart)
 {
-    session.seek (t);
+    host.seek (t);
     // stopped: the lights show that part, so a click previews it (playing, the part notes do it anyway)
     if (showPart && ! playing)
         if (auto* b = partAt (t + 1.0e-6); b != nullptr && b->song >= 0 && b->part >= 0)
@@ -434,24 +440,28 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
     };
     addTool ("toolselect", "Select", "pointer", Tool::Select, "Select (S): click one, or drag a box around several; drag them to move");
     addTool ("tooldraw", "Draw", "pencil", Tool::Draw, showMode ? "Draw (D): click a lane to add a change, a count-in or a word" : "Draw (D): click a row to add a hit, drag for a longer one; drag a hit's end for its length");
-    if (! showMode) addTool ("toolpaint", "Paint", "paint", Tool::Paint, "Paint (B): drag along a row for a run of hits, on every grid step or in the rhythm chosen");
+    if (! showMode)
+    {
+        addTool ("toolpaint", "Paint", "paint", Tool::Paint, "Paint (B): drag along a row for a run of hits, on every grid step or in the rhythm chosen");
+        // (what Paint lays down: beside it while it is the tool; the grid step is the grid's, at the left)
+        if (tool == Tool::Paint)
+            tools.push_back ({ "toolpaintopts", "", "chevdown", false, 1, nullptr,
+                               "What Paint lays down: every grid step, quarters, 8ths, 16ths, a rhythm" });
+    }
     addTool ("toolerase", "Erase", "erase", Tool::Erase, "Erase (E): click or drag over what should go");
     if (! showMode)
     {
         tools.push_back ({ "link", "Link", "link", linkRepeats, 2, [this] { linkRepeats = ! linkRepeats; sl::ui::uiSettings().setValue ("timelineLink", linkRepeats); },
                            "Link repeats: hits added, moved or taken out in a part change the same way every other time the part comes in the song" });
-        tools.push_back ({ "tlrec", "Record", "rec", recording, 2, [this] { toggleRecording(); },
-                           recording ? juce::String ("Recording: press again (or stop) to write the take")
-                                     : juce::String ("Record: play the pads (their names here, or a pad controller) while the song plays; from a stop it counts in one bar. Press again to write the take") });
-        tools.push_back ({ "tlrecopts", "", "chevdown", false, 2, nullptr, "Recording options: loop the part, quantize the take" });
+        // (Record, the pads played into the song, is on Mark's right-click; while a take runs it stands here, red)
+        if (recording)
+            tools.push_back ({ "tlrec", "Recording", "rec", true, 2, [this] { toggleRecording(); }, "Recording: press again (or stop) to write the take" });
         tools.push_back ({ "mark", "Mark", "flag", markMode, 2, [this] { markMode = ! markMode; if (markMode) say ("Mark mode: play the song. A new part: press 1 (calm) to 5 (loudest) where it starts. A part that comes again: press its letter, A, B..."); },
-                           "Mark mode: while the song plays, 1 to 5 puts a part marker on the nearest bar; a letter marks a part that comes again" });
+                           "Mark mode: while the song plays, 1 to 5 puts a part marker on the nearest bar; a letter marks a part that comes again. Right-click: record the pads" });
     }
     tools.push_back ({ "tlsong", "Song", "note", false, 3, nullptr, "Make the song's parts from its markers, a starter light show, flashes from the drums" });
-    tools.push_back ({ "tlundo", "Undo", "undo", false, 4, [this] { undo (false); }, "Undo the last change (Z)" });
-    tools.push_back ({ "tlredo", "Redo", "redo", false, 4, [this] { undo (true); }, "Redo what was undone (Y)" });
 
-    // what doesn't fit loses its word: first the tools, then Undo and Redo, then the caption, then Link and Mark,
+    // what doesn't fit loses its word: first the tools, then the caption, then Link and Mark,
     // then Stage, then Song
     auto modesW = [] (int level) { return Ui::btnW ("Show") + 3 + Ui::btnW ("Lights") + 7 + 18; };
     auto bare = [] (const B& b, int level)
@@ -470,7 +480,7 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
 
     int bx = x;
     {
-        BtnOpts o; o.on = follow; o.act = [this] { follow = ! follow; }; o.tip = "The view follows the playhead (scrolling away while it plays switches this off)";
+        BtnOpts o; o.on = follow; o.act = [this] { follow = ! follow; }; o.tip = "The view follows the playhead (scrolling away while it plays switches this off until the next play)";
         bx += u.btn ("follow", bx, y, "Follow", o) + 3;
         juce::StringArray names; int cur = 0;
         const auto& sizes = gridSizes();
@@ -490,17 +500,20 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
         if (b.group != group) { u.s.vline (bx, y, 18, c.line); bx += 4; group = b.group; }
         BtnOpts o; o.icon = b.icon; o.on = b.on; o.tip = b.tip; o.act = b.act;
         if (juce::String (b.id) == "tlsong") o.act = [this, bx, y] { songMenu (bx, y + 18); };
-        if (juce::String (b.id) == "tlrecopts") o.act = [this, bx, y] { recordMenu (bx, y + 18); };
+        if (juce::String (b.id) == "toolpaintopts") o.act = [this, bx, y] { patternMenu (bx, y + 18); };
         if (juce::String (b.id) == "tlrec" && recording)
         {
             // red while it records, blinking
             const bool blink = u.still || std::fmod (u.now, 1.0) < 0.6;
             o.fill = blink ? c.badsel : c.bad; o.fillHi = c.badhi; o.onText = c.white;
         }
-        bx += u.btn (b.id, bx, y, bare (b, level) ? juce::String() : juce::String (b.label), o) + 3;
+        const int bw = u.btn (b.id, bx, y, bare (b, level) ? juce::String() : juce::String (b.label), o);
+        if (juce::String (b.id) == "mark") if (auto* r = u.lastRegion()) r->context = [this, bx, y] { recordMenu (bx, y + 18); };
+        bx += bw + 3;
     }
     int rx = x + w;
     {
+        if (app != nullptr) {   // (Show: the app's set; the plugin's is REAPER's)
         BtnOpts o; o.on = ! showMode; o.act = [this] { setShowMode (false); }; o.tip = "Lights: the light show, its parts and the flash pads' hits";
         rx -= Ui::btnW ("Lights"); u.btn ("viewlights", rx, y, "Lights", o); rx -= 3;
         BtnOpts q; q.on = showMode; q.act = [this] { setShowMode (true); };
@@ -508,6 +521,7 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
         rx -= Ui::btnW ("Show"); u.btn ("viewshow", rx, y, "Show", q);
         if (level < 3) { u.txr (rx - 6, y + 3, "View", c.dim); rx -= 30; }
         rx -= 7;
+        }
         BtnOpts st; st.on = stageShown || front.stageOut(); st.icon = "eye";
         st.act = [this]
         {
@@ -528,8 +542,6 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
     ui = &u;
     auto& s = u.s; const auto& c = u.c;
     refresh();
-    if (auto* old = classic(); old != nullptr && ! old->onMessageShown)
-        old->onMessageShown = [this] (const juce::String& m) { say (m); stale = true; };
 
     // the transport: the view goes along while it plays (Follow), and with a jump even without
     {
@@ -537,6 +549,7 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
         const auto t = reaper.transport();
         const bool cursorMoved = std::abs (t.editCursor - lastEditCursor) > 1.0e-6;
         const bool jumped = std::abs (t.playPosition - playhead) > 1.0 && (! t.playing || t.playPosition < playhead || t.playPosition - playhead > 2.0);
+        if (t.playing && ! playing) follow = true;   // (each play follows again: scrolling away while it played only turned it off for that time)
         playhead = t.playPosition; editCursor = t.editCursor; playing = t.playing;
         if (gesture == Gesture::None && ((follow && (playing || cursorMoved)) || jumped) && lastEditCursor >= 0.0) keepInView (playhead);
         lastEditCursor = editCursor;
@@ -670,13 +683,27 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
         int barEvery = 1;
         while (beatPx * 4.0 * barEvery < 30.0 && barEvery < 512) barEvery *= 2;
         auto first = std::lower_bound (data.grid.begin(), data.grid.end(), t0 - 1.0, [] (const GridLine& l, double t) { return l.time < t; });
+        // room for the beats too (as REAPER's ruler): 28, then 2, 3, 4 between the bar lines
+        const auto beatsShown = [] (double px) { return px >= 24.0; };   // (clear of "128" before the 2)
         for (auto it = first; it != data.grid.end() && it->time <= t1; ++it)
         {
-            if (it->beat != 0) continue;
+            const double itBeatPx = beatPx * (it->beatQN > 0.0 ? it->beatQN : 1.0);
+            if (it->beat != 0)
+            {
+                if (! beatsShown (itBeatPx)) continue;
+                const int gx = tx (it->time);
+                s.vline (gx, rulerY + 26, rulerH - 26, c.line);
+                u.tx (gx + 3, rulerY + 24, juce::String (it->beat + 1), c.line);
+                continue;
+            }
             const bool labelled = (it->bar - 1) % barEvery == 0;
             if (! labelled && beatPx * 4.0 < 8.0) continue;   // bars too close together: only the numbered ones
             const int gx = tx (it->time);
-            if (labelled) { s.vline (gx, rulerY + 24, bottom - rulerY - 24, c.line); u.tx (gx + 3, rulerY + 24, juce::String (it->bar), c.dim); }
+            if (labelled)
+            {
+                s.vline (gx, rulerY + 24, bottom - rulerY - 24, c.line);
+                u.tx (gx + 3, rulerY + 24, juce::String (it->bar), c.dim);
+            }
             else s.vline (gx, partsY, bottom - partsY, c.faint);
         }
         if (const double step = effectiveGrid(); step > 0.0)
@@ -823,7 +850,7 @@ void TimelinePage::stagePane (Ui& u, int x, int y, int w, int h)
         PaneTab hide; hide.id = "stagehide"; hide.icon = "close"; hide.label = wordy ? "Hide" : "";
         hide.act = [this] { stageShown = false; sl::ui::uiSettings().setValue ("tubeTimelineStage", false); };
         hide.tip = "Hide the visualizer (the eye, at the top, brings it back)";
-        PaneTab win; win.id = "stagewindow"; win.icon = "open"; win.label = wordy ? "Window" : "";
+        PaneTab win; win.id = "stagewindow"; win.icon = "window"; win.label = wordy ? "Window" : "";
         win.act = [this] { front.setStageOut (true); };
         win.tip = "The visualizer in a window of its own, for a second screen (closing the window brings it back here)";
         tabs.push_back (win);
@@ -832,7 +859,6 @@ void TimelinePage::stagePane (Ui& u, int x, int y, int w, int h)
     // all the way down the column
     const auto p = u.pane (x, y, w, h, w >= 264 ? "Visualizer" : "", {}, tabs);
     front.stage (u, p.x - 3, p.y - 3, p.w + 6, p.h + 6);
-    u.region ("tlstagemap", p.x - 3, p.y - 3, p.w + 6, p.h + 6).tip = "The stage: the lights as they are now, as the timeline plays them";
 }
 
 void TimelinePage::drawNote (Ui& u, int x, int y, int w)
@@ -954,6 +980,11 @@ void TimelinePage::rulerMenu()
         add ("Taller rows (Alt + wheel)", [this] { setRowHeight (padRowH + 6); }, false, padRowH >= 36);
         add ("Shorter rows", [this] { setRowHeight (padRowH - 6); }, false, padRowH <= 12);
     }
+    else
+    {
+        add ("Taller audio tracks (Alt + wheel)", [this] { setAudioHeight (audioH + 6); }, false, audioH >= maxAudioH);
+        add ("Shorter audio tracks", [this] { setAudioHeight (audioH - 6); }, false, audioH <= minAudioH);
+    }
     m.push_back ({});
     add ("Follow the playhead", [this] { follow = ! follow; }, follow);
     m.push_back ({});
@@ -965,11 +996,11 @@ void TimelinePage::rulerMenu()
 void TimelinePage::songMenu (int x, int y)
 {
     std::vector<MenuItem> m;
-    auto* old = classic();
+    tools.loadDrumSettings();   // (the old interface may have changed them)
     {
-        MenuItem it; it.label = "Parts from markers"; it.off = old == nullptr;
+        MenuItem it; it.label = "Parts from markers";
         it.tip = "Makes the song's parts from its markers' words (\"Verse 2 red\", \"Chorus 4 blue chase\": the number is the energy, 1 to 5)";
-        it.act = [this] { if (auto* p = classic()) { p->buildPartsFromMarkers(); stale = true; } };
+        it.act = [this] { tools.buildPartsFromMarkers(); };
         m.push_back (it);
     }
     {
@@ -980,20 +1011,20 @@ void TimelinePage::songMenu (int x, int y)
     }
     m.push_back ({});
     {
-        MenuItem it; it.label = "Flashes from the drums..."; it.off = old == nullptr;
+        MenuItem it; it.label = "Flashes from the drums...";
         it.tip = "Finds the drum hits in a track (its audio or its MIDI notes) and writes them as flash hits";
         it.act = [this] { drumFlashes(); };
         m.push_back (it);
     }
     {
-        MenuItem it; it.label = "Flashes from the drums again (H)"; it.off = old == nullptr || ! old->lastDrums.used;
+        MenuItem it; it.label = "Flashes from the drums again (H)"; it.off = ! tools.lastDrums.used;
         it.tip = "Finds the drum hits again with the last settings and writes them as flashes";
         it.act = [this] { drumFlashesAgain(); };
         m.push_back (it);
     }
     m.push_back ({});
     {
-        MenuItem it; it.label = "Make a starter light show"; it.off = old == nullptr;
+        MenuItem it; it.label = "Make a starter light show";
         it.tip = "Listens to the song and makes its parts and, with a drum track, flashes on the snares and the big hits";
         it.act = [this] { makeStarterShow(); };
         m.push_back (it);
@@ -1023,7 +1054,7 @@ void TimelinePage::onDown (const Pointer& m, const juce::ModifierKeys& k)
     if (m.y < bodyY)
     {
         if (showPickCount() > 0) { midiSelection.clear(); countSelection.clear(); saySelection.clear(); clipSelection.clear(); }
-        if (showMode) { gesture = Gesture::Seek; session.seek (snapNearest (downTime, free)); }   // Show: the parts are there to find your way
+        if (showMode) { gesture = Gesture::Seek; host.seek (snapNearest (downTime, free)); }   // Show: the parts are there to find your way
         else partsDown (m, k);
         return;
     }
@@ -1082,7 +1113,7 @@ void TimelinePage::onDrag (const Pointer& m, const juce::ModifierKeys& k)
             if (playing) follow = false;
             break;
         case Gesture::HitMenu: case Gesture::ClipMenu: break;
-        case Gesture::Seek: session.seek (snapNearest (t, free)); break;
+        case Gesture::Seek: host.seek (snapNearest (t, free)); break;
         case Gesture::TimeSelect:
             if (dragged)
             {

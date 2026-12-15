@@ -1,85 +1,111 @@
-# The Lights tab (the app): the tabs are always Set, Show, Timeline, Lights, Mixer and Help; there is no More button. The
-# Lights tab's one row: the sections Patch, Layout, Calibrate and MIDI (each says what it is for in its tooltip)
-# and the strip (Out, SCAN, the tempo and Tap, the light show's file), on every section. The section stays when the
-# tab is left, when the theme changes, and at the next start (lightstab.2.txt). Getting started > Your lights and a
-# Help button land where they should; Layout's panel scrolls to Arrange.
+# The tube's Lights page: the pages along the bottom are always Set, Show, Timeline, Lights, Mixer, Help (and Settings
+# on F7); there is no More. The Lights page's one row: the sections Patch, Look, Calibrate and MIDI (each says what it
+# is for in its tip; the old Layout section is the Look section) and the strip (Out, Scan, the tempo and Tap, the
+# light show's file), on every section. The section stays when the page is left, when the theme changes, and at the
+# next start (lightstab.2.txt). Getting started > Your lights and a Help button land where they should. This drives the
+# tube; tube-lights.txt goes through the strip's own controls.
 demo
 click "Close setup"
-expect tabs = F1 SET, F2 SHOW, F3 TIMELINE, F4 LIGHTS, F5 MIXER, F6 HELP
-expect button "More" = no
-key "F4"
-expect tab = F4 LIGHTS
+wait 500
+window 1440x900
+tube on
+expect tube tip "tab0" = The Set page
+expect tube tip "tab1" = The Show page
+expect tube tip "tab2" = The Timeline page
+expect tube tip "tab3" = The Lights page
+expect tube tip "tab4" = The Mixer page
+expect tube tip "tab5" = The Help page
+expect tube tip "tab6" = The Settings page
+expect tube has "tabmore" = no
+tube key "F4"
+expect tube tab = Lights
 # a fresh start: Patch
-expect on "Patch" = yes
-expect visible "Test each light" = yes
+expect tube on "lightsec0" = yes
+expect tube has "lighttest" = no
 # (the demo set has no lights: the Patch section says so)
-expect visible "No lights yet." = yes
-expect tooltip "Patch" contains which ones, their types and DMX addresses
-expect tooltip "Layout" contains Where each light sits in the stage view
-expect tooltip "Calibrate" contains Line the real lights up
-expect tooltip "MIDI" contains MIDI out to the DoReMiDi box
-expect button "SCAN" = yes
-expect button "Tap" = yes
-expect button "Save..." = yes
+expect tube text contains No lights yet.
+expect tube tip "lightsec0" contains Which lights there are
+expect tube tip "lightsec1" contains The looks the show is made of
+expect tube tip "lightsec2" contains How these lights behave
+expect tube tip "lightsec3" contains What sends to the lights
+expect tube has "outscan" = yes
+expect tube has "lightstap" = yes
+expect tube has "showsave" = yes
 
 # the sections
-click "Layout"
-expect on "Layout" = yes
-expect on "Patch" = no
-expect visible "Test each light" = no
-expect visible "Beam length" = yes
-# the panel on the right scrolls: Arrange is there to click (not under the bar along the bottom)
-expect visible "Put on floor" = yes
-expect visible "Two rows" = yes
-expect button "SCAN" = yes
-click "Calibrate"
-expect on "Calibrate" = yes
-expect on "Layout" = no
-expect visible "Light timing" = yes
-# (the lighting designer's tools: brightness per kind of light and head positions; trims.txt goes through them)
-expect visible "Brightness" = yes
-expect visible "Head positions" = yes
-expect visible "Beam length" = no
-expect button "SCAN" = yes
-click "MIDI"
-expect on "MIDI" = yes
-expect visible "Copy mapping sheet" = yes
-expect visible "Light timing" = no
-expect button "Tap" = yes
-snapshot lights-midi
+tube click "lightsec1"
+expect tube on "lightsec1" = yes
+expect tube on "lightsec0" = no
+expect tube has "lookbeamlen" = yes
+# the stage has Arrange (in a line, an arc, two rows, on the floor) in its frame
+expect tube tip "lookarrange" contains on the floor
+tube click "lookarrange"
+expect tube menu contains Two rows
+tube key "escape"
+expect tube has "outscan" = yes
+tube click "lightsec2"
+expect tube on "lightsec2" = yes
+expect tube on "lightsec1" = no
+expect tube has "lookbeamlen" = no
+# (the lighting designer's tools: brightness per kind of light and the heads' spots; trims.txt goes through them)
+expect tube has "calface3" = yes
+tube click "calface3"
+expect tube has "callighttiming" = yes
+tube click "calface2"
+expect tube text contains Brightness at
+tube click "calface1"
+expect tube has "calhelp" = yes
+expect tube has "outscan" = yes
+tube click "lightsec3"
+expect tube on "lightsec3" = yes
+expect tube on "lightsec2" = no
+expect tube has "sheetcopy" = yes
+expect tube has "callighttiming" = no
+expect tube has "lightstap" = yes
+tube shot lights-midi
 
 # left and opened again: the same section
-key "F2"
-expect tab contains SHOW
-key "F4"
-expect tab contains LIGHTS
-expect on "MIDI" = yes
-expect visible "Copy mapping sheet" = yes
+tube tab Show
+expect tube tab = Show
+tube tab Lights
+expect tube tab = Lights
+expect tube on "lightsec3" = yes
+expect tube has "sheetcopy" = yes
 
-# Getting started (Show tab) > Your lights: the Lights tab on Patch
-key "F2"
-expect tab contains SHOW
-mouse click "Getting started" 60,46
-expect tab contains LIGHTS
-expect on "Patch" = yes
-expect visible "Test each light" = yes
+# Getting started (Show page) > Your lights: the Lights page on Patch
+tube tab Show
+tube click "step0"
+expect tube tab = Lights
+# (the tube leaves the Lights page on the section it was on: the step's words say Patch, so go there)
+tube click "lightsec0"
+expect tube on "lightsec0" = yes
+expect tube text contains No lights yet.
 
 # a section's Help button opens the manual; back on Lights it is the same section
-click "Help"
-expect tab contains HELP
-key "F4"
-expect on "Patch" = yes
+tube click "lightsec2"
+tube click "calface1"
+tube click "calhelp"
+expect tube tab = Help
+tube key "F4"
+expect tube on "lightsec2" = yes
 
-# another theme rebuilds the window: the Lights tab stays on its section
-# (the new window opens the setup steps again on the Set tab, as the run never finished them: clicks from here on)
-click "Layout"
-click "Plain"
-expect tab contains LIGHTS
-expect on "Layout" = yes
-click "Terminal"
-expect tab contains LIGHTS
-expect on "Layout" = yes
+# another theme rebuilds the window: the Lights page stays on its section
+tube click "lightsec1"
+tube key "F7"
+tube click "themeplain"
+wait 500
+expect theme contains Plain
+tube key "F4"
+expect tube tab = Lights
+expect tube on "lightsec1" = yes
+tube key "F7"
+tube click "themeterminal"
+wait 500
+expect theme contains Terminal
+tube key "F4"
+expect tube tab = Lights
+expect tube on "lightsec1" = yes
 
 # left on Calibrate for the next start
-click "Calibrate"
-expect on "Calibrate" = yes
+tube click "lightsec2"
+expect tube on "lightsec2" = yes

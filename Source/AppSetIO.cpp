@@ -185,6 +185,7 @@ juce::var trackToVar (const SetTrack& t)
     d->setProperty ("midiDevice", t.midiDevice);
     d->setProperty ("reaperMidiOut", t.reaperMidiOut);
     d->setProperty ("midiChannel", t.midiChannel);
+    if (t.sendClock) d->setProperty ("sendClock", true);
     if (t.playOffset != 0.0) d->setProperty ("playOffset", t.playOffset);
     juce::Array<juce::var> clips, items;
     for (auto& c : t.clips) clips.add (clipToVar (c));
@@ -209,6 +210,7 @@ SetTrack trackFromVar (const juce::var& v)
     t.midiDevice = getOr<juce::String> (v, "midiDevice", {});
     t.reaperMidiOut = getOr (v, "reaperMidiOut", -1);
     t.midiChannel = getOr (v, "midiChannel", 0);
+    t.sendClock = getOr (v, "sendClock", false);
     t.playOffset = getOr (v, "playOffset", 0.0);
     if (auto* a = v.getProperty ("clips", juce::var()).getArray())
         for (auto& c : *a) t.clips.push_back (clipFromVar (c));

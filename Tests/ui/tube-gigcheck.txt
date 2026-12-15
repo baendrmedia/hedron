@@ -112,10 +112,3 @@ tube shot gig-fine
 tube click "gigfine"
 expect tube on "gigfine" = no
 tube key "escape"
-
-# off again: the old gig check as it was
-tube off
-click "GIG CHECK"
-expect sheet contains GIG CHECK
-key "escape"
-expect sheet = none

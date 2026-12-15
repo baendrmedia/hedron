@@ -10,6 +10,8 @@
 #include <juce_osc/juce_osc.h>
 #include <optional>
 
+namespace sl::tube { class Host; }
+
 class HedronProcessor : public juce::AudioProcessor,
                              public juce::ChangeBroadcaster,
                              private juce::HighResolutionTimer
@@ -217,44 +219,23 @@ public:
         plugin; set once, before the editor is made. */
     struct AppHooks
     {
+        // the tube's host: the app's session (the editor makes its tube with it)
+        std::function<std::unique_ptr<sl::tube::Host>()> tubeHost;
         std::function<bool (const juce::KeyPress&)> keyPressed;             // Space, Home, End, Page Up / Down, sample pads
-        std::function<juce::Component* (HedronProcessor&)> createSetTab;    // the app's first tab (the editor owns it)
-        std::function<juce::Component* (HedronProcessor&)> createMixerTab;  // the app's Mixer tab, before Help (the editor owns it)
         std::function<juce::String()> lightsDevice;                        // where "MIDI out of plugin" goes in the app
         std::function<void (const juce::String&)> setLightsDevice;
-        std::function<bool()> lightsConnected;                             // is that device there right now
-        std::function<void()> showDevices;                                 // Setup's devices step (the header's lights line)
-        // Stage mode in the app is the app's own screen (the plugin's stays as it is)
-        std::function<juce::Component* (HedronProcessor&)> createStage;     // the editor owns it; its keyPressed gets the keys
-        std::function<void (bool)> stageShown;                              // Stage mode went up or away
-        std::function<bool()> canLeaveStage;                                // Esc and F12 leave it only when this says so
-        // the Full button and F11 in the app: the window's own full screen (the Mac's green button), not the editor's
-        std::function<void()> toggleFullScreen;
-        std::function<bool()> isFullScreen;
-        // View > UI size, for the Help tab: the size now in percent, and the next smaller (-1) or bigger (+1) one
-        std::function<int()> uiSize;
-        std::function<void (int)> stepUiSize;
         std::function<bool (StageCommand)> stage;                           // play, stop, song jumps by the app's rules (message thread)
         std::function<bool (int song)> stageGoToSong;
-        // set by the editor while the app's Stage mode is up
+        // Stage mode's Leave key and Esc (the app's rules: not while the set plays)
         std::function<void()> leaveStage;
-        std::function<void (bool)> lockMouse;                               // the header's Master and BLACKOUT don't take clicks
-        // set by the editor while it is there: the light show alone to and from a .hedron file (the File menu)
+        // the light show alone to and from a .hedron file (the File menu)
         std::function<void()> exportLightShow, importLightShow;
-        // a sheet (the Gig check) over whatever tab is up, as if it were that tab's: for the Set tab's page while another
-        // tab shows (it's out of the window then)
-        std::function<void (juce::Component&)> showOver;
         // the light rigs: a set can hold several, each place plays with its own (the plugin plays the set's rig in use)
         std::function<juce::String()> placeName;                                       // the place in use ("": none picked yet)
         std::function<void (const juce::String& rig)> useRigHere;                      // the place in use plays with this rig now
         std::function<void (const juce::String& from, const juce::String& to)> rigRenamed;   // to "": deleted
         std::function<juce::String()> placeRigMissing;                                 // the rig the place names that the set lacks
         std::function<void (const sl::Trims&)> trimsHere;                               // the brightness trims were changed: the place in use keeps them
-        // a song of the show's setlist that isn't one of the set's songs (left over from another set) out of the
-        // setlist, the set's part changes following (one undo step)
-        std::function<bool (int song)> removeLeftoverSong;
-        // a song's colour palette (the Show tab's Song colours), as one step for the app's Undo
-        std::function<void (int song, const sl::SongPalette&)> setSongColours;
         // the song's own sound is playing (not its count-in, nor the pause after it): the 3D band plays only then
         std::function<bool()> songSounds;
     };

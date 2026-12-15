@@ -17,7 +17,6 @@ struct Shared
     juce::String addName;               // empty: named after the type
     bool groupView = false;             // the list shows the groups (else the lights)
     juce::String group;                 // the picked group, by name (the band's own or one made from the kinds of lights)
-    std::unique_ptr<juce::Component> chart;   // the chart reader while it is up (the old interface's, over the window)
 };
 
 /** Add lights: find the type (the show's, the library, a photo of its DMX chart, or by its channel count), how many,
@@ -35,8 +34,13 @@ void openGroupName (Frontend&, Shared&, int renameGroup = -1);
 /** What the changes to the rig in use do to the songs, since the set was opened (or Got it): lights gone, new, of
     another type or address, heads to aim again, song parts gone dark. Got it makes the rig as it is the new start. */
 void openChanges (Frontend&, Shared&);
-/** A photo of the light's DMX chart: the file chooser, then the old interface's chart reader over the window. */
+/** A photo of the light's DMX chart: the file chooser, then the chart reader's sheet (the photo beside a row per
+    channel, to check before the type is added). */
 void openChart (Frontend&, Shared&);
+/** The chart reader on this photo (dropped on the Patch section). */
+void openChartFile (Frontend&, Shared&, const juce::File&);
+/** The files the chart reader takes (pictures; PDFs on the Mac). */
+bool takesChartFile (const juce::File&);
 /** Replaces the show with the demo rig (asked first when there are lights). */
 void loadDemo (Frontend&, Shared&);
 

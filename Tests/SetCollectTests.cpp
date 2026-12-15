@@ -361,8 +361,46 @@ void realSets (int& failures)
 }
 } // namespace
 
+/** A file added to a saved set goes into its Media folder (mediaPlaceFor, copyIntoMedia). */
+void addedFiles (int& failures)
+{
+    auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hedron-media-tests");
+    dir.deleteRecursively();
+    const auto setFile = dir.getChildFile ("Gig/Gig.hedronset");
+    const auto outside = dir.getChildFile ("Elsewhere/Song.wav"), inside = dir.getChildFile ("Gig/Stems/Kick.wav");
+    writeBytes (outside, 5000, 1);
+    writeBytes (inside, 3000, 2);
+    bool copy = true;
+    // not saved yet: linked where it is (its first save copies it)
+    APP_CHECK (mediaPlaceFor ({}, outside, copy) == outside && ! copy);
+    // in the set's folder already: where it is
+    APP_CHECK (mediaPlaceFor (setFile, inside, copy) == inside && ! copy);
+    // elsewhere: into Media
+    const auto to = mediaPlaceFor (setFile, outside, copy);
+    APP_CHECK (to == dir.getChildFile ("Gig/Media/Song.wav") && copy);
+    juce::String error;
+    APP_CHECK (copyIntoMedia (outside, to, error) && error.isEmpty());
+    APP_CHECK (bytesEqual (outside, to) && ! juce::File (to.getFullPathName() + ".hedronpart").exists());
+    // the same file again: the copy that's there
+    APP_CHECK (mediaPlaceFor (setFile, outside, copy) == to && ! copy);
+    // another file of the same name: a name of its own
+    const auto other = dir.getChildFile ("Other/Song.wav");
+    writeBytes (other, 7000, 3);
+    const auto to2 = mediaPlaceFor (setFile, other, copy);
+    APP_CHECK (to2 == dir.getChildFile ("Gig/Media/Song (2).wav") && copy);
+    APP_CHECK (copyIntoMedia (other, to2, error) && bytesEqual (other, to2) && bytesEqual (outside, to));
+    // linked relative to the set
+    ShowSet set; set.file = setFile;
+    APP_CHECK (app::storedPath (set, to2) == "Media/Song (2).wav");
+    // a file that can't be copied: false, nothing left behind
+    APP_CHECK (! copyIntoMedia (dir.getChildFile ("nope.wav"), dir.getChildFile ("Gig/Media/nope.wav"), error) && error.isNotEmpty());
+    APP_CHECK (! dir.getChildFile ("Gig/Media/nope.wav").exists() && ! dir.getChildFile ("Gig/Media/nope.wav.hedronpart").exists());
+    dir.deleteRecursively();
+}
+
 void runSetCollectTests (int& failures)
 {
+    addedFiles (failures);
     madeUpSet (failures);
     realSets (failures);
 }

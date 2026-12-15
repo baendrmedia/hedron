@@ -1,4 +1,5 @@
 #include "TubePages.h"
+#include "TubeSheetsSetup.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
 #include "MidiDmxEncoder.h"
@@ -163,7 +164,7 @@ private:
 
     //==============================================================================
     // MIDI in: what plays the lights
-    static int inRows (const View&) { return 10; }
+    int inRows (const View&) const { return host.isApp() ? 10 : 18; }   // (the plugin: the OSC port, the stage CCs and the part and song CCs too)
 
     void inPane (Ui& u, const View& v, int x, int y, int w, int h, int cols, const std::vector<PaneTab>& choose)
     {
@@ -205,7 +206,7 @@ private:
         cc ("Blackout CC", "midiblackout", mi.blackoutCC, &MidiInSettings::blackoutCC, "The control change that blacks the lights out (value 64 and up)");
         list.push_back ({ "Tempo", [&] (int cx, int cy, int cw)
         {
-            u.choice ("miditempo", cx, cy, cw, { "Follow the set", "Tapped / fixed" }, mi.followHost ? 0 : 1,
+            u.choice ("miditempo", cx, cy, cw, { host.isApp() ? "Follow the set" : "Follow the host (DAW)", "Tapped / fixed" }, mi.followHost ? 0 : 1,
                       [this] (int i) { editIn ([i] (MidiInSettings& m) { m.followHost = i == 0; }); },
                       "The tempo the lights' effects follow: the set's, or the one tapped (Tap, the Tap CC) or typed below");
         } });
@@ -221,11 +222,37 @@ private:
             o.tip = "A program change picks the song (program 1: the first song), or the look when the notes pick looks";
             u.btn ("midipc", cx, cy, "Program change", o);
         } });
+        if (! host.isApp())
+        {
+            // the plugin: Stage mode drives REAPER (OSC), and a pedal's CCs drive Stage mode
+            list.push_back ({ "REAPER OSC", [&] (int cx, int cy, int)
+            {
+                number (u, "midiosc", cx, cy, mi.oscPort, -1, 65535, 1, 0, [this] (double n) { editIn ([n] (MidiInSettings& m) { m.oscPort = (int) n; }); },
+                        "The port REAPER listens on for OSC (REAPER: Preferences > Control/OSC/web > Add > OSC, Local listen port): Stage mode plays and stops REAPER through it", true);
+            } });
+            cc ("Play/stop CC", "midistageplay", mi.stagePlayCC, &MidiInSettings::stagePlayCC, "The control change that plays and stops REAPER, as Stage mode's Play does (value 64 and up)");
+            cc ("Next song CC", "midistagenext", mi.stageNextSongCC, &MidiInSettings::stageNextSongCC, "The control change that goes to the next song");
+            cc ("Song back CC", "midistageprev", mi.stagePrevSongCC, &MidiInSettings::stagePrevSongCC, "The control change that goes to the song before");
+            cc ("Panic CC", "midistagepanic", mi.stagePanicCC, &MidiInSettings::stagePanicCC, "The control change that stops REAPER and blacks the lights out");
+            // (the app's foot switch does these; in REAPER a pedal or the track's MIDI does)
+            cc ("Next part CC", "midinextpart", mi.nextCC, &MidiInSettings::nextCC, "The control change that goes to the next part of the song (value 64 and up): a foot switch");
+            cc ("Part back CC", "midiprevpart", mi.prevCC, &MidiInSettings::prevCC, "The control change that goes to the part before (value 64 and up)");
+            cc ("Song CC", "midisongcc", mi.songCC, &MidiInSettings::songCC, "The control change that picks the song: value 0 the first song, 1 the second... (REAPER doesn't pass program changes to plugins)");
+        }
         const int labelW = 84;
         int cy = p.y + rows (u, list, p.x, p.y, p.w, cols, labelW) + 9;
         // the pedal's commands are the foot switch's (the menu bar): said where there is room for it
-        const juce::String hint = "Play / stop, next song, next part and the sample pads from a pedal: Set menu > Foot switch... (Learn, then the pedal). "
-                                  "The input chosen there also plays the lights with these numbers.";
+        if (host.isApp() && cy + 18 <= p.y + p.h)
+        {
+            // the foot switch sheet: what each pedal does (it was in the menu bar only)
+            BtnOpts fo; fo.icon = "gear"; fo.act = [this] { openFootSwitch (front); };
+            fo.tip = "What each pedal does: play / stop, next song, next part, the sample pads (Learn, then press the pedal)";
+            cy += u.btn ("midifootswitch", p.x, cy, "Foot switch", fo) > 0 ? 24 : 0;
+        }
+        const juce::String hint = host.isApp() ? juce::String ("Play / stop, next song, next part and the sample pads from a pedal: Foot switch (above) or Set menu > Foot switch... (Learn, then the pedal). "
+                                                               "The input chosen there also plays the lights with these numbers.")
+                                               : juce::String ("The lights listen to the MIDI of their track in REAPER. A pedal's CCs above drive Stage mode; "
+                                                               "REAPER plays and stops through its OSC port.");
         const int hh = u.wrap (p.x, 0, p.w, hint, 0, false);
         if (cy + hh <= p.y + p.h) { u.wrap (p.x, cy, p.w, hint, c.dim); u.region ("midiinhint", p.x, cy, p.w, hh).tip = hint; }
     }

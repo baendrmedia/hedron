@@ -657,6 +657,7 @@ void AppEngine::audioDeviceIOCallbackWithContext (const float* const* in, int nu
 
     // the light engine on the same clock, as in REAPER: its track's notes and the play head
     playHead.head = player.head();
+    sendClock (numSamples, callbackRate, playHead.head.bpm, blockStartMs, latencyMs);
     if (numSamples <= dummy.getNumSamples())
     {
         juce::AudioBuffer<float> buffer (dummy.getArrayOfWritePointers(), 2, numSamples);
@@ -753,6 +754,7 @@ void AppEngine::idleBlock()
     head.seconds = player.position();
     head.bpm = standInBpm.load (std::memory_order_relaxed);   // the set's tempo here, not a made-up 120: the looks keep their speed
     playHead.head = head;
+    sendClock (numSamples, callbackRate, head.bpm, now, 0.0);
     juce::AudioBuffer<float> buffer (idleBuffer.getArrayOfWritePointers(), 2, numSamples);
     buffer.clear();
     idleMidi.clear();
@@ -762,6 +764,27 @@ void AppEngine::idleBlock()
         for (const auto meta : idleMidi)
             queue (slot, meta.getMessage(), now, 0);
     idleBlocks.fetch_add (1, std::memory_order_relaxed);
+}
+
+void AppEngine::sendClock (int numSamples, double sampleRate, double bpm, double startMs, double latency)
+{
+    // 24 ticks a beat, at the tempo where the set is: the devices whose track says so (a Helix follows it, playing or
+    // not, so its delays have the song's tempo before it starts). No Start or Stop: nothing gets started by it
+    bool any = false;
+    for (auto& c : clockSlot) any = any || c.load (std::memory_order_relaxed);
+    if (! any || sampleRate <= 0.0 || numSamples <= 0) { clockPhase = 0.0; return; }
+    const double perSample = juce::jlimit (20.0, 400.0, bpm > 0.0 ? bpm : 120.0) * 24.0 / 60.0 / sampleRate;
+    const double end = clockPhase + perSample * numSamples;
+    const int ticks = (int) std::floor (end);
+    const juce::MidiMessage tick (0xF8);
+    for (int k = 1; k <= ticks; ++k)
+    {
+        const int offset = juce::jlimit (0, numSamples - 1, (int) std::floor (((double) k - clockPhase) / perSample));
+        const double t = midiSendTime (startMs, offset, sampleRate, latency);
+        for (int s = 0; s < kSlots; ++s)
+            if (clockSlot[(size_t) s].load (std::memory_order_relaxed)) queue (s, tick, t, 0);
+    }
+    clockPhase = end - ticks;
 }
 
 void AppEngine::followStandStill()
@@ -946,12 +969,16 @@ void AppEngine::setSet (const ShowSet& set)
     for (const auto& t : set.tracks)
         if (t.kind == SetTrack::Kind::Midi && t.midiDevice.isNotEmpty()) wanted.addIfNotAlreadyThere (t.midiDevice);
 
+    std::array<bool, kSlots> clocked {};
     for (size_t i = 0; i < (size_t) kTracks; ++i)
     {
         const bool midi = i < set.tracks.size() && set.tracks[i].kind == SetTrack::Kind::Midi;
-        trackSlot[i].store (midi ? slotFor (set.tracks[i].midiDevice) : -1);
+        const int slot = midi ? slotFor (set.tracks[i].midiDevice) : -1;
+        trackSlot[i].store (slot);
         trackChannel[i].store (midi ? set.tracks[i].midiChannel : 0);
+        if (slot >= 0 && set.tracks[i].sendClock && ! set.tracks[i].muted) clocked[(size_t) slot] = true;
     }
+    for (int i = 0; i < kSlots; ++i) clockSlot[(size_t) i].store (clocked[(size_t) i]);
     lightsSlot.store (slotFor (lightsName));
     openSlots();
 

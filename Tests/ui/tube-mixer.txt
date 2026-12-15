@@ -146,19 +146,18 @@ expect mixer buses contains Bus 15
 
 # each place has its own mixer: another place has none (yet), back at this one Hedron talks to the X32 again
 tube key "F1"
-tube off
-select "Where are we playing?" = Concert (2 outputs)
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect place = Concert (2 outputs)
 expect mixer = none
-tube on
 tube key "F5"
 expect tube text contains No mixer for this place yet
 expect tube tip "mixstate" contains Concert
-tube off
-select "Where are we playing?" = Laptop (everything on 1/2)
+tube key "F1"
+tube click "place"
+tube click "menu:Laptop (everything on 1/2)"
 expect place contains Laptop
 expect mixer = connected
-tube on
 tube key "F5"
 expect tube has "mix16" = no
 wait 1000

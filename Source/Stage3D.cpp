@@ -55,21 +55,55 @@ static V3 fixedDirection (const Fixture& f, const FixtureType& t, Size s)
     return norm ({ base.x, base.y, 0.25f });
 }
 
-V3 directionOf (const Fixture& f, const FixtureType& t, const DmxFrame& frame, Size s)
+static int channelValue (const Fixture& f, const FixtureType& t, const DmxFrame& frame, ChannelKind k)
 {
-    auto value = [&] (ChannelKind k) -> int
-    {
-        const int i = t.indexOfKind (k), ch = f.firstChannel() + i;
-        return i < 0 ? -1 : juce::isPositiveAndBelow (ch, kChannels) ? (int) frame[(size_t) ch] : 0;
-    };
-    const int pan = value (ChannelKind::Pan), tilt = value (ChannelKind::Tilt);
-    if (pan < 0 && tilt < 0) return fixedDirection (f, t, s);
+    const int i = t.indexOfKind (k), ch = f.firstChannel() + i;
+    return i < 0 ? -1 : juce::isPositiveAndBelow (ch, kChannels) ? (int) frame[(size_t) ch] : 0;
+}
 
-    // a moving head: tilt swings the beam away from the way it stands, pan turns that swing round (0 = to the audience)
+/** A moving head's pose: where it points, and which way its head leans as pan turns it (the yoke's front). */
+struct HeadPose { V3 dir, lean; bool moves = false; };
+static HeadPose headPoseOf (const Fixture& f, const FixtureType& t, const DmxFrame& frame)
+{
+    HeadPose p;
+    const int pan = channelValue (f, t, frame, ChannelKind::Pan), tilt = channelValue (f, t, frame, ChannelKind::Tilt);
+    if (pan < 0 && tilt < 0) return p;
+    // tilt swings the beam away from the way it stands, pan turns that swing round (0 = to the audience)
     const auto a = headAngles (f.cal, pan, tilt);
     const float th = juce::degreesToRadians (a.tilt), ph = juce::degreesToRadians (a.pan), aim = juce::degreesToRadians (f.aim);
     const V3 across { std::cos (aim), std::sin (aim), 0.0f }, front { 0.0f, 0.0f, 1.0f };
-    return norm (bodyAxis (f) * std::cos (th) + across * (std::sin (th) * std::sin (ph)) + front * (std::sin (th) * std::cos (ph)));
+    p.lean = across * std::sin (ph) + front * std::cos (ph);
+    p.dir = norm (bodyAxis (f) * std::cos (th) + p.lean * std::sin (th));
+    p.moves = true;
+    return p;
+}
+
+V3 directionOf (const Fixture& f, const FixtureType& t, const DmxFrame& frame, Size s)
+{
+    const auto pose = headPoseOf (f, t, frame);
+    return pose.moves ? pose.dir : fixedDirection (f, t, s);
+}
+
+/** What a light's gobo channel shows (a generic wheel, as most cheap spots have it: 0-7 open, then a slot every 8
+    values; from 64 the wheel shakes, from 128 it spins round its slots), and its prism (more than 7: on, its value
+    turning it). */
+static void goboOf (const Fixture& f, const FixtureType& t, const DmxFrame& frame, double time, Beam& b, int& prism, float& prismTurn)
+{
+    prism = 0; prismTurn = 0.0f;
+    const int g = channelValue (f, t, frame, ChannelKind::Gobo);
+    if (g >= 8)
+    {
+        if (g < 64) b.gobo = 1 + ((g - 8) / 8) % 7;
+        else if (g < 128) { b.gobo = 1 + ((g - 64) / 9) % 7; b.goboTurn = 0.015f * (float) std::sin (time * 18.0); }   // shaking
+        else b.gobo = 1 + (int) std::fmod (time * (0.4 + (double) (g - 128) / 40.0), 7.0);                            // spinning round
+    }
+    const int pr = channelValue (f, t, frame, ChannelKind::Prism);
+    if (pr >= 8)
+    {
+        prism = 3;
+        prismTurn = pr >= 128 ? (float) std::fmod (time * (double) (pr - 120) / 200.0, 1.0) : 0.0f;
+    }
+    if (b.gobo > 0) b.goboTurn += (float) (f.firstChannel() % 5) * 0.07f;    // (two heads with one gobo aren't cut alike)
 }
 
 /** Where a line from a place meets the floor or the back wall, at most 7 m out. */
@@ -237,6 +271,17 @@ struct Mesh
     {
         const V3 h = s * 0.5f;
         auto p = [&] (float x, float y, float z) { return V3 { c.x + h.x * x, c.y + h.y * y, c.z + h.z * z }; };
+        quad (p (-1, -1, 1), p (1, -1, 1), p (1, 1, 1), p (-1, 1, 1));
+        quad (p (1, -1, -1), p (-1, -1, -1), p (-1, 1, -1), p (1, 1, -1));
+        quad (p (1, -1, 1), p (1, -1, -1), p (1, 1, -1), p (1, 1, 1));
+        quad (p (-1, -1, -1), p (-1, -1, 1), p (-1, 1, 1), p (-1, 1, -1));
+        quad (p (-1, 1, 1), p (1, 1, 1), p (1, 1, -1), p (-1, 1, -1));
+        quad (p (-1, -1, -1), p (1, -1, -1), p (1, -1, 1), p (-1, -1, 1));
+    }
+    /** A box turned any way: its middle and its three half sides (at right angles). */
+    void obox (V3 c, V3 ex, V3 ey, V3 ez)
+    {
+        auto p = [&] (float x, float y, float z) { return c + ex * x + ey * y + ez * z; };
         quad (p (-1, -1, 1), p (1, -1, 1), p (1, 1, 1), p (-1, 1, 1));
         quad (p (1, -1, -1), p (-1, -1, -1), p (-1, 1, -1), p (1, 1, -1));
         quad (p (1, -1, 1), p (1, -1, -1), p (1, 1, -1), p (1, 1, 1));
@@ -665,14 +710,40 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
 
             case FixtureShape::MovingHead:
             {
-                const V3 across = norm (cross (axis, { 0, 0, 1 })), pivot = place + axis * (0.36f * size);
-                m.tube (place, place + axis * (0.14f * size), 0.14f * size, 0.14f * size, 4);
-                for (float side : { -1.0f, 1.0f })
-                    m.tube (place + axis * (0.14f * size) + across * (0.13f * side * size), pivot + across * (0.13f * side * size), 0.022f * size, 0.022f * size, 6);
-                m.tube (pivot - dir * (0.13f * size), pivot + dir * (0.16f * size), 0.085f * size, 0.095f * size);
-                b.pos = pivot + dir * (0.17f * size);
+                // as the real thing is built: a base with its display, a yoke that pans round the base, the head that
+                // tilts in the yoke (its back rounded, its lens at the front)
+                const auto pose = headPoseOf (f, *t, frame);
+                const V3 lean = pose.moves ? pose.lean : V3 { 0, 0, 1 };
+                const V3 front0 = norm (V3 { 0, 0, 1 } - axis * dot (V3 { 0, 0, 1 }, axis)), side0 = norm (cross (axis, front0));
+                const float k = size;
+                const V3 yokeFront = norm (lean - axis * dot (lean, axis)), tiltAxis = norm (cross (axis, yokeFront));
+                const V3 baseTop = place + axis * (0.11f * k), pivot = place + axis * (0.36f * k);
+                const V3 body { 0.085f, 0.085f, 0.09f };
+                m.colour (body.x, body.y, body.z, 0.0f, 0.35f);
+                m.obox (place + axis * (0.055f * k), side0 * (0.15f * k), axis * (0.055f * k), front0 * (0.12f * k));          // the base
+                m.colour (0.05f, 0.05f, 0.055f, 0.0f, 0.2f);
+                m.obox (place + axis * (0.055f * k) - front0 * (0.10f * k) , side0 * (0.11f * k), axis * (0.03f * k), front0 * (0.025f * k));  // its handle side
+                m.colour (0.16f, 0.45f, 0.95f, 0.9f);
+                m.obox (place + axis * (0.06f * k) + front0 * (0.121f * k), side0 * (0.035f * k), axis * (0.018f * k), front0 * (0.002f * k));  // the display
+                m.colour (body.x, body.y, body.z, 0.0f, 0.35f);
+                m.lathe (baseTop - axis * (0.005f * k), axis, { { 0.10f * k, 0.0f }, { 0.10f * k, 0.02f * k }, { 0.0f, 0.02f * k } }, 24);  // the turntable
+                const V3 plate = baseTop + axis * (0.035f * k);
+                m.obox (plate, tiltAxis * (0.135f * k), axis * (0.015f * k), yokeFront * (0.05f * k));                         // the yoke
+                for (float sd : { -1.0f, 1.0f })
+                {
+                    const V3 a0 = plate + tiltAxis * (0.12f * sd * k), a1 = pivot + tiltAxis * (0.12f * sd * k);
+                    m.obox ((a0 + a1) * 0.5f, tiltAxis * (0.016f * k), axis * (length (a1 - a0) * 0.5f + 0.012f * k), yokeFront * (0.05f * k));
+                    m.colour (0.05f, 0.05f, 0.055f, 0.0f, 0.5f);
+                    m.tube (pivot + tiltAxis * (0.095f * sd * k), pivot + tiltAxis * (0.104f * sd * k), 0.032f * k, 0.032f * k, 12);   // the tilt hubs
+                    m.colour (body.x, body.y, body.z, 0.0f, 0.35f);
+                }
+                m.lathe (pivot, dir, { { 0.0f, -0.12f * k }, { 0.05f * k, -0.118f * k }, { 0.08f * k, -0.09f * k }, { 0.092f * k, -0.03f * k },
+                                       { 0.092f * k, 0.06f * k }, { 0.082f * k, 0.135f * k }, { 0.078f * k, 0.15f * k }, { 0.062f * k, 0.152f * k } }, 28);
+                m.colour (0.03f, 0.03f, 0.035f, 0.0f, 0.1f);
+                m.lathe (pivot, dir, { { 0.093f * k, -0.005f * k }, { 0.094f * k, 0.0f }, { 0.094f * k, 0.03f * k }, { 0.093f * k, 0.035f * k } }, 28);  // a vent ring
+                b.pos = pivot + dir * (0.153f * k);
                 b.halfAngleDeg = wide (5.0f);
-                b.lens = 0.05f * size;
+                b.lens = 0.055f * k;
                 b.reach = 16.0f * longer;
                 shownAt = pivot;
                 break;
@@ -697,7 +768,25 @@ void buildScene (const Show& show, const DmxFrame& frame, double time, Scene& sc
         {
             m.colour (colour, 1.5f * lit);
             m.tube (b.pos - dir * 0.004f, b.pos, b.lens, b.lens, 18);
-            pic.beams.push_back (b);
+            int prism = 0; float prismTurn = 0.0f;
+            goboOf (f, *t, frame, time, b, prism, prismTurn);
+            if (b.gobo > 0) b.halfAngleDeg = juce::jmax (b.halfAngleDeg, 7.0f);   // (a gobo needs room to be seen)
+            if (prism > 0)
+            {
+                // a prism splits it into three, a little apart round where it points, turning with the prism
+                const V3 u = norm (std::abs (dir.y) < 0.95f ? cross (dir, { 0, 1, 0 }) : cross (dir, { 1, 0, 0 })), w = cross (dir, u);
+                const float apart = std::tan (juce::degreesToRadians (b.halfAngleDeg * 1.6f));
+                for (int i = 0; i < prism; ++i)
+                {
+                    const float a = juce::MathConstants<float>::twoPi * ((float) i / (float) prism + prismTurn);
+                    auto part = b;
+                    part.dir = norm (dir + (u * std::cos (a) + w * std::sin (a)) * apart);
+                    part.level = b.level * 0.45f;
+                    part.goboTurn = b.goboTurn + (float) i / (float) prism;
+                    pic.beams.push_back (part);
+                }
+            }
+            else pic.beams.push_back (b);
         }
         scene.places.push_back (shownAt);
     }

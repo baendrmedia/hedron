@@ -54,7 +54,7 @@ namespace
         AppSession& session;
         bool first = false;
 
-        explicit MetronomeSheet (Frontend& f) : front (f), session (f.session) { title = "Metronome"; width = 384; height = 186; }
+        explicit MetronomeSheet (Frontend& f) : front (f), session ((*f.app)) { title = "Metronome"; width = 384; height = 186; }
 
         void edit (const juce::String& what, std::function<void (Metronome&)> fn) { session.edit (what, [&fn] (ShowSet& st) { fn (st.metronome); }); }
 
@@ -104,7 +104,7 @@ namespace
         std::unique_ptr<juce::FileChooser> chooser;
         int voiceX = 0, voiceY = 0, voiceW = 0;
 
-        CuesSheet (Frontend& f, std::function<int()> s) : front (f), session (f.session), song (std::move (s)) { title = "Spoken cues"; width = 420; height = 246; }
+        CuesSheet (Frontend& f, std::function<int()> s) : front (f), session ((*f.app)), song (std::move (s)) { title = "Spoken cues"; width = 420; height = 246; }
 
         void edit (const juce::String& what, std::function<void (SpokenCues&)> fn) { session.edit (what, [&fn] (ShowSet& st) { fn (st.cues); }); }
 
@@ -231,7 +231,7 @@ namespace
         juce::String name { "Helix" };
         bool started = false, done = false;
 
-        explicit DeviceTrackSheet (Frontend& f) : front (f), session (f.session) { title = "Device track"; width = 384; height = 120; }
+        explicit DeviceTrackSheet (Frontend& f) : front (f), session ((*f.app)) { title = "Device track"; width = 384; height = 120; }
 
         void add()
         {

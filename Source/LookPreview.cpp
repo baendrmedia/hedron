@@ -48,13 +48,13 @@ HeadAngles headAngles (const Calibration& cal, int pan, int tilt)
     HeadAngles a;
     if (pan >= 0)
     {
-        const float v = cal.heldPan (cal.rangeOn ? cal.rangedPan ((float) pan) : (float) pan);
-        a.pan = (v - (float) (cal.rangeOn ? 128 : cal.panCentre)) / 255.0f * cal.panRange;
+        const float v = cal.heldPan (cal.ranged() ? cal.rangedPan ((float) pan) : (float) pan);
+        a.pan = (v - (float) (cal.ranged() ? 128 : cal.panCentre)) / 255.0f * cal.panRange;
     }
     if (tilt >= 0)
     {
-        const float v = cal.heldTilt (cal.rangeOn ? cal.rangedTilt ((float) tilt) : (float) tilt);
-        a.tilt = (v - (float) (cal.rangeOn ? 128 : cal.tiltCentre)) / 255.0f * cal.tiltRange;
+        const float v = cal.heldTilt (cal.ranged() ? cal.rangedTilt ((float) tilt) : (float) tilt);
+        a.tilt = (v - (float) (cal.ranged() ? 128 : cal.tiltCentre)) / 255.0f * cal.tiltRange;
     }
     return a;
 }

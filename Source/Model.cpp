@@ -544,6 +544,60 @@ Show Show::demoRig()
     return s;
 }
 
+namespace
+{
+    // one axis of what goes out (Corrections::apply): the range in look values, then turned round, shifted, held
+    float sentOf (float v, bool ranged, float rangedV, bool invert, int offset, int lo, int hi)
+    {
+        if (ranged) v = rangedV;
+        v = juce::jlimit (0.0f, 255.0f, v);
+        if (invert) v = 255.0f - v;
+        return juce::jlimit ((float) lo, (float) hi, (float) juce::roundToInt (v + (float) offset));
+    }
+
+    // the other way round: the value before the offset and the turn, then back through the range (degrees, then the
+    // place in the looks' span)
+    float lookOf (float sent, bool invert, int offset, bool ranged, float range, float from, float to, int lookLo, int lookHi)
+    {
+        float v = sent - (float) offset;
+        if (invert) v = 255.0f - v;
+        if (! ranged) return v;
+        const float deg = (v - 128.0f) / 255.0f * juce::jmax (1.0f, range);
+        const float t = std::abs (to - from) > 1.0e-4f ? (deg - from) / (to - from) : 0.5f;
+        return (float) lookLo + t * (float) (lookHi - lookLo);
+    }
+}
+
+int Calibration::sentPan (float look) const
+{
+    return (int) sentOf (look, ranged(), rangedPan (look), panInvert, panOffset, panMin, panMax);
+}
+
+int Calibration::sentTilt (float look) const
+{
+    return (int) sentOf (look, ranged(), rangedTilt (look), tiltInvert, tiltOffset, tiltMin, tiltMax);
+}
+
+float Calibration::lookForSentPan (float sent) const
+{
+    return lookOf (sent, panInvert, panOffset, ranged(), panRange, panFrom, panTo, lookPanLo, lookPanHi);
+}
+
+float Calibration::lookForSentTilt (float sent) const
+{
+    return lookOf (sent, tiltInvert, tiltOffset, ranged(), tiltRange, tiltFrom, tiltTo, lookTiltLo, lookTiltHi);
+}
+
+float panRangeFromHalfTurn (int steps)
+{
+    return juce::jlimit (90.0f, 720.0f, 180.0f * 255.0f / (float) juce::jmax (1, std::abs (steps)));
+}
+
+float tiltRangeFromLevel (int steps)
+{
+    return juce::jlimit (90.0f, 360.0f, 90.0f * 255.0f / (float) juce::jmax (1, std::abs (steps)));
+}
+
 bool Calibration::isDefault() const
 {
     const Calibration d;
@@ -551,7 +605,7 @@ bool Calibration::isDefault() const
         && gainUV == d.gainUV && dimmerMax == d.dimmerMax && panRange == d.panRange && tiltRange == d.tiltRange
         && panCentre == d.panCentre && tiltCentre == d.tiltCentre && panInvert == d.panInvert && tiltInvert == d.tiltInvert
         && panMin == d.panMin && panMax == d.panMax && tiltMin == d.tiltMin && tiltMax == d.tiltMax
-        && panOffset == d.panOffset && tiltOffset == d.tiltOffset && ! rangeOn;
+        && panOffset == d.panOffset && tiltOffset == d.tiltOffset && ! rangeOn && ! aligned;
 }
 
 float Calibration::gainFor (ChannelKind k) const
@@ -614,7 +668,7 @@ Corrections Show::buildCorrections() const
             if (k == ChannelKind::Pan)  { c.lo[(size_t) ch] = (uint8_t) f.cal.panMin;  c.hi[(size_t) ch] = (uint8_t) f.cal.panMax;  c.offset[(size_t) ch] = (int16_t) f.cal.panOffset; }
             if (k == ChannelKind::Tilt) { c.lo[(size_t) ch] = (uint8_t) f.cal.tiltMin; c.hi[(size_t) ch] = (uint8_t) f.cal.tiltMax; c.offset[(size_t) ch] = (int16_t) f.cal.tiltOffset; }
             // the movement range: the looks' span spread over it (first, in look values), the fine channels at 0
-            if (f.cal.rangeOn && (k == ChannelKind::Pan || k == ChannelKind::Tilt))
+            if (f.cal.ranged() && (k == ChannelKind::Pan || k == ChannelKind::Tilt))
             {
                 const bool tilt = k == ChannelKind::Tilt;
                 c.ranged[(size_t) ch] = true;
@@ -624,7 +678,7 @@ Corrections Show::buildCorrections() const
                 c.rangeFrom[(size_t) ch] = tilt ? f.cal.rangedTilt ((float) lo) : f.cal.rangedPan ((float) lo);
                 c.rangeTo[(size_t) ch]   = tilt ? f.cal.rangedTilt ((float) hi) : f.cal.rangedPan ((float) hi);
             }
-            if (f.cal.rangeOn && (k == ChannelKind::PanFine || k == ChannelKind::TiltFine)) c.gain[(size_t) ch] = 0.0f;
+            if (f.cal.ranged() && (k == ChannelKind::PanFine || k == ChannelKind::TiltFine)) c.gain[(size_t) ch] = 0.0f;
             c.any = true;
         }
     }
@@ -966,6 +1020,21 @@ void Show::setAim (int fixture, const juce::String& position, Fixture::Aim aim)
     aim.tilt = juce::jlimit (0, 255, aim.tilt);
     fixtures[(size_t) fixture].aims[position] = aim;
     rebuildFactoryLooks();   // the looks that aim at it (factory ones and My looks) point there now
+}
+
+bool Show::keepAims (int fixture, const Calibration& before)
+{
+    if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return false;
+    auto& f = fixtures[(size_t) fixture];
+    bool changed = false;
+    for (auto& [name, aim] : f.aims)
+    {
+        const Fixture::Aim to { juce::jlimit (0, 255, juce::roundToInt (f.cal.lookForSentPan ((float) before.sentPan ((float) aim.pan)))),
+                                juce::jlimit (0, 255, juce::roundToInt (f.cal.lookForSentTilt ((float) before.sentTilt ((float) aim.tilt)))) };
+        if (! (to == aim)) { aim = to; changed = true; }
+    }
+    if (changed) rebuildFactoryLooks();
+    return changed;
 }
 
 int Show::addPositionPad (const juce::String& position)
@@ -1648,6 +1717,7 @@ static juce::var fixturesToVar (const std::vector<Fixture>& fixtures)
             c->setProperty ("panMin", k.panMin); c->setProperty ("panMax", k.panMax);
             c->setProperty ("tiltMin", k.tiltMin); c->setProperty ("tiltMax", k.tiltMax);
             c->setProperty ("panOffset", k.panOffset); c->setProperty ("tiltOffset", k.tiltOffset);
+            if (k.aligned) c->setProperty ("aligned", true);
             if (k.rangeOn)
             {
                 c->setProperty ("range", juce::Array<juce::var> { k.tiltFrom, k.tiltTo, k.panFrom, k.panTo });
@@ -1975,7 +2045,7 @@ juce::var Show::toVar() const
         root->setProperty ("groups", arr);
     }
     {
-        if (! strobeLimit) root->setProperty ("strobeLimit", false);    // (only when off: older Hedrons ignore it)
+        if (strobeLimit) root->setProperty ("strobeLimit", true);       // (only when on: off is the default)
         if (! lightAdvice) root->setProperty ("lightAdvice", false);
         if (rehearsalLook >= 0) root->setProperty ("rehearsalLook", rehearsalLook);   // (only when set: older Hedrons ignore it)
     }
@@ -2062,6 +2132,7 @@ static std::vector<Fixture> fixturesFromVar (const juce::var& v, int numTypes)
                 k.tiltMax = juce::jlimit (k.tiltMin, 255, getOr (cv, "tiltMax", 255));
                 k.panOffset = juce::jlimit (-255, 255, getOr (cv, "panOffset", 0));
                 k.tiltOffset = juce::jlimit (-255, 255, getOr (cv, "tiltOffset", 0));
+                k.aligned = getOr (cv, "aligned", false);
                 const auto* range = cv.getProperty ("range", {}).getArray();
                 const auto* span = cv.getProperty ("lookSpan", {}).getArray();
                 if (range != nullptr && span != nullptr && range->size() == 4 && span->size() == 4)
@@ -2101,7 +2172,7 @@ bool Show::fromVar (const juce::var& root, Show& out, juce::String& error)
     s.types = typesFromVar (root.getProperty ("types", {}));
     s.fixtures = fixturesFromVar (root.getProperty ("fixtures", {}), (int) s.types.size());
     s.trims = trimsFromVar (root.getProperty ("trims", {}));
-    s.strobeLimit = (bool) root.getProperty ("strobeLimit", true);
+    s.strobeLimit = (bool) root.getProperty ("strobeLimit", false);   // (every set without it: off)
     s.lightAdvice = (bool) root.getProperty ("lightAdvice", true);
     s.rehearsalLook = juce::jlimit (-1, kAllPresets - 1, (int) root.getProperty ("rehearsalLook", -1));
     if (auto* arr = root.getProperty ("groups", {}).getArray())
@@ -2880,6 +2951,73 @@ bool Show::adoptPaletteSlots (const Show& library)
         }
     }
     return any;
+}
+
+//==============================================================================
+// a rig as a file of its own
+
+juce::var Show::rigToVar() const
+{
+    auto root = std::make_unique<juce::DynamicObject>();
+    root->setProperty ("format", "hedronrig");
+    root->setProperty ("version", 1);
+    root->setProperty ("name", rigName());
+    root->setProperty ("types", typesToVar (types));
+    root->setProperty ("fixtures", fixturesToVar (fixtures));
+    juce::Array<juce::var> gs;
+    for (int g = 0; g < (int) groups.size(); ++g)
+    {
+        const auto lights = groupLights (g);
+        if (lights.empty()) continue;
+        auto o = std::make_unique<juce::DynamicObject>();
+        o->setProperty ("name", groups[(size_t) g].name);
+        juce::Array<juce::var> names;
+        for (int i : lights) if (juce::isPositiveAndBelow (i, (int) fixtures.size())) names.add (fixtures[(size_t) i].name);
+        o->setProperty ("lights", names);
+        gs.add (o.release());
+    }
+    root->setProperty ("groups", gs);
+    juce::Array<juce::var> positions;
+    for (const auto& p : headPositions) positions.add (p);
+    root->setProperty ("headPositions", positions);
+    return root.release();
+}
+
+int Show::addRigFromVar (const juce::var& v, juce::String& error)
+{
+    if (! v.isObject() || v.getProperty ("format", {}).toString() != "hedronrig") { error = "It isn't a Hedron rig file."; return -1; }
+    if ((int) v.getProperty ("version", 1) > 1) { error = "It's from a newer Hedron: update this one to read it."; return -1; }
+    Rig r;
+    r.name = freeRigName (v.getProperty ("name", {}).toString().trim().isNotEmpty() ? v.getProperty ("name", {}).toString().trim() : juce::String ("Imported rig"));
+    r.types = typesFromVar (v.getProperty ("types", {}));
+    r.fixtures = fixturesFromVar (v.getProperty ("fixtures", {}), (int) r.types.size());
+    if (r.fixtures.empty()) { error = "There are no lights in it."; return -1; }
+    // the head positions its heads are aimed at: the set's own of those names, a new one where there's room
+    if (auto* arr = v.getProperty ("headPositions", {}).getArray())
+        for (const auto& p : *arr)
+        {
+            const auto name = p.toString().trim();
+            if (name.isEmpty() || headPositions.contains (name, true)) continue;
+            bool used = false;
+            for (const auto& f : r.fixtures) used = used || f.aims.count (name) > 0;
+            if (used && headPositions.size() < kMaxHeadPositions) headPositions.add (name);
+        }
+    // its groups, by the lights' names
+    if (auto* arr = v.getProperty ("groups", {}).getArray())
+        for (const auto& gv : *arr)
+        {
+            const auto name = gv.getProperty ("name", {}).toString().trim();
+            if (name.isEmpty() || isAutoGroupName (name)) continue;
+            juce::StringArray lights;
+            if (auto* la = gv.getProperty ("lights", {}).getArray())
+                for (const auto& l : *la)
+                    if (std::any_of (r.fixtures.begin(), r.fixtures.end(), [&l] (const Fixture& f) { return f.name == l.toString(); })) lights.add (l.toString());
+            if (lights.isEmpty()) continue;
+            if (const int g = groupIndex (name); g >= 0) groups[(size_t) g].lights[r.name] = lights;
+            else { LightGroup lg; lg.name = name; lg.lights[r.name] = lights; groups.push_back (std::move (lg)); }
+        }
+    rigs.push_back (std::move (r));
+    return (int) rigs.size() - 1;
 }
 
 } // namespace sl

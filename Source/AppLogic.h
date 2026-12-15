@@ -512,6 +512,25 @@ std::vector<ClipKey> songClips (const ShowSet&, int song);
 /** The song every one of these clips starts in, -1 if they're in more than one (or none). */
 int songOfClips (const ShowSet&, const std::vector<ClipKey>&);
 
+/** A song whose audio plays a hair slower or faster than it was recorded: clips at 99 % to 101 % of their speed (not
+    exactly 100 %). In REAPER that's nearly always by accident (items that follow the beats when a tempo marker is
+    changed get a new speed), and they drift from the click: by `drift` seconds at their end, the most of them. */
+struct OffSpeed
+{
+    int song = -1;                             // index into songsOf
+    std::vector<ClipKey> clips;                // every such clip of the song
+    double slowest = 1.0, fastest = 1.0;       // their rates
+    double drift = 0.0;
+};
+/** The songs whose off-speed clips drift 20 ms or more from the click by their end. */
+std::vector<OffSpeed> offSpeedSongs (const ShowSet&);
+/** The same for one song (drift 0, no clips: none). */
+OffSpeed offSpeed (const ShowSet&, int song);
+/** "99.92 %", "99.92 to 99.96 %" */
+juce::String offSpeedText (const OffSpeed&);
+/** Plays the clips at their own speed (rate 1): the same stretch of their file, from where they start. How many changed. */
+int normalSpeed (ShowSet&, const std::vector<ClipKey>&);
+
 // The timeline's Say lane (the app): a word said at a moment of a song (ShowSet::spokenWords), found by its time.
 juce::String addSpokenWord (ShowSet&, const SpokenWord&);
 juce::String replaceSpokenWord (ShowSet&, const SpokenWord& old, const SpokenWord& now);
@@ -609,6 +628,7 @@ struct GigInput
     juce::StringArray looksForOtherRigs;       // My looks kept as made on another rig ("My A3 Heads star"), and
     juce::StringArray looksDarkHere;           // ... those of them that stay dark here
     bool rigChanged = false;                   // the rig in use isn't as it was when the set was opened (Patch: Changes)
+    juce::StringArray headsNotSetUp;           // moving heads of the rig in use the set-up never went through (Calibrate > Heads)
     ShowHealth health;                         // the light show's health, song by song (showHealth)
     std::function<bool (const juce::File&)> exists;
 };

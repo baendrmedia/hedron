@@ -1,22 +1,25 @@
-# "Not tonight": a song left out for tonight without taking it out of the set (the Set tab's right-click menu). It
-# stays in the list, dim; PLAY, the song jumps, playing through and Stage mode pass over it; its own play button
-# still plays it; "Play it tonight" brings it back. One undo step, saved with the set.
+# "Not tonight": a song left out for tonight without taking it out of the set (the tube's song menu, on the Set
+# page). It stays in the list, dim; PLAY, the song jumps, playing through and Stage mode pass over it; its own play
+# sign still plays it; "Play tonight" brings it back. One undo step, saved with the set.
 demo
-click "Later"
+click "Close setup"
 wait 1500
 midi out "Helix (demo)"
 wait 2500
+tube on
+tube tab Set
 expect midi outs contains Helix (demo)
 expect songs total = 5 songs, 20:30
 expect song "Banshee" tonight = yes
-mouse rclick "Songs list" 120,69
-menu "Not tonight"
+tube rclick "song1"
+tube click "menu:Not tonight"
 expect song "Banshee" tonight = no
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect undo = Not tonight
 expect dirty = yes
 expect songs total = 4 songs tonight, 17:08  (1 left out)
-snapshot tonight-set-tab
+expect tube text "song1" contains out
+tube shot tonight-set-page
 
 # the song jumps pass over it, both ways; Home and End too
 key "home"
@@ -25,24 +28,24 @@ key "page down"
 expect song = 3
 key "page up"
 expect song = 1
-click "Song >>"
+tube click "songnext"
 expect song = 3
-click "<< Song"
+tube click "songprev"
 expect song = 1
 
 # standing in the song itself, PLAY starts the next one that is played
 seek 250
 expect song = 2
 key "spacebar"
-expect sheet contains GIG CHECK
-click "Play anyway"
+expect tube sheet = Gig check
+tube click "gigplay"
 expect playing = yes
 expect song = 3
 key "spacebar"
 expect playing = no
 expect song = 3
-# its own play button still plays it (to hear it without putting it back)
-mouse click "Songs list" 20,69
+# its own play sign still plays it (to hear it without putting it back)
+tube click "songgo1"
 expect playing = yes
 expect song = 2
 key "spacebar"
@@ -57,8 +60,8 @@ expect playing = no
 expect song = 3
 expect position ~ 446
 # a song that goes on plays on into the next one that is played
-mouse rclick "Songs list" 120,23
-menu "Go on into the next song"
+tube rclick "song0"
+tube click "menu:Go on into next"
 seek 238.5
 key "spacebar"
 wait 2500
@@ -72,23 +75,25 @@ key "home"
 key "F12"
 expect stage up = yes
 expect stage then contains 3 Jekyll and Hyde
-click "SONG >>"
+tube click "stagenextsong"
 expect song = 3
-click "<< SONG"
+tube click "stageprevsong"
 expect song = 1
-snapshot tonight-stage
+tube shot tonight-stage
 # (a tap on the song that's left out: the set stays where it is, and the screen says why)
-mouse click "Stage songs" 100,160
+expect tube text "stagesong1" contains not tonight
+expect tube tip "stagesong1" contains left out tonight
+tube click "stagesong1"
 expect song = 1
-expect stage banner contains left out tonight
+expect tube text contains left out tonight
 key "escape"
 expect stage up = no
 
 # the last songs left out: the set ends before them
-mouse rclick "Songs list" 120,207
-menu "Not tonight"
-mouse rclick "Songs list" 120,161
-menu "Not tonight"
+tube rclick "song4"
+tube click "menu:Not tonight"
+tube rclick "song3"
+tube click "menu:Not tonight"
 expect songs total = 2 songs tonight, 8:25  (3 left out)
 seek 500
 key "page down"
@@ -97,8 +102,8 @@ key "end"
 expect song = 3
 
 # back again; Undo takes each step back
-mouse rclick "Songs list" 120,69
-menu "Play it tonight"
+tube rclick "song1"
+tube click "menu:Play tonight"
 expect song "Banshee" tonight = yes
 expect undo = Play it tonight
 key "cmd + z"

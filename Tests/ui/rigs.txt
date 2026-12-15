@@ -1,119 +1,144 @@
-# Light rigs: My looks follow the rig, a set holds several rigs and each place plays with its own. The look editor's
-# line (Follows the rig / Made for this rig: why) and the lock (Keep exactly as made); a second rig on the Lights
-# tab's Patch section (New rig, an empty one, two made-up RGB pars on it); a place picking it and the looks built for
-# it (the lights' output), switching back; rename and delete; a place naming a rig the set doesn't have; the Gig
-# check's notes. Nothing goes to real lights (the show's output is off).
+# Light rigs: My looks follow the rig, a set holds several rigs and each place plays with its own. The look sheet's line
+# (Follows the rig / Made for this rig: why) and the lock (Keep exactly as made); a second rig on the tube's Lights page,
+# Patch section (New, an empty one, two made-up RGB pars on it); a place picking it and the looks built for it (the
+# lights' output), switching back; rename and delete; a place naming a rig the set doesn't have; the Gig check's
+# notes. Nothing goes to real lights (the show's output is off). This drives the tube.
 places examples
 demo
 click "Close setup"
 rig demo
+wait 500
+window 1440x900
+tube on
 expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
 expect rig = Our rig
 expect rigs = Our rig
 expect place rig = none
 
 # the light show alone, with its one rig, for later (a set that has no other rig)
+tube tab Lights
 files $TMP/one rig.hedron
-appmenu File > Light show alone (.hedron) > Export...
+tube click "showsave"
 expect file $TMP/one rig.hedron = yes
 
 # a factory look copied to My looks: read as what it does, it follows the rig
-key "F2"
-expect tab contains SHOW
-click "Library"
-click "Factory"
-click "Red"
+tube tab Show
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank0"
+tube click "look0"
+expect look contains Red
 expect light "Par 1" = 255 255 0 0 0
-click "Copy to My looks"
-expect on "My looks" = yes
-type "Look name" = Red, mine
+tube rclick "look0"
+tube click "menu:Copy to My looks"
+expect tube on "libmine" = yes
+expect look contains My
+tube dblclick "look0"
+expect tube sheet contains Look
+tube click "lookname"
+tube type "Red, mine"
+tube key "return"
 expect my looks = 1 of 1 follow
 expect my look "Red, mine" = follows
-expect text "Does the look follow the rig?" = Follows the rig
-expect visible "Keep exactly as made" = yes
-expect on "Keep exactly as made" = no
-expect tooltip "Does the look follow the rig?" contains builds it for any rig
-snapshot rigs-look-follows
+expect tube text "lookrig" contains Follows the rig
+expect tube on "keepasmade" = no
+expect tube tip "lookrig" contains builds it for any rig
+tube shot rigs-look-follows
 # the lock: kept exactly as made on this rig
-click "Keep exactly as made"
-expect on "Keep exactly as made" = yes
+tube click "keepasmade"
+expect tube on "keepasmade" = yes
 expect my look "Red, mine" = kept as made
-expect text "Does the look follow the rig?" = Made for this rig: kept exactly as made
+expect tube text "lookrig" contains Made for this rig: kept exactly as made
 expect light "Par 1" = 255 255 0 0 0
+tube key "escape"
+expect tube sheet = none
 
 # a look of my own on an empty slot: the pars on each side differ (one lit, one dark), which their kind and side can't
 # say; steps for the dark ones by their names do, so it follows the rig
-click "My A2"
+tube click "libmine"
+tube click "look1"
 # (a moment for the slot to be the look that's on: a channel set right away could land before it, and be lost)
 wait 500
 light set "Par 1" Dimmer 255
 light set "Par 1" Red 200
 light set "Par 3" Dimmer 255
 light set "Par 3" Blue 255
-expect text "Does the look follow the rig?" = Follows the rig
+tube dblclick "look1"
+expect tube text "lookrig" contains Follows the rig
 expect my looks = 1 of 2 follow
 expect light "Par 1" = 255 200 0 0 0
 expect light "Par 3" = 255 0 0 255 0
-snapshot rigs-look-made
+tube shot rigs-look-made
+tube key "escape"
 # the gig check has nothing to say about looks while the rig they were made on plays
 expect gig lacks made for another rig
 
-# the Lights tab: the rig picker (the place isn't picked yet)
-key "F4"
-expect tab contains LIGHTS
-expect visible "Light rig" = yes
-expect text "Light rig" = Our rig
-expect text "Where this rig plays" contains No place picked yet: this rig plays.
+# the Lights page: the rig picker (the place isn't picked yet)
+tube tab Lights
+tube click "lightsec0"
+expect tube text "rigpick" = Our rig
+expect tube tip "rignote" contains No place picked yet: this rig plays.
 # a flash pad set up by hand on this rig: one front par and one head
 flash lights 40 "Par 1, Head R"
 expect flash 40 lights = Par 1, Head R
 # a new rig, an empty one: the place in use plays with it (the place that was in use, Laptop, is picked)
-select "Light rig" = New rig...
-expect alert contains A new rig
-expect alert contains Empty rig | Copy of Our rig | Cancel
-type "Rig name" = Club
-click "Empty rig"
-expect alert = none
+tube click "rignew"
+expect tube sheet = A new rig
+expect tube has "rigempty" = yes
+expect tube has "rigcopy" = yes
+tube click "rigname"
+tube type "Club"
+tube key "return"
+tube click "rigempty"
+expect tube sheet = none
 expect rigs = Our rig, Club
 expect rig = Club
-expect text "Light rig" = Club
+expect tube text "rigpick" = Club
 expect place contains Laptop
 expect place rig = Club
 expect show fixtures = 0
-expect text "Where this rig plays" contains Laptop (everything on 1/2) plays with this rig.
+expect tube tip "rignote" contains Laptop (everything on 1/2) plays with this rig.
 # an empty rig says so on the Patch section
-expect visible "No lights yet." = yes
-expect visible "Load the demo rig" = yes
+expect tube text contains No lights yet.
+expect tube has "emptydemo" = yes
 # two RGB pars there, left and right
 rig add "RGB Par (3ch)" "Club L" 0.25
 rig add "RGB Par (3ch)" "Club R" 0.75
 expect light names = Club L, Club R
-expect visible "No lights yet." = no
+expect tube text lacks No lights yet.
 # the pad takes the club's lights, patched after the rig was made (the head: a stand-in, the right one)
 expect flash 40 lights = Club L, Club R
-snapshot rigs-patch-club
+tube shot rigs-patch-club
 # Calibrate's brightness rows are the club's: front pars only, no moving heads
-click "Calibrate"
-expect visible "Front brightness" = yes
-expect visible "Club L, Club R" = yes
-expect visible "Moving heads brightness" = no
-click "Patch"
+tube click "lightsec2"
+tube click "calface2"
+expect tube has "caltrim1" = yes
+expect tube has "caltrim4" = no
+expect tube text contains Club L, Club R
+tube click "lightsec0"
 
 # the looks, built for the club's pars
-key "F2"
-expect on "My looks" = yes
-click "Red, mine"
+tube tab Show
+tube click "sidelib"
+tube click "libmine"
+tube click "look0"
+tube dblclick "look0"
 expect my look "Red, mine" = made for Our rig
-expect text "Does the look follow the rig?" = Made for Our rig: Hedron's own version here
+expect tube text "lookrig" contains Made for Our rig: Hedron's own version here
+tube key "escape"
 expect light "Club L" = 255 0 0
 expect light "Club R" = 255 0 0
-click "My A2"
-expect text "Does the look follow the rig?" = Follows the rig
+tube click "look1"
+tube dblclick "look1"
+expect tube text "lookrig" contains Follows the rig
+tube key "escape"
 expect light "Club L" = 200 0 0
 expect light "Club R" = 0 0 255
 # a factory look follows too
-click "Factory"
-click "Orange"
+tube click "libfactory"
+tube click "bank0"
+tube click "look1"
+expect look contains Orange
 expect light "Club L" = 255 70 0
 # the gig check names the looks made for the other rig
 expect gig contains 1 of My looks is made for another rig and kept as made there: My A1 Red, mine (Our rig).
@@ -121,82 +146,92 @@ expect gig contains Here Hedron plays its own version of it.
 expect gig contains Light rig: "Club".
 
 # another place: it has no rig of its own, the set's first plays (Our rig); the looks are as they were made
-key "F1"
-select "Where are we playing?" = Concert (2 outputs)
+tube tab Set
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect place = Concert (2 outputs)
 expect place rig = none
 expect rig = Our rig
 expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
 expect flash 40 lights = Par 1, Head R
-key "F2"
-click "My looks"
-click "My A2"
+tube tab Show
+tube click "sidelib"
+tube click "libmine"
+tube click "look1"
 expect light "Par 1" = 255 200 0 0 0
-expect text "Does the look follow the rig?" = Follows the rig
+tube dblclick "look1"
+expect tube text "lookrig" contains Follows the rig
+tube key "escape"
 expect gig lacks made for another rig
 # the place picks the club's rig on the Patch section
-key "F4"
-select "Light rig" = Club
+tube tab Lights
+tube click "rigpick"
+tube click "menu:Club"
 expect place rig = Club
 expect rig = Club
-expect text "Where this rig plays" contains Concert (2 outputs) plays with this rig.
+expect tube tip "rignote" contains Concert (2 outputs) plays with this rig.
 expect light "Club L" = 200 0 0
 # and back: Rehearsal X32 has none (the first, Our rig), Concert plays the club's
-key "F1"
-select "Where are we playing?" = Rehearsal X32
+tube tab Set
+tube click "place"
+tube click "menu:Rehearsal X32"
 expect rig = Our rig
 expect light "Par 3" = 255 0 0 255 0
-select "Where are we playing?" = Concert (2 outputs)
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect rig = Club
 expect light "Club R" = 0 0 255
-# switching places isn't a change to the set (each place plays its own rig)
-key "F1"
 
 # renamed: the places that play with it keep it
-key "F4"
-select "Light rig" = Rename this rig...
-expect alert contains Rename the rig
-type "Rig name" = Small club
-click "Rename"
+tube tab Lights
+tube click "rigrename"
+expect tube sheet = Rename the rig
+tube click "rigname"
+tube type "Small club"
+tube key "return"
+tube click "rigok"
+expect tube sheet = none
 expect rigs = Our rig, Small club
 expect place rig = Small club
 expect rig = Small club
 # deleted (asked first): the place plays with the set's first rig again
-select "Light rig" = Delete this rig...
-expect alert contains Delete the rig "Small club"?
-click "Cancel"
+tube click "rigdelete"
+expect tube sheet = Delete the rig "Small club"?
+tube click "answer1"
 expect rigs = Our rig, Small club
-select "Light rig" = Delete this rig...
-click "Delete"
-expect alert = none
+tube click "rigdelete"
+tube click "answer0"
+expect tube sheet = none
 expect rigs = Our rig
 expect rig = Our rig
 expect place rig = none
-expect text "Light rig" = Our rig
+expect tube text "rigpick" = Our rig
 
 # a place that names a rig the set doesn't have: the first plays, the Patch section and the gig check say so
-select "Light rig" = New rig...
-type "Rig name" = Festival
-click "Copy of Our rig"
+tube click "rignew"
+tube click "rigname"
+tube type "Festival"
+tube key "return"
+tube click "rigcopy"
 expect rig = Festival
 expect place rig = Festival
 expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
 files $TMP/one rig.hedron
-appmenu File > Light show alone (.hedron) > Import...
+tube click "showload"
 expect rigs = Our rig
 expect rig = Our rig
 expect place rig = Festival
 expect gig contains "Concert (2 outputs)" plays with the light rig "Festival", which this set doesn't have: the lights play as "Our rig".
-key "F4"
-expect text "Where this rig plays" contains names the rig "Festival", which this set doesn't have: this one plays.
+expect tube tip "rignote" contains names the rig "Festival", which this set doesn't have: this one plays.
 
 # a light show file with two rigs (as the plugin in REAPER loads one): the place's rig plays, here the first
 files $SCRIPTS/../data/two-rigs.hedron
-appmenu File > Light show alone (.hedron) > Import...
+tube click "showload"
 expect rigs = Our rig, Club
 expect rig = Our rig
 expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
-select "Light rig" = Club
+tube click "rigpick"
+tube click "menu:Club"
 expect place rig = Club
 expect light names = Club L, Club R
 # saved and opened again (the light show is in the set as the plugin saves its state): the rigs are there, the
@@ -205,9 +240,11 @@ files $TMP/Two rigs.hedronset
 appmenu File > Save the set file only...
 expect file $TMP/Two rigs.hedronset = yes
 expect dirty = no
-select "Light rig" = Our rig
+tube click "rigpick"
+tube click "menu:Our rig"
 expect rig = Our rig
-select "Light rig" = Club
+tube click "rigpick"
+tube click "menu:Club"
 expect dirty = no
 files $TMP/Two rigs.hedronset
 appmenu File > Open set...

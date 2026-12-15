@@ -1,84 +1,108 @@
-# The place on the Set tab and its Edit sheet (the place editor): pick a place (it remembers its interface), what
-# goes where in words under its box, make a place, rename it, say where the roles go, Test says the role, delete
-# it. An interface that's plugged in: Hedron asks which place it is, and offers that place the next time (not a
-# Helix, not something with one output). A place whose interface isn't connected plays on the open one and switches
-# when it's plugged in; another place while the set plays asks first (Switch now / After this song / Cancel). And a
-# track's "What is it?" box. The interfaces are made up ("interface plug"): "opening" one only changes the name
-# Hedron shows, the sound stays on the real interface, which is never closed or changed.
+# The place on the Set page and its Edit sheet (the place editor), on the tube: pick a place (it remembers its interface),
+# what goes where in words in the place box's tip, make a place, rename it, say where the roles go, Test says the role,
+# delete it. An interface that's plugged in: Hedron asks which place it is (the bar over the Set page), and offers that
+# place the next time (not a Helix, not something with one output). A place whose interface isn't connected plays on the
+# open one and switches when it's plugged in; another place while the set plays asks first (Switch now / After this
+# song / Cancel). And a track's "What is it?" box. The interfaces are made up ("interface plug"): "opening" one only
+# changes the name Hedron shows, the sound stays on the real interface, which is never closed or changed.
 places examples
 demo
 click "Close setup"
+wait 500
+tube on
+window 1440x900
+tube tab Set
+expect tube shown = yes
 expect place = none
 expect track "Click" goes = Outputs 1/2
-expect tooltip "Where are we playing?" contains Now: everything > Outputs 1/2
-# no note about the place while there's nothing to say
-expect visible "Note about the place" = no
-select "Where are we playing?" = Concert (2 outputs)
+# the demo's missing file would take the line over the tracks (the one with Find on it, where the place's note goes):
+# found first
+tone "$TMP/found/sub/Blutmond guide.wav" 2
+files $TMP/found
+tube click "gig"
+tube click "gigfix0"
+tube click "OK"
+tube click "gigdone"
+expect tube sheet = none
+expect tube tip "place" contains Now: everything > Outputs 1/2
+# (with no place picked the tracks' line says so; once one is picked it has nothing to say)
+expect tube tip "placenote" contains Pick the place
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect place = Concert (2 outputs)
 expect track "Click" goes != Outputs 1/2
-expect tooltip "Where are we playing?" contains Now: click + cues > Output 1    song + samples > Output 2
+expect tube tip "place" contains Now: click + cues > Output 1    song + samples > Output 2
 expect place interface != none
-select "Where are we playing?" = Edit...
-expect sheet contains PLACE: CONCERT
-select "Place" = Laptop
+expect tube has "placenote" = no
+tube click "place"
+tube click "menu:Edit..."
+expect tube sheet = Place: Concert (2 outputs)
+tube click "pe_place"
+tube click "menu:Laptop (everything on 1/2)"
 expect place contains Laptop
-expect sheet contains PLACE: LAPTOP
-click "+ New place"
-type "Place name" = Garage
+expect tube sheet contains Place: Laptop
+tube click "pe_new"
+expect tube typing = yes
+tube type "Garage"
+tube key "return"
 expect place = Garage
 # (a new place has no brightness trims of its own: every kind of light at 100 %)
 expect place trims = none
-expect sheet contains PLACE: GARAGE
+expect tube sheet = Place: Garage
 # a new place doesn't know its interface until it's played there (or told)
 expect place interface = none
-click "Use the open interface here"
+tube click "pe_use"
 expect place interface != none
-select "Samples goes to" = Off (not played)
+tube click "pe_role1"
+tube click "menu:Off (not played)"
 expect place role Samples = Off
-select "Click goes to" = Output 2
+tube click "pe_role2"
+tube click "menu:Output 2"
 expect place role Click contains 2
 timeout 30000
 expect role voices = ready
 timeout 2000
-click "Test Click"
+tube click "pe_test2"
 expect spoken = click
-click "Test Samples"
+tube click "pe_test1"
 expect spoken = nothing
-click "Test Backing track"
+tube click "pe_test0"
 expect spoken = song
-click "Close"
-expect sheet = none
-expect text "Where are we playing?" = Garage
+tube click "sheetclose"
+expect tube sheet = none
+expect tube text "place" contains Garage
 expect track "Click" goes contains 2
 expect track "Samples" goes = Off
 
 # an interface no place knows is plugged in (a made-up one: the real interface isn't touched): which place is this?
 interface plug "Fake box"
 expect offer = Fake box > new
-expect visible "is new. Which place is this?" = yes
-click "Another place"
-expect menu contains Concert (2 outputs)
-menu "Concert (2 outputs)"
+expect tube text contains is new. Which place is this?
+tube click "offerpick"
+expect tube menu contains Concert (2 outputs)
+tube click "menu:Concert (2 outputs)"
 expect offer = none
 expect place = Concert (2 outputs)
 expect place interface = Fake box
-# the next time it's plugged in Hedron knows the place; Not now leaves everything as it is
+# the next time it's plugged in Hedron knows the place; Dismiss leaves everything as it is
 interface unplug "Fake box"
-select "Where are we playing?" = Garage
+tube click "place"
+tube click "menu:Garage"
 interface plug "Fake box"
 expect offer = Fake box > Concert (2 outputs)
-expect visible "was plugged in. Play here as" = yes
-click "Not now"
+expect tube text contains was plugged in. Play here as
+tube click "offerlater"
 expect offer = none
 expect place = Garage
 interface unplug "Fake box"
 interface plug "Fake box"
 expect offer contains Fake box
-click "Play here"
+tube click "offeruse"
 expect place = Concert (2 outputs)
 expect offer = none
 interface unplug "Fake box"
-select "Where are we playing?" = Garage
+tube click "place"
+tube click "menu:Garage"
 expect place = Garage
 expect place away = no
 
@@ -87,7 +111,7 @@ expect place away = no
 interface plug "Helix Floor" 8
 wait 300
 expect offer = none
-expect visible "is new. Which place is this?" = no
+expect tube text lacks is new. Which place is this?
 interface unplug "Helix Floor"
 interface plug "HX Effects"
 wait 300
@@ -99,18 +123,20 @@ expect offer = none
 interface unplug "USB mono thing"
 interface plug "Four outs" 4
 expect offer = Four outs > new
-click "Not now"
+tube click "offerlater"
 interface unplug "Four outs"
 
 # a place whose interface isn't connected: the open interface keeps playing, with the place's routing, and Hedron
-# says so on the Set tab, in the transport bar and in the gig check
-select "Where are we playing?" = Concert (2 outputs)
+# says so on the Set page, in the header and in the gig check
+tube click "place"
+tube click "menu:Concert (2 outputs)"
 expect place = Concert (2 outputs)
 expect place interface = Fake box
 expect interface != Fake box
 expect place away contains "Fake box" isn't connected: playing on
 expect place away contains for now; Hedron switches when it's plugged in
-expect text "Note about the place" contains "Fake box" isn't connected
+expect tube tip "placenote" contains "Fake box" isn't connected
+expect tube tip "sound" contains "Fake box" isn't connected
 expect gig contains "Fake box" isn't connected: playing on
 expect track "Click" goes = Output 1
 # it is plugged in while the set stands still: Hedron switches by itself, nothing to offer
@@ -119,56 +145,62 @@ expect interface = Fake box
 expect place away = no
 expect offer = none
 expect gig lacks for now; Hedron switches
-expect tooltip "Where are we playing?" contains Now: click + cues > Output 1    song + samples > Output 2
+expect tube has "sound" = no
+expect tube tip "place" contains Now: click + cues > Output 1    song + samples > Output 2
 
 # another place while the set plays, whose interface is another one: asked first
-click "PLAY"
-click "Play anyway"
+tube click "play"
+tube click "gigplay"
 expect playing = yes
-select "Where are we playing?" = Garage
-expect alert contains The set is playing
-expect alert contains Switch now | After this song | Cancel
-click "Cancel"
-expect alert = none
+tube click "place"
+tube click "menu:Garage"
+expect tube sheet = The set is playing
+expect tube text contains Switch now
+tube click "answer2"
+expect tube sheet = none
 expect place = Concert (2 outputs)
-expect text "Where are we playing?" = Concert (2 outputs)
+expect tube text "place" contains Concert (2 outputs)
 expect interface = Fake box
 expect playing = yes
 # After this song: when the set next stands still
-select "Where are we playing?" = Garage
-click "After this song"
-expect alert = none
+tube click "place"
+tube click "menu:Garage"
+tube click "answer1"
+expect tube sheet = none
 expect pending place = Garage
 expect place = Concert (2 outputs)
 expect interface = Fake box
-expect text "Note about the place" contains After this song: Garage
+expect tube tip "placenote" contains After this song: Garage
 expect playing = yes
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 expect place = Garage
 expect pending place = none
 expect interface != Fake box
 expect place away = no
-expect text "Where are we playing?" = Garage
+expect tube text "place" contains Garage
 # standing still there is nothing to ask
-select "Where are we playing?" = Concert (2 outputs)
-expect alert = none
+tube click "place"
+tube click "menu:Concert (2 outputs)"
+expect tube sheet = none
 expect interface = Fake box
 # Switch now: at once, and the set plays on (another place: the gig check asks about its problems again)
-key "spacebar"
-click "Play anyway"
+tube key "spacebar"
+tube click "gigplay"
 expect playing = yes
-select "Where are we playing?" = Garage
-expect alert contains Switch now | After this song | Cancel
-click "Switch now"
+tube click "place"
+tube click "menu:Garage"
+expect tube sheet = The set is playing
+tube click "answer0"
 expect place = Garage
 expect interface != Fake box
 expect playing = yes
 # a place whose interface is away, picked while playing: no question, the sound stays where it is; plugged in
 # mid-song it is left alone until the set stands still
 interface unplug "Fake box"
-select "Where are we playing?" = Concert (2 outputs)
-expect alert = none
+tube click "place"
+tube click "menu:Concert (2 outputs)"
+expect tube sheet = none
 expect place = Concert (2 outputs)
 expect place away contains "Fake box" isn't connected
 expect playing = yes
@@ -176,44 +208,43 @@ interface plug "Fake box"
 wait 800
 expect interface != Fake box
 expect playing = yes
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 expect interface = Fake box
 expect place away = no
 interface unplug "Fake box"
 expect place away contains "Fake box" isn't connected
-select "Where are we playing?" = Garage
+tube click "place"
+tube click "menu:Garage"
 expect place = Garage
 expect place away = no
 expect real interface != Fake box
 
-# what a track is: plain words, boxes with Edit tracks
-expect visible "What is Samples" = no
-expect text "What is Samples, in words" = Samples
-click "Edit tracks"
-select "What is Samples" = Click
-expect track "Samples" role = Click
-expect track "Samples" goes contains 2
-key "cmd + z"
-expect track "Samples" role = Samples
-click "Mute Backing track"
+# what a track is: from the track's menu (its box on the line needs a wider window); Undo takes it back
+expect track "Backing track" goes != Off
+tube rclick "tname1"
+tube click "menu:What is it..."
+tube click "menu:Samples"
+expect track "Backing track" role = Samples
+expect track "Backing track" goes = Off
+tube key "cmd + z"
+expect track "Backing track" role = Backing track
+tube click "tmute1"
 expect track "Backing track" muted = yes
 # a volume dragged: one undo step for the whole drag
 expect track "Backing track" volume = 1.00
-mouse drag "Volume of Backing track" 60,8 to 20,8
+tube drag "trk1" to 0.2
 expect track "Backing track" volume < 0.6
 expect undo = Track volume
-key "cmd + z"
+tube key "cmd + z"
 expect track "Backing track" volume = 1.00
 expect track "Backing track" muted = yes
-click "All tracks"
-expect visible "Mute Helix Jan" = yes
-click "Done editing tracks"
-expect visible "All tracks" = no
-expect visible "What is Samples" = no
+tube click "alltracks"
+expect tube has "tmute5" = yes
 
-select "Where are we playing?" = Edit...
-click "Delete"
+tube click "place"
+tube click "menu:Edit..."
+tube click "pe_delete"
 expect places lacks Garage
-key "escape"
-expect sheet = none
+tube key "escape"
+expect tube sheet = none

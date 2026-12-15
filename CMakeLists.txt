@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Hedron VERSION 1.0.1 LANGUAGES C CXX)
+project(Hedron VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,12 +27,25 @@ endif()
 # where the system VST3 folder needs admin rights.
 option(SL_COPY_AFTER_BUILD "Copy plugins into the user's plugin folders after building" OFF)
 
+# A build to try out next to the installed Hedron (in REAPER, say): its own name, plugin ID and settings
+# ("Hedron Test"), so a project's real Hedron is never replaced by it.
+option(HEDRON_TEST_IDENTITY "Build the plugin as \"Hedron Test\" (own name, ID and settings)" OFF)
+if(HEDRON_TEST_IDENTITY)
+    set(HEDRON_PRODUCT "Hedron Test")
+    set(HEDRON_BUNDLE com.hedron.plugintest)
+    set(HEDRON_CODE Hdrt)
+else()
+    set(HEDRON_PRODUCT "Hedron")
+    set(HEDRON_BUNDLE com.hedron.plugin)
+    set(HEDRON_CODE Hdrn)
+endif()
+
 juce_add_plugin(Hedron
     COMPANY_NAME                "Hedron"
-    PRODUCT_NAME                "Hedron"
-    BUNDLE_ID                   com.hedron.plugin
+    PRODUCT_NAME                "${HEDRON_PRODUCT}"
+    BUNDLE_ID                   ${HEDRON_BUNDLE}
     PLUGIN_MANUFACTURER_CODE    Hdrn
-    PLUGIN_CODE                 Hdrn
+    PLUGIN_CODE                 ${HEDRON_CODE}
     FORMATS                     ${SL_FORMATS}
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            TRUE
@@ -65,23 +78,13 @@ target_sources(Hedron PRIVATE
     Source/Visualizer3D.cpp
     Source/BandFigures.cpp
     Source/Stage3D.cpp
-    Source/ShowPage.cpp
-    Source/SongPanel.cpp
-    Source/FlashBar.cpp
-    Source/CalibratePage.cpp
-    Source/PatchPage.cpp
-    Source/LookPage.cpp
-    Source/MidiPage.cpp
-    Source/HelpPage.cpp
     Source/Updater.cpp
-    Source/StageMode.cpp
     Source/OflImport.cpp
     Source/FixtureLibrary.cpp
     Source/Timeline.cpp
     Source/ShowHealth.cpp
     Source/ReaperBridge.cpp
-    Source/TimelinePage.cpp
-    Source/TimelineShowLanes.cpp
+    Source/SongTools.cpp
     Source/DrumHits.cpp
     Source/SongSections.cpp
     Source/AutoLook.cpp
@@ -102,19 +105,14 @@ target_sources(Hedron PRIVATE
     Source/AudioSpectrum.cpp
     Source/AppAudio.cpp
     Source/DrumTriggers.cpp
-    Source/DrumSheet.cpp
     Source/DrumPlugin.cpp
     Source/LiveDrums.cpp
     Source/AppSession.cpp
-    Source/AppSheets.cpp
     Source/AppControl.cpp
-    Source/AppStage.cpp
     Source/Mixer.cpp
-    Source/MixerPage.cpp
-    Source/SetPage.cpp
     Source/ChartOcr.cpp
     Source/ChartParse.cpp
-    Source/ChartReader.cpp)
+)
 
 # the chart reader's text recognition (offline): Apple's Vision on the Mac (ChartOcr.cpp has Windows and Linux)
 if(APPLE)
@@ -135,6 +133,7 @@ set(HEDRON_BUILD 0 CACHE STRING "Build number (CI run number)")
 
 target_compile_definitions(Hedron PUBLIC
     HEDRON_BUILD=${HEDRON_BUILD}
+    HEDRON_TEST_IDENTITY=$<BOOL:${HEDRON_TEST_IDENTITY}>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -147,15 +146,15 @@ target_compile_definitions(Hedron PUBLIC
 # The Hedron app: the standalone is our own application (it plays the set itself: audio interface, MIDI devices,
 # the Set tab, files) around the plugin's editor, instead of JUCE's stock standalone window.
 target_compile_definitions(Hedron_Standalone PRIVATE JUCE_USE_CUSTOM_PLUGIN_STANDALONE_APP=1)
-target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp Source/DrumPluginApp.cpp
-    Source/Tube.cpp Source/TubePlain.cpp Source/TubeStageView.cpp Source/TubeStageWindow.cpp Source/TubeView.cpp Source/TubePages.cpp
-    Source/TubeSet.cpp Source/TubeSetMore.cpp Source/TubeDrums.cpp Source/TubeShow.cpp Source/TubeShowEdit.cpp Source/TubeShowLooks.cpp
-    Source/TubeTimeline.cpp Source/TubeTimelineLights.cpp Source/TubeTimelineShow.cpp Source/TubeTimelineSong.cpp Source/TubeLights.cpp Source/TubeMixer.cpp
-    Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp
-    Source/TubeCalibrate.cpp Source/TubeMidi.cpp Source/TubeStage.cpp
-    Source/TubeLightsStage.cpp Source/TubeCalibrateMore.cpp
-    Source/TubeSheetsSetup.cpp Source/TubeSheetsPlace.cpp Source/TubeSheetsGig.cpp
-    Source/TubeSheetsSong.cpp Source/TubeSheetsRecord.cpp)   # the tube: the new interface (the app only)
+target_sources(Hedron_Standalone PRIVATE Source/AppMain.cpp Source/AppScript.cpp Source/DrumPluginApp.cpp)
+# the tube: the new interface, the app's and the plugin's
+target_sources(Hedron PRIVATE
+    Source/Tube.cpp Source/TubeHost.cpp Source/TubePlain.cpp Source/TubeStageView.cpp Source/TubeStageWindow.cpp Source/TubeView.cpp
+    Source/TubePages.cpp Source/TubeSet.cpp Source/TubeSetMore.cpp Source/TubeDrums.cpp Source/TubeShow.cpp Source/TubeShowEdit.cpp
+    Source/TubeShowLooks.cpp Source/TubeTimeline.cpp Source/TubeTimelineLights.cpp Source/TubeTimelineShow.cpp Source/TubeTimelineSong.cpp Source/TubeLights.cpp
+    Source/TubeMixer.cpp Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp
+    Source/TubeCalibrate.cpp Source/TubeMidi.cpp Source/TubeStage.cpp Source/TubeLightsStage.cpp Source/TubeCalibrateMore.cpp Source/TubeCalibrateHeads.cpp Source/TubeSheetsSetup.cpp
+    Source/TubeSheetsPlace.cpp Source/TubeSheetsGig.cpp Source/TubeSheetsSong.cpp Source/TubeSheetsRecord.cpp)
 if(APPLE)
     target_sources(Hedron_Standalone PRIVATE Source/DrumPluginMac.mm)
     target_sources(Hedron_Standalone PRIVATE Source/AppScriptMac.mm)   # the scripted click-through (a developer aid)

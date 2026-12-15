@@ -1,0 +1,32 @@
+# MIDI clock to a device: a MIDI track's "Clock" in its MIDI changes sheet (TubeSheetsSong.cpp) sends 24 ticks a beat
+# at the set's tempo, playing or stopped (AppEngine::sendClock). The made-up five song set; its Helix track sends to a
+# made-up "Helix (demo)" here, never to a real one.
+demo
+midi out "Helix (demo)"
+click "Close setup"
+wait 2500
+window 1440x900
+wait 300
+tube on
+tube tab Set
+# off to begin with: nothing but the track's changes
+expect received "Helix (demo)" clock = 0
+tube click "tchg5"
+expect tube sheet = MIDI changes: Helix Jan
+expect tube text "mc_clock" contains No MIDI clock
+tube click "mc_clock"
+expect undo = MIDI clock on
+expect tube text "mc_clock" contains Sends MIDI clock
+tube shot clock-on
+# standing still: the tempo where the set is (the demo's 120 BPM is 48 ticks a second)
+wait 1500
+expect received "Helix (demo)" clock > 40
+# kept in the set file
+appmenu File > Save
+expect set file contains Demo set
+# off again
+tube click "mc_clock"
+expect undo = MIDI clock off
+expect tube text "mc_clock" contains No MIDI clock
+tube click "sheetclose"
+expect tube sheet = none

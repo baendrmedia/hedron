@@ -1,24 +1,30 @@
-# The shelf: a song out of the set for now, with everything that's its, and back in where it's wanted; a song as a
-# file (export, import); songs from another set, its shelf's too. The made-up five song set (in $TMP/Demo set).
+# The shelf, on the tube's Set page: a song out of the set for now, with everything that's its, and back in where it's
+# wanted; a song as a file (export, import); songs from another set, its shelf's too. The made-up five song set (in
+# $TMP/Demo set).
+# (the songs of "Songs from another set..." are ticked in a sheet of the tube: fs_song<n>, fs_shelf<n>, fs_add)
 demo
-click "Later"
+click "Close setup"
+tube on
+tube tab Set
+expect tube shown = yes
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-expect text "Shelf" = Shelf
+expect tube text "shelf" = Shelf
 
 # Banshee on the shelf: out of the set and the light show's setlist; Undo and Redo
-mouse rclick "Songs list" 120,69
-menu "Put on the shelf"
+tube rclick "song1"
+tube click "menu:Shelve"
 expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect undo = Put "Banshee" on the shelf
-expect text "Shelf" = Shelf: 1
+expect tube text "shelf" = Shelf 1
+expect shelf = Banshee
 key "cmd + z"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-expect text "Shelf" = Shelf
+expect tube text "shelf" = Shelf
 key "cmd + shift + z"
 expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
-expect text "Shelf" = Shelf: 1
+expect tube text "shelf" = Shelf 1
 
 # kept in the set file: saved, opened again, still on the shelf
 key "cmd + s"
@@ -26,27 +32,28 @@ expect dirty = no
 files $TMP/Demo set/Demo set.hedronset
 key "cmd + o"
 expect songs = Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
-expect text "Shelf" = Shelf: 1
+expect tube text "shelf" = Shelf 1
 
 # back in, at the start of the set
-click "Shelf"
-menu "Banshee"
-menu "Put back at the start of the set"
+tube click "shelf"
+tube click "menu:Banshee"
+tube click "menu:Back at the start"
 expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
-expect text "Shelf" = Shelf
+expect tube text "shelf" = Shelf
+expect shelf = none
 expect undo = Put "Banshee" back
 
 # as a song file, and in again from it: at the end, its files unpacked next to the set
 files $TMP/Banshee.hedronsong
-mouse rclick "Songs list" 120,23
-menu "Export as a song file..."
+tube rclick "song0"
+tube click "menu:Export..."
 expect file $TMP/Banshee.hedronsong = yes
 files $TMP/Banshee.hedronsong
-click "Shelf"
-menu "Import a song file..."
-expect alert contains "Banshee" is in the set
-click "OK"
+tube click "shelf"
+tube click "menu:Import a song file..."
+expect tube sheet contains "Banshee" is in the set
+tube click "OK"
 expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
 expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter, Banshee
 expect file $TMP/Demo set/Songs/Banshee/Banshee.hedronset = yes
@@ -55,51 +62,84 @@ key "cmd + z"
 expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 
 # songs from another set: this one (with Nachtfalter on its shelf), into a new set
-mouse rclick "Songs list" 120,207
-menu "Put on the shelf"
+tube rclick "song4"
+tube click "menu:Shelve"
 expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void
 key "cmd + s"
 key "cmd + n"
 expect set = New set
 expect setlist = none
+# an empty set: the start panel has another set's songs (and a song file); the songs to copy are ticked in a sheet
+expect tube has "startfile" = yes
 files $TMP/Demo set/Demo set.hedronset
-click "Set:"
-menu "Songs from another set..."
-menu "Jekyll and Hyde"
+tube click "startset"
+expect tube sheet = Songs of "Demo set"
+expect tube has "fs_shelf0" = yes
+tube click "fs_song2"
+expect tube on "fs_song2" = yes
+tube click "fs_add"
+expect tube sheet = none
 expect songs = Jekyll and Hyde
-expect setlist = Jekyll and Hyde
+expect undo = Add "Jekyll and Hyde" from another set
+key "cmd + z"
+expect tube has "startset" = yes
+# and from the File menu too
 files $TMP/Demo set/Demo set.hedronset
-click "Set:"
-menu "Songs from another set..."
-menu "Nachtfalter"
-expect songs = Jekyll and Hyde, Nachtfalter
-expect setlist = Jekyll and Hyde, Nachtfalter
+tube click "file"
+tube click "menu:Songs from another set..."
+expect tube sheet = Songs of "Demo set"
+tube click "fs_cancel"
+expect tube sheet = none
+# a first song from audio files, then the others from the Demo set (Add > From another set...)
+tone "$TMP/audio/One.wav" 3
+files $TMP/audio/One.wav
+tube click "startsong"
+expect tube sheet = New song
+tube click "ns_add"
+expect songs = One
+files $TMP/Demo set/Demo set.hedronset
+tube click "addsong"
+tube click "menu:From another set..."
+tube click "fs_song2"
+tube click "fs_add"
+expect songs = One, Jekyll and Hyde
+expect setlist = One, Jekyll and Hyde
+files $TMP/Demo set/Demo set.hedronset
+tube click "addsong"
+tube click "menu:From another set..."
+tube click "fs_shelf0"
+tube click "fs_add"
+expect songs = One, Jekyll and Hyde, Nachtfalter
+expect setlist = One, Jekyll and Hyde, Nachtfalter
 expect undo = Add "Nachtfalter" from another set
 
 # Take out of the set (for good): the song and its lights go, nothing stays behind in the light show's list
-mouse rclick "Songs list" 120,23
-menu "Take"
-expect songs = Nachtfalter
-expect setlist = Nachtfalter
+tube rclick "song1"
+tube click "menu:Take out"
+expect songs = One, Nachtfalter
+expect setlist = One, Nachtfalter
 expect undo = Remove song
-click "Undo"
-expect setlist = Jekyll and Hyde, Nachtfalter
+tube click "undo"
+expect setlist = One, Jekyll and Hyde, Nachtfalter
 
-# a light show imported into a set without its songs: the Show tab can remove a song that isn't one of the set's
+# a light show imported into a set without its songs: the Show page can remove a song that isn't one of the set's
 files $TMP/show.hedron
 appmenu File > Light show alone > Export...
 expect file $TMP/show.hedron = yes
 appmenu File > New set
-click "Don't save"
+tube click "Don't save"
 expect set = New set
 files $TMP/show.hedron
 appmenu File > Light show alone > Import...
-key "F2"
-expect setlist = Jekyll and Hyde, Nachtfalter
-expect visible "Remove leftover song" = yes
-click "Remove leftover song"
-expect alert contains Remove "Jekyll and Hyde"?
-click "Remove"
-expect setlist = Nachtfalter
+tube tab Show
+expect setlist = One, Jekyll and Hyde, Nachtfalter
+expect tube has "leftover1" = yes
+tube click "leftover1"
+tube click "sidesong"
+expect tube text "songname" = Jekyll and Hyde
+tube click "songremove"
+expect tube sheet contains Remove "Jekyll and Hyde"?
+tube click "answer0"
+expect setlist = One, Nachtfalter
 key "cmd + z"
-expect setlist = Jekyll and Hyde, Nachtfalter
+expect setlist = One, Jekyll and Hyde, Nachtfalter

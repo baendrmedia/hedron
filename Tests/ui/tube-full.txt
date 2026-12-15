@@ -1,0 +1,17 @@
+# Full screen at the right end of the tabs (the old interface's four corners): the window over the whole screen with the page as it is, without
+# Stage mode, and back. (The scripts' window only pretends to go full screen.)
+demo
+click "Close setup"
+wait 500
+window 1440x900
+tube tab Show
+expect tube has "fullscreen" = yes
+expect tube tip "fullscreen" contains the window over the whole screen
+tube click "fullscreen"
+wait 300
+expect tube on "fullscreen" = yes
+expect tube tip "fullscreen" contains Back to the window
+expect tube tab = Show
+tube click "fullscreen"
+wait 300
+expect tube on "fullscreen" = no

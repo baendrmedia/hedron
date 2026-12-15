@@ -1,54 +1,70 @@
-# Song colours (a palette per song): picked in the song's settings on the Set tab and on the Show tab, one step for
-# Undo. A factory look that takes a song's colour (Dark intro: the song's main colour, dim) plays in the palette of the
-# song that's on; a look that's about its colour (Red) stays as it is; no palette: as before palettes. The demo rig's
-# Par 1 is Dimmer, Red, Green, Blue, White. Nothing goes to real lights (the show's output is off).
+# Song colours (a palette per song): picked in the song's settings sheet on the Set page and on the Show page, one step
+# for Undo. A factory look that takes a song's colour (Dark intro: the song's main colour, dim) plays in the palette of
+# the song that's on; a look that's about its colour (Red) stays as it is; no palette: as before palettes. The demo
+# rig's Par 1 is Dimmer, Red, Green, Blue, White. Nothing goes to real lights (the show's output is off). This drives
+# the tube.
 demo
 click "Close setup"
 rig demo
+wait 500
+window 1440x900
+tube on
+tube tab Set
 
-# the song's settings: Light colours
-mouse rclick "Songs list" 60,20
-menu "Song settings"
-expect sheet contains SONG: BLUTMOND
-expect text "Song colours" = Own colours (no palette)
-select "Song colours" = "Crimson & amber"
-expect text "Song colours" = Crimson & amber
-snapshot palette-song-settings
-click "Close"
+# the song's settings: Song colors
+tube rclick "song0"
+tube click "menu:Settings..."
+expect tube sheet = Song: Blutmond
+expect tube text "sg_colors" contains Own colors
+expect palette 1 = none
+tube click "sg_colors"
+tube click "menu:Crimson & amber"
+expect tube text "sg_colors" contains Crimson & amber
+expect palette 1 != none
+tube shot palette-song-settings
+tube key "escape"
+expect tube sheet = none
 
-# the Show tab shows the song's colours; Dark intro plays in its main colour (crimson: red with a little blue)
-key "F2"
-expect tab contains SHOW
-expect text "Song colours" = Crimson & amber
-click "Library"
-click "Factory"
-click "G"
-click "Dark intro"
+# the Show page shows the song's colours (its Song pane); Dark intro plays in its main colour (crimson: red with a
+# little blue)
+tube tab Show
+tube click "sidesong"
+expect tube text "songcolors" = Crimson & amber
+tube click "sidelib"
+tube click "libfactory"
+tube click "bank6"
+tube click "look15"
+expect look contains Dark intro
 expect light "Par 1" = 35 255 0 24 0
-snapshot palette-crimson
+tube shot palette-crimson
 
-# another palette, picked on the Show tab: the same look in deep blue
-select "Song colours" = "Deep blue & cyan"
+# another palette, picked on the Show page: the same look in deep blue
+tube click "sidesong"
+tube click "songcolors"
+tube click "menu:Deep blue & cyan"
 expect light "Par 1" = 35 16 0 255 0
-snapshot palette-deep-blue
+tube shot palette-deep-blue
 
 # every other look turns to the song's colours too: Red in deep blue, at its own brightness
-click "A"
-click "Red"
+tube click "sidelib"
+tube click "bank0"
+tube click "look0"
+expect look contains Red
 expect light "Par 1" = 255 16 0 255 0
 
 # no palette: Dark intro as it always was (blue)
-click "G"
-click "Dark intro"
-select "Song colours" = "Own colours (no palette)"
-expect text "Song colours" = Own colours (no palette)
+tube click "bank6"
+tube click "look15"
+tube click "sidesong"
+tube click "songcolors"
+tube click "menu:Own colors (no palette)"
+expect tube text "songcolors" contains Own colors
 expect light "Par 1" = 35 0 0 255 0
 
 # Undo brings the colours back, Redo takes them away again
-key "cmd + z"
-expect text "Song colours" = Deep blue & cyan
+tube key "cmd + z"
+expect tube text "songcolors" = Deep blue & cyan
 expect light "Par 1" = 35 16 0 255 0
-key "cmd + shift + z"
-expect text "Song colours" = Own colours (no palette)
+tube key "cmd + shift + z"
+expect tube text "songcolors" contains Own colors
 expect light "Par 1" = 35 0 0 255 0
-

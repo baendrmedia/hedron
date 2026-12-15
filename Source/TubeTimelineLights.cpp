@@ -4,7 +4,7 @@
 // along as the step's extra.
 
 #include "TubeTimeline.h"
-#include "TimelinePage.h"
+#include "SongTools.h"
 #include "PartFades.h"
 #include "AutoLook.h"
 #include "HostText.h"
@@ -1053,9 +1053,13 @@ void TimelinePage::patternMenu (int x, int y)
 {
     std::vector<MenuItem> m;
     const auto& patterns = hitPatterns();
+    // (the grid step it goes by now, in the caption: "Every grid step" means that one)
+    juce::String step = "?";
+    for (const auto& g : gridSizes()) if (std::abs (g.qn - gridQN) < 1.0e-6) step = g.qn == 0.0 ? juce::String ("Adaptive, as zoomed") : g.name;
+    m.push_back (caption ("What Paint lays down (the grid: " + step + ")"));
     for (int i = 0; i < (int) patterns.size(); ++i)
-        m.push_back (item (patterns[(size_t) i].name, [this, i] { paintPattern = i; sl::ui::uiSettings().setValue ("timelinePattern", i); }, i == paintPattern));
-    ui->menu (std::move (m), x, y);
+        m.push_back (item (patterns[(size_t) i].name, [this, i] { paintPattern = i; sl::ui::uiSettings().setValue ("timelinePattern", i); if (! showMode) setTool (Tool::Paint); }, i == paintPattern));
+    ui->menu (std::move (m), x, y, 0, 18);
 }
 
 void TimelinePage::emptyPartsMenu (double t)
@@ -1069,15 +1073,11 @@ void TimelinePage::emptyPartsMenu (double t)
                   "Intro 2", "Add", [this, t] (juce::String phrase)
                   {
                       // the song's parts are made from its markers, with this one more (as Song, Parts from markers)
-                      if (auto* old = classic())
-                      {
-                          TimelineMarker mark;
-                          mark.time = t; mark.name = phrase;
-                          old->buildPartsFromMarkers (t, { mark });
-                          stale = true;
-                      }
+                      TimelineMarker mark;
+                      mark.time = t; mark.name = phrase;
+                      tools.buildPartsFromMarkers (t, { mark });
                   });
-    }, false, classic() == nullptr, "Makes the song's parts from its markers, with a new one here"));
+    }, false, false, "Makes the song's parts from its markers, with a new one here"));
     ui->menu (std::move (m), ui->mouse.x, ui->mouse.y);
 }
 

@@ -240,6 +240,9 @@ inline const juce::Identifier& faderUnityProperty() { static const juce::Identif
 inline void makeFader (juce::Slider& s, double unity) { s.getProperties().set (faderUnityProperty(), unity); }
 
 /** Per-computer UI settings (the theme), in the user's application data folder. */
+#ifndef HEDRON_TEST_IDENTITY
+ #define HEDRON_TEST_IDENTITY 0
+#endif
 inline juce::PropertiesFile& uiSettings()
 {
     static juce::PropertiesFile file ([]
@@ -248,7 +251,8 @@ inline juce::PropertiesFile& uiSettings()
         // a test run of the app (HEDRON_APP_SETTINGS=<name>) has its own copy: the theme, the Timeline's grid and
         // the window sizes of the app the user has open neither leak into it nor get changed by it
         const auto other = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SETTINGS", {});
-        o.applicationName = other.isNotEmpty() ? other + " ui" : juce::String ("Hedron");
+        // (the "Hedron Test" build to try out next to the real one: its own too)
+        o.applicationName = other.isNotEmpty() ? other + " ui" : juce::String (HEDRON_TEST_IDENTITY ? "Hedron Test" : "Hedron");
         o.folderName = "Hedron";
         o.filenameSuffix = ".settings";
         o.osxLibrarySubFolder = "Application Support";

@@ -60,6 +60,19 @@ public:
         lightPane (u, v, x + w - Pw, top, Pw, ph, twoColumns);
     }
 
+    // a photo (or screenshot, or PDF on the Mac) of a light's DMX chart dropped here: the chart reader reads it
+    bool wantsFiles (const juce::StringArray& files) override
+    {
+        for (const auto& f : files) if (takesChartFile (juce::File (f))) return true;
+        return false;
+    }
+    void filesDropped (const juce::StringArray& files, int, int) override
+    {
+        for (const auto& f : files)
+            if (takesChartFile (juce::File (f))) { openChartFile (front, sh, juce::File (f)); return; }
+    }
+    juce::String dropText() const override { return "Drop the photo of the DMX chart: Hedron reads it"; }
+
 private:
     Shared sh;
     std::unique_ptr<juce::FileChooser> chooser;               // the patch sheet's dialog
@@ -165,6 +178,24 @@ private:
         });
     }
 
+    /** The rig in use as a file of its own (Show::rigToVar), to bring into another set (New > From file). */
+    void exportRig()
+    {
+        const auto rig = processor.readShow ([] (const Show& s) { return s.rigName(); });
+        pickFiles (chooser, "Export the rig", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile (juce::File::createLegalFileName (rig) + ".hedronrig"),
+                   "*.hedronrig", juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                   [this, live = std::weak_ptr<bool> (alive), rig] (const juce::Array<juce::File>& picked)
+        {
+            if (live.expired() || picked.isEmpty() || picked.getFirst() == juce::File()) return;
+            auto f = picked.getFirst();
+            if (! f.hasFileExtension ("hedronrig")) f = f.withFileExtension ("hedronrig");
+            const auto text = juce::JSON::toString (processor.readShow ([] (const Show& s) { return s.rigToVar(); }));
+            if (! f.replaceWithText (text)) { front.say ("Couldn't export the rig", f.getFullPathName()); return; }
+            front.say ("Rig exported", "\"" + rig + "\" is in " + f.getFullPathName()
+                       + "\n\nIn another set: Patch page, Rig, New, From file. Its lights come with their types, addresses, places, calibration and aims, and its groups.");
+        });
+    }
+
     void deleteRig()
     {
         const auto current = processor.readShow ([] (const Show& s) { return s.rigName(); });
@@ -194,7 +225,9 @@ private:
         }
         tabs.push_back (paneTab ("rigsheet", "Sheet", "save", [this] { savePatchSheet(); },
                                  "A patch sheet for the venue's light tech: each light's type, mode, universe and DMX addresses, as a page to print or send"));
-        tabs.push_back (paneTab ("rignew", "New", "plus", [this] { openRigName (front, sh, false); }, "A new rig: the lights of another room or stage (the place you're in plays with it)"));
+        tabs.push_back (paneTab ("rigexport", "Export", "save", [this] { exportRig(); },
+                                 "The rig as a file of its own, to bring into another set (there: New, From file) or to a friend's venue"));
+        tabs.push_back (paneTab ("rignew", "New", "plus", [this] { openRigName (front, sh, false); }, "A new rig: the lights of another room or stage, empty, a copy, or from a rig file (the place you're in plays with it)"));
         tabs.push_back (paneTab ("rigrename", "Rename", "pencil", [this] { openRigName (front, sh, true); }, "Rename this rig (the places that play with it keep it)"));
         if (v.rigs.size() > 1) tabs.push_back (paneTab ("rigdelete", "Delete", "trash", [this] { deleteRig(); }, "Delete this rig, its lights and their calibration"));
         const auto p = u.pane (x, y, w, 36, "Rig", {}, tabs);
@@ -323,7 +356,7 @@ private:
         if (sh.groupView) { groupPane (u, v, x, y, w, h); return; }
         auto& s = u.s; const auto& c = u.c;
         std::vector<PaneTab> tabs;
-        tabs.push_back (paneTab ("lightadd", "Add", "plus", [this] { openAdd (front, sh); }, "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many"));
+        tabs.push_back (paneTab ("lightadd", "Add", "plus", [this] { openAdd (front, sh); }, "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many. A photo of a DMX chart dropped on this page is read right away"));
         if (! sh.sel.empty())
         {
             tabs.push_back (paneTab ("lightdup", "Duplicate", "copy", [this] { duplicate(); }, "A copy of the picked lights, at the next free addresses"));
@@ -498,7 +531,7 @@ private:
         u.tx (p.x, cy, "No lights yet.", c.hi);
         cy += 18;
         cy += u.wrap (p.x, cy, p.w, "Each light has a DMX address (set on its display, e.g. d001) and a channel mode (how many channels it uses: in its manual).", c.dim) + 6;
-        BtnOpts a; a.icon = "plus"; a.act = [this] { openAdd (front, sh); }; a.tip = "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many";
+        BtnOpts a; a.icon = "plus"; a.act = [this] { openAdd (front, sh); }; a.tip = "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many. A photo of a DMX chart dropped on this page is read right away";
         u.btn ("emptyadd", p.x, cy, "Add", a);
         cy += 27;
         cy += u.wrap (p.x, cy, p.w, "Or the demo rig, to try things out: pars, moving heads, a strobe, a bar, a hazer, and five looks.", c.dim) + 6;
@@ -565,6 +598,7 @@ private:
 
         // the floor: a click picks nothing, a box drawn picks what is in it
         auto& bg = u.region ("stagemap", sx, sy, sw, sh2);
+        bg.scriptOnly = true;   // (the stage view has the mouse: these are the scripts' way, AppScript.h)
         bg.tip = "The stage: click a light to pick it, Shift-click for more, or draw a box around lights";
         bg.down = [this] (const Pointer& m, const juce::ModifierKeys& mods)
         {
@@ -600,6 +634,7 @@ private:
             const auto rid = id ("stagelight", i);
             const bool on = picked (i);
             auto& r = u.region (rid, lx - 6, ly - 6, 13, 13);
+            r.scriptOnly = true;
             r.on = on;
             r.cursor = v.move ? Region::cross : Region::arrow;
             r.tip = f.name + (v.move ? ": drag it to where it stands" : ": click to pick it (switch Move on to drag the lights)");

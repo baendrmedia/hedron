@@ -476,7 +476,7 @@ namespace
         }
         void closed() override
         {
-            if (changed) front.session.setShowSongColours (song, pal);
+            if (changed) front.host.setShowSongColours (song, pal);
         }
     };
 }

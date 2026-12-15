@@ -283,6 +283,11 @@ private:
     juce::CriticalSection slotLock;                           // message thread and sender thread, never the audio thread
     std::array<Slot, kSlots> slots;
     std::array<std::atomic<int>, kTracks> trackSlot {}, trackChannel {};
+    // MIDI clock: the devices that get it (a MIDI track's "Send MIDI clock"), and where the next tick is (the clock's
+    // thread: the audio callback or the stand-in clock, never both at once)
+    std::array<std::atomic<bool>, kSlots> clockSlot {};
+    double clockPhase = 0.0;
+    void sendClock (int numSamples, double sampleRate, double bpm, double startMs, double latency);
     std::atomic<int> lightsSlot { -1 };
     juce::String lightsName;
     juce::StringArray wanted;                                 // the devices the set and the lights use

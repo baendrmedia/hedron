@@ -29,17 +29,11 @@ uniform float phase;      // puts a scan line's middle on a screen pixel
 uniform float time;
 uniform float hum;
 uniform float gain;       // the monitor's brightness knob
-uniform sampler2D stage;  // the stage view's picture: where the framebuffer has a hole, as it is
-uniform vec4 stageBox;    // where, in tube pixels
-uniform float stageTube;  // 1: the stage view goes through the tube as well (in 3D): scan lines, glow, grille, flicker
-bool fromStage = false;   // this point is in the stage view's hole: the pixels come from its picture
 vec3 ToLinear (vec3 c) { return mix (c / 12.92, pow ((c + .055) / 1.055, vec3 (2.4)), step (.04045, c)); }
 vec3 ToSrgb (vec3 c) { return mix (c * 12.92, 1.055 * pow (c, vec3 (.41666)) - .055, step (.0031308, c)); }
 vec3 Fetch (vec2 pos, vec2 off)
 {
     pos = (floor (pos * res + off) + .5) / res;
-    // (for the glow: from the middle of a tube pixel, between the stage picture's four pixels under it)
-    if (fromStage) return ToLinear (texture2D (stage, clamp ((pos * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb);
     if (pos.x < 0. || pos.x > 1. || pos.y < 0. || pos.y > 1.) return vec3 (0.);
     return ToLinear (texture2D (src, pos).rgb);
 }
@@ -79,22 +73,12 @@ vec3 Mask (vec2 p)
 }
 void main()
 {
-    fromStage = stageBox.z > 0. && texture2D (src, (floor (uv * res) + .5) / res).a < .5;
-    if (fromStage && (stageTube < .5 || plain > .5))
-    {
-        gl_FragColor = vec4 (texture2D (stage, clamp ((uv * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb * gain, 1.);
-        return;
-    }
     if (plain > .5) { gl_FragColor = vec4 (texture2D (src, (floor (uv * res) + .5) / res).rgb * gain, 1.); return; }
     vec2 pos = uv + vec2 (0., phase / res.y);
     // glow is light that leaks into the dark around something bright; where nearly everything around is lit
     // already there is little dark left to leak into, so it fades out there
     vec3 bl = Bloom (pos); float full = max (bl.r, max (bl.g, bl.b));
-    // the stage view: its own picture at its own sharpness (the buttons' small letters stay readable), the scan lines
-    // only shading it, gently; the glow and the rest as everywhere
-    vec3 c = fromStage ? ToLinear (texture2D (stage, clamp ((uv * res - stageBox.xy) / stageBox.zw, 0., 1.)).rgb)
-                         * mix (1., .62 + .45 * Gaus (Dist (pos).y, hardScan), scanMix)
-                       : Tri (pos);
+    vec3 c = Tri (pos);
     c += bl * bloomAmount * (1. - smoothstep (.25, .7, full));
     c *= mix (vec3 (1.), Mask (gl_FragCoord.xy), mask);
     // the flicker: a soft darker band that drifts down the picture, slowly enough to follow, and a slow breathing
@@ -105,18 +89,36 @@ void main()
 )";
 
 //==============================================================================
-TubeView::TubeView (sl::app::AppSession& s, HedronProcessor& p) : session (s)
+TubeView::TubeView (std::unique_ptr<Host> h, HedronProcessor& p) : host (std::move (h))
 {
     look.load();
-    pages = std::make_unique<Frontend> (s, p, look);
-    pages->onLeave = [this] { if (onLeave) onLeave(); };
+    pages = std::make_unique<Frontend> (*host, p, look);
     // developer aid: HEDRON_TUBE_TAB=<0..6> starts on that page (for a picture of it, see HEDRON_TUBE_SHOT below)
     if (const auto t = juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_TAB", {}); t.isNotEmpty())
         pages->setTab (t.getIntValue());
+    pages->drawStage = [this] (Ui& u, const LiveStage::Ask& ask) { drawStage (u, ask); };
+    start (p);
+}
+
+TubeView::TubeView (HedronProcessor& p, const Look& shared) : sharedLook (&shared)
+{
+    look = shared;
+    start (p);
+}
+
+void TubeView::start (HedronProcessor& p)
+{
     setOpaque (true);
     setWantsKeyboardFocus (true);
     stage = std::make_unique<LiveStage> (p);
     addChildComponent (*stage);
+    // the light's menu on the stage: the tube's, where the mouse is
+    stage->openMenu = [this] (std::vector<MenuItem> items, juce::Point<float> at)
+    {
+        const float k = 1.0f / unit();
+        tube.menu (std::move (items), (int) std::floor (at.x * k), (int) std::floor (at.y * k));
+        drawFrame();
+    };
     started = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
     const auto shot = juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SHOT", {});
@@ -176,12 +178,15 @@ void TubeView::timerCallback()
 
 void TubeView::tick (double now, double beat)
 {
+    if (host != nullptr) host->tick();
     if (! isShowing()) return;
+    if (sharedLook != nullptr) { const bool plain = look.plain; look = *sharedLook; look.plain = plain; }   // (the main window's Settings)
     useLook();
     // sixty times a second while a hand is on it or the lights move (a fast strobe looks uneven at 30), thirty
     // otherwise, five while nobody can be looking; on a faster screen (120 Hz) every second of its pictures
-    const bool fast = now - touchedAt < 0.6 || session.isPlaying() || stage->lively();
-    const bool away = ! juce::Process::isForegroundProcess() && ! session.isPlaying();
+    const bool playing = host != nullptr && host->isPlaying();
+    const bool fast = now - touchedAt < 0.6 || playing || stage->lively() || stage->wantsFrames();
+    const bool away = ! juce::Process::isForegroundProcess() && ! playing && sharedLook == nullptr;
     const double hz = fast ? 60.0 : away ? 5.0 : 30.0;
     if (shotFile == juce::File() && std::abs (beat - drewAt) < 0.75 / hz) return;
     drewAt = beat;
@@ -205,19 +210,13 @@ void TubeView::tick (double now, double beat)
         if (auto* app = juce::JUCEApplicationBase::getInstance()) { shotFile = juce::File(); shotDone = false; juce::ignoreUnused (app); juce::JUCEApplicationBase::quit(); }   // (no question about the unsaved set)
 }
 
-bool TubeView::stageFrame()
+void TubeView::drawStage (Ui& u, const LiveStage::Ask& ask)
 {
-    const auto& ask = pages->stageAsk;
-    const float k = unit();
-    stage->setColours (tube.c);
-    // (a sheet or a menu over it: the mouse is theirs)
-    stage->place (ask, juce::Rectangle<float> ((float) ask.x, (float) ask.y, (float) ask.w, (float) ask.h) * k, ! pages->sheetOpen() && ! tube.menuOpen());
+    // its picture: in Plain as sharp as the screen, in the CRT look a pixel a tube pixel (it goes through the tube as
+    // everything else does)
     const double t0 = juce::Time::getMillisecondCounterHiRes();
-    // Terminal: a pixel a point (its own pixels are two points; at the screen's full resolution the stage took most of
-    // the frame's time, its glows above all); Plain: sharp, at the screen's resolution
-    const bool fresh = ask.on && stage->render (plainNow ? pixelScale() : 1.0f);
-    stageMsNow = juce::Time::getMillisecondCounterHiRes() - t0;
-    return fresh;
+    if (stage->draw (u, ask, unit(), plainNow ? unit() * pixelScale() : 1.0f)) { stageDrewNow = true; stageMsNow = juce::Time::getMillisecondCounterHiRes() - t0; }
+    stageOn = true;
 }
 
 double TubeView::frameMs (bool stageOnly, bool slowest) const
@@ -231,7 +230,11 @@ double TubeView::frameMs (bool stageOnly, bool slowest) const
 void TubeView::drawFrame()
 {
     const float ps = pixelScale();
-    scale = juce::jmax (2, juce::roundToInt (2.0f * ps));
+    // the screen's pixels a tube pixel (Settings, Pixels): Auto is 2 on an ordinary screen, 3 on a Retina one (the
+    // tube was drawn for 2 on a 1440p screen; at twice that density 4 made everything huge)
+    // (a scripted click-through keeps the size its places were written for: 2 a point)
+    static const bool scripted = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isNotEmpty();
+    scale = look.pixels >= 2 ? look.pixels : juce::jmax (2, juce::roundToInt ((scripted ? 2.0f : 1.5f) * ps));
     const float perUnit = plainNow ? plain::unit * ps : (float) scale;   // screen pixels a tube pixel
     const int w = juce::jmax (1, (int) std::floor ((float) getWidth() * ps / perUnit)), h = juce::jmax (1, (int) std::floor ((float) getHeight() * ps / perUnit));
     if (w != tube.s.W || h != tube.s.H) tube.s.size (w, h);
@@ -240,18 +243,27 @@ void TubeView::drawFrame()
     tube.c.set (look);
     tube.s.clear (tube.c.bg);
     tube.begin();
-    pages->draw (tube);
+    stageDrewNow = stageOn = false;
+    stage->setColours (tube.c);
+    if (pages != nullptr) pages->draw (tube);
+    else
+    {
+        // the visualizer's own window: the stage, the whole of it
+        LiveStage::Ask ask;
+        ask.on = true; ask.w = w; ask.h = h;
+        drawStage (tube, ask);
+    }
+    if (! stageOn) stage->away();
     tube.end();
+    tube.tipBox();
     tube.pointer();
-    const bool newStage = stageFrame();
-    stageDrewNow = newStage;
-    if (const auto t = stage->isVisible() ? stage->tip() : juce::String(); t.isNotEmpty()) tube.tip = t;
     {
         const auto* under = tube.mouse.on ? tube.under() : nullptr;
         const auto cursor = under == nullptr ? Region::arrow : under->cursor;
-        const auto want = cursor == Region::ew ? juce::MouseCursor::LeftRightResizeCursor : cursor == Region::ns ? juce::MouseCursor::UpDownResizeCursor
-                        : cursor == Region::cross ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor;
-        if (getMouseCursor() != juce::MouseCursor (want)) setMouseCursor (want);
+        juce::MouseCursor want (cursor == Region::ew ? juce::MouseCursor::LeftRightResizeCursor : cursor == Region::ns ? juce::MouseCursor::UpDownResizeCursor
+                                : cursor == Region::cross ? juce::MouseCursor::CrosshairCursor : juce::MouseCursor::NormalCursor);
+        if (under != nullptr && under->id == "livestage") want = stage->cursor();   // (the stage's own: a hand over a light, a cross to point)
+        if (getMouseCursor() != want) setMouseCursor (want);
     }
     if (plainNow)
     {
@@ -259,12 +271,11 @@ void TubeView::drawFrame()
         if (shownColours.bg != tube.c.bg || shown.empty()) { parts.clear(); parts.add (getLocalBounds()); }
         shown.swap (tube.s.cmds);
         shownColours = tube.c;
-        if (newStage) parts.add (stage->box().getSmallestIntegerContainer());
         for (const auto& r : parts) repaint (r);
         return;
     }
     const bool animated = look.crt && look.flicker > 0.0f && ! tube.still;
-    bool changed = newStage;
+    bool changed = false;
     {
         const juce::ScopedLock sl (frontLock);
         if (front != tube.s.buf || frontW != w || frontH != h || frontScale != scale || std::memcmp (&frontLook.contrast, &look.contrast, sizeof (float) * 10) != 0 || frontLook.crt != look.crt || frontLook.colour != look.colour)
@@ -273,19 +284,6 @@ void TubeView::drawFrame()
             frontNew = changed = true;
         }
         frontTime = tube.now; frontStill = tube.still;
-        if (const bool t = stage->tube3D(); t != frontStageTube) { frontStageTube = t; changed = true; }
-        const auto& ask = pages->stageAsk;
-        const juce::Rectangle<float> box = ask.on ? juce::Rectangle<float> ((float) ask.x, (float) ask.y, (float) ask.w, (float) ask.h) : juce::Rectangle<float>();
-        if (box != frontStageBox) { frontStageBox = box; changed = true; }
-        if (newStage && useGl)
-        {
-            const auto& img = stage->picture();
-            frontStageW = img.getWidth(); frontStageH = img.getHeight();
-            frontStage.resize ((size_t) (frontStageW * frontStageH));
-            juce::Image::BitmapData data (img, juce::Image::BitmapData::readOnly);
-            for (int y = 0; y < frontStageH; ++y) std::memcpy (frontStage.data() + (size_t) (y * frontStageW), data.getLinePointer (y), sizeof (Px) * (size_t) frontStageW);
-            frontStageNew = true;
-        }
     }
     if (! changed && ! animated) return;
     if (context.isAttached()) context.triggerRepaint(); else repaint();
@@ -299,16 +297,11 @@ juce::Image TubeView::picture() const
         juce::Graphics g (img);
         g.addTransform (juce::AffineTransform::scale (2.0f));
         g.fillAll (juce::Colour (shownColours.bg));
-        plain::paint (g, shown, shownColours, plain::unit, [this] (juce::Graphics& gg, juce::Rectangle<float> r) { gg.setOpacity (1.0f); gg.drawImage (stage->picture(), r); });
+        plain::paint (g, shown, shownColours, plain::unit);
         return img;
     }
-    // every tube pixel 2 x 2, the stage in its hole
+    // every tube pixel 2 x 2
     juce::Image img (juce::Image::ARGB, juce::jmax (1, tube.s.W * 2), juce::jmax (1, tube.s.H * 2), true);
-    if (const auto& ask = pages->stageAsk; ask.on && stage->picture().isValid())
-    {
-        juce::Graphics g (img);
-        g.drawImage (stage->picture(), juce::Rectangle<int> (ask.x, ask.y, ask.w, ask.h).toFloat() * 2.0f);
-    }
     juce::Image::BitmapData data (img, juce::Image::BitmapData::readWrite);
     for (int y = 0; y < tube.s.H * 2; ++y)
         for (int x = 0; x < tube.s.W * 2; ++x)
@@ -321,7 +314,7 @@ void TubeView::paint (juce::Graphics& g)
     if (plainNow)
     {
         g.fillAll (juce::Colour (shownColours.bg));
-        plain::paint (g, shown, shownColours, plain::unit, [this] (juce::Graphics& gg, juce::Rectangle<float> r) { gg.setOpacity (1.0f); gg.drawImage (stage->picture(), r); });
+        plain::paint (g, shown, shownColours, plain::unit);
         return;
     }
     // without OpenGL: the framebuffer as it is, every pixel scale x scale screen pixels
@@ -346,13 +339,6 @@ void TubeView::newOpenGLContextCreated()
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenTextures (1, &stageTexture);
-    glBindTexture (GL_TEXTURE_2D, stageTexture);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);   // (a pixel a point: square, as the tube's)
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    stageTexW = stageTexH = 0;
     if (juce::OpenGLShaderProgram::getLanguageVersion() >= 1.4) { glGenVertexArrays (1, &vao); glBindVertexArray (vao); }
     static const float tri[] = { -1.0f, -1.0f, 3.0f, -1.0f, -1.0f, 3.0f };
     glGenBuffers (1, &vbo);
@@ -365,22 +351,18 @@ void TubeView::openGLContextClosing()
 {
     shader.reset();
     if (texture != 0) glDeleteTextures (1, &texture);
-    if (stageTexture != 0) glDeleteTextures (1, &stageTexture);
     if (vbo != 0) glDeleteBuffers (1, &vbo);
     if (vao != 0) glDeleteVertexArrays (1, &vao);
-    texture = stageTexture = vbo = vao = 0;
+    texture = vbo = vao = 0;
 }
 
 void TubeView::renderOpenGL()
 {
-    int w, h, sc, stW, stH; Look l; double t; bool still, fresh, freshStage, stTube; juce::Rectangle<float> stBox;
+    int w, h, sc; Look l; double t; bool still, fresh;
     {
         const juce::ScopedLock sl (frontLock);
         fresh = frontNew || texW == 0; frontNew = false;
-        freshStage = frontStageNew || (stageTexW == 0 && ! frontStage.empty()); frontStageNew = false;
         if (fresh) upload = front;
-        if (freshStage) uploadStage = frontStage;
-        stW = frontStageW; stH = frontStageH; stBox = frontStageBox; stTube = frontStageTube;
         w = frontW; h = frontH; sc = frontScale; l = frontLook; t = frontTime; still = frontStill;
     }
     juce::OpenGLHelpers::clear (juce::Colours::black);
@@ -395,19 +377,8 @@ void TubeView::renderOpenGL()
     if (! fresh) {}
     else if (w != texW || h != texH) { glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, upload.data()); texW = w; texH = h; }
     else glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, upload.data());
-    glActiveTexture (GL_TEXTURE1);
-    glBindTexture (GL_TEXTURE_2D, stageTexture);
-    if (freshStage && stW > 0 && (int) uploadStage.size() >= stW * stH)
-    {
-        if (stW != stageTexW || stH != stageTexH) { glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, stW, stH, 0, GL_BGRA, GL_UNSIGNED_BYTE, uploadStage.data()); stageTexW = stW; stageTexH = stH; }
-        else glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, stW, stH, GL_BGRA, GL_UNSIGNED_BYTE, uploadStage.data());
-    }
-    glActiveTexture (GL_TEXTURE0);
     if (shader == nullptr) return;
     shader->use();
-    shader->setUniform ("stage", 1);
-    shader->setUniform ("stageTube", stTube ? 1.0f : 0.0f);
-    shader->setUniform ("stageBox", stBox.getX(), stBox.getY(), stageTexW > 0 ? stBox.getWidth() : 0.0f, stBox.getHeight());
     auto dv = [] (float v) { return juce::jlimit (0.0f, 1.0f, v); };
     shader->setUniform ("src", 0);
     shader->setUniform ("res", (float) w, (float) h);
@@ -455,20 +426,57 @@ void TubeView::place (const juce::MouseEvent& e)
     tube.mouse.x = (int) std::floor ((float) e.x * k); tube.mouse.y = (int) std::floor ((float) e.y * k); tube.mouse.on = true;
 }
 
+bool TubeView::overStage() const
+{
+    const auto* r = tube.mouse.on ? tube.under() : nullptr;
+    return r != nullptr && r->id == "livestage";
+}
+
 void TubeView::mouseDown (const juce::MouseEvent& e)
 {
     place (e); grabKeyboardFocus();
+    tube.scriptAim.clear();   // (a hand on the mouse: what only the scripts reach is out of its way)
+    if (overStage())
+    {
+        // the stage view's own mouse (picking, moving and aiming lights, looking round, its menu)
+        if (tube.typing()) tube.stopTyping (true);
+        stageHeld = true;
+        stage->mouse (LiveStage::Down, e);
+        return;
+    }
     if ((e.mods.isPopupMenu() || e.mods.isMiddleButtonDown()) && tube.otherPressed (e.mods)) return;   // a region that takes every button
     if (e.mods.isPopupMenu()) tube.contextPressed(); else if (e.mods.isLeftButtonDown()) tube.pressed (e.mods);
 }
-void TubeView::mouseDrag (const juce::MouseEvent& e) { place (e); tube.moved (e.mods); }
-void TubeView::mouseMove (const juce::MouseEvent& e) { place (e); }
-void TubeView::mouseUp (const juce::MouseEvent& e) { place (e); tube.released(); }
-void TubeView::mouseExit (const juce::MouseEvent&) { tube.mouse.on = false; }
-void TubeView::mouseDoubleClick (const juce::MouseEvent& e) { place (e); tube.doubleClicked(); }
+void TubeView::mouseDrag (const juce::MouseEvent& e) { place (e); if (stageHeld) stage->mouse (LiveStage::Drag, e); else tube.moved (e.mods); }
+/** A scripted click-through (HEDRON_APP_SCRIPT) puts the pointer where its steps say: the computer's own pointer
+    resting over the window (or leaving it) doesn't move it in between (a step's hover would be lost in a wait). */
+static bool scriptedRun() { static const bool s = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isNotEmpty(); return s; }
+void TubeView::mouseMove (const juce::MouseEvent& e)
+{
+    const auto was = tube.mouse;
+    place (e);
+    const bool over = overStage();
+    if (over) stage->mouse (stageHover ? LiveStage::Move : LiveStage::Enter, e);
+    stageHover = over;
+    if (scriptedRun()) tube.mouse = was;   // (a scripted run: only its own steps move the tube's pointer; the stage still gets the move)
+}
+void TubeView::mouseUp (const juce::MouseEvent& e)
+{
+    place (e);
+    if (stageHeld) { stageHeld = false; stage->mouse (LiveStage::Up, e); return; }
+    tube.released();
+}
+void TubeView::mouseExit (const juce::MouseEvent&) { stageHover = false; if (! scriptedRun()) tube.mouse.on = false; }
+void TubeView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    place (e);
+    if (overStage()) { stage->mouse (LiveStage::Double, e); return; }
+    tube.doubleClicked();
+}
 void TubeView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& d)
 {
     place (e);
+    if (overStage() && stage->wantsWheel() && ! stageWheeling) { const juce::ScopedValueSetter<bool> busy (stageWheeling, true); stage->wheel (e, d); return; }
     // a trackpad swiped sideways: the wheel with Shift, which is sideways everywhere on the tube
     if (std::abs (d.deltaX) > std::abs (d.deltaY)) tube.wheeled (d.deltaX, e.mods.withFlags (juce::ModifierKeys::shiftModifier));
     else if (std::abs (d.deltaY) > 0.0f) tube.wheeled (d.deltaY, e.mods);
@@ -478,6 +486,7 @@ void TubeView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 void TubeView::mouseMagnify (const juce::MouseEvent& e, float pinch)
 {
     place (e);
+    if (overStage() && stage->wantsWheel() && ! stageWheeling) { const juce::ScopedValueSetter<bool> busy (stageWheeling, true); stage->magnify (e, pinch); return; }
     if (pinch > 0.0f) tube.wheeled ((float) (std::log ((double) pinch) / (256.0 * std::log (1.0025))), e.mods.withFlags (juce::ModifierKeys::ctrlModifier));
 }
 
@@ -485,13 +494,22 @@ bool TubeView::keyPressed (const juce::KeyPress& k)
 {
     touchedAt = juce::Time::getMillisecondCounterHiRes() * 0.001;
     if (tube.keyPressed (k)) return true;    // a text field that is typed into, an open menu
-    if (pages->keyPressed (k)) return true;  // a sheet, the tabs, the page
+    if (pages != nullptr && pages->keyPressed (k)) return true;  // a sheet, the tabs, the page
     return appKeys ? appKeys (k) : false;
 }
 
-bool TubeView::keyStateChanged (bool) { session.keysChanged(); return false; }
+bool TubeView::keyStateChanged (bool) { if (host != nullptr) host->keysChanged(); return false; }
 
-bool TubeView::isInterestedInFileDrag (const juce::StringArray& files) { return pages->wantsFiles (files); }
+bool TubeView::isInterestedInFileDrag (const juce::StringArray& files) { return pages != nullptr && pages->wantsFiles (files); }
+void TubeView::fileDragEnter (const juce::StringArray& files, int x, int y) { pages->dropHover = pages->wantsFiles (files); fileDragMove (files, x, y); }
+void TubeView::fileDragMove (const juce::StringArray&, int x, int y)
+{
+    // the pointer follows a drag from the Finder too (the page outlines the song or pad a drop would go to)
+    const float k = 1.0f / unit();
+    tube.mouse.x = (int) std::floor ((float) x * k); tube.mouse.y = (int) std::floor ((float) y * k); tube.mouse.on = true;
+    repaint();
+}
+void TubeView::fileDragExit (const juce::StringArray&) { pages->dropHover = false; repaint(); }
 
 void TubeView::filesDropped (const juce::StringArray& files, int x, int y)
 {
@@ -506,8 +524,10 @@ juce::String TubeView::aim (const juce::String& what, float fx, float fy)
 {
     drawFrame();
     int x = 0, y = 0; std::string want;
+    tube.scriptAim.clear();
     if (const auto* r = tube.regionAt (what))
     {
+        tube.scriptAim = r->id;   // (reached even when only the scripts reach it: Region::scriptOnly)
         x = r->x + juce::jlimit (0, juce::jmax (0, r->w - 1), (int) std::floor (fx * (float) r->w));
         y = r->y + juce::jlimit (0, juce::jmax (0, r->h - 1), (int) std::floor (fy * (float) r->h));
         want = r->id;
@@ -533,7 +553,8 @@ juce::String TubeView::aim (const juce::String& what, float fx, float fy)
 juce::String TubeView::scriptClick (const juce::String& what, int kind)
 {
     if (const auto problem = aim (what, 0.5f, 0.5f); problem.isNotEmpty()) return problem;
-    if (kind == 2) tube.contextPressed();
+    if (kind == 4) {}   // only there
+    else if (kind == 2) tube.contextPressed();
     else if (kind == 1) { tube.pressed ({}); tube.released(); drawFrame(); tube.doubleClicked(); }
     else { tube.pressed ({}); if (kind == 0) tube.released(); }
     drawFrame();

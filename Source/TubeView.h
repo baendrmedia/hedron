@@ -4,6 +4,7 @@
 
 #include "Tube.h"
 #include "TubeStageView.h"
+#include "TubeHost.h"
 #include <juce_opengl/juce_opengl.h>
 
 class HedronProcessor;
@@ -19,8 +20,8 @@ class Frontend;
     same pixels are put on the window as they are, each one scale x scale screen pixels large).
 
     In the Plain look (Tube.h) there is no framebuffer and no OpenGL: what the pages drew is painted as it is, and only
-    where it changed (TubePlain). The stage view (LiveStage) is a real component in both, its picture put into the hole
-    the page left for it.
+    where it changed (TubePlain). The stage view (LiveStage) is drawn by the tube too: its picture goes into the
+    framebuffer (Screen::image) and what lies over it is the tube's; a press on it goes on to it.
 
     The shader is Timothy Lottes' public domain crt-lottes (scan lines with a Gaussian beam, a little blend along
     the line, glow, an aperture grille on the color monitor), without the screen's curvature; every part of it has
@@ -31,13 +32,14 @@ class TubeView : public juce::Component,
                  private juce::OpenGLRenderer
 {
 public:
-    TubeView (sl::app::AppSession&, HedronProcessor&);
+    /** In the app: makeAppHost (session); in the plugin: makePluginHost (processor). */
+    TubeView (std::unique_ptr<Host>, HedronProcessor&);
+    /** The visualizer's own window (StageWindow): the stage view and nothing else, in the main window's look. */
+    TubeView (HedronProcessor&, const Look& mainWindowsLook);
     ~TubeView() override;
 
     /** The app's keys (Space, the song jumps, Save...): what the tube doesn't use itself goes here. */
     std::function<bool (const juce::KeyPress&)> appKeys;
-    /** Back to the interface this one replaces (pages that aren't here yet). */
-    std::function<void()> onLeave;
 
     /** The framebuffer as it is (before the tube), for pictures and the scripts. */
     juce::Image picture() const;
@@ -84,6 +86,9 @@ public:
     bool keyStateChanged (bool) override;
     bool isInterestedInFileDrag (const juce::StringArray&) override;
     void filesDropped (const juce::StringArray&, int x, int y) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override;
+    void fileDragMove (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override;
     void visibilityChanged() override;
 
 private:
@@ -94,8 +99,11 @@ private:
     void renderOpenGL() override;
     void openGLContextClosing() override;
     void drawFrame();
-    /** The stage view into its place, its picture rendered when it is due. Returns true when that is new. */
-    bool stageFrame();
+    void start (HedronProcessor&);
+    /** The stage view where the page wants it (Frontend::stage), its picture rendered when it is due. */
+    void drawStage (Ui&, const LiveStage::Ask&);
+    /** The pointer is on the stage view (nothing of the tube's over it): the stage gets the mouse. */
+    bool overStage() const;
     /** The look's way onto the screen: the CRT look by OpenGL, Plain by ordinary painting. */
     void useLook();
     /** The points a tube pixel has. */
@@ -104,7 +112,8 @@ private:
     juce::String aim (const juce::String& what, float fx, float fy);
     float pixelScale() const;
 
-    sl::app::AppSession& session;
+    std::unique_ptr<Host> host;       // (none in the visualizer's window)
+    const Look* sharedLook = nullptr; // the visualizer's window: the main window's look, followed
     Ui tube;
     Look look;
     std::unique_ptr<Frontend> pages;
@@ -117,7 +126,10 @@ private:
     double vblankAt = -1.0e9;         // when the screen last said it was about to show a new picture (seconds)
     juce::VBlankAttachment vblank;    // the screen's own beat, so each frame lands on one of its pictures
     std::deque<double> drawTimes, stageTimes;   // the last second's frames and stage pictures (seconds)
-    bool stageDrewNow = false;
+    bool stageDrewNow = false, stageOn = false;
+    bool stageHeld = false;           // the press that is down went to the stage view
+    bool stageHover = false;
+    bool stageWheeling = false;       // a wheel is with the stage view (one it doesn't use comes back up: the tube's then)
     double stageMsNow = 0.0;
     std::deque<std::pair<double, double>> frameCost, stageCost;   // (when, ms)
     static int perSecond (const std::deque<double>& times)
@@ -142,13 +154,7 @@ private:
     juce::uint32 texture = 0, vbo = 0, vao = 0;
     int texW = 0, texH = 0;
     std::vector<Px> upload;
-    // the stage's picture, the same way
-    std::vector<Px> frontStage, uploadStage;
-    int frontStageW = 0, frontStageH = 0, stageTexW = 0, stageTexH = 0;
-    juce::Rectangle<float> frontStageBox;
-    bool frontStageTube = false;   // the stage view is in 3D: through the tube too
-    bool frontStageNew = false, frontNew = false;
-    juce::uint32 stageTexture = 0;
+    bool frontNew = false;
 
     juce::File shotFile;              // HEDRON_TUBE_SHOT: the tube's picture goes here after a moment, then the app quits
     int shotFrames = 0;

@@ -5,7 +5,8 @@
 #include "SongLevels.h"
 #include "MidiGuard.h"
 #include "FilePick.h"
-#include "TimelinePage.h"
+#include "Timeline.h"
+#include "TubeSheetsSetup.h"
 #include "PluginEditor.h"
 #include "Stage3D.h"
 #include "KeyText.h"
@@ -114,6 +115,8 @@ juce::String inTheWay (Comp& c, juce::Point<int> at)
     auto* top = c.getTopLevelComponent();
     auto* hit = top->getComponentAt (top->getLocalPoint (&c, at));
     if (hit == &c || c.isParentOf (hit)) return {};
+    // the stage view: out of the mouse's reach, the tube around it passes it what is pressed on it (TubeView)
+    if (hit != nullptr && hit->isParentOf (&c) && (bool) c.getProperties()["throughTube"]) return {};
     return "it is under " + describe (hit);
 }
 juce::String inTheWay (Comp& c) { return inTheWay (c, c.getLocalBounds().getCentre()); }
@@ -196,6 +199,7 @@ struct FakeMidi final : juce::MidiInputCallback
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& m) override
     {
         const juce::ScopedLock sl (lock);
+        if (m.isMidiClock()) { ++clocks; return; }   // (counted, not listed: 24 a beat)
         if (m.isProgramChange()) got.add ("PC " + juce::String (m.getProgramChangeNumber()) + " ch" + juce::String (m.getChannel()));
         else if (m.isController()) got.add ("CC " + juce::String (m.getControllerNumber()) + "=" + juce::String (m.getControllerValue()) + " ch" + juce::String (m.getChannel()));
         else if (m.isNoteOn()) got.add ("note " + juce::String (m.getNoteNumber()) + " ch" + juce::String (m.getChannel()));
@@ -206,6 +210,7 @@ struct FakeMidi final : juce::MidiInputCallback
     std::unique_ptr<juce::MidiOutput> source;       // the app sees it as an input
     juce::CriticalSection lock;
     juce::StringArray got;
+    int clocks = 0;
 };
 
 /** A line's words; "quoted words" are one. */
@@ -325,36 +330,6 @@ struct AppScript::Run final : private juce::Timer
         return line.contains (" " + word + " ") ? line.fromFirstOccurrenceOf (" " + word + " ", false, false).trim().unquoted() : juce::String();
     }
 
-    /** The Timeline tab's view (its Show lanes), nullptr if it isn't there. */
-    sl::ui::TimelineView* timelineView()
-    {
-        std::function<sl::ui::TimelinePage* (Comp&)> find = [&find] (Comp& comp) -> sl::ui::TimelinePage*
-        {
-            if (auto* p = dynamic_cast<sl::ui::TimelinePage*> (&comp)) return p;
-            for (auto* child : comp.getChildren()) if (auto* p = find (*child)) return p;
-            return nullptr;
-        };
-        auto* page = find (host.shell);
-        return page != nullptr ? &page->getView() : nullptr;
-    }
-
-    /** A place on one of the Timeline's Show lanes: "<seconds>" or "bar <bar>[.<beat>]" (from w[i] on, i moves past it).
-        problem says what's wrong. */
-    static juce::Point<int> lanePoint (sl::ui::TimelineView& view, int lane, const juce::StringArray& w, int& i, juce::String& problem)
-    {
-        double t = 0.0;
-        if (w[i] == "bar")
-        {
-            const auto bb = w[i + 1];
-            const int bar = bb.upToFirstOccurrenceOf (".", false, false).getIntValue();
-            const int beat = bb.contains (".") ? bb.fromFirstOccurrenceOf (".", false, false).getIntValue() : 1;
-            t = view.timeOfBar (bar, beat);
-            if (t < 0.0) problem = "the grid has no bar " + bb;
-            i += 2;
-        }
-        else t = w[i++].getDoubleValue();
-        return view.midiLanePoint (lane, t);
-    }
 
     static juce::Point<int> pointIn (Comp& c, const juce::String& xy)
     {
@@ -380,8 +355,7 @@ struct AppScript::Run final : private juce::Timer
 
     sl::tube::TubeView* tubeView()
     {
-        for (auto* c : host.shell.getChildren()) if (auto* t = dynamic_cast<sl::tube::TubeView*> (c)) return t;
-        return nullptr;
+        return host.tube ? host.tube() : nullptr;
     }
 
     /** A key goes to the window of whatever has the keyboard, the way the system sends it. */
@@ -411,9 +385,8 @@ struct AppScript::Run final : private juce::Timer
         if (verb == "demo") { host.loadDemo (juce::File (tmp)); return {}; }
         if (verb == "theme" && rest (w, 1) == "picker")   // the first start's question (a script starts without it)
         {
-            for (auto* child : host.shell.getChildren())
-                if (auto* editor = dynamic_cast<HedronEditor*> (child)) { editor->showThemePicker(); return {}; }
-            return "the editor isn't there";
+            if (auto* t = tubeView()) { sl::tube::openThemeQuestion (t->frontend(), {}); return {}; }
+            return "the tube isn't there";
         }
         if (verb == "places" && rest (w, 1) == "examples")   // three places instead of a new user's Home, none picked yet
         {
@@ -596,6 +569,12 @@ struct AppScript::Run final : private juce::Timer
             return "nothing there takes these files";
         }
 
+        if (verb == "click" && (w[1].unquoted() == "Close setup" || w[1].unquoted() == "Later"))
+        {
+            // the first start's Setup (the old scripts closed the old Set tab's, with Close or Later): the tube's, if it is open
+            if (auto* t = tubeView(); t != nullptr && t->frontend().sheetTitle().containsIgnoreCase ("setup")) t->frontend().closeSheet();
+            return {};
+        }
         if (verb == "click")
         {
             // a button first, else whatever says it: a mouse click in its middle
@@ -666,33 +645,15 @@ struct AppScript::Run final : private juce::Timer
             auto found = control (w, i, {}, false);
             if (found.comp == nullptr) return found.problem;
             auto& c = *found.comp;
-            // a place on the Timeline's Show lanes: lane "<name>" <seconds> | lane "<name>" bar <bar>[.<beat>]
-            auto* view = dynamic_cast<sl::ui::TimelineView*> (&c);
-            int lane = -1;
-            juce::String problem;
+            // (a place on the Timeline's lanes: tube lane ...)
             juce::Point<int> at;
-            if (w[i] == "lane")
-            {
-                if (view == nullptr) return "only the Timeline has lanes";
-                lane = view->midiLaneIndex (w[i + 1]);
-                if (lane < 0) return "the Timeline has no lane \"" + w[i + 1] + "\" (Show mode shows them)";
-                i += 2;
-                at = lanePoint (*view, lane, w, i, problem);
-                if (problem.isNotEmpty()) return problem;
-            }
-            else at = pointIn (c, w[i++]);
+            if (w[i] == "lane") return "the old Timeline is gone: tube lane ... has the Timeline's lanes";
+            at = pointIn (c, w[i++]);
             int button = what == "rclick" ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier, keys = 0;
             juce::Point<int> to = at;
             for (; i < w.size(); ++i)
             {
-                if (w[i] == "to" && lane >= 0)
-                {
-                    ++i;
-                    to = lanePoint (*view, lane, w, i, problem);
-                    if (problem.isNotEmpty()) return problem;
-                    --i;
-                }
-                else if (w[i] == "to") to = pointIn (c, w[++i]);
+                if (w[i] == "to") to = pointIn (c, w[++i]);
                 else if (w[i] == "alt") keys |= juce::ModifierKeys::altModifier;
                 else if (w[i] == "shift") keys |= juce::ModifierKeys::shiftModifier;
                 else if (w[i] == "cmd") keys |= juce::ModifierKeys::commandModifier;
@@ -926,10 +887,11 @@ struct AppScript::Run final : private juce::Timer
         if (verb == "tube")
         {
             const auto what = w[1];
-            if (what == "on" || what == "off") { if (host.setTube) host.setTube (what == "on"); return {}; }
+            if (what == "on") return {};   // (the tube is the app's interface)
+            if (what == "off") return "the old interface is gone";
             auto* tube = tubeView();
             if (tube == nullptr) return "the tube is off";
-            if (! tube->isShowing()) return "the tube is not what the window shows now (" + (host.sheetTitle ? host.sheetTitle() : juce::String()) + ")";
+            if (! tube->isShowing()) return "the tube is not what the window shows now";
             if (what == "tab")
             {
                 for (int t = 0; t < sl::tube::Frontend::numTabs; ++t)
@@ -940,6 +902,7 @@ struct AppScript::Run final : private juce::Timer
             if (what == "dblclick") return tube->scriptClick (w[2], 1);
             if (what == "rclick") return tube->scriptClick (w[2], 2);
             if (what == "press") return tube->scriptClick (w[2], 3);
+            if (what == "hover") return tube->scriptClick (w[2], 4);   // the pointer rests on it (its tip, the whole tip's box)
             if (what == "release") { tube->scriptRelease(); return {}; }
             if (what == "drag")
             {
@@ -1078,6 +1041,7 @@ struct AppScript::Run final : private juce::Timer
             if (q[1] == "sheet") { const auto t = tube->frontend().sheetTitle(); return t.isEmpty() ? juce::String ("none") : t; }
             if (q[1] == "typing") return yesNo (ui.typing());
             if (q[1] == "timeline") { juce::StringArray rest (q); rest.removeRange (0, 2); return sl::tube::timelineScriptQuery (rest); }
+            if (q[1] == "tipbox") return yesNo (ui.tipBoxShown());   // the whole of a cut tip by the pointer
             if (q[1] == "menu")
             {
                 juce::StringArray items;
@@ -1117,20 +1081,8 @@ struct AppScript::Run final : private juce::Timer
         if (all == "redo") return s.doc.redoName();
         if (all == "markers") return juce::String ((int) set.markers.size());
         // the Timeline's Show mode: lane "<name>" (its marks' words) | lane "<name>" times | lane "<name>" bars | picked | timeline mode
-        if (all == "audio height" || all == "spectrograms")   // how tall the Timeline's audio tracks are; how many clips are drawn as spectrograms
-        {
-            auto* view = timelineView();
-            return view == nullptr ? juce::String ("(no timeline)") : juce::String (all == "audio height" ? view->getAudioHeight() : view->spectrogramsShown());
-        }
-        if (what == "lane" || all == "picked" || all == "timeline mode")
-        {
-            auto* view = timelineView();
-            if (view == nullptr) return "(no timeline)";
-            if (all == "picked") return juce::String (view->midiSelectionCount());
-            if (all == "timeline mode") return view->isShowMode() ? "show" : "lights";
-            const int lane = view->midiLaneIndex (q[1]);
-            return lane < 0 ? juce::String ("(no such lane)") : view->midiLaneText (lane, q[2] == "times" ? 1 : q[2] == "bars" ? 2 : 0);
-        }
+        if (all == "audio height" || all == "spectrograms" || what == "lane" || all == "picked" || all == "timeline mode")
+            return "(the old Timeline is gone: expect tube timeline ...)";
         if (all == "tracks") return names (set.tracks);
         if (all == "hits")
         {
@@ -1217,12 +1169,14 @@ struct AppScript::Run final : private juce::Timer
                 if (q[2] == "role") return t.ownOutputs ? "own outputs" : roleName (t.role);
                 if (q[2] == "kind") return trackKindLabel (t);
                 if (q[2] == "clips") return juce::String ((int) t.clips.size());
-                // track "<name>" clip <n> position | length | offset (seconds, the n-th clip from 1)
+                // track "<name>" clip <n> position | length | offset (seconds, the n-th clip from 1) | rate | file (its name)
                 if (q[2] == "clip")
                 {
                     const int n = q[3].getIntValue() - 1;
                     if (! juce::isPositiveAndBelow (n, (int) t.clips.size())) return "(no such clip)";
                     const auto& c = t.clips[(size_t) n];
+                    if (q[4] == "file") return c.file.replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false);
+                    if (q[4] == "rate") return juce::String (c.rate, 4);
                     return juce::String (q[4] == "offset" ? c.offset : q[4] == "length" ? c.length : c.position, 2);
                 }
                 if (q[2] == "muted") return yesNo (t.muted);
@@ -1397,7 +1351,8 @@ struct AppScript::Run final : private juce::Timer
                          + ", tilt range " + juce::String (juce::roundToInt (c.tiltRange)) + ", pan center " + juce::String (c.panCentre)
                          + ", tilt center " + juce::String (c.tiltCentre) + ", invert pan " + yesNo (c.panInvert) + ", invert tilt " + yesNo (c.tiltInvert)
                          + ", pan limits " + juce::String (c.panMin) + "-" + juce::String (c.panMax) + ", tilt limits " + juce::String (c.tiltMin) + "-" + juce::String (c.tiltMax)
-                         + ", pan offset " + juce::String (c.panOffset) + ", tilt offset " + juce::String (c.tiltOffset);
+                         + ", pan offset " + juce::String (c.panOffset) + ", tilt offset " + juce::String (c.tiltOffset)
+                         + ", set up " + yesNo (c.aligned) + (c.rangePaused ? ", range lifted" : "");
                 }
                 return juce::String ("no such light");
             });
@@ -1835,7 +1790,14 @@ struct AppScript::Run final : private juce::Timer
         if (what == "received")
         {
             // what the app sent to a made-up device ("received Fake Helix"); the newest of that name
-            // (of several with that name: "received Twin 1" is the first made, "received Twin" the newest)
+            // (of several with that name: "received Twin 1" is the first made, "received Twin" the newest);
+            // "received Fake Helix clock": how many MIDI clock ticks it got
+            if (q.size() > 2 && q[2] == "clock")
+            {
+                for (auto it = fakes.rbegin(); it != fakes.rend(); ++it)
+                    if ((*it)->name == q[1]) { const juce::ScopedLock sl ((*it)->lock); return juce::String ((*it)->clocks); }
+                return "(no such made-up device)";
+            }
             std::vector<FakeMidi*> named;
             for (auto& fake : fakes) if (fake->name == q[1]) named.push_back (fake.get());
             if (auto* fake = named.empty() ? nullptr : q.size() > 2 ? named[(size_t) juce::jlimit (1, (int) named.size(), q[2].getIntValue()) - 1] : named.back())
@@ -1922,48 +1884,21 @@ struct AppScript::Run final : private juce::Timer
         }
 
         // the window
-        if (all == "sheet") return host.sheetTitle().isEmpty() ? juce::String ("none") : host.sheetTitle();
+        if (all == "sheet") return "none";   // (the old Set tab's sheets are gone: expect tube sheet)
         if (all == "title") return host.shell.getTopLevelComponent()->getName();
         if (all == "dialog") return scriptedFiles().lastTitle;
         if (all == "focus") return describe (Comp::getCurrentlyFocusedComponent());
-        if (all == "tab")
+        if (all == "tab" || all == "tabs" || all == "tab labels")
         {
-            std::function<juce::TabbedComponent* (Comp&)> tabsIn = [&] (Comp& c) -> juce::TabbedComponent*
-            {
-                if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c)) return t;
-                for (auto* child : c.getChildren()) if (auto* t = tabsIn (*child)) return t;
-                return nullptr;
-            };
-            // the tab by its F key ("F4 LIGHTS"), the same on the Mac (whose tab says "⌘4 LIGHTS") and on Windows
-            if (auto* t = tabsIn (host.shell))
-                if (auto* b = t->getTabbedButtonBar().getTabButton (t->getCurrentTabIndex())) return b->getTitle().isNotEmpty() ? b->getTitle() : t->getCurrentTabName();
-            return {};
-        }
-        if (all == "tabs")
-        {
-            // every tab by its F key, in order ("F1 SET, F2 SHOW, ..."); "tab labels": what they say on screen
-            std::function<juce::TabbedComponent* (Comp&)> tabsIn = [&] (Comp& c) -> juce::TabbedComponent*
-            {
-                if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c)) return t;
-                for (auto* child : c.getChildren()) if (auto* t = tabsIn (*child)) return t;
-                return nullptr;
-            };
+            // the tube's pages by their F keys ("F3 TIMELINE"); "tab labels": their names
+            auto* t = tubeView();
+            if (t == nullptr) return {};
+            auto& f = t->frontend();
+            auto named = [&] (int i) { return all == "tab labels" ? juce::String (sl::tube::Frontend::tabName (i)) : "F" + juce::String (i + 1) + " " + juce::String (sl::tube::Frontend::tabName (i)).toUpperCase(); };
+            if (all == "tab") return named (f.tab);
             juce::StringArray names;
-            if (auto* t = tabsIn (host.shell))
-                for (int i = 0; i < t->getNumTabs(); ++i)
-                    if (auto* b = t->getTabbedButtonBar().getTabButton (i)) names.add (b->getTitle().isNotEmpty() ? b->getTitle() : b->getButtonText());
+            for (int i = 0; i < sl::tube::Frontend::numTabs; ++i) if (f.hasTab (i)) names.add (named (i));
             return names.joinIntoString (", ");
-        }
-        if (all == "tab labels")
-        {
-            std::function<juce::TabbedComponent* (Comp&)> tabsIn = [&] (Comp& c) -> juce::TabbedComponent*
-            {
-                if (auto* t = dynamic_cast<juce::TabbedComponent*> (&c)) return t;
-                for (auto* child : c.getChildren()) if (auto* t = tabsIn (*child)) return t;
-                return nullptr;
-            };
-            if (auto* t = tabsIn (host.shell)) return t->getTabNames().joinIntoString (", ");
-            return {};
         }
         if (all == "alert")
         {

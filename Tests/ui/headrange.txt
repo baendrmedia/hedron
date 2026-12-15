@@ -1,50 +1,77 @@
-# A moving head's movement range (Calibrate, the alignment's step 4): how far it may lean forwards and turn, and the
-# span its looks use spread over that (so small sways use all of it), for the real head and the stage view alike;
-# the same for the other head (mirrored), and off again. The demo's heads: the bands' looks move them.
+# A moving head's movement range (the tube's Lights page, Calibrate, Heads: the set-up's step "Where it may move"): how
+# far it may lean forwards and turn, and the span its looks use spread over that (so small sways use all of it), for the
+# real head and the stage view alike; the same for the other head (mirrored), and off again. The demo's heads: the
+# bands' looks move them. This drives the tube.
 demo newcomer
 click "Close setup"
 wait 1000
-key "F4"
-click "Calibrate"
+window 1440x900
+tube on
+expect light names = RGBW Par L, RGBW Par R, Drum back L, Drum back R, Bar L, Bar R, Ignition, Head L, Head R
+tube tab Lights
+tube click "lightsec2"
+tube click "calface1"
 expect light "Head L" range = off
-click "Head L"
-expect visible "Step 1 of 4: straight up" = yes
-click "Next"
-expect visible "Step 2 of 4: towards the audience" = yes
-click "Next"
-click "Yes, same side"
-expect visible "Step 4 of 4: where it may move" = yes
+# Head L's set-up, straight through to where it may move (found, hangs, straight down, the audience, the same way
+# round, the turn, level)
+tube click "calheadsetup7"
+expect tube text contains step 1 of 9
+tube click "calwizyes"
+tube click "calwizhang"
+expect tube text contains point straight down
+tube click "calwiznext"
+expect tube text contains Towards the audience
+tube click "calwiznext"
+expect tube text contains Left or right
+tube click "calwizsame"
+expect tube text contains Check the turn
+tube click "calwiznext"
+expect tube text contains Level
+tube click "calwiznext"
+expect tube text contains Where it may move
+expect tube text contains Your looks lean it from
 expect light "Head L" range = off
-click "Fit my looks into it"
+# a range, then fitted to the looks
+tube click "calrangeon"
+expect light "Head L" range contains tilt 0 to 90, pan -45 to 45
+expect tube text contains Tilt: straight up to 90° forwards
+tube click "calrangefit"
 expect light "Head L" range contains tilt 0 to 90, pan -45 to 45, looks tilt
-expect visible "straight up to 90° forwards" = yes
-snapshot headrange-step4
+tube shot headrange-step
 wait 1500
-snapshot headrange-step4-later
-click "Same for the other heads"
+tube shot headrange-step-later
+# the other head too (fitted to its own looks)
+tube click "calrangeall"
 expect light "Head R" range contains tilt 0 to 90, pan -45 to 45, looks tilt
-click "Next"
-expect visible "Done" = yes
-click "Finish"
+# on to the spots, and stopped there: what's done is kept
+tube click "calwiznext"
+expect tube text contains Spot 1 of
+tube click "calwizstop"
+expect tube text contains not set up yet
+expect light "Head L" range contains tilt 0 to 90
 
 # a part of the song with the range on: the bands' looks move the heads up and forwards
-key "F2"
-click "NEXT >>"
-click "NEXT >>"
-click "NEXT >>"
+tube tab Show
+tube click "part2"
+expect show part = 3
 wait 1500
-snapshot headrange-main-riff
-click "NEXT >>"
-click "NEXT >>"
+tube shot headrange-main-riff
+tube click "part3"
 wait 1500
-snapshot headrange-verse
-key "F4"
+tube shot headrange-verse
+tube tab Lights
 
 # off again for this head (the other keeps its range)
-click "Head L"
-click "Next"
-click "Next"
-click "Yes, same side"
-click "No range"
+tube click "calheadsetup7"
+tube click "calwizyes"
+tube click "calwizhang"
+tube click "calwiznext"
+tube click "calwiznext"
+tube click "calwizsame"
+tube click "calwiznext"
+tube click "calwiznext"
+expect tube text contains Where it may move
+tube click "calrangelooks"
 expect light "Head L" range = off
 expect light "Head R" range contains tilt 0 to 90
+tube click "calwizstop"

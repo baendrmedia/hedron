@@ -18,7 +18,8 @@
 // Use HEDRON_APP_SETTINGS=<name> with it, so the run doesn't touch the real settings.
 
 #include "AppSession.h"
-#include "SetPage.h"
+#include "TubeView.h"
+#include "TubePages.h"
 
 #include <chrono>
 #include <thread>
@@ -158,12 +159,13 @@ private:
         lastTick = now();
     }
 
-    SetPage* setPage()
+    /** The tube, in the window. */
+    sl::tube::TubeView* tube()
     {
-        SetPage* found = nullptr;
+        sl::tube::TubeView* found = nullptr;
         std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
         {
-            if (auto* p = dynamic_cast<SetPage*> (&c)) found = p;
+            if (auto* t = dynamic_cast<sl::tube::TubeView*> (&c)) found = t;
             for (auto* child : c.getChildren()) if (found == nullptr) walk (*child);
         };
         walk (shell);
@@ -204,7 +206,7 @@ private:
                   + ", outputs " + juce::String (d->getActiveOutputChannels().countNumberOfSetBits()) + ", output latency " + juce::String (d->getOutputLatencyInSamples()) + " samples");
         else
             line ("no audio device open");
-        if (auto* page = setPage()) page->closeSheet();   // (a first start shows the Setup steps over the Set tab)
+        if (auto* t = tube()) t->frontend().closeSheet();   // (a first start shows Setup)
         stage = Stage::pictures;
         stageAt = t;
         phaseIndex = 1;

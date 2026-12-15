@@ -16,6 +16,12 @@ expect theme contains Plain
 expect tube on "themeplain" = yes
 expect tube has "setscan" = no
 expect tube has "uisize" = yes
+# the app's Stage mode on this computer: over the whole screen or not (a script's own settings: off until chosen)
+expect tube on "stagefull" = no
+tube click "stagefull"
+expect tube on "stagefull" = yes
+tube click "stagefull"
+expect tube on "stagefull" = no
 tube shot plain-settings
 
 # every page in Plain
@@ -56,13 +62,14 @@ expect tube on "light0" = yes
 wait 200
 tube shot plain-picked-one
 # its own buttons: 3D and back
-click "3D"
+tube click "stage3d"
 wait 1200
 tube shot plain-3d
-click "Drummer"
+tube click "stageview"
+tube click "menu:Drummer"
 wait 800
 tube shot plain-3d-drummer
-click "2D"
+tube click "stage2d"
 wait 300
 
 # a menu over it

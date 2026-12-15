@@ -404,4 +404,33 @@ juce::File setInFolder (const juce::File& folder)
     return newest;
 }
 
+juce::File mediaPlaceFor (const juce::File& setFile, const juce::File& file, bool& copy)
+{
+    copy = false;
+    if (setFile == juce::File() || ! file.existsAsFile()) return file;
+    const auto folder = setFile.getParentDirectory();
+    if (file.isAChildOf (folder)) return file;
+    const auto media = folder.getChildFile ("Media");
+    auto to = media.getChildFile (file.getFileName());
+    for (int n = 2; to.exists(); ++n)
+    {
+        if (to.existsAsFile() && sameFile (file, to)) return to;   // copied before
+        to = media.getChildFile (file.getFileNameWithoutExtension() + " (" + juce::String (n) + ")" + file.getFileExtension());
+    }
+    copy = true;
+    return to;
+}
+
+bool copyIntoMedia (const juce::File& file, const juce::File& to, juce::String& error)
+{
+    if (! to.getParentDirectory().createDirectory()) { error = "Hedron couldn't make the folder " + to.getParentDirectory().getFullPathName(); return false; }
+    const juce::File part (to.getFullPathName() + ".hedronpart");
+    part.deleteFile();
+    if (! file.copyFileTo (part)) { part.deleteFile(); error = "Hedron couldn't copy " + file.getFileName() + " into " + to.getParentDirectory().getFullPathName(); return false; }
+    part.setLastModificationTime (file.getLastModificationTime());
+    if (! part.moveFileTo (to)) { part.deleteFile(); error = "Hedron couldn't name the copy " + to.getFileName(); return false; }
+    to.setLastModificationTime (file.getLastModificationTime());
+    return true;
+}
+
 } // namespace sl

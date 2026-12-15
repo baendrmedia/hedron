@@ -1,39 +1,50 @@
-# The song list on the Set tab: select, the play button, the arrows, Alt + Up / Down, drag, the right-click menu
-# (move, rename, take out), and Undo / Redo of all of it. The made-up five song set.
-# A row of the list is 46 high: row 1 is y 0..45, row 2 y 46..91... The play button is the left 46, the arrows
-# the right 24 (up in the row's top half, down in its bottom half).
+# The song list on the tube's Set page: select, the play sign, the arrow keys, Alt + Up / Down, drag, the right-click
+# menu (move, rename, take out), and Undo / Redo of all of it. The made-up five song set. A row of the list is 12
+# tube pixels high (row 1 is the first, "song0"); the play sign is the left 12 of it.
+# not in the new interface yet: the little up / down arrows at the right of a song's row (its menu's Move up / Move
+# down and Alt + Up / Down do the same, and are checked here)
 demo
-click "Later"
-expect sheet = none
+click "Close setup"
+wait 500
+tube on
+tube tab Set
+expect tube shown = yes
+expect tube sheet = none
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 
-# select the third song: the tracks panel says so, the cursor goes to its start
-mouse click "Songs list" 120,115
-expect text "Tracks in" contains Jekyll
+# select the third song: the tracks pane says so, the cursor goes to its start
+tube click "song2"
+expect tube text contains Tracks of | Jekyll and Hyde
 expect song = 3
 
-# its down arrow, then the up arrow of where it is now (row 4)
-mouse click "Songs list" -12,127
+# its menu's Move down, then Move up of where it is now (row 4)
+tube rclick "song2"
+tube click "menu:Move down"
 expect songs = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
 expect setlist = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
 expect undo = Move song
-expect alert = none
+expect tube sheet = none
 expect song = 4
-mouse click "Songs list" -12,150
+tube rclick "song3"
+tube click "menu:Move up"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect song = 3
 
 # Alt + Down / Up moves the selected song
-key "alt + cursor down"
+tube key "alt + cursor down"
 expect songs = Blutmond, Banshee, Post Void, Jekyll and Hyde, Nachtfalter
-key "alt + cursor up"
-key "alt + cursor up"
+tube key "alt + cursor up"
+tube key "alt + cursor up"
 expect songs = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
 expect setlist = Blutmond, Jekyll and Hyde, Banshee, Post Void, Nachtfalter
 
+# no up and down signs on the selected song's row (Alt + Up / Down, a drag or its menu move it)
+expect tube has "songup1" = no
+expect tube has "songdown1" = no
+
 # Undo (the button), Cmd+Z, Cmd+Shift+Z
-click "Undo"
+tube click "undo"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 key "cmd + shift + z"
@@ -46,60 +57,70 @@ key "cmd + z"
 key "cmd + z"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-expect enabled "Undo" = no
+expect undo =
 
 # drag the first song below the third
-mouse drag "Songs list" 120,23 to 120,148
+tube drag "song0" by 0,30
 expect songs = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
 expect setlist = Banshee, Jekyll and Hyde, Blutmond, Post Void, Nachtfalter
 # and the last one to the top
-mouse drag "Songs list" 120,207 to 120,2
+tube drag "song4" by 0,-70
 expect songs = Nachtfalter, Banshee, Jekyll and Hyde, Blutmond, Post Void
 # a drag that ends where it started moves nothing
-mouse drag "Songs list" 120,23 to 120,40
+tube drag "song0" by 0,5
 expect songs = Nachtfalter, Banshee, Jekyll and Hyde, Blutmond, Post Void
 key "cmd + z"
 key "cmd + z"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
 
 # the right-click menu
-mouse rclick "Songs list" 120,23
-# (what can't be done is greyed out: a screen reader, and this script, don't get those items)
-expect menu lacks Move up
-expect menu lacks Move to the start
-menu "Move down"
-expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
-mouse rclick "Songs list" 120,69
-menu "Move to the end of the set"
-expect songs = Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Blutmond
-mouse rclick "Songs list" 120,207
-expect menu lacks Move down
-menu "Move to the start of the set"
+tube rclick "song0"
+# (what can't be done is greyed out and does nothing: the first can't go up or to the start)
+expect tube menu contains Move down
+tube click "menu:Move up"
+tube key "escape"
+tube rclick "song0"
+tube click "menu:Move to start"
+tube key "escape"
 expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
-mouse rclick "Songs list" 120,69
-menu "Move up"
+tube rclick "song0"
+tube click "menu:Move down"
+expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
+tube rclick "song1"
+tube click "menu:Move to end"
+expect songs = Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Blutmond
+tube rclick "song4"
+tube click "menu:Move down"
+tube key "escape"
+expect songs = Banshee, Jekyll and Hyde, Post Void, Nachtfalter, Blutmond
+tube rclick "song4"
+tube click "menu:Move to start"
+expect songs = Blutmond, Banshee, Jekyll and Hyde, Post Void, Nachtfalter
+tube rclick "song1"
+tube click "menu:Move up"
 expect songs = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Banshee, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 
-# rename
-mouse rclick "Songs list" 120,23
-menu "Rename..."
-expect alert contains Rename the song
-type "name" = Banshee II
-click "Rename"
-expect alert = none
+# rename, in place
+tube rclick "song0"
+tube click "menu:Rename"
+expect tube typing = yes
+tube type "Banshee II"
+tube key "return"
+expect tube typing = no
 expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect setlist = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
-# cancelled: nothing changes
-mouse rclick "Songs list" 120,23
-menu "Rename..."
-type "name" = Nope
-click "Cancel"
+# cancelled (Esc): nothing changes
+tube rclick "song0"
+tube click "menu:Rename"
+tube type "Nope"
+tube key "escape"
 expect songs contains Banshee II
+expect songs lacks Nope
 
 # take a song out, and back with Undo
-mouse rclick "Songs list" 120,115
-menu "Take"
+tube rclick "song2"
+tube click "menu:Take out"
 expect songs = Banshee II, Blutmond, Post Void, Nachtfalter
 key "cmd + z"
 expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
@@ -108,17 +129,17 @@ expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 files $TMP/Saved.hedronset
 appmenu File > Save the set file only...
 expect dirty = no
-key "alt + cursor down"
+tube key "alt + cursor down"
 expect dirty = yes
 key "cmd + z"
 expect songs = Banshee II, Blutmond, Jekyll and Hyde, Post Void, Nachtfalter
 expect dirty = no
 expect title = Hedron - Saved
 
-# the arrows on the Set tab walk the songs
-mouse click "Songs list" 120,23
-key "cursor down"
+# the arrows walk the songs (Left / Right on the tube, as in Stage mode; Up / Down are the parts)
+tube click "song0"
+tube key "cursor right"
 expect song = 2
-key "cursor up"
+tube key "cursor left"
 expect song = 1
-snapshot songs-end
+tube shot songs-end

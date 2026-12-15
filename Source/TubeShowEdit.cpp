@@ -37,7 +37,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
         }
         return i;
     });
-    const bool leftover = session.isLeftoverSong (song);
+    const bool leftover = host.isLeftoverSong (song);
     const int L = 42, fx = b.x + L, fw = b.w - L;
     int y = b.y;
     auto label = [&] (const juce::String& t) { u.tx (b.x, y + 3, t, c.dim); };
@@ -69,7 +69,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
         {
             if (i == makeOwn) { front.open (makePaletteSheet (front, s0)); return; }
             if (i == own) return;
-            session.setShowSongColours (s0, i == 0 ? SongPalette {} : palettePresets()[(size_t) (i - 1)]);
+            host.setShowSongColours (s0, i == 0 ? SongPalette {} : palettePresets()[(size_t) (i - 1)]);
         }, "The song's colors: a main color, an accent for the loud parts and the hits, and a neutral white. The looks play in them. Own colors: every look as it is");
         if (sw > 0)
         {
@@ -84,7 +84,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
         const int s0 = song; const auto name = in.name;
         o.act = [this, s0, name]
         {
-            Answer rm; rm.label = "Remove"; rm.icon = "trash"; rm.danger = true; rm.act = [this, s0] { session.removeLeftoverSong (s0); };
+            Answer rm; rm.label = "Remove"; rm.icon = "trash"; rm.danger = true; rm.act = [this, s0] { host.removeLeftoverSong (s0); };
             Answer keep; keep.label = "Keep"; keep.icon = "close";
             front.ask ("Remove \"" + name + "\"?", "It isn't one of this set's songs (it came along from another set). This removes it and its parts from the light show. The looks stay in the library. Undo brings it back.", { rm, keep });
         };

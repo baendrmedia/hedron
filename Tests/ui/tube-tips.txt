@@ -1,0 +1,41 @@
+# Tips (Ui::tipBox): the bottom line shows the tip of what the pointer is over, cut where it is too long for the
+# room; resting the pointer on such a control a moment shows the whole tip in a box beside the pointer. A short tip,
+# a held button or the pointer moved on: no box.
+places examples
+demo
+click "Close setup"
+rig demo
+window 1440x900
+tube on
+tube tab Lights
+tube click "lightsec2"
+tube click "calface0"
+tube click "callight0"
+expect tube has "calreset" = yes
+
+# a long tip: cut in the bottom line, the box after a moment
+tube hover "calreset"
+expect tube tipbox = no
+wait 800
+expect tube tipbox = yes
+expect tube text contains as they come
+tube shot tips-box
+
+# a short one (a page tab's): whole in the bottom line, no box
+tube hover "tab3"
+wait 800
+expect tube tipbox = no
+expect tube text contains The Lights page
+
+# back to the long one: again only after a moment
+tube hover "calreset"
+expect tube tipbox = no
+wait 800
+expect tube tipbox = yes
+
+# a narrower window: still the box, kept inside the window
+window 1100x760
+tube hover "calreset"
+wait 800
+expect tube tipbox = yes
+tube shot tips-narrow

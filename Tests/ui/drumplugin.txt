@@ -1,16 +1,22 @@
 # needs: drums
-# A drum plugin (VST3) plays the live drums, in a program of its own: loaded, on the usual notes, its outputs, its
-# settings kept with the set; when it crashes or hangs the set plays on, Hedron's own sounds take over, it comes back.
+# A drum plugin (VST3) plays the live drums, in a program of its own, driven in the tube (the Drum triggers sheet):
+# loaded, on the usual notes, its outputs, its settings kept with the set; when it crashes or hangs the set plays on,
+# Hedron's own sounds take over, it comes back. (Needs the test plugin, TestDrums.vst3, built with -DHEDRON_TEST_PLUGIN=ON.)
 demo
 click "Later"
 midi in "Fake module"
 wait 2600
-click "Set up drum triggers..."
-expect sheet contains DRUM TRIGGERS
+window 1440x900
+wait 300
+tube on
+tube tab Set
+tube click "drumssetup"
+expect tube sheet = Drum triggers
 expect drum plugin status = none
 files $TMP/TestDrums.vst3
-click "Drum plugin"
-menu "Pick a plugin file"
+tube click "dplugin"
+expect tube menu contains Pick a plugin file (.vst3)...
+tube click "menu:Pick a plugin file (.vst3)..."
 expect drum plugin = TestDrums
 wait 6000
 expect drum plugin status = playing
@@ -18,7 +24,7 @@ expect drum plugin pairs = 2
 expect drum 1 plugin = yes
 expect drum 1 plugin note = 36
 expect drum 2 plugin note = 38
-snapshot drumplugin
+tube shot drumplugin
 
 # it plays (nothing for the backup to do), also with the module's notes mapped anew
 expect drum loudness < 0.001
@@ -33,47 +39,57 @@ wait 120
 expect drum loudness > 0.1
 wait 400
 expect drum loudness reset = ok
-slider "Kick note" = 24
+tube click "dnote0"
+tube type "24"
+tube key "return"
+expect drum 1 note = 24
 midi play "Fake module" note 24 vel 120
 expect drum 1 hits = 2
 expect drum backups = 0
 
 # its outputs and its volume: off is off
 wait 600
-select "Plugin goes to" = "Off"
-select "Plugin out 3/4" = "Off"
+tube click "dplugoes"
+tube click "menu:Off (not played)"
+tube click "dplugoes2"
+tube click "menu:Off (not played)"
 wait 300
 expect drum loudness reset = ok
 wait 100
 midi play "Fake module" note 24 vel 120
 wait 200
 expect drum loudness < 0.001
-select "Plugin goes to" = "Outputs 1/2"
-slider "Plugin volume" = 0
+tube click "dplugoes"
+tube click "menu:Outputs 1/2"
+tube drag "dplugvol" to 0
 wait 300
 expect drum loudness reset = ok
 midi play "Fake module" note 24 vel 120
 wait 200
 expect drum loudness < 0.001
-slider "Plugin volume" = 1
+tube dblclick "dplugvol"
 
 # one drum with a sound of Hedron's again, and back
-select "Snare sound" = "Snare"
+tube click "dsound1"
+tube click "menu:Snare (Hedron's)"
 expect drum 2 plugin = no
-select "Snare sound" = "TestDrums"
+tube click "dsound1"
+tube click "menu:TestDrums (plugin)"
 expect drum 2 plugin = yes
 
 # what was set in its window is kept with the set
 expect drum plugin state = no
-click "Open the plugin"
+tube click "dopen"
 wait 4500
 expect drum plugin state = yes
 
 # it crashes: the set plays on, the backup plays, it comes back by itself
-click "+ Drum"
+tube click "dadd"
 midi play "Fake module" note 60
 expect drum 3 note = 60
-slider "Drum 3 plugin note" = 100
+tube click "dpnote2"
+tube type "100"
+tube key "return"
 wait 300
 expect drum plugin starts = 1
 midi play "Fake module" note 60
@@ -93,7 +109,9 @@ expect drum loudness reset = ok
 
 # it holds up its sound for a few seconds (as Kontakt does while it loads an instrument): Hedron's sounds play
 # meanwhile, and it's waited for, not started again
-slider "Drum 3 plugin note" = 102
+tube click "dpnote2"
+tube type "102"
+tube key "return"
 wait 300
 midi play "Fake module" note 60
 wait 1500
@@ -107,7 +125,9 @@ expect drum plugin starts = 2
 expect filetext "$TMP/Drum plugin.log" contains holds up its sound
 
 # it hangs for good: after half a minute without sound it's started again
-slider "Drum 3 plugin note" = 101
+tube click "dpnote2"
+tube type "101"
+tube key "return"
 wait 300
 midi play "Fake module" note 60
 wait 400
@@ -117,12 +137,12 @@ expect drum plugin status = playing
 expect drum plugin starts = 3
 expect filetext "$TMP/Drum plugin.log" contains taken to be stuck
 expect filetext "$TMP/Drum plugin.log" contains the plugin crashed
-snapshot drumplugin-back
+tube shot drumplugin-back
 
 # no plugin; Undo brings it back
 expect drum loudness reset = ok
-click "Drum plugin"
-menu "No plugin"
+tube click "dplugin"
+tube click "menu:No plugin: Hedron's own sounds"
 expect drum plugin =
 expect drum plugin status = none
 expect drum 1 plugin = no
@@ -131,8 +151,8 @@ wait 200
 expect drum loudness > 0.05
 wait 400
 expect drum loudness reset = ok
-key "escape"
-key "cmd + z"
+tube key "escape"
+tube click "undo"
 expect drum plugin = TestDrums
 wait 6000
 expect drum plugin status = playing

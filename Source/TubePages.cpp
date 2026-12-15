@@ -16,37 +16,28 @@ namespace
     const char* const tabNames[Frontend::numTabs] = { "Set", "Show", "Timeline", "Lights", "Mixer", "Help", "Settings" };
 }
 
-Page::Page (Frontend& f) : front (f), session (f.session), processor (f.processor), look (f.look) {}
+Page::Page (Frontend& f) : front (f), host (f.host), app (f.app), processor (f.processor), look (f.look) {}
 
-Frontend::Frontend (AppSession& s, HedronProcessor& p, Look& l) : session (s), processor (p), look (l)
+Frontend::Frontend (Host& h, HedronProcessor& p, Look& l) : host (h), app (h.session()), processor (p), look (l)
 {
-    pages[tabSet] = makeSetPage (*this);
+    // the Set and the Mixer are the app's own set's (REAPER has them in the plugin)
+    if (app != nullptr) pages[tabSet] = makeSetPage (*this);
     pages[tabShow] = makeShowPage (*this);
     pages[tabTimeline] = makeTimelinePage (*this);
     pages[tabLights] = makeLightsPage (*this);
-    pages[tabMixer] = makeMixerPage (*this);
+    if (app != nullptr) pages[tabMixer] = makeMixerPage (*this);
     pages[tabHelp] = makeHelpPage (*this);
     pages[tabSettings] = makeSettingsPage (*this);
     stagePage = makeStagePage (*this);
-    sessionSheets = std::make_unique<SessionSheets> (*this);
-    songSheets = takeOverSongSheets (*this);
+    if (app != nullptr)
+    {
+        sessionSheets = std::make_unique<SessionSheets> (*this);
+        songSheets = takeOverSongSheets (*this);
+    }
+    else tab = tabShow;
 }
 
 Frontend::~Frontend() = default;
-
-void Frontend::takeSessionCallsAgain()
-{
-    auto& s = session;
-    const auto setup = s.onShowSetup; const auto gig = s.onShowGigCheck; const auto report = s.onShowReport;
-    const auto song = s.onShowSong; const auto record = s.onShowRecord; const auto rpp = s.onShowRppExport;
-    // (going, they put back what they found: the old page's, gone with it; then the new page's go in their place)
-    songSheets = nullptr;
-    sessionSheets = nullptr;
-    s.onShowSetup = setup; s.onShowGigCheck = gig; s.onShowReport = report;
-    s.onShowSong = song; s.onShowRecord = record; s.onShowRppExport = rpp;
-    sessionSheets = std::make_unique<SessionSheets> (*this);
-    songSheets = takeOverSongSheets (*this);
-}
 
 void Frontend::setStageOut (bool out)
 {
@@ -57,7 +48,7 @@ void Frontend::setStageOut (bool out)
 }
 
 const char* Frontend::tabName (int t) { return juce::isPositiveAndBelow (t, (int) numTabs) ? tabNames[t] : ""; }
-void Frontend::setTab (int t) { tab = juce::jlimit (0, (int) numTabs - 1, t); }
+void Frontend::setTab (int t) { t = juce::jlimit (0, (int) numTabs - 1, t); if (hasTab (t)) tab = t; }
 
 bool Frontend::keyPressed (const juce::KeyPress& k)
 {
@@ -76,8 +67,11 @@ bool Frontend::keyPressed (const juce::KeyPress& k)
     int n = -1;
     if (code >= juce::KeyPress::F1Key && code < juce::KeyPress::F1Key + numTabs && ! k.getModifiers().isAnyModifierKeyDown()) n = code - juce::KeyPress::F1Key;
     else if (k.getModifiers().isCommandDown() && code >= '1' && code < '1' + numTabs) n = code - '1';
-    if (n >= 0) { tab = n; return true; }
-    return pages[tab] != nullptr && pages[tab]->keyPressed (k);
+    if (n >= 0) { if (hasTab (n)) tab = n; return true; }   // (the plugin has no Set and no Mixer: F1 and F5 do nothing there)
+    if (pages[tab] != nullptr && pages[tab]->keyPressed (k)) return true;
+    // Esc leaves Full (the plugin's; the app's window does it itself)
+    if (code == juce::KeyPress::escapeKey && app == nullptr && isFullScreen && isFullScreen() && onFullScreen) { onFullScreen(); return true; }
+    return false;
 }
 
 //==============================================================================
@@ -116,6 +110,17 @@ void Frontend::draw (Ui& u)
     u.s.clip (0, y0 - 12, W, h + 12);
     pages[tab]->draw (u, x0, y0, w, h);
     u.s.unclip();
+    if (dropHover && sheet == nullptr)
+    {
+        u.s.frame (x0 - 3, y0 - 9, w + 6, h + 12, u.c.acc, 4, true);
+        if (const auto t = pages[tab]->dropText(); t.isNotEmpty())
+        {
+            const int tw = t.length() * 6 + 12, tx = x0 + (w - tw) / 2, tyy = y0 + h / 2 - 9;
+            u.s.block (tx, tyy, tw, 18, u.c.bg, 4);
+            u.s.frame (tx, tyy, tw, 18, u.c.acc, 4);
+            u.tx (tx + 6, tyy + 3, t, u.c.hi);
+        }
+    }
     footer (u, ty, fy);
     if (sheet != nullptr) drawSheet (u);
 }
@@ -300,10 +305,10 @@ int Frontend::lightsControls (Ui& u, int r, int y, bool narrow, bool inert)
 {
     auto& s = u.s; const auto& c = u.c;
     // right to left: the switch that kills them, their master level as a bar to drag, the output's dot
-    const bool dark = session.blackout();
+    const bool dark = host.blackout();
     {
         BtnOpts o; o.icon = "blackout"; o.on = dark; o.fill = c.badsel; o.fillHi = c.badhi; o.onText = c.white; o.text = c.bad;
-        if (! inert) o.act = [this, dark] { session.setBlackout (! dark); };
+        if (! inert) o.act = [this, dark] { host.setBlackout (! dark); };
         o.tip = inert ? juce::String ("The mouse is locked (L unlocks it; B switches the blackout)") : dark ? juce::String ("Switch the lights back on") : juce::String ("Switch every light off, right now");
         r -= Ui::btnW ("Blackout"); u.btn ("blackout", r, y, "Blackout", o);
     }
@@ -347,11 +352,12 @@ void Frontend::header (Ui& u)
     logo (u, x, y + 1); x += 27;
     x += 12 + s.text (bigFont(), x, y, "HEDRON", c.hi);
     int r = lightsControls (u, W - 6, y + 3, narrow, false);
-    const bool dark = session.blackout();
+    const bool dark = host.blackout();
 
     // the gig check, as the old header's GIG CHECK has it: looked at once a second (it reads the disk)
-    if (const double now = juce::Time::getMillisecondCounterHiRes(); now - gigAt > 1000.0)
+    if (const double now = juce::Time::getMillisecondCounterHiRes(); app != nullptr && now - gigAt > 1000.0)
     {
+        auto& session = *app;
         gigAt = now;
         session.checkShowLater();   // (brings looksDirty up to date on its own thread: writing the whole show out took 50 ms)
         const auto items = session.gigCheck();
@@ -377,12 +383,14 @@ void Frontend::header (Ui& u)
         r -= 6 + Ui::btnW (labels[level][0]); u.btn ("stagemode", r, y + 3, labels[level][0], o);
     }
     {
+        if (app != nullptr) {   // (the app's: its own set, audio and devices)
         BtnOpts o; o.icon = gigState == 3 ? "warn" : "check";
         o.text = gigState == 3 ? c.bad : gigState == 2 ? c.hot : gigState == 1 ? c.ok : 0;
         o.act = [this] { openGigCheck (*this, false); };
         o.tip = gigState == 3 ? "Check that everything is ready for the gig: " + juce::String (gigCount) + (gigCount == 1 ? " thing won't work if you play now" : " things won't work if you play now")
               : gigState == 1 ? juce::String ("Check that everything is ready for the gig: all good") : juce::String ("Check that everything is ready for the gig");
         r -= 6 + Ui::btnW (labels[level][1]); u.btn ("gig", r, y + 3, labels[level][1], o);
+        }
     }
     // what has to be seen on every page: no sound, a take that records, a new version
     auto flag = [&] (const char* fid, const char* icon, const juce::String& label, bool red, std::function<void()> act, const juce::String& tipText)
@@ -392,7 +400,9 @@ void Frontend::header (Ui& u)
         const auto shown = words ? label : juce::String();
         r -= 6 + Ui::btnW (shown); u.btn (fid, r, y + 3, shown, o);
     };
+    if (app != nullptr)
     {
+        auto& session = *app;
         auto& e = session.engine;
         const auto wanted = e.wantedDevice();
         juce::String word, trouble;
@@ -402,8 +412,9 @@ void Frontend::header (Ui& u)
         if (trouble.isNotEmpty())
             flag ("sound", "warn", word, true, [this] { openSetup (*this, 0); }, trouble + ". Hedron goes back to it by itself when it's there; the lights keep running. Click: Setup");
     }
-    if (const auto rec = session.recState(); rec != sl::app::AppSession::Rec::Off)
+    if (const auto rec = app != nullptr ? app->recState() : sl::app::AppSession::Rec::Off; rec != sl::app::AppSession::Rec::Off)
     {
+        auto& session = *app;
         const bool going = rec == sl::app::AppSession::Rec::Recording;
         flag ("reclamp", "rec", session.recText(), going, [this] { toggleStage(); },
               (going ? "A take is recording: it ends in Stage mode (R) or with the foot switch. " : "REC is ready: PLAY starts recording. ") + session.recDetail());
@@ -414,8 +425,25 @@ void Frontend::header (Ui& u)
     if (room >= 3)
     {
         u.icon ("folder", x, y + 7, c.dim);
-        const int used = u.tx (x + 15, y + 6, Ui::fit (session.setName(), room), c.hi);
-        if (session.looksDirty()) u.tx (x + 15 + used, y + 6, "*", c.ink);   // (isDirty writes the whole show: once a second, below)
+        const int used = u.tx (x + 15, y + 6, Ui::fit (host.setName(), room), c.hi);
+        if (host.looksDirty()) u.tx (x + 15 + used, y + 6, "*", c.ink);   // (isDirty writes the whole show: once a second, below)
+        if (app == nullptr)
+        {
+            // the plugin: the set is REAPER's project, the light show is saved in it; this moves the show to another project
+            auto& rg = u.region ("lightshowfile", x - 2, y + 3, 15 + used + 4, 18);
+            rg.tip = "The light show is saved in the REAPER project. Click: load a light show (.hedron), or save this one for another project";
+            const int mx = x, my = y + 21;
+            rg.click = [this, &u, mx, my]
+            {
+                std::vector<MenuItem> m;
+                MenuItem a; a.label = "Load a light show..."; a.icon = "open"; a.act = [this] { host.loadLightShow (*this); };
+                a.tip = "Looks, pads, parts and the rig from a .hedron file into this project";
+                MenuItem b; b.label = "Save the light show..."; b.icon = "folder"; b.act = [this] { host.saveLightShow (*this); };
+                b.tip = "This project's looks, pads, parts and rig as a .hedron file, for another project";
+                m.push_back (a); m.push_back (b);
+                u.menu (std::move (m), mx, my, 160);
+            };
+        }
     }
     s.hline (6, 35, W - 12, dark ? c.bad : c.line);
 }
@@ -424,11 +452,10 @@ void Frontend::header (Ui& u)
 void Frontend::footer (Ui& u, int ty, int fy)
 {
     auto& s = u.s; const auto& c = u.c;
-    const auto& set = session.set();
-    const auto songs = songsOf (set);
-    const bool playing = session.isPlaying();
-    const double pos = session.position();
-    const auto view = session.stageView();
+    const auto songs = host.songs();
+    const bool playing = host.isPlaying();
+    const double pos = host.position();
+    const auto view = host.stageView();
     const int cur = view.song;
     s.hline (6, ty - 7, W - 12, c.line);
     int x = 6; const int by = ty + 6;
@@ -443,7 +470,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
         else if (plainLook()) s.tri (x + 10, ty + 7, 12, 16, col);
         else s.tri (x + 10, ty + 7, 9, 17, col);
         auto& reg = u.region ("play", x, ty, 30, 30);
-        reg.click = [this] { session.togglePause(); };
+        reg.click = [this] { host.togglePause(); };
         reg.tip = juce::String (playing ? "Stop" : "Play") + " (Space)";
         x += 36;
     }
@@ -452,18 +479,19 @@ void Frontend::footer (Ui& u, int ty, int fy)
         BtnOpts o; o.icon = ic; o.act = std::move (act); o.tip = t;
         x += u.btn (kid, x, by, {}, o) + gap;
     };
-    key ("songprev", "prevsong", [this] { session.stepSong (-1); }, "Go to the song before (Left, Page Up)", 3);
-    key ("songnext", "nextsong", [this] { session.stepSong (1); }, "Go to the next song (Right, Page Down)", 6);
-    key ("partprev", "left", [this] { session.stepPart (-1); }, "Go to the part before (Up)", 3);
-    key ("partnext", "right", [this] { session.stepPart (1); }, "Go to the next part (Down)", 12);
+    key ("songprev", "prevsong", [this] { host.stepSong (-1); }, "Go to the song before (Left, Page Up)", 3);
+    key ("songnext", "nextsong", [this] { host.stepSong (1); }, "Go to the next song (Right, Page Down)", 6);
+    key ("partprev", "left", [this] { host.stepPart (-1); }, "Go to the part before (Up)", 3);
+    key ("partnext", "right", [this] { host.stepPart (1); }, "Go to the next part (Down)", 12);
 
     s.text (bigFont(), x, ty + 3, clockText (pos), playing ? c.run : c.hi); x += 84 + 12;
     juce::String barNow = "-", bpm = "-";
     int beat = -1;
     if (juce::isPositiveAndBelow (cur, (int) songs.size()))
     {
-        barNow = barText (set.tempo, songs[(size_t) cur].start, pos);
-        bpm = juce::String (juce::roundToInt (set.tempo.bpmAt (pos)));
+        barNow = host.barAt (songs[(size_t) cur].start, pos);
+        if (barNow.isEmpty()) barNow = "-";
+        if (const double b = host.bpmAt (pos); b > 0.0) bpm = juce::String (juce::roundToInt (b));
         beat = barNow.fromLastOccurrenceOf (".", false, false).getIntValue() - 1;
     }
     u.tx (x, ty + 3, "bar", c.dim); u.tx (x, ty + 15, barNow, c.num); x += 42;
@@ -479,7 +507,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
     if (w > 60 && cur >= 0)   // what plays now, what comes next, and the song as a strip of its parts
     {
         juce::String part;
-        const int showSong = session.showSong (cur), shownPart = processor.getShownSong() == showSong ? processor.getShownPart() : -1;
+        const int showSong = host.showSong (cur), shownPart = processor.getShownSong() == showSong ? processor.getShownPart() : -1;
         processor.readShow ([&] (const sl::Show& sh)
         {
             if (juce::isPositiveAndBelow (showSong, (int) sh.songs.size()) && juce::isPositiveAndBelow (shownPart, (int) sh.songs[(size_t) showSong].parts.size()))
@@ -513,7 +541,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
             auto& bar = u.region ("songbar", x, ty + 16, w, 14);
             auto go = [this, x, w, from = view.barFrom, to = view.barTo] (const Pointer& m, const juce::ModifierKeys&)
             {
-                session.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - x) / (double) juce::jmax (1, w - 2)) * (to - from));
+                host.seek (from + juce::jlimit (0.0, 1.0, (double) (m.x - x) / (double) juce::jmax (1, w - 2)) * (to - from));
             };
             bar.down = go; bar.drag = go; bar.cursor = Region::ew;
             bar.tip = "Click or drag along the song to go there";
@@ -523,6 +551,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
     x = 6;
     for (int i = 0; i < numTabs; ++i)
     {
+        if (! hasTab (i)) continue;   // (the plugin: no Set, no Mixer)
         const juce::String name (tabNames[i]);
         const bool on = tab == i;
         const auto kid = id ("tab", i);
@@ -536,46 +565,82 @@ void Frontend::footer (Ui& u, int ty, int fy)
         reg.tip = "The " + name + " page";
         x += tw + 6;
     }
-    const juce::String hint = u.tip.isNotEmpty() ? u.tip : session.collecting() ? session.collectLine() : juce::String ("Space: play / stop   Left / Right: song   Up / Down: part");
-    if (W - 6 - x > 60) u.txr (W - 6, fy + 3, Ui::fit (hint, (W - 12 - x) / 6), u.tip.isNotEmpty() ? c.ink : c.dim);
+    // full screen at the right end of the tabs (the old interface's four corners): the window over the whole screen,
+    // the page as it is (Stage mode is the gig's), and back
+    int right = W - 6;
+    if (onFullScreen)
+    {
+        const bool full = isFullScreen && isFullScreen();
+        BtnOpts o; o.icon = full ? "fullin" : "fullout"; o.on = full; o.act = [this] { onFullScreen(); };
+        o.tip = full ? "Back to the window as it was (Esc, F11)" : "Full screen: the window over the whole screen, this page as it is (F11; Stage mode is the gig's: F12)";
+        right -= Ui::btnW ({});
+        u.btn ("fullscreen", right, fy, {}, o);
+        right -= 6;
+    }
+    const juce::String hint = u.tip.isNotEmpty() ? u.tip : app != nullptr && app->collecting() ? app->collectLine() : juce::String ("Space: play / stop   Left / Right: song   Up / Down: part");
+    if (right - x > 60)
+    {
+        const auto shown = Ui::fit (hint, (right - 6 - x) / 6);
+        u.txr (right, fy + 3, shown, u.tip.isNotEmpty() ? c.ink : c.dim);
+        if (u.tip.isNotEmpty() && shown != hint) u.tipCut = u.tip;   // the whole of it by the pointer (Ui::tipBox)
+    }
+    else if (u.tip.isNotEmpty()) u.tipCut = u.tip;
 }
 
 //==============================================================================
 void Frontend::songRow (Ui& u, int i, int x, int y, int w, bool wide)
 {
     const auto& c = u.c;
-    const auto songs = songsOf (session.set());
+    const auto songs = host.songs();
     if (! juce::isPositiveAndBelow (i, (int) songs.size())) return;
     const auto& sg = songs[(size_t) i];
-    const bool cur = i == session.currentSong(), playing = session.isPlaying();
-    const bool on = u.bar (id ("song", i), x, y, w, cur, [this, i] { session.goToSong (i); }, "Go to " + sg.name);
+    const bool cur = i == host.currentSong(), playing = host.isPlaying();
+    const bool on = u.bar (id ("song", i), x, y, w, cur, [this, i] { host.goToSong (i); }, "Go to " + sg.name + (app == nullptr ? juce::String (" (right-click: rename, delete)") : juce::String()));
+    if (app == nullptr)
+        if (auto* r = u.lastRegion())
+            r->context = [this, &u, i]
+            {
+                // the plugin's songs are REAPER's regions: renamed and deleted with them
+                std::vector<MenuItem> m;
+                MenuItem a; a.label = "Rename..."; a.icon = "pencil"; a.act = [this, i] { host.renameSong (*this, i); }; a.tip = "The song's name, and its region's in REAPER";
+                MenuItem b; b.label = "Delete song..."; b.icon = "trash"; b.act = [this, i] { host.deleteSong (*this, i); }; b.tip = "Takes the song out, and its region in REAPER (asked first)";
+                m.push_back (a); m.push_back (b);
+                u.menu (std::move (m), u.mouse.x - 6, u.mouse.y + 6, 0, 12);
+            };
     const auto go = id ("songgo", i);
     const Px col = on ? c.on : c.ink, d = on ? c.on : c.dim;
     u.playSign (x, y, u.hot (go) ? c.hi : col, cur && playing);
     auto& reg = u.region (go, x, y, 12, 12);
-    reg.click = [this, i, cur, playing] { if (cur && playing) session.togglePause(); else session.goToSong (i, true); };
+    reg.click = [this, i, cur, playing] { if (cur && playing) host.togglePause(); else host.goToSong (i, true); };
     reg.tip = juce::String (cur && playing ? "Stop " : "Play ") + sg.name;
     u.tx (x + 15, y, two (i + 1), d);
     const int n = (w - 33) / 6 - (wide ? 12 : 6);
     u.tx (x + 33, y, Ui::fit (sg.name, n), col);
     const double len = sg.end - sg.start;
-    if (wide) { u.txr (x + w - 3 - 7 * 6, y, juce::String (juce::roundToInt (session.set().tempo.bpmAt (sg.start + 0.01))), on ? c.on : c.num); u.txr (x + w - 3, y, timeText (len), on ? c.on : c.num); }
+    const double bpmThere = host.bpmAt (sg.start + 0.01);
+    if (wide) { if (bpmThere > 0.0) u.txr (x + w - 3 - 7 * 6, y, juce::String (juce::roundToInt (bpmThere)), on ? c.on : c.num); u.txr (x + w - 3, y, timeText (len), on ? c.on : c.num); }
     else u.txr (x + w - 3, y, timeText (len), on ? c.on : c.num);
 }
 
 //==============================================================================
 void Frontend::stage (Ui& u, int x, int y, int w, int h)
 {
-    if (w < 8 || h < 8) return;
-    u.s.hole (x, y, w, h);
-    stageAsk = {};
-    stageAsk.on = true; stageAsk.x = x; stageAsk.y = y; stageAsk.w = w; stageAsk.h = h;
+    stage (u, x, y, w, h, {}, nullptr, false);
 }
 
 void Frontend::stage (Ui& u, int x, int y, int w, int h, const std::vector<int>& picked, std::function<void (const std::vector<int>&)> pick)
 {
-    stage (u, x, y, w, h);
-    stageAsk.picks = true; stageAsk.picked = picked; stageAsk.pick = std::move (pick);
+    stage (u, x, y, w, h, picked, std::move (pick), true);
+}
+
+void Frontend::stage (Ui& u, int x, int y, int w, int h, const std::vector<int>& picked, std::function<void (const std::vector<int>&)> pick, bool picks)
+{
+    if (w < 8 || h < 8) return;
+    stageAsk = {};
+    stageAsk.on = true; stageAsk.x = x; stageAsk.y = y; stageAsk.w = w; stageAsk.h = h;
+    stageAsk.closeUp = std::exchange (stageCloseUp, false);
+    stageAsk.picks = picks; stageAsk.picked = picked; stageAsk.pick = std::move (pick);
+    if (drawStage) drawStage (u, stageAsk);
 }
 
 }

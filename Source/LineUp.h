@@ -51,6 +51,29 @@ int applyLineUp (ShowSet&, const std::vector<LineUp>&);
     per clip. */
 juce::String lineUpReport (const std::vector<LineUp>&);
 
+/** Where a new recording of a clip's song (the mix for a demo, a new bounce) sits against the clip as it plays now:
+    the two are compared by where their sounds start (drums, picking, words), over the clip's first minute and its
+    last half minute, so the new one can play in its place without moving anything else. */
+struct AudioMatch
+{
+    bool found = false;
+    double offset = 0.0;         // seconds into the new file at the clip's start (< 0: the new file starts after it)
+    double rate = 1.0;           // the new file's playback rate, so the two stay together to the end
+    bool rateMeasured = false;   // compared at the end too (else the old clip's rate)
+    double fileLength = 0.0;     // the new file's, seconds
+    double match = 0.0;          // how alike they are where they were compared (0..1)
+    bool oldToEnd = false;       // the old clip played its file to the end (the new one then plays to its own end)
+    juce::String problem;        // why it couldn't tell
+    juce::String detail;         // what each piece matched (for the tests)
+};
+
+/** Measures (reads both files: not on the message thread). */
+AudioMatch matchRecording (const ShowSet&, const AudioClip& old, const juce::File& newFile);
+
+/** The clip plays newFile instead, where `match` puts it (not found: from the file's start at the clip's start);
+    its volume and fades stay, everything else in the set stays where it is. "" or why not. */
+juce::String replaceClipAudio (ShowSet&, int track, int clip, const juce::File& newFile, const AudioMatch&);
+
 /** The hit finder's lag: hits on the beat come out this much late (seconds). */
 constexpr double kDrumHitLag = 0.005;
 

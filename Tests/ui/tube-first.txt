@@ -1,7 +1,6 @@
 # starts: tube
 # The very first start with the tube as the interface (as the app starts by itself): the tube's own Setup is up, not
-# the old Set tab's; its steps to Done, the gig check after it, then the pages. Leave goes to the old interface and
-# the View menu comes back.
+# the old Set tab's; its steps to Done, the gig check after it, then the pages. The View menu has no old interface.
 expect tube shown = yes
 expect tube sheet = Setup 1: Your audio interface
 expect sheet = none
@@ -36,11 +35,6 @@ tube key "escape"
 expect tube sheet = none
 expect songs != none
 
-# the View menu: the old interface, and the new one again
-appmenu View > The old interface
-wait 300
-expect tube shown = no
-appmenu View > The old interface
-wait 300
-expect tube shown = yes
+# the View menu has no way back to the old interface (it's gone)
+expect appmenu View lacks The old interface
 expect tube tab = Set

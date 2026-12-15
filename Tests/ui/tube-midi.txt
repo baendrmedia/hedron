@@ -76,6 +76,11 @@ expect lights midi program change = no
 expect tube on "midipc" = no
 tube click "midipc"
 expect lights midi program change = yes
+# the foot switch sheet from here too
+tube click "midifootswitch"
+expect tube sheet = Foot switch
+tube click "sheetclose"
+expect tube sheet = none
 
 # (the old MIDI page's changes have no undo either: Cmd+Z is the set's, and leaves these as they are)
 tube click "midimaster-"

@@ -1,12 +1,15 @@
-# Try the demo (the empty Set tab and Setup step 3): two songs of the bands Hedron was made for, with their light show
-# on their rig, in $TMP/Hedron demo (a test run never writes into the user's Documents).
-expect sheet contains SETUP 1
-click "Step 3"
-expect visible "Try the demo" = yes
-click "Close setup"
-expect visible "Try the demo" = yes
+# starts: tube
+# Try the demo, on the tube (the empty Set page and Setup step 3): two songs of the bands Hedron was made for, with
+# their light show on their rig, in $TMP/Hedron demo (a test run never writes into the user's Documents).
+expect tube shown = yes
+expect tube sheet contains Setup 1
+tube click "s_step2"
+expect tube has "s3_demo" = yes
+tube click "sheetclose"
+expect tube sheet = none
+expect tube has "startdemo" = yes
 snapshot start
-click "Try the demo"
+tube click "startdemo"
 expect songs = Whispers in the Void, MAGA Quark
 expect setlist = Whispers in the Void, MAGA Quark
 expect set = Hedron demo
@@ -39,14 +42,18 @@ key "spacebar"
 expect playing = no
 # a demo the user changed and saved is kept: Try the demo again opens it as it is
 key "F1"
-mouse rclick "Songs list" 120,69
-menu "Not tonight"
+tube rclick "song1"
+tube click "menu:Not tonight"
 key "cmd + s"
 appmenu File > New set
 expect set = New set
-click "Try the demo"
+tube click "startdemo"
 expect songs total contains 1 left out
 # the demo rig has two moving heads: Calibrate offers them (it once said "No moving heads" here)
 key "F4"
-click "Calibrate"
-expect visible "No moving heads in the patch." = no
+tube click "lightsec2"
+tube click "calface1"
+expect tube has "calheadsetup7" = yes
+expect tube has "calheadsetup8" = yes
+expect tube text lacks No moving heads in the patch.
+tube shot demo-end

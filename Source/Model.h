@@ -102,6 +102,13 @@ struct Calibration
         lookTiltLo..Hi, lookPanLo..Hi, look values) is spread over these angles, for the real head and the stage view
         alike, so looks that only sway a little use the whole range. Off: the looks move it as written. */
     bool rangeOn = false;
+    /** Not saved: the guided set-up (Calibrate > Heads) lifts the range while it aligns the head, so its steps point
+        the head at real angles (straight up, level ...); the range is back on as soon as the set-up leaves those steps. */
+    bool rangePaused = false;
+    /** The movement range as it works right now (on, and not lifted by the set-up). */
+    bool ranged() const { return rangeOn && ! rangePaused; }
+    /** The guided set-up (Calibrate > Heads) went through to its end for this head (saved). */
+    bool aligned = false;
     float tiltFrom = 0.0f, tiltTo = 90.0f;     // degrees from straight up, + = forwards (the way pan points)
     float panFrom = -45.0f, panTo = 45.0f;     // degrees from facing the audience (+ = pan value above 128's side)
     int lookTiltLo = 0, lookTiltHi = 255, lookPanLo = 0, lookPanHi = 255;
@@ -126,9 +133,24 @@ struct Calibration
         return from + t * (to - from);
     }
 
+    /** What goes out to the head for a look's pan / tilt value: the range (when it works), then turned round and
+        shifted by the alignment, held inside the limits (Corrections::apply, for these two channels). */
+    int sentPan (float lookValue) const;
+    int sentTilt (float lookValue) const;
+    /** The look value that sends `sent` (the other way round, without the limits; may be outside 0-255, or, with a range,
+        outside the looks' span when the range can't reach it). */
+    float lookForSentPan (float sent) const;
+    float lookForSentTilt (float sent) const;
+
     bool isDefault() const;
     float gainFor (ChannelKind) const;
 };
+
+/** The set-up's flip check: the head reached one spot two ways, half a turn of pan apart (`steps` DMX values between
+    them): its whole pan range in degrees. And its level step: the head leaned from straight up to level (`steps` DMX
+    values above or below 128): its whole tilt range. Both held to what a moving head can have. */
+float panRangeFromHalfTurn (int steps);
+float tiltRangeFromLevel (int steps);
 
 struct Fixture
 {
@@ -642,9 +664,9 @@ struct Show
     juce::StringArray headPositions = defaultHeadPositions();
     /** The band's own groups of lights (the Patch page's Groups), in the order the band keeps them. */
     std::vector<LightGroup> groups;
-    /** The strobe limits (Engine::kMaxStrobeHz, kMaxStrobeSeconds) for this show: on unless the band switched them
-        off (Lights > Calibrate), knowing that fast, long strobe can set off seizures in photosensitive people. */
-    bool strobeLimit = true;
+    /** The strobe limits (Engine::kMaxStrobeHz, kMaxStrobeSeconds) for this show: off unless the band switches them on
+        (Lights > Calibrate), for a gig where fast, long strobe could set off seizures in photosensitive people. */
+    bool strobeLimit = false;
     /** What the rehearsal lights show (the app's Stage mode, while the set is stopped): a look of the library (its index),
         or -1 for Hedron's own (every light a warm white, the Ignition a pure white, the heads dark). */
     int rehearsalLook = -1;
@@ -724,6 +746,10 @@ struct Show
     void removeHeadPosition (const juce::String& name);
     /** Sets one head's aim for a position and rebuilds the looks that aim at it. */
     void setAim (int fixture, const juce::String& position, Fixture::Aim aim);
+    /** After a head's calibration changed (it was `before`): its aims are moved so the real head still lands where
+        it was aimed (they were set by looking at the real head). Aims the new calibration can't reach are held at
+        its edge. False when nothing changed. */
+    bool keepAims (int fixture, const Calibration& before);
     /** A look that points the moving heads at a position (for a pad): its look steps. */
     static LookSpec positionLook (const juce::String& position);
     /** A flash pad that points the moving heads at a position (only where they point: it goes under the looks and
@@ -809,6 +835,14 @@ struct Show
     juce::String freeRigName (const juce::String& base) const;
     /** The show with only the rig in use (the "Light show alone" export). */
     Show withRigInUseOnly() const;
+    /** The rig in use as a file of its own (.hedronrig: to another set, to a friend's venue): its name, its types and
+        lights (addresses, places on the stage, calibration, the heads' aims, which are the band's own gear), the band's
+        groups as they are on it, and the head positions' names. */
+    juce::var rigToVar() const;
+    /** A rig file read in as a new rig of the set (its name, numbered when taken): its types and lights; its groups (a
+        group of the same name gets this rig's lights, else a new group is made); its head positions (one the set
+        doesn't have is added, as far as there's room). The rig in use stays. Its index, or -1 and why. */
+    int addRigFromVar (const juce::var&, juce::String& error);
 
     //==============================================================================
     // Song colour palettes: the factory looks whose steps take a song colour (LookOp::slot) and the pads that do

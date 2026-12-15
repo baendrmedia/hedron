@@ -6,21 +6,11 @@
 namespace sl::tube
 {
 
-/** The visualizer's buttons as the rest of the new interface has them: pixels in Terminal, smooth in Plain (the stage
-    view on the pages and its own window). */
-struct StageDress : sl::ui::LookAndFeel
-{
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
-    /** The page's colours: true when they changed. */
-    bool setPalette (const Palette&);
-    Palette palette;
-};
-
-/** The stage view inside the new interface: Hedron's own (Visualizer: 2D, 3D, the lights picked, moved and aimed), as a
-    real component over its place on the page, so the mouse, the keys and its buttons are its own. What it paints doesn't
-    go to the window by itself: TubeView puts its picture where the page left the hole for it, so a menu or a sheet can
-    lie over it. */
+/** The stage view inside the new interface: Hedron's own (Visualizer: 2D, 3D, the lights picked, moved and aimed),
+    drawn by the tube like everything else. Its picture of the stage goes into the tube's framebuffer (Screen::image:
+    a pixel a tube pixel in the CRT look, as sharp as the screen in Plain), and its buttons, the lights' names, the
+    handles and the ball are the tube's own controls and shapes (Visualizer::drawOver). It is still a component (out of
+    the mouse's reach): the tube passes it what is pressed on it (TubeView), and it has the keys while lights are moved. */
 class LiveStage : public juce::Component
 {
 public:
@@ -35,44 +25,58 @@ public:
         bool picks = false;
         std::vector<int> picked;                            // the lights picked on the page
         std::function<void (const std::vector<int>&)> pick; // others were picked on the stage
+        bool closeUp = false;                               // the picked light close up in 3D (Visualizer::closeUp)
     };
-    /** Once a frame: where it is (in points of the parent; empty: not on this page), and whether the mouse reaches it
-        (nothing lies over it). */
-    void place (const Ask&, juce::Rectangle<float> box, bool reachable);
+    /** In this frame, where the page asks for it: its picture (rendered again when it is due, `sharp` picture pixels a
+        tube pixel), the region the tube passes the mouse through ("livestage"), and what lies over it. k: points a tube
+        pixel. True when the picture is new. */
+    bool draw (Ui&, const Ask&, float k, float sharp);
+    /** Not on this frame's page. */
+    void away();
 
-    /** Renders it when it is due, at so many screen pixels a point: true when there is a new picture. */
-    bool render (float pixelsPerPoint);
-    const juce::Image& picture() const { return image; }
     /** The lights are moving (the song plays, or they changed in the last half second): the view wants every frame. */
     bool lively() const;
-    /** It shows the stage in 3D: in the Terminal look the picture tube goes over it too (2D keeps its colours as they are). */
-    bool tube3D() const;
+    /** It moves by itself (the 3D band, the flying camera). */
+    bool wantsFrames() const { return isVisible() && view.wantsFrames(); }
     /** How often the lights changed in the last second (as this view saw them). */
     int lightChangesPerSecond() const;
-    /** The page's place for it, in points. */
-    juce::Rectangle<float> box() const { return where; }
-    /** What the mouse is over explains itself (its buttons). */
-    juce::String tip() const;
-    void themeChanged();
-    void setColours (const Palette&);
+    void themeChanged() { dirty = true; }
+    void setColours (const Palette&) {}
+
+    // the mouse, from the tube (TubeView: what was pressed on the stage, until it is let go; moves over it)
+    enum MouseKind { Down, Drag, Up, Move, Enter, Double };
+    void mouse (MouseKind, const juce::MouseEvent&);
+    /** The wheel and a pinch: only the 3D view uses them (looking round, coming closer); in 2D the tube keeps them. */
+    bool wantsWheel() const { return view.in3D(); }
+    void wheel (const juce::MouseEvent&, const juce::MouseWheelDetails&);
+    void magnify (const juce::MouseEvent&, float scale);
+    /** The pointer the stage wants where the mouse is (a hand over a light, a cross to point). */
+    juce::MouseCursor cursor() { return view.getMouseCursor(); }
+    /** A light's menu: the tube shows it, at this place (points, in the parent's). */
+    std::function<void (std::vector<MenuItem>, juce::Point<float>)> openMenu;
 
     void resized() override;
 
 private:
     struct Catcher;
-    std::unique_ptr<struct StageDress> dress;
+    /** Where the page wants it, in points of the parent, and what is picked. */
+    void place (const Ask&, float k);
+    /** Renders it when it is due, w x h pixels: true when there is a new picture. */
+    bool render (int w, int h);
+
     HedronProcessor& processor;
     sl::ui::UiState state;
     sl::ui::Visualizer view;
-    juce::Rectangle<float> where;
     juce::Image image;
+    std::shared_ptr<const juce::Image> shown;   // the picture as the tube has it (another one each time it is new)
     DmxFrame frame {};
     bool dirty = true;
     double framedAt = 0.0;
     double changedAt = -1.0e9;    // when the lights last changed (ms)
     std::vector<double> changes;  // when they changed, the last second (ms)
-    float scale = 0.0f;
     std::vector<int> agreed;      // the picked lights, as the page and the stage both know them
+    bool closeUpAsked = false;    // the page wants the picked light close up (Ask::closeUp)
+    bool passing = false;         // a wheel or a pinch is being passed to the view
 };
 
 }

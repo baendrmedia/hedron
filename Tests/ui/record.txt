@@ -1,70 +1,83 @@
-# Recording (REC): the record setup (inputs ticked and named, Check levels, the folder); REC is switched in Stage mode
-# (REC and R) or with the foot switch, not in the bar along the bottom: that has a lamp that can't be clicked, there while
-# REC is ready or a take is going, on every tab. REC ready -> PLAY records -> STOP ends the take (a folder with a WAV per
-# input, the REAPER project, take.txt), REC while playing (punch in) and REC off while playing (the set plays on), the
-# whole rehearsal (through stops, and the lamp outside Stage mode while it records), the drum stems from the last take,
-# and the Outputs panel's Volume (all outputs). The inputs are made up (no mixer).
+# Recording (REC), driven in the tube: the record setup (inputs ticked and named, Check levels, the folder); REC is
+# switched in Stage mode (the REC key and R) or with the foot switch; the top bar has a lamp, there while REC is ready
+# or a take is going, on every page (a click on it goes to Stage mode, where the take ends). REC ready -> PLAY records ->
+# STOP ends the take (a folder with a WAV per input, the REAPER project, take.txt), REC while playing (punch in) and
+# REC off while playing (the set plays on), the whole rehearsal (through stops, and the lamp outside Stage mode while it
+# records), the drum stems from the last take, and the Outputs pane's Volume (all outputs). The inputs are made up (no
+# mixer).
 demo
-click "Later"
+click "Close setup"
+wait 500
+window 1440x900
+wait 300
 inputs 4
 expect inputs = 4
 expect rec = off
-# no REC button along the bottom, no lamp while nothing is recorded
-expect button "REC" = no
-expect visible "Recording lamp" = no
+tube on
+tube tab Set
+# no lamp in the top bar while nothing is recorded
+expect tube has "reclamp" = no
 
-# the record setup (Set menu)
-appmenu Set > Record... (what to record here)
-expect sheet contains Record
+# the record setup (File > Record...)
+tube click "file"
+tube click "menu:Record..."
+expect tube sheet contains Record:
 expect rec = off
-expect visible "Record input 4" = yes
-expect text "Name of input 1" = Input 1
-click "Record input 1"
-type "Name of input 1" = "Kick"
-click "Record input 2"
-type "Name of input 2" = "Snare"
-click "Record input 4"
-expect visible "3 inputs ticked" = yes
+expect tube has "rc_tick3" = yes
+expect tube text "rc_name0" contains Input 1
+tube click "rc_tick0"
+tube click "rc_name0"
+tube type "Kick"
+tube key "return"
+tube click "rc_tick1"
+tube click "rc_name1"
+tube type "Snare"
+tube key "return"
+tube click "rc_tick3"
+expect tube text "rc_disk" contains 3 inputs
 # a 10 second listen: the made-up input 2 is at full scale, input 4 is silent
-click "Check levels"
+tube click "rc_check"
 wait 10600
-expect visible "Silent: Input 4" = yes
-expect visible "Clips: Snare" = yes
-expect text "Silent: Input 4" contains Fine: Kick
+expect tube tip "rc_checksays" contains Silent: Input 4
+expect tube tip "rc_checksays" contains Clips: Snare
+expect tube tip "rc_checksays" contains Fine: Kick
 # where the takes go
 files $TMP/Takes
-click "Folder..."
+tube click "rc_choose"
 expect recordings folder contains /Takes
-click "Close"
-expect sheet = none
+tube click "sheetclose"
+expect tube sheet = none
 
-# REC in Stage mode while stopped: ready; back on the Set tab the lamp says so; PLAY records; STOP (the window's
-# pause) ends the take, REC stays ready
-key "F12"
+# REC in Stage mode while stopped: ready; back on the Set page the lamp says so; PLAY records; STOP (the play key)
+# ends the take, REC stays ready
+tube key "F12"
 expect stage up = yes
-key "r"
+tube key "r"
 expect rec = ready
 expect stage rec = REC ready
-key "escape"
+tube key "escape"
 expect stage up = no
-expect text "Recording lamp" = REC ready
-expect tooltip "Recording lamp" contains Off in Stage mode
-click "PLAY"
-expect sheet contains GIG CHECK
-click "Play anyway"
+expect tube has "reclamp" = yes
+expect tube tip "reclamp" contains REC is ready
+tube click "play"
+expect tube sheet = Gig check
+tube click "gigplay"
 expect playing = yes
 expect rec = recording
 wait 1500
 expect rec text contains REC 0:0
-expect text "Recording lamp" contains REC 0:0
-expect tooltip "Recording lamp" contains It ends in Stage mode
-# the lamp is only a lamp: a click changes nothing
-click "Recording lamp"
+expect tube tip "reclamp" contains A take is recording: it ends in Stage mode
+tube shot recording-lamp
+# the lamp is a way to Stage mode, where the take ends: a click on it changes nothing about the take
+tube click "reclamp"
 expect rec = recording
-expect text "STOP" = STOP
-click "STOP"
+expect stage up = yes
+# (Esc leaves Stage mode only while the set is stopped: the play key stops it, the take ends, REC stays ready)
+tube key "spacebar"
 expect playing = no
 expect rec = ready
+tube key "escape"
+expect stage up = no
 expect last take != none
 expect last take contains (
 expect last take files contains 01 Kick.wav
@@ -78,97 +91,109 @@ expect last take seconds < 6
 expect last take info contains Inputs:     01 Kick (input 1), 02 Snare (input 2), 04 Input 4 (input 4)
 expect last take info contains Songs:      1
 expect last take info contains Dropped:    nothing
-# REC off (ready: nothing to end), from the Set menu while Stage mode is up
-key "F12"
-appmenu Set > REC off (end the take, in Stage mode)
+# REC off (ready: nothing to end): the key in Stage mode switches it off again
+tube key "F12"
+tube click "stagerec"
 expect rec = off
 expect stage rec = off
-key "escape"
-expect visible "Recording lamp" = no
+tube key "escape"
+expect tube has "reclamp" = no
 
 # punch in (Stage mode while the set plays): R records at once; R again ends the take, the set plays on
-key "F12"
-key "spacebar"
+tube key "F12"
+tube key "spacebar"
 expect playing = yes
 expect rec = off
-key "r"
+tube key "r"
 expect rec = recording
 expect stage rec contains REC 0:
 wait 1200
-key "r"
+tube key "r"
 expect rec = off
 expect playing = yes
 expect last take seconds > 0.8
-key "spacebar"
+tube key "spacebar"
 expect playing = no
-key "escape"
+tube key "escape"
 expect stage up = no
 
 # the whole rehearsal: one take from PLAY until REC is off, through the stops; while it records, the lamp is there
 # outside Stage mode too
-appmenu Set > Record the whole rehearsal
+tube click "file"
+tube click "menu:Record..."
+expect tube sheet contains Record:
+tube click "rc_whole"
 expect rec whole = yes
-key "F12"
-key "r"
+tube click "sheetclose"
+tube key "F12"
+tube key "r"
 expect rec = ready
-key "spacebar"
+tube key "spacebar"
 expect rec = recording
 wait 800
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 wait 1000
 expect rec = recording
-key "escape"
+tube key "escape"
 expect stage up = no
 expect rec = recording
-expect text "Recording lamp" contains REC 0:0
-snapshot recording-lamp
-key "spacebar"
+expect tube has "reclamp" = yes
+expect tube tip "reclamp" contains A take is recording
+tube shot recording-lamp-whole
+tube key "spacebar"
 wait 600
-key "spacebar"
+tube key "spacebar"
 expect rec = recording
-key "F12"
-key "r"
+tube key "F12"
+tube key "r"
 expect rec = off
-key "escape"
-expect visible "Recording lamp" = no
+tube key "escape"
+expect tube has "reclamp" = no
 expect last take seconds > 2.2
 expect last take info contains the whole rehearsal
 expect last take info contains Between songs 1
-appmenu Set > Record the whole rehearsal
+tube click "file"
+tube click "menu:Record..."
+tube click "rc_whole"
 expect rec whole = no
+tube click "sheetclose"
 
 # the last take's drum files as stems for the lights (Recordings > the take > Use these as drum tracks): muted tracks,
 # where they were played
-appmenu Set > Recordings...
-expect sheet = Recordings
-click "Use these as drum tracks for the light show..."
-expect sheet contains Drum tracks from
-expect text "Drum of 01 Kick" = Kick
-expect text "Drum of 02 Snare" = Snare
-expect text "Drum of 04 Input 4" = Not a drum
-click "Add to the set"
+tube click "file"
+tube click "menu:Recordings..."
+expect tube sheet = Recordings
+tube click "rc_take0"
+tube click "rc_drums"
+expect tube sheet contains Drum tracks from
+expect tube text "rc_drumkind0" contains Kick
+expect tube text "rc_drumkind1" contains Snare
+expect tube text "rc_drumkind2" contains Not a drum
+tube click "rc_adddrums"
 expect tracks contains Kick (drum stem)
 expect tracks contains Snare (drum stem)
 expect track "Kick (drum stem)" muted = yes
 expect track "Kick (drum stem)" role = Other
 expect track "Kick (drum stem)" clips = 1
 expect undo = Drum stems from a recording
-click "Close"
+tube click "sheetclose"
+expect tube sheet = none
 
 # the recordings, listed
-appmenu Set > Recordings...
-expect sheet = Recordings
-click "Close"
+tube click "file"
+tube click "menu:Recordings..."
+expect tube sheet = Recordings
+expect tube has "rc_take0" = yes
+tube click "sheetclose"
 
 # Volume (all outputs): one volume for the set's whole sound, kept in the set
 expect volume = 0.0 dB
-expect visible "Volume (all outputs), dB" = yes
-mouse drag "Volume (all outputs), dB" 40,10 to 10,10
+tube drag "allvol" to 0.5
 expect volume < -1
 expect dirty = yes
 expect undo = Volume (all outputs)
 # all the way up: +6 dB at most
-mouse drag "Volume (all outputs), dB" 40,10 to 1000,10
+tube drag "allvol" to 1
 expect volume = 6.0 dB
 inputs 0

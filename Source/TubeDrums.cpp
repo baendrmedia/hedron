@@ -33,7 +33,7 @@ namespace
         std::array<int, kMaxDrums> seen {};
         std::array<double, kMaxDrums> hitAt {};
 
-        explicit DrumsSheet (Frontend& f) : front (f), session (f.session), drums (f.session.drums)
+        explicit DrumsSheet (Frontend& f) : front (f), session ((*f.app)), drums ((*f.app).drums)
         {
             title = "Drum triggers"; width = 684; height = 440;
             seen.fill (-1);

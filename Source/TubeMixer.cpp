@@ -26,7 +26,7 @@ namespace
     {
         Frontend& front;
         AppSession& session;
-        explicit MixerSettingsSheet (Frontend& f) : front (f), session (f.session)
+        explicit MixerSettingsSheet (Frontend& f) : front (f), session ((*f.app))
         {
             title = "Mixer settings";
             width = 504;
@@ -81,6 +81,7 @@ class MixerPage final : public Page
 {
 public:
     explicit MixerPage (Frontend& f) : Page (f) {}
+    sl::app::AppSession& session { *app };   // (the app's page: there is a session)
 
     void draw (Ui& u, int x, int y, int w, int h) override
     {

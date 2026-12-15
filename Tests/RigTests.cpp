@@ -1169,6 +1169,53 @@ void testGroupPads (int& failures)
 
 /** The band's own gear goes with it: the same light on every rig, changed here and changed there, renamed and deleted
     everywhere; a venue's rig started with only that gear; saved so; the patch sheet for the venue's light tech. */
+/** A rig as a file of its own: exported from the band's set, read into another set as a new rig, with its lights
+    (types, addresses, aims), its groups and its head positions. */
+void testRigFile (int& failures)
+{
+    juce::var root;
+    APP_CHECK (juce::JSON::parse (juce::File (HEDRON_TEST_DATA).getChildFile ("../../examples/band-show.hedron").loadFileAsString(), root).wasOk());
+    Show band;
+    juce::String err;
+    APP_CHECK (Show::fromVar (root, band, err));
+    band.rebuildFactoryLooks();
+    const int barL = fixtureNamed (band, "Bar L"), barR = fixtureNamed (band, "Bar R");
+    APP_CHECK (barL >= 0 && barR >= 0);
+    APP_CHECK (band.addGroup ("Outer bars", { barL, barR }) >= 0);
+    band.headPositions = { "Singer", "Crowd" };
+    band.fixtures[(size_t) barL].aims["Singer"] = { 10, 20 };   // (any light keeps what it's given)
+    band.fixtures[(size_t) barL].address = 301;
+    const auto text = juce::JSON::toString (band.rigToVar());
+    APP_CHECK (text.contains ("hedronrig") && text.contains ("Outer bars"));
+
+    // another set, with a rig of that name already and a group of the same name
+    Show other = Show::demoRig();
+    other.renameRig (0, band.rigName());
+    other.headPositions = { "Drums" };
+    other.groups.push_back ({ "Outer bars", {} });
+    const int rigsBefore = (int) other.rigs.size(), groupsBefore = (int) other.groups.size();
+    const int at = other.addRigFromVar (juce::JSON::parse (text), err);
+    APP_CHECK (at == rigsBefore && err.isEmpty());
+    if (at < 0) return;
+    const auto& r = other.rigs[(size_t) at];
+    APP_CHECK (r.name == band.rigName() + " 2");                    // (the name was taken)
+    APP_CHECK (r.fixtures.size() == band.fixtures.size() && r.types.size() == band.types.size());
+    APP_CHECK (r.fixtures[(size_t) barL].name == "Bar L" && r.fixtures[(size_t) barL].address == 301);
+    APP_CHECK (r.fixtures[(size_t) barL].aims.count ("Singer") == 1 && r.fixtures[(size_t) barL].aims.at ("Singer").pan == 10);
+    APP_CHECK (other.headPositions.contains ("Singer") && ! other.headPositions.contains ("Crowd"));   // (Crowd: no light aims there)
+    APP_CHECK ((int) other.groups.size() == groupsBefore);           // (into the group of that name)
+    const int g = other.groupIndex ("Outer bars");
+    APP_CHECK (g >= 0 && other.groups[(size_t) g].lights[r.name] == juce::StringArray ({ "Bar L", "Bar R" }));
+    APP_CHECK (other.activeRig == 0);                                 // the rig in use stays
+    // on it: its lights play, the group holds them
+    APP_CHECK (other.useRig (at));
+    APP_CHECK (other.fixtures.size() == band.fixtures.size() && other.groupLights ("Outer bars").size() == 2);
+    // not a rig file, a rig file without lights, one from a newer Hedron
+    APP_CHECK (other.addRigFromVar (juce::JSON::parse ("{\"format\":\"hedron\"}"), err) < 0 && err.isNotEmpty());
+    APP_CHECK (other.addRigFromVar (juce::JSON::parse ("{\"format\":\"hedronrig\",\"name\":\"X\"}"), err) < 0 && err.contains ("no lights"));
+    APP_CHECK (other.addRigFromVar (juce::JSON::parse ("{\"format\":\"hedronrig\",\"version\":2}"), err) < 0 && err.contains ("newer"));
+}
+
 void testOurGear (int& failures)
 {
     juce::var root;
@@ -1268,5 +1315,6 @@ void runRigTests (int& failures)
     testRigChanges (failures);
     testGroupPads (failures);
     testOurGear (failures);
+    testRigFile (failures);
     reportRealSet();
 }

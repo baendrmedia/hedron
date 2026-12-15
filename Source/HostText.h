@@ -32,5 +32,7 @@ inline std::function<void()>& appAddSong() { static std::function<void()> f; ret
 /** The app: a starter light show for the song at this time (the set's seconds), right after + Song. The Timeline tab
     makes it (TimelinePage::makeStarterShow). */
 inline std::function<void (double)>& appStarterShow() { static std::function<void (double)> f; return f; }
+/** Who set appStarterShow (the tube's Timeline page, else the old one): only that one clears it. */
+inline const void*& appStarterShowOwner() { static const void* owner = nullptr; return owner; }
 
 } // namespace sl

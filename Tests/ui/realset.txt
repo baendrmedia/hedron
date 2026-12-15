@@ -1,74 +1,77 @@
 # needs: rpp
-# A real REAPER set (HEDRON_UI_RPP, imported from a copy by run.sh): what came over, Save right after the import,
-# a song moved and the move undone, a few seconds of playing, a jump while it plays.
-expect sheet contains SETUP
+# A real REAPER set (HEDRON_UI_RPP, imported from a copy by run.sh), in the tube: what came over, Save right after the
+# import, a song moved and the move undone, a few seconds of playing, a jump while it plays.
+expect tube sheet contains Setup
 click "Later"
+wait 500
+window 1440x900
+tube on
 expect songs != 
 expect dirty = yes
-expect enabled "Undo" = no
+expect undo =
 # the band's unnamed "Track" is the original song: to program to, not played at rehearsals and gigs
 expect track "Track" role = Original song
 expect track "Samples" role = Samples
-click "Set:"
-menu "What came over from REAPER"
-expect sheet contains WHAT CAME OVER
+tube click "file"
+tube click "menu:REAPER report"
+expect tube sheet = What came over from REAPER
 
 # Save straight after the import, from the report: next to the REAPER project (the run's copy). Saved, and it stays saved
-expect visible "Save next to the REAPER project" = yes
-expect text "Save next to the REAPER project" = Save as "Set.hedronset" next to the REAPER project
-expect visible "Save somewhere else..." = yes
+expect tube has "rp_savehere" = yes
+expect tube tip "rp_savehere" contains in the REAPER project's folder
+expect tube has "rp_saveas" = yes
 expect file $TMP/project/Set.hedronset = no
-click "Save next to the REAPER project"
+tube click "rp_savehere"
 expect file $TMP/project/Set.hedronset = yes
 expect dirty = no
-expect visible "Save next to the REAPER project" = no
-click "Close"
-expect sheet = none
+expect tube has "rp_savehere" = no
+tube click "sheetclose"
+expect tube sheet = none
 wait 4000
 expect dirty = no
 expect title = Hedron - Set
 
 # the second song to the end and back with Undo: all as it was, nothing to save
-mouse rclick "Songs list" 120,69
-menu "Move to the end of the set"
+tube rclick "song1"
+tube click "menu:Move to end"
 expect dirty = yes
 expect undo = Move song
 # (Post Void's guides start 2 s before the song they announce: each goes with its song, so no note asks about them)
 wait 400
-expect alert = none
-key "cmd + z"
+expect tube sheet = none
+tube key "cmd + z"
 expect undo =
 expect dirty = no
 
-# the original songs lined up with the click (Set menu): they're a few ms off; one undo step takes it back
-click "Set:"
-menu "Line up the original songs and drums with the click"
+# the original songs lined up with the click (File menu): they're a few ms off; one undo step takes it back
+tube click "file"
+tube click "menu:Line up with click"
 # (listening to six songs and their drums takes a few seconds, more on a busy computer: wait for the answer, up to a minute)
 timeout 60000
-expect alert contains Lined up with the click
+expect tube sheet = Lined up with the click
 timeout 2000
-click "OK"
-expect alert = none
+tube click "answer0"
+expect tube sheet = none
 expect undo = Line up with the click
 expect dirty = yes
-key "cmd + z"
+tube key "cmd + z"
 expect undo =
 expect dirty = no
 
 # a few seconds of the set, quietly; a jump while it plays; Space stops
-key "home"
-key "spacebar"
+tube key "home"
+tube key "spacebar"
 wait 500
-click "Play anyway"
+tube click "gigplay"
 expect playing = yes
 wait 2500
 expect position > 1.5
-key "page down"
+tube key "page down"
 expect song = 2
 expect playing = yes
 wait 1200
 expect playing = yes
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 wait 2500
 expect dirty = no
@@ -76,7 +79,7 @@ expect dirty = no
 # (from here to the Timeline tab the places are Post Void's: Jekyll and Hyde starts at 987.89 s)
 # after a song the set waits for PLAY at the next song's start, exactly there
 seek 986.4
-key "spacebar"
+tube key "spacebar"
 expect playing = yes
 wait 2500
 expect playing = no
@@ -84,11 +87,11 @@ expect position ~ 987.89
 expect song start ~ 987.89
 # a jump onto a song's start while it plays, where the song before's closing cue lies: no part's start is learned
 # anew from it (it moved "Last note" from 981.89 to 987.89 and the set had changes to save)
-key "page up"
-key "spacebar"
+tube key "page up"
+tube key "spacebar"
 expect playing = yes
 wait 600
-key "page down"
+tube key "page down"
 expect song start ~ 987.89
 wait 1500
 expect playing = yes
@@ -99,11 +102,11 @@ expect playing = yes
 seek 990.0
 wait 800
 expect playing = yes
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 expect position > 990.5
-# (Space pauses there; << Song goes back to where Jekyll and Hyde is announced)
-click "<< Song"
+# (Space pauses there; the song before button goes back to where Jekyll and Hyde is announced)
+tube click "songprev"
 expect position ~ 987.89
 wait 2500
 expect show change =
@@ -112,10 +115,10 @@ expect dirty = no
 # Playing doesn't leave the set "changed": In Plain Sight's Intro note lies at 296.46, its part's saved start was 296.37
 # (stale since REAPER); the light engine learns the new time as the note goes by, and that isn't something to save
 seek 295.5
-key "spacebar"
+tube key "spacebar"
 expect playing = yes
 wait 2500
-key "spacebar"
+tube key "spacebar"
 expect playing = no
 wait 2500
 expect show change =
@@ -125,35 +128,36 @@ expect dirty = no
 # cue starts and is at that song there; Next song goes to the one after it (it used to stay where it was), the song
 # before is one step back
 seek 509.5
-key "spacebar"
+tube key "spacebar"
 expect playing = yes
 wait 2500
 expect playing = no
 expect position ~ 510.89
 expect song = 3
-key "page down"
+tube key "page down"
 expect song = 4
 expect position ~ 722.39
-key "page up"
+tube key "page up"
 expect song = 3
 expect position ~ 510.89
-key "home"
+tube key "home"
 wait 2500
 expect show change =
 expect dirty = no
 
 # the Timeline tab: a hit drawn, every hit of the song deleted, both taken back: the set is as saved
-click "F3 TIMELINE"
+tube tab Timeline
 wait 1500
 expect dirty = no
-mouse click "Timeline" 500,318
+tube click "tooldraw"
+tube lane click "pad 1" bar 5
 expect dirty = yes
-key "cmd + a"
-key "delete"
-key "z"
+tube key "cmd + a"
+tube key "delete"
+tube key "z"
 expect dirty = yes
-key "z"
+tube key "z"
 expect undo =
 expect dirty = no
-click "F1 SET"
-expect enabled "Undo" = no
+tube tab Set
+expect undo =

@@ -1,88 +1,113 @@
-# The Timeline tab's Show mode: extra count-ins inside a song on the Count-ins lane. Add (a Draw click on a bar, a
-# double-click), beeps or the voice, change, make longer by dragging the end, move, delete, undo; a word on the Say
-# lane; saved with the set.
+# The tube's Timeline page, Show mode: extra count-ins inside a song on the Count-ins lane. Add (a Draw click on a
+# bar, a double-click), beeps or the voice, change, make longer by dragging the end, move, delete, undo; a word on the
+# Say lane; saved with the set. Drives the tube (the new interface).
 demo
 click "Later"
 wait 2600
-click "F3 TIMELINE"
-click "Show mode"
-expect lane "Count-ins" =
+tube on
+tube tab Timeline
+tube click "viewshow"
+expect tube timeline mode = show
+expect tube timeline lane "Count-ins" =
+# (closer, so the marks have room; the grid: beats)
+tube click "grid"
+tube click "menu:1/4"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
+tube click "zoomin"
 
 # Draw: a click goes on the nearest bar; a bar's beats, beeps, to start with
-key "d"
-mouse click "Timeline" lane "Count-ins" bar 3.2
+tube key "d"
+tube lane click "Count-ins" bar 3.2
 wait 700
-expect text "Beats" = 4
-expect text "Sound" = Beeps
-click "Add"
-expect lane "Count-ins" = 4 beeps
-expect lane "Count-ins" bars = 3.1
+expect tube sheet contains New count-in at bar 3.1
+expect tube text "cntbeats" contains 4
+expect tube on "cntbeeps" = yes
+tube click "cntok"
+expect tube timeline lane "Count-ins" = 4 beeps
+expect tube timeline lane "Count-ins" bars = 3.1
 expect undo = Add count-in
 expect dirty = yes
 
 # a double-click: the voice at bar 6, at most eight beats
-key "s"
-mouse dblclick "Timeline" lane "Count-ins" bar 6
-select "Sound" = Voice
-type "Beats" = 9
-expect enabled "Add" = no
-expect visible "The voice counts 1 to 8 beats." = yes
-type "Beats" = 3
-click "Add"
-expect lane "Count-ins" = 4 beeps, 1 2 3
-expect lane "Count-ins" bars = 3.1, 6.1
-snapshot countins-show
+tube key "s"
+tube lane dblclick "Count-ins" bar 6
+tube click "cntvoice"
+expect tube on "cntvoice" = yes
+tube click "cntbeats"
+tube type "9"
+tube click "cntok"
+expect tube sheet contains New count-in
+expect tube text contains The voice counts 1 to 8 beats.
+tube click "cntbeats"
+tube type "3"
+tube click "cntok"
+expect tube sheet = none
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
+expect tube timeline lane "Count-ins" bars = 3.1, 6.1
+tube shot countins-show
 
 # its editor: fewer beats
-mouse dblclick "Timeline" lane "Count-ins" bar 3.2
-expect text "Beats" = 4
-type "Beats" = 2
-click "Apply"
-expect lane "Count-ins" = 2 beeps, 1 2 3
+tube lane dblclick "Count-ins" bar 3.2
+expect tube sheet contains Count-in at bar 3.1
+expect tube text "cntbeats" contains 4
+tube type "2"
+tube click "cntok"
+expect tube timeline lane "Count-ins" = 2 beeps, 1 2 3
 expect undo = Change count-in
 # longer by its end: from bar 3.3 to bar 4 is two beats more
-mouse drag "Timeline" lane "Count-ins" bar 3.3 to bar 4
-expect lane "Count-ins" = 4 beeps, 1 2 3
+tube lane drag "Count-ins" bar 3.3 to bar 4
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
 expect undo = Count-in length
 # moved a bar on
-mouse drag "Timeline" lane "Count-ins" bar 3.2 to bar 4.2
-expect lane "Count-ins" bars = 4.1, 6.1
+tube lane drag "Count-ins" bar 3.2 to bar 4.2
+expect tube timeline lane "Count-ins" bars = 4.1, 6.1
 expect undo = Move count-in
 
 # delete: the picked one with Delete, the other with a right-click; undo
-key "delete"
-expect lane "Count-ins" = 1 2 3
-mouse rclick "Timeline" lane "Count-ins" bar 6.2
-expect lane "Count-ins" =
-key "z"
-expect lane "Count-ins" = 1 2 3
-key "z"
-expect lane "Count-ins" = 4 beeps, 1 2 3
-expect lane "Count-ins" bars = 4.1, 6.1
+tube key "delete"
+expect tube timeline lane "Count-ins" = 1 2 3
+tube lane rclick "Count-ins" bar 6.2
+expect tube timeline lane "Count-ins" =
+tube key "z"
+expect tube timeline lane "Count-ins" = 1 2 3
+tube key "z"
+expect tube timeline lane "Count-ins" = 4 beeps, 1 2 3
+expect tube timeline lane "Count-ins" bars = 4.1, 6.1
 
 # the Say lane: a word said at a moment of the song
-mouse dblclick "Timeline" lane "Say" bar 5
-expect visible "Say something at bar 5.1" = yes
-expect enabled "Add" = no
-type "Words" = Break
-click "Add"
-expect lane "Say" = Break
-expect lane "Say" bars = 5.1
+tube lane dblclick "Say" bar 5
+expect tube sheet contains Say something at bar 5.1
+tube click "sayok"
+expect tube sheet contains Say something
+tube click "sayword"
+tube type "Break"
+tube click "sayok"
+expect tube sheet = none
+expect tube timeline lane "Say" = Break
+expect tube timeline lane "Say" bars = 5.1
 expect undo = Add word
-mouse dblclick "Timeline" lane "Say" bar 5
-type "Words" = Stop
-click "Apply"
-expect lane "Say" = Stop
-mouse drag "Timeline" lane "Say" bar 5 to bar 7
-expect lane "Say" bars = 7.1
+tube lane dblclick "Say" bar 5
+tube type "Stop"
+tube key "return"
+tube key "return"
+expect tube timeline lane "Say" = Stop
+expect undo = Change word
+tube lane drag "Say" bar 5 to bar 7
+expect tube timeline lane "Say" bars = 7.1
 expect undo = Move word
-key "delete"
-expect lane "Say" =
-key "z"
-expect lane "Say" = Stop
+tube key "delete"
+expect tube timeline lane "Say" =
+tube key "z"
+expect tube timeline lane "Say" = Stop
 
 # saved with the set
 appmenu File > Save
 expect dirty = no
-click "Lights mode"
-expect timeline mode = lights
+tube click "viewlights"
+expect tube timeline mode = lights
+# (the grid as it was, for the next run)
+tube click "grid"
+tube click "menu:Adaptive"

@@ -2,6 +2,7 @@
 // Stage3D's.
 
 #include "Visualizer.h"
+#include "VisualizerPen.h"
 #include "BandFigures.h"
 #include "HostText.h"
 
@@ -53,45 +54,10 @@ bool Visualizer::editing() const { return processor.readShow ([] (const Show& s)
 void Visualizer::updateButtons()
 {
     showing3D = wants3D();
-    // in 2D its colours stay as they are (the colours being programmed); 3D gets the CRT as the rest of the screen does
-    getProperties().set (trueColourProperty(), ! in3D());
     if (! showing3D && doing.op != Op::None) finishDoing (true);
-    const bool can = stage3d::Renderer::available(), edit = showing3D && editing();
-    flatButton.setVisible (can);
-    deepButton.setVisible (can);
-    flatButton.setToggleState (! threeD(), juce::dontSendNotification);
-    deepButton.setToggleState (threeD(), juce::dontSendNotification);
-    for (int i = 0; i < 5; ++i)
-    {
-        viewButtons[(size_t) i].setVisible (showing3D && getWidth() > 380);
-        viewButtons[(size_t) i].setToggleState (i == 4 ? flying : ! flying && (int) look3D.view == i, juce::dontSendNotification);
-    }
-    moveButton.setVisible (showing3D && getWidth() > 480);
-    moveButton.setToggleState (edit, juce::dontSendNotification);
-    for (int i = 0; i < 3; ++i)
-    {
-        toolButtons[(size_t) i].setVisible (edit && getHeight() > 240);
-        toolButtons[(size_t) i].setToggleState ((int) tool == i, juce::dontSendNotification);
-    }
-    mirrorButton.setVisible (edit && getHeight() > 240);
 }
 
-void Visualizer::resized()
-{
-    auto row = getLocalBounds().reduced (6).removeFromTop (24);
-    deepButton.setBounds (row.removeFromRight (34));
-    flatButton.setBounds (row.removeFromRight (34));
-    row.removeFromRight (6);
-    for (int i = 5; --i >= 0;) viewButtons[(size_t) i].setBounds (row.removeFromRight (i < 2 ? 70 : 46));
-    row.removeFromRight (6);
-    moveButton.setBounds (row.removeFromRight (90));
-    auto column = getLocalBounds().reduced (6).removeFromLeft (64);
-    column.removeFromTop (34);
-    for (auto& b : toolButtons) { b.setBounds (column.removeFromTop (26)); column.removeFromTop (2); }
-    column.removeFromTop (6);
-    mirrorButton.setBounds (column.removeFromTop (26));
-    updateButtons();
-}
+void Visualizer::resized() { updateButtons(); }
 
 void Visualizer::moveBand (double time)
 {
@@ -121,6 +87,16 @@ void Visualizer::setFlying (bool on)
     if (flying == on) return;
     flying = on;
     flownFor = flewAt = 0.0;
+    updateButtons();
+    repaint();
+}
+
+void Visualizer::closeUp (bool on)
+{
+    if (on == closeUpOn) return;
+    closeUpOn = on;
+    if (on) { lookBefore = look3D; flyingBefore = flying; flying = false; closeUpDue = true; }
+    else { look3D = lookBefore; flying = flyingBefore; closeUpDue = false; }
     updateButtons();
     repaint();
 }
@@ -217,6 +193,17 @@ bool Visualizer::paint3D (juce::Graphics& g)
         }
         return 0;
     }) (paintCopy());
+    if (closeUpDue && ! state.selection.empty())
+    {
+        // the picked head close up, seen a little from the side so its yoke and its tilt both show
+        closeUpDue = false;
+        look3D = {};
+        look3D.view = stage3d::View::Audience;
+        look3D.yaw = 28.0f;
+        look3D.pitch = 8.0f;
+        look3D.pan = pivot() - stage3d::cameraFor (look3D, size3D, (float) getWidth(), (float) getHeight()).target;
+        look3D.zoom = 0.32f;
+    }
     moveBand (time);
     stage3d::finishScene (scene, bandSeconds, boredSeconds, bored);
     if (flying)
@@ -246,60 +233,177 @@ bool Visualizer::paint3D (juce::Graphics& g)
         return false;
     }
     g.drawImage (picture, getLocalBounds().toFloat());
-
-    const auto eye = lens();
-    paintLabels (g, eye);
-    if (editing())
-    {
-        if (doing.op == Op::None) paintHandles (g, eye);
-        paintDoing (g, eye);
-    }
-    if (getWidth() > 330 && getHeight() > 200) paintBall (g, eye);
     return true;
 }
 
-void Visualizer::paintLabels (juce::Graphics& g, const Lens& eye)
+//==============================================================================
+// what lies over the picture, drawn by the tube
+
+void Visualizer::drawOver (sl::tube::Ui& u, int x, int y, float k)
 {
-    g.setFont (fonts::mono (11.0f));
-    for (const auto& t : tags)
+    tubeK = juce::jmax (0.5f, k);
+    Pen pen { u, x, y, (int) std::floor ((float) getWidth() / tubeK), (int) std::floor ((float) getHeight() / tubeK), tubeK };
+    if (pen.w < 8 || pen.h < 8) return;
+    u.s.clip (x, y, pen.w, pen.h);
+    if (in3D())
     {
-        juce::Point<float> at;
-        if (! eye.project (t.place, at)) continue;
-        const float r = juce::jlimit (9.0f, 60.0f, 0.24f / eye.metresPerPixel (t.place));
-        if (t.selected)
+        const auto eye = lens();
+        drawLabels (pen, eye);
+        if (editing())
         {
-            g.setColour (colours::accent);
-            g.drawEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (at), 2.0f);
+            if (doing.op == Op::None) drawHandles (pen, eye);
+            drawDoing (pen, eye);
         }
-        if (t.label.isNotEmpty())
-        {
-            g.setColour (t.selected ? colours::text : colours::dim);
-            g.drawFittedText (t.label, juce::Rectangle<int> ((int) at.x - 60, (int) (at.y - r - 15.0f), 120, 14), juce::Justification::centred, 1);
-        }
+        if (ballShown()) drawBall (pen, eye);
     }
-    if (tags.empty())
+    else
     {
-        g.setColour (colours::dim);
-        g.setFont (fonts::mono (15.0f));
-        g.drawFittedText (runningAsApp() ? "No fixtures yet. Add your lights on the Lights tab, Patch." : "No fixtures yet. Add your lights on the Patch tab.",
-                          getLocalBounds(), juce::Justification::centred, 2);
+        drawNames2D (pen);
+        if (failed3D && threeD())
+        {
+            const auto t = "The 3D view doesn't work here" + (whyNo3D.isNotEmpty() ? ": " + whyNo3D : juce::String()) + ". Press 3D to try again.";
+            const int hh = pen.words (x + 6, 0, pen.w - 12, t, u.c.hi, false);
+            u.s.block (x, y + pen.h - hh - 6, pen.w, hh + 6, u.c.bg);
+            pen.words (x + 6, y + pen.h - hh - 3, pen.w - 12, t, u.c.hi);
+        }
     }
     if (rubberBanding)
     {
-        g.setColour (colours::accent.withAlpha (0.12f));
-        g.fillRect (rubberBand);
-        g.setColour (colours::accent);
-        g.drawRect (rubberBand, 1.0f);
+        const auto a = pen.at (rubberBand.getTopLeft()), b = pen.at (rubberBand.getBottomRight());
+        u.s.pat ((int) a.x, (int) a.y, (int) (b.x - a.x), (int) (b.y - a.y), u.c.acc, 3);
+        u.s.frame ((int) a.x, (int) a.y, juce::jmax (1, (int) (b.x - a.x)), juce::jmax (1, (int) (b.y - a.y)), u.c.acc, 0, true);
+    }
+    drawButtons (pen);
+    u.s.unclip();
+}
+
+void Visualizer::drawButtons (Pen& pen)
+{
+    auto& u = pen.u;
+    using sl::tube::Ui;
+    const auto& c = u.c;
+    // small buttons, a text row high, so they leave the stage to be seen (the view's corner holds a row of them)
+    constexpr int rowH = 14, gap = 2;
+    auto chipW = [] (const juce::String& label) { return sl::tube::textWidth (label) + 10; };
+    auto chip = [&] (const std::string& id, int bx, int by, const juce::String& label, bool on, std::function<void()> act, const juce::String& tip, int w = 0)
+    {
+        if (w <= 0) w = chipW (label);
+        const bool over = u.hot (id), down = u.held (id);
+        if (down) u.s.block (bx, by, w, rowH, c.hi, 1);
+        else if (on) u.s.block (bx, by, w, rowH, over ? c.selhi : c.sel, 1);
+        else { u.s.block (bx, by, w, rowH, over ? c.faint : c.bg, 1); u.s.frame (bx, by, w, rowH, over ? c.ink : c.line, 1); }
+        u.tx (bx + (w - sl::tube::textWidth (label)) / 2, by + 1, label, down ? c.black : on ? c.on : over ? c.hi : c.ink);
+        auto& r = u.region (id, bx, by, w, rowH);
+        r.click = std::move (act); r.tip = tip; r.on = on;
+        return w;
+    };
+    const int top = pen.y + 3, left = pen.x + 3;
+    int right = pen.x + pen.w - 3;
+    buttonsBottom = 3 + rowH + 3;
+    if (stage3d::Renderer::available())
+    {
+        right -= chipW ("3D");
+        chip ("stage3d", right, top, "3D", threeD(), [this] { pick2D3D (true); }, "The stage view in 3D: drag to look around, scroll to come closer.");
+        right -= gap + chipW ("2D");
+        chip ("stage2d", right, top, "2D", ! threeD(), [this] { pick2D3D (false); }, "The stage view flat, from the front.");
+        right -= 6;
+    }
+    if (! in3D())
+    {
+        // (2D: lights are moved with the Lights tab's Edit layout on; it says so here)
+        if (editing()) u.tx (left + 3, top + 1, Ui::fit ("Edit layout: drag lights to move them", juce::jmax (4, (right - left - 6) / 6)), c.acc);
+        return;
+    }
+
+    // the view: one dropdown (the keys 1, 3, 7 and 9 and the ball's ends pick one straight away)
+    static const char* const names[] = { "Audience", "Drummer", "Side", "Top", "Fly" };
+    static const char* const tips[] = { "The stage as the audience sees it (1)", "Out over the band, from behind the drummer (9)", "From the side (3)", "From above: easiest for moving lights (7)",
+                                        "The camera goes slowly round the stage by itself, until you turn it or pick a view" };
+    const int cur = flying ? 4 : juce::jlimit (0, 3, (int) look3D.view);
+    int viewW = 0;
+    for (auto* n : names) viewW = juce::jmax (viewW, chipW (n) + 12);
+    right -= viewW;
+    {
+        const std::string vid = "stageview";
+        const bool over = u.hot (vid), down = u.held (vid);
+        if (down) u.s.block (right, top, viewW, rowH, c.hi, 1);
+        else { u.s.block (right, top, viewW, rowH, over ? c.faint : c.bg, 1); u.s.frame (right, top, viewW, rowH, over ? c.ink : c.line, 1); }
+        const Px col = down ? c.black : over ? c.hi : c.ink;
+        u.tx (right + 5, top + 1, names[cur], col);
+        u.icon ("chevdown", right + viewW - 12, top + 2, down ? c.black : c.dim);
+        auto& r = u.region (vid, right, top, viewW, rowH);
+        r.tip = juce::String ("The view: ") + names[cur] + ". Keys 1, 3, 7 and 9, or the ball's ends, pick one straight away";
+        r.click = [this, &u, x0 = right, y0 = top + rowH, w0 = viewW, cur]
+        {
+            std::vector<sl::tube::MenuItem> m;
+            for (int i = 0; i < 5; ++i)
+            {
+                sl::tube::MenuItem it; it.label = names[i]; it.on = i == cur; it.tip = tips[i];
+                it.act = [this, i] { if (i == 4) setFlying (! flying); else showView ((stage3d::View) i); };
+                m.push_back (std::move (it));
+            }
+            u.menu (std::move (m), x0, y0, w0, rowH);
+        };
+    }
+    right -= 6;
+    const bool edit = editing();
+    const int moveW = chipW ("Move lights");
+    if (left + moveW <= right)
+        chip ("stagemove", left, top, "Move lights", edit, [this] { toggleMove(); },
+              "Move and point the lights, as in Blender: G moves, R turns, T points at the mouse. The same switch as Edit layout on the Lights tab.");
+
+    // the tools down the left, while lights are moved
+    if (! edit || pen.h < 110) return;
+    static const char* const words[] = { "Move", "Rotate", "Point" };
+    static const char* const toolIds[] = { "stagetoolmove", "stagetoolrotate", "stagetoolpoint" };
+    static const char* const about[] = { "Drag the lights, or an arrow for one direction. Key: G (then X, Y or Z).",
+                                         "Drag a ring to turn the beam, or the yellow dot to swing it. Key: R (then X, Y or Z; twice to swing).",
+                                         "Press where the light should go: the singer, the drums, the floor, the wall. Key: T." };
+    const int colW = chipW ("Rotate");
+    int cy = pen.y + buttonsBottom + 3;
+    for (int i = 0; i < 3; ++i)
+    {
+        chip (toolIds[i], left, cy, words[i], (int) tool == i, [this, i] { useTool ((Tool) i); }, about[i], colW);
+        cy += rowH + gap;
+    }
+    cy += 4;
+    chip ("stagemirror", left, cy, "Mirror", mirrorOn, [this] { mirrorOn = ! mirrorOn; grabKeyboardFocus(); repaint(); },
+          "The light on the other side of the stage (the same kind, in the same place) does the same, mirrored.", colW);
+}
+
+void Visualizer::drawLabels (Pen& pen, const Lens& eye)
+{
+    auto& u = pen.u;
+    // the picked lights' names first (always shown), then the others where they don't lie over one
+    for (const bool picked : { true, false })
+        for (const auto& t : tags)
+        {
+            juce::Point<float> at;
+            if (t.selected != picked || ! eye.project (t.place, at)) continue;
+            const float r = juce::jlimit (9.0f, 60.0f, 0.24f / eye.metresPerPixel (t.place));
+            if (t.selected) pen.ring (at, r, u.c.acc);
+            if (t.label.isNotEmpty())
+            {
+                const auto q = pen.at (at);
+                pen.textAt (q.x, q.y - r / pen.k - 13.0f, t.label, t.selected ? u.c.hi : u.c.dim, 22, t.selected);
+            }
+        }
+    if (tags.empty())
+    {
+        const auto t = runningAsApp() ? "No fixtures yet. Add your lights on the Lights tab, Patch." : "No fixtures yet. Add your lights on the Patch tab.";
+        const int hh = pen.words (0, 0, pen.w - 24, t, u.c.dim, false);
+        pen.words (pen.x + 12, pen.y + (pen.h - hh) / 2, pen.w - 24, t, u.c.dim);
     }
 }
 
-void Visualizer::paintHandles (juce::Graphics& g, const Lens& eye)
+void Visualizer::drawHandles (Pen& pen, const Lens& eye)
 {
+    auto& u = pen.u;
     if (state.selection.empty()) return;
     const V3 mid = pivot();
     juce::Point<float> c;
     if (! eye.project (mid, c)) return;
-    const float px = eye.metresPerPixel (mid), dashes[] = { 4.0f, 4.0f };
+    const float px = eye.metresPerPixel (mid);
     const auto hot = gripAt (lastMouse);
 
     // where the beams land, and a ring to drag them by
@@ -309,14 +413,12 @@ void Visualizer::paintHandles (juce::Graphics& g, const Lens& eye)
         const auto& t = tags[(size_t) i];
         juce::Point<float> at, spot;
         if (! eye.project (t.place, at) || ! eye.project (t.landing, spot)) continue;
-        g.setColour (colours::accent.withAlpha (0.45f));
-        g.drawDashedLine ({ at, spot }, dashes, 2, 1.0f);
+        pen.dashed (at, spot, mixPx (u.c.bg, u.c.acc, 0.6f));
         const bool lit = hot.what == Handle::Spot && hot.light == i;
-        g.setColour (colours::bg.withAlpha (0.8f));
-        g.fillEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (spot));
-        g.setColour (lit ? colours::text : colours::accent);
-        g.drawEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (spot), lit ? 3.0f : 2.0f);
-        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (spot));
+        pen.disc (spot, 8.0f, u.c.bg);
+        pen.ring (spot, 8.0f, lit ? u.c.hi : u.c.acc);
+        if (lit) pen.ring (spot, 7.0f, u.c.hi);
+        pen.disc (spot, 2.5f, lit ? u.c.hi : u.c.acc);
     }
 
     if (tool == Tool::Move)
@@ -325,8 +427,7 @@ void Visualizer::paintHandles (juce::Graphics& g, const Lens& eye)
             juce::Point<float> end;
             if (! eye.project (mid + axisOf (a) * (kArrow * px), end) || end.getDistanceFrom (c) < kArrow * 0.4f) continue;   // (it points at you)
             const bool lit = hot.what == Handle::Arrow && hot.axis == a;
-            g.setColour (lit ? colours::text : axisColour (a));
-            g.drawArrow ({ c + (end - c) * 0.16f, end }, lit ? 4.0f : 3.0f, 12.0f, 14.0f);
+            pen.arrow (c + (end - c) * 0.16f, end, lit ? u.c.white : pen.real (axisColour (a)), true);
         }
     else if (tool == Tool::Turn)
     {
@@ -334,14 +435,9 @@ void Visualizer::paintHandles (juce::Graphics& g, const Lens& eye)
         {
             const auto pts = ringPoints (eye, mid, axisOf (a), kRing * px);
             const bool lit = hot.what == Handle::Ring && hot.axis == a;
-            for (const bool nearSide : { false, true })
-            {
-                juce::Path p;
-                for (size_t i = 1; i < pts.size(); ++i)
-                    if (pts[i].second == nearSide) { p.startNewSubPath (pts[i - 1].first); p.lineTo (pts[i].first); }
-                g.setColour ((lit ? colours::text : axisColour (a)).withAlpha (nearSide ? 1.0f : 0.25f));
-                g.strokePath (p, juce::PathStrokeType (lit ? 3.5f : 2.5f));
-            }
+            const Px near = lit ? u.c.white : pen.real (axisColour (a)), far = mixPx (u.c.bg, near, 0.3f);
+            for (size_t i = 1; i < pts.size(); ++i)
+                pen.line (pts[i - 1].first, pts[i].first, pts[i].second ? near : far, pts[i].second);
         }
         for (int i : state.selection)
         {
@@ -350,15 +446,15 @@ void Visualizer::paintHandles (juce::Graphics& g, const Lens& eye)
             if (! eye.project (tags[(size_t) i].place, at)) continue;
             const auto tip = tipOf (i, eye);
             const bool lit = hot.what == Handle::Tip && hot.light == i;
-            g.setColour (kTip);
-            g.drawLine ({ at, tip }, 2.0f);
-            g.fillEllipse (juce::Rectangle<float> (lit ? 17.0f : 13.0f, lit ? 17.0f : 13.0f).withCentre (tip));
+            pen.line (at, tip, pen.real (kTip), true);
+            pen.disc (tip, lit ? 8.5f : 6.5f, pen.real (kTip));
         }
     }
 }
 
-void Visualizer::paintDoing (juce::Graphics& g, const Lens& eye)
+void Visualizer::drawDoing (Pen& pen, const Lens& eye)
 {
+    auto& u = pen.u;
     juce::String line;
     if (doing.op == Op::None)
     {
@@ -377,8 +473,8 @@ void Visualizer::paintDoing (juce::Graphics& g, const Lens& eye)
                 if (eye.project (doing.pivot - axisOf (a) * 4.0f, p) && eye.project (doing.pivot + axisOf (a) * 4.0f, q) && p.getDistanceFrom (q) > 4.0f)
                 {
                     const auto d = (q - p) / p.getDistanceFrom (q);
-                    g.setColour (axisColour (a).withAlpha (0.8f));
-                    g.drawLine ({ p - d * 2000.0f, q + d * 2000.0f }, 1.2f);
+                    const float far = (float) (getWidth() + getHeight());
+                    pen.line (p - d * far, q + d * far, pen.real (axisColour (a)));
                 }
             }
         for (int i : doing.lights)
@@ -387,55 +483,55 @@ void Visualizer::paintDoing (juce::Graphics& g, const Lens& eye)
             if (! juce::isPositiveAndBelow (i, (int) tags.size()) || tags[(size_t) i].moves) continue;
             if (doing.op == Op::Move || doing.op == Op::Wide || ! eye.project (tags[(size_t) i].place, at) || ! eye.project (tags[(size_t) i].landing, spot)) continue;
             if (doing.op == Op::Point && ! eye.project (doing.spot, spot)) continue;
-            g.setColour (kTip.withAlpha (0.8f));
-            g.drawLine ({ at, spot }, 1.2f);
-            g.drawEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre (spot), 2.0f);
+            pen.line (at, spot, pen.real (kTip));
+            pen.ring (spot, 7.0f, pen.real (kTip));
         }
         line = doing.says + "\n" + (doing.held ? "Let go to keep it, Esc to undo it. Ctrl: without clicking into place." : doing.op == Op::Point ? "Click or Return to keep it, Esc or right-click to undo it."
                                                       : "Click or Return to keep it, Esc or right-click to undo it. X, Y, Z: one direction; or type a number.");
     }
-    g.setFont (fonts::mono (12.0f));
-    const auto box = getLocalBounds().removeFromBottom (38);
-    g.setColour (colours::bg.withAlpha (0.72f));
-    g.fillRect (box);
-    g.setColour (doing.op == Op::None ? colours::dim : colours::text);
-    g.drawFittedText (line, box.reduced (8, 3), juce::Justification::centredLeft, 2, 0.8f);
+    // along the bottom, on its own ground: three lines at most (a small view: only what to press now)
+    const Px col = doing.op == Op::None ? u.c.dim : u.c.hi;
+    if (pen.words (0, 0, pen.w - 12, line, col, false) > 36) line = line.upToFirstOccurrenceOf ("\n", false, false);
+    const int hh = juce::jmin (36, pen.words (0, 0, pen.w - 12, line, col, false));
+    u.s.clip (pen.x, pen.y + pen.h - hh - 6, pen.w, hh + 6);
+    u.s.block (pen.x, pen.y + pen.h - hh - 6, pen.w, hh + 6, u.c.bg);
+    u.s.hline (pen.x, pen.y + pen.h - hh - 6, pen.w, u.c.line);
+    pen.words (pen.x + 6, pen.y + pen.h - hh - 3, pen.w - 12, line, col);
+    u.s.unclip();
 }
 
-void Visualizer::paintBall (juce::Graphics& g, const Lens& eye)
+void Visualizer::drawBall (Pen& pen, const Lens& eye)
 {
+    auto& u = pen.u;
     const auto c = ballCentre();
-    const bool over = lastMouse.getDistanceFrom (c) < kBall + 10.0f;
-    g.setColour (juce::Colours::white.withAlpha (over ? 0.14f : 0.05f));
-    g.fillEllipse (juce::Rectangle<float> (kBall * 2.0f + 18.0f, kBall * 2.0f + 18.0f).withCentre (c));
+    const float R = ballRadius();
+    const bool over = lastMouse.getDistanceFrom (c) < R + 5.0f * tubeK;
+    if (over) pen.disc (c, R + 9.0f * tubeK, u.c.faint);
+    else pen.ring (c, R + 9.0f * tubeK, u.c.line);
     struct End { int axis; bool plus; juce::Point<float> at; float nearness; };
     std::vector<End> ends;
     for (int a = 0; a < 3; ++a)
         for (const bool plus : { true, false })
         {
             const V3 d = axisOf (a) * (plus ? 1.0f : -1.0f);
-            ends.push_back ({ a, plus, c + juce::Point<float> (stage3d::dot (d, eye.right()), -stage3d::dot (d, eye.up())) * kBall, -stage3d::dot (d, eye.forward()) });
+            ends.push_back ({ a, plus, c + juce::Point<float> (stage3d::dot (d, eye.right()), -stage3d::dot (d, eye.up())) * R, -stage3d::dot (d, eye.forward()) });
         }
     std::sort (ends.begin(), ends.end(), [] (const End& a, const End& b) { return a.nearness < b.nearness; });
-    g.setFont (fonts::mono (10.0f));
+    const float dot = 7.0f * tubeK;   // (a letter's height across: X, Y, Z fit in it)
     for (const auto& e : ends)
     {
-        const auto colour = axisColour (e.axis).withMultipliedBrightness (0.6f + 0.4f * juce::jlimit (0.0f, 1.0f, e.nearness + 0.6f));
-        g.setColour (colour);
-        if (e.plus) g.drawLine ({ c, e.at }, 2.0f);
-        const auto dot = juce::Rectangle<float> (14.0f, 14.0f).withCentre (e.at);
-        if (e.plus) g.fillEllipse (dot);
-        else
-        {
-            g.setColour (colour.withAlpha (0.25f));
-            g.fillEllipse (dot);
-            g.setColour (colour);
-            g.drawEllipse (dot.reduced (0.5f), 1.0f);
-        }
+        const Px colour = pen.real (axisColour (e.axis).withMultipliedBrightness (0.6f + 0.4f * juce::jlimit (0.0f, 1.0f, e.nearness + 0.6f)));
         if (e.plus)
         {
-            g.setColour (juce::Colours::black);
-            g.drawText (axisName (e.axis), dot, juce::Justification::centred);
+            pen.line (c, e.at, colour, true);
+            pen.disc (e.at, dot, colour);
+            const auto q = pen.at (e.at);
+            u.tx (juce::roundToInt (q.x) - 3, juce::roundToInt (q.y) - 6, axisName (e.axis), u.c.black);
+        }
+        else
+        {
+            pen.disc (e.at, dot, mixPx (u.c.bg, colour, 0.3f));
+            pen.ring (e.at, dot, colour);
         }
     }
 }
@@ -460,7 +556,7 @@ int Visualizer::lightAt3D (juce::Point<float> p) const
 
 Visualizer::Grip Visualizer::gripAt (juce::Point<float> p) const
 {
-    if (getWidth() > 330 && getHeight() > 200 && p.getDistanceFrom (ballCentre()) < kBall + 9.0f) return { Handle::Ball, -1, -1 };
+    if (ballShown() && p.getDistanceFrom (ballCentre()) < ballRadius() + 5.0f * tubeK) return { Handle::Ball, -1, -1 };
     if (! editing() || state.selection.empty()) return {};
     const auto eye = lens();
     const V3 mid = pivot();
@@ -506,7 +602,7 @@ void Visualizer::startDoing (Op op, juce::Point<float> at, bool held, int axis, 
         doing.before = s.fixtures;
         for (int i : lights)
             if (juce::isPositiveAndBelow (i, (int) s.fixtures.size()) && s.typeOf (s.fixtures[(size_t) i]) != nullptr) doing.lights.push_back (i);
-        if (mirrorButton.getToggleState())
+        if (mirrorOn)
             for (int i : doing.lights)
                 if (const int m = stage3d::partnerOf (s, i); m >= 0 && std::find (doing.lights.begin(), doing.lights.end(), m) == doing.lights.end()) doing.mirrors.push_back ({ i, m });
         return doing.lights.empty();
@@ -989,11 +1085,11 @@ void Visualizer::mouseUp3D (const juce::MouseEvent& e)
         // one of the ball's ends: the view from there
         const auto eye = lens();
         int best = -1;
-        float off = 11.0f, nearest = -2.0f;
+        float off = 8.0f * tubeK, nearest = -2.0f;
         for (int n = 0; n < 6; ++n)
         {
             const V3 d = axisOf (n / 2) * (n % 2 == 0 ? 1.0f : -1.0f);
-            const auto at = ballCentre() + juce::Point<float> (stage3d::dot (d, eye.right()), -stage3d::dot (d, eye.up())) * kBall;
+            const auto at = ballCentre() + juce::Point<float> (stage3d::dot (d, eye.right()), -stage3d::dot (d, eye.up())) * ballRadius();
             const float towards = -stage3d::dot (d, eye.forward());
             if (at.getDistanceFrom (e.position) < off && towards > nearest) { nearest = towards; best = n; }
         }
@@ -1030,36 +1126,10 @@ void Visualizer::lightMenu (int light)
     if (! there) return;
 
     const int way = std::abs (f.aim) > 135.0f ? 180 : f.aim > 45.0f ? 90 : f.aim < -45.0f ? -90 : 0;
-    juce::PopupMenu m, where;
-    m.addSectionHeader (state.selection.size() > 1 ? juce::String ((int) state.selection.size()) + " lights" : f.name);
-    if (moves)
+    // what a choice does to every picked light (r: as the choices are numbered below)
+    auto apply = [safe = juce::Component::SafePointer<Visualizer> (this)] (int r)
     {
-        m.addItem (1, "Standing", true, way == 180);
-        m.addItem (2, "Hanging", true, way == 0);
-        m.addItem (3, "On its side, pointing to the audience's left", true, way == -90);
-        m.addItem (4, "On its side, pointing to the audience's right", true, way == 90);
-    }
-    else
-    {
-        m.addItem (5, "Aimed at the audience", true, f.faceAudience);
-        m.addItem (6, "Aimed at the band", true, f.faceBand);
-        m.addItem (7, "Straight down", true, ! f.faceAudience && ! f.faceBand && std::abs (f.aim) < 1.0f);
-        m.addItem (8, "Straight up", true, ! f.faceAudience && ! f.faceBand && std::abs (f.aim) > 179.0f);
-    }
-    m.addItem (9, "On a stand", true, f.onStand);
-    m.addSeparator();
-    const auto& named = stage3d::namedDepths();
-    for (int i = 0; i < (int) named.size(); ++i)
-    {
-        const juce::String words (named[(size_t) i].name);
-        where.addItem (100 + i, words.substring (0, 1).toUpperCase() + words.substring (1), true, std::abs (named[(size_t) i].depth - depth) < 0.01f);
-    }
-    m.addSubMenu ("Put it", where);
-    m.addItem (10, "Where Hedron would put it", f.depth >= 0.0f || f.aimedAt);
-
-    m.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<Visualizer> (this)] (int r)
-    {
-        if (safe == nullptr || r == 0) return;
+        if (safe == nullptr) return;
         const auto sel = safe->state.selection;
         const auto before = safe->placesNow();
         safe->processor.editShow ([&] (Show& s)
@@ -1093,7 +1163,43 @@ void Visualizer::lightMenu (int light)
         }, true);
         safe->noteMove (before, "place a light");
         safe->repaint();
-    });
+    };
+    // the tube's menu (onMenu shows it where the mouse is)
+    std::vector<sl::tube::MenuItem> m;
+    auto add = [&] (int r, const juce::String& label, bool ticked, bool off = false)
+    {
+        sl::tube::MenuItem it;
+        it.label = label; it.on = ticked; it.off = off;
+        it.act = [apply, r] { apply (r); };
+        m.push_back (std::move (it));
+    };
+    {
+        sl::tube::MenuItem title;
+        title.label = state.selection.size() > 1 ? juce::String ((int) state.selection.size()) + " lights" : f.name;
+        title.off = true;
+        m.push_back (std::move (title));
+    }
+    if (moves)
+    {
+        add (1, "Standing", way == 180);
+        add (2, "Hanging", way == 0);
+        add (3, "On its side, pointing to the audience's left", way == -90);
+        add (4, "On its side, pointing to the audience's right", way == 90);
+    }
+    else
+    {
+        add (5, "Aimed at the audience", f.faceAudience);
+        add (6, "Aimed at the band", f.faceBand);
+        add (7, "Straight down", ! f.faceAudience && ! f.faceBand && std::abs (f.aim) < 1.0f);
+        add (8, "Straight up", ! f.faceAudience && ! f.faceBand && std::abs (f.aim) > 179.0f);
+    }
+    add (9, "On a stand", f.onStand);
+    m.push_back ({});
+    const auto& named = stage3d::namedDepths();
+    for (int i = 0; i < (int) named.size(); ++i)
+        add (100 + i, "Put it " + juce::String (named[(size_t) i].name), std::abs (named[(size_t) i].depth - depth) < 0.01f);
+    add (10, "Where Hedron would put it", false, ! (f.depth >= 0.0f || f.aimedAt));
+    if (onMenu) onMenu (std::move (m), lastMouse);
 }
 
 } // namespace sl::ui

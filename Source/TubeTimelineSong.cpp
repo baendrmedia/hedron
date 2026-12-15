@@ -1,10 +1,10 @@
 // The Timeline page's Record button and what its Song menu makes: the pads played while the song plays become hits;
 // Name the marks, Flashes from the drums (its settings in a sheet) and the starter light show's question. What they
 // make is made the way the old Timeline tab makes it: Parts from markers, the drum hits and the starter light show by
-// the old tab itself (it is alive under the tube), the rest as edit plans through ReaperBridge.
+// SongTools (shared with the old tab), the rest as edit plans through ReaperBridge.
 
 #include "TubeTimeline.h"
-#include "TimelinePage.h"
+#include "SongTools.h"
 #include "DrumHits.h"
 #include "HostText.h"
 
@@ -91,7 +91,7 @@ namespace
     /** Flashes from the drums: which track, which pads for which drum, and how the hits are found. */
     struct DrumSheet final : Sheet
     {
-        using Settings = sl::ui::TimelinePage::DrumSettings;
+        using Settings = sl::ui::SongTools::DrumSettings;
         Frontend& front;
         std::vector<ReaperBridge::AudioTrack> tracks;
         std::vector<int> audioOf;                          // the tracks with audio (for "from"), as indices into tracks
@@ -457,6 +457,11 @@ void TimelinePage::stopRecording()
 void TimelinePage::recordMenu (int x, int y)
 {
     std::vector<MenuItem> m;
+    MenuItem rec; rec.label = recording ? "Stop recording (write the take)" : "Record the pads"; rec.icon = "rec"; rec.on = recording;
+    rec.tip = "Play the pads (their names here, or a pad controller) while the song plays; from a stop it counts in one bar. Again to write the take";
+    rec.act = [this] { toggleRecording(); };
+    m.push_back (rec);
+    m.push_back ({});
     MenuItem loop; loop.label = "Loop the part while recording"; loop.on = loopRec;
     loop.tip = "Record goes round the part at the cursor, so it can be played again and again";
     loop.act = [this] { loopRec = ! loopRec; sl::ui::uiSettings().setValue ("timelineLoopRec", loopRec); };
@@ -511,7 +516,7 @@ void TimelinePage::nameTheMarks()
         }
         if (! plan.isEmpty()) processor.getReaper().applyEdit (plan, channel);
         stale = true;
-        if (result == 1) { if (auto* old = classic()) old->buildPartsFromMarkers (at); }
+        if (result == 1) tools.buildPartsFromMarkers (at);
         else say (plan.isEmpty() ? juce::String ("Nothing renamed.")
                                  : juce::String ((int) plan.markers.size()) + " markers renamed. Song > Parts from markers makes the parts from them.");
     }));
@@ -519,8 +524,7 @@ void TimelinePage::nameTheMarks()
 
 void TimelinePage::drumFlashes()
 {
-    auto* old = classic();
-    if (old == nullptr) return;
+    tools.loadDrumSettings();   // (the old interface may have changed them)
     auto& reaper = processor.getReaper();
     if (! reaper.isConnected()) { say (reaper.problem()); return; }
     const auto tracks = reaper.audioTracks();
@@ -538,79 +542,26 @@ void TimelinePage::drumFlashes()
     double a = 0.0, b = 0.0;
     reaper.getTimeSelection (a, b);
     const auto selected = b > a + 0.05 ? "(bar " + barOf (a) + " to " + barOf (b) + ")" : juce::String();
-    front.open (std::make_unique<DrumSheet> (front, tracks, names, used, old->lastDrums, selected, [this] (const sl::ui::TimelinePage::DrumSettings& st)
+    front.open (std::make_unique<DrumSheet> (front, tracks, names, used, tools.lastDrums, selected, [this] (const sl::ui::SongTools::DrumSettings& st)
     {
-        if (auto* p = classic())
-        {
-            p->lastDrums = st;
-            p->saveDrumSettings();
-            p->flashesFromDrums (st);
-            stale = true;
-        }
+        tools.lastDrums = st;
+        tools.saveDrumSettings();
+        tools.flashesFromDrums (st);
     }));
 }
 
 void TimelinePage::drumFlashesAgain()
 {
-    auto* old = classic();
-    if (old == nullptr) return;
     // as the old Timeline tab's H: nothing set yet, or the tracks it used are gone: the settings first
-    if (! old->lastDrums.used) { drumFlashes(); return; }
-    auto st = old->lastDrums;
-    const auto tracks = processor.getReaper().audioTracks();
-    const auto byName = std::find_if (tracks.begin(), tracks.end(), [&] (const ReaperBridge::AudioTrack& t) { return t.name == st.trackName; });
-    if (byName != tracks.end()) st.track = byName->index;
-    else if (st.trackName.isNotEmpty() || std::none_of (tracks.begin(), tracks.end(), [&] (const ReaperBridge::AudioTrack& t) { return t.index == st.track; }))
-    {
-        drumFlashes();
-        return;
-    }
-    for (int d = 0; d < kDrumKinds; ++d)
-    {
-        if (st.kindTrackNames[(size_t) d].isEmpty()) continue;
-        const auto own = std::find_if (tracks.begin(), tracks.end(), [&] (const ReaperBridge::AudioTrack& t) { return t.name == st.kindTrackNames[(size_t) d]; });
-        if (own == tracks.end()) { drumFlashes(); return; }
-        st.kindTracks[(size_t) d] = own->index;
-    }
-    double a = 0.0, b = 0.0;
-    processor.getReaper().getTimeSelection (a, b);
-    if (b > a + 0.05) st.where = 2;          // a time selection: that
-    else if (st.where == 2) st.where = 0;    // none (any more): the song
-    old->flashesFromDrums (st);
-    stale = true;
+    sl::ui::SongTools::DrumSettings st;
+    if (tools.drumSettingsAgain (st)) tools.flashesFromDrums (st);
+    else drumFlashes();
 }
 
 void TimelinePage::makeStarterShow()
 {
-    auto* old = classic();
-    if (old == nullptr) return;
-    using From = sl::ui::TimelinePage::StarterFrom;
-    const double at = playing ? playhead : editCursor;
-    double start = 0.0, end = 0.0;
-    // (no song there, not connected, still busy: the old tab says why)
-    if (! connected || ! songSpan (at, start, end)) { old->makeStarterShow (at, From::Menu); stale = true; return; }
-    juce::String songName = "the song";
-    for (const auto& m : data.markers) if (m.region && std::abs (m.time - start) < 1.0e-3) songName = m.name;
-    // what the song has already (parts, part markers) is replaced only when you say so
-    int partMarks = 0, parts = 0;
-    for (const auto& m : data.markers)
-        if (! m.region && m.time >= start - 1.0e-3 && m.time < end && ! m.name.startsWith ("!") && m.name.trim().isNotEmpty()) ++partMarks;
-    processor.readShow ([&] (const Show& s)
-    {
-        for (const auto& sg : s.songs) if (sg.name.equalsIgnoreCase (songName.trim())) parts = juce::jmax (parts, (int) sg.parts.size());
-        for (const auto& it : data.items)
-            if (it.start < end - 0.05 && it.end > start + 0.05)
-                if (const int song = songOfItem (it, s); juce::isPositiveAndBelow (song, (int) s.songs.size())) parts = juce::jmax (parts, (int) s.songs[(size_t) song].parts.size());
-    });
-    if (parts == 0 && partMarks == 0) { old->makeStarterShow (at, From::Confirmed); stale = true; return; }
-    juce::String what;
-    if (parts > 0) what << parts << (parts == 1 ? " part" : " parts");
-    if (partMarks > 0) what << (what.isEmpty() ? "" : " and ") << partMarks << (partMarks == 1 ? " marker" : " markers");
-    front.ask ("Replace the light show?",
-               songName + " has " + what + " already. A starter light show replaces its markers and parts with the ones Hedron finds in the audio "
-               "(and its snare and big-hit flashes). Z takes it back.",
-               { Answer { "Replace", "check", [this, at] { if (auto* p = classic()) { p->makeStarterShow (at, sl::ui::TimelinePage::StarterFrom::Confirmed); stale = true; } }, true },
-                 Answer { "Keep", "close", {}, false } });
+    // a song with parts or part markers is asked about first (SongTools asks through askReplace)
+    tools.makeStarterShow (playing ? playhead : editCursor);
 }
 
 }

@@ -620,4 +620,47 @@ void showHelp (Frontend& f, const juce::String& section)
     f.setTab (Frontend::tabHelp);
 }
 
+//==============================================================================
+/** About Hedron: the build, the licence, and Steinberg's ASIO Compatible logo with its notices (the ASIO licence asks
+    for them in the About box). */
+namespace
+{
+struct AboutSheet final : Sheet
+{
+    AboutSheet() { title = "About Hedron"; width = 540; height = 250; text = aboutText (Updater::currentBuild()); }
+    juce::String text;
+    std::shared_ptr<const juce::Image> logo = std::make_shared<const juce::Image> (juce::ImageCache::getFromMemory (BinaryData::asiocompatible_png, BinaryData::asiocompatible_pngSize));
+
+    void draw (Ui& u, int x, int y, int w, int h) override
+    {
+        const auto& c = u.c;
+        u.s.text (bigFont(), x, y + 3, "HEDRON", c.hi);
+        // the logo on the right, as large as fits in its corner
+        const int lw = 90;
+        if (logo != nullptr && logo->isValid())
+        {
+            const float k = juce::jmin ((float) lw / (float) logo->getWidth(), 84.0f / (float) logo->getHeight());
+            const int iw = juce::roundToInt ((float) logo->getWidth() * k), ih = juce::roundToInt ((float) logo->getHeight() * k);
+            u.s.image (x + w - lw + (lw - iw) / 2, y + 3, iw, ih, logo);
+        }
+        const int tw = w - lw - 12;
+        auto& r = u.region ("abouttext", x, y + 33, tw, h - 33);
+        r.tip = text;
+        int ty = y + 33;
+        for (const auto& line : juce::StringArray::fromLines (text))
+            ty += line.isEmpty() ? 6 : u.wrap (x, ty, tw, line, c.ink);
+        BtnOpts o; o.icon = "check"; o.tip = "Close (Esc)"; o.act = [this] { if (closeIt) closeIt(); };
+        u.btn ("aboutok", x + w - Ui::btnW ("OK"), y + h - 18, "OK", o);
+    }
+    std::function<void()> closeIt;
+};
+}
+
+void openAbout (Frontend& f)
+{
+    auto s = std::make_unique<AboutSheet>();
+    s->closeIt = [&f] { f.closeSheet(); };
+    f.open (std::move (s));
+}
+
 }

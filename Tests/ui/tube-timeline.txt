@@ -206,11 +206,11 @@ expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 4, Snapshot 3, Snap
 expect undo = Delete MIDI change
 tube lane rclick "Helix Jan" bar 5.3
 expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
-tube click "tlundo"
+tube key "z"
 expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 4, Snapshot 3, Snapshot 1
-tube click "tlredo"
+tube key "y"
 expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1
-tube click "tlundo"
+tube key "z"
 tube key "e"
 tube lane click "Helix Jan" bar 5.3
 expect tube timeline lane "Helix Jan" = Preset 02B, Snapshot 3, Snapshot 1

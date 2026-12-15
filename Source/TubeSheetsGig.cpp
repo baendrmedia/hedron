@@ -161,7 +161,7 @@ namespace
         double checkedAt = -1.0e9;
         setup::Scroll scroll;
 
-        GigSheet (Frontend& f, bool before) : front (f), session (f.session), beforePlay (before) { title = "Gig check"; width = 720; height = 470; }
+        GigSheet (Frontend& f, bool before) : front (f), session ((*f.app)), beforePlay (before) { title = "Gig check"; width = 720; height = 470; }
 
         void draw (Ui& u, int x, int y, int w, int h) override
         {
@@ -292,7 +292,7 @@ namespace
         std::vector<LearnStep> steps;     // what arrived since Learn was pressed
         juce::StringArray stepsFrom;
 
-        explicit FootSheet (Frontend& f) : front (f), session (f.session) { title = "Foot switch"; width = 760; height = 500; }
+        explicit FootSheet (Frontend& f) : front (f), session ((*f.app)) { title = "Foot switch"; width = 760; height = 500; }
         ~FootSheet() override { session.engine.setControlLearning (false); }
         void closed() override { session.engine.setControlLearning (false); }
 

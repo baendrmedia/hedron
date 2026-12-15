@@ -1018,7 +1018,7 @@ void TimelinePage::openMidiEditor (int laneIndex, int mark, double t)
         start.time = t;
     }
     if (editing) { const MidiKey k { lane.track, start }; pickOnly (&k, nullptr, nullptr); }
-    front.open (std::make_unique<MidiChangeSheet> (*this, session, front, lane, editing, start));
+    front.open (std::make_unique<MidiChangeSheet> (*this, *app, front, lane, editing, start));
 }
 
 void TimelinePage::openCountInEditor (int index, double t)
@@ -1030,7 +1030,7 @@ void TimelinePage::openCountInEditor (int index, double t)
     {
         if (! inSong (t)) { say ("Count-ins go inside a song: here is between songs."); return; }
         start.time = t;
-        start.beats = beatsInBarAt (session.set().tempo, t);   // a bar of the signature there
+        start.beats = beatsInBarAt (app->set().tempo, t);   // a bar of the signature there
         for (const auto& b : countIns) if (b.count.time < t) start.voice = b.count.voice;   // as the one before
     }
     if (editing) pickOnly (nullptr, &start.time, nullptr);
@@ -1060,7 +1060,7 @@ void TimelinePage::clipMenu (int laneIndex, int clipIndex)
     const auto& lane = audioLanes[(size_t) laneIndex];
     const auto key = keyOf (lane.track, lane.clips[(size_t) clipIndex].clip);
     if (! isClipPicked (key)) { clearPicks(); clipSelection = { key }; }
-    const auto& set = session.set();
+    const auto& set = app->set();
     const int song = songOfClips (set, clipSelection), theSong = songOfClips (set, { key }), picked = (int) clipSelection.size();
     std::vector<MenuItem> m;
     auto add = [&] (const juce::String& label, std::function<void()> act, const juce::String& tip)
@@ -1074,6 +1074,31 @@ void TimelinePage::clipMenu (int laneIndex, int clipIndex)
         if (song >= 0) add ("Start these " + juce::String (picked) + " at their first sound, by the same amount (they stay together)", [this] { startClipsAtFirstSound (true); }, tip);
         add ("Start each of the " + juce::String (picked) + " at its own first sound", [this] { startClipsAtFirstSound (false); }, tip);
     }
+    m.push_back ({});
+    {
+        // a new recording in its place: the mix for the demo, a new bounce
+        const auto file = lane.clips[(size_t) clipIndex].file.getFileName();
+        MenuItem it; it.label = "Replace the audio..."; it.off = app->replaceRunning();
+        it.tip = "Plays another recording in place of \"" + file + "\" (the mix for the demo): Hedron finds where it matches the old one and puts it there, "
+                 "so the lights, the click and everything else stay where they are";
+        it.act = [this, key] { app->replaceClipAudio (key.track, key.position, key.file, [this] (juce::String m) { say (m); stale = true; }); };
+        m.push_back (it);
+    }
+    if (theSong >= 0)
+        if (const auto o = offSpeed (set, theSong); ! o.clips.empty())
+        {
+            // played a hair slower or faster than recorded (REAPER does that by accident): at its own speed again
+            MenuItem it;
+            it.label = "Normal speed for the song's audio (" + juce::String ((int) o.clips.size()) + (o.clips.size() == 1 ? " clip at " : " clips at ") + offSpeedText (o) + ")";
+            it.tip = "They drift from the click by " + juce::String (o.drift, 2) + " s at their end. Plays them at 100 %, as recorded: right when the song was recorded to its tempo";
+            it.act = [this, keys = o.clips]
+            {
+                int n = 0;
+                const auto why = editSet ("Normal speed", [&] (ShowSet& s) { n = normalSpeed (s, keys); return juce::String(); });
+                say (why.isNotEmpty() ? why : juce::String (n) + (n == 1 ? " clip plays" : " clips play") + " at normal speed now, as recorded. Z puts it back.");
+            };
+            m.push_back (it);
+        }
     if (theSong >= 0)
     {
         m.push_back ({});
@@ -1086,7 +1111,7 @@ void TimelinePage::clipMenu (int laneIndex, int clipIndex)
 
 void TimelinePage::pickSongAudio (int song)
 {
-    const auto& set = session.set();
+    const auto& set = app->set();
     clearPicks();
     clipSelection = songClips (set, song);
     const auto songs = songsOf (set);
