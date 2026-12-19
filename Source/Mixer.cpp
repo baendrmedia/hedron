@@ -473,12 +473,6 @@ void MixerLink::use (const PlaceMixer& desk)
     update();
 }
 
-float MixerLink::readDone() const
-{
-    if (readTotal <= 0) return linkState == State::Connected ? 1.0f : 0.0f;
-    return juce::jlimit (0.0f, 1.0f, (float) core.size() / (float) readTotal);
-}
-
 void MixerLink::connected()
 {
     linkState = State::Connected;

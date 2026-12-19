@@ -123,7 +123,7 @@ private:
     // its thread
     juce::String runFile;
     bool running = false;
-    double launchedMs = 0.0, beatMs = 0.0, busyMs = 0.0, mainMs = 0.0;
+    double beatMs = 0.0, busyMs = 0.0, mainMs = 0.0;
     juce::uint32 beatSeen = 0, doneSeen = 0, mainSeen = 0;
     bool saidBusy = false;
     std::vector<double> crashes;

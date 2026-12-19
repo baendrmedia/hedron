@@ -1,7 +1,9 @@
 #!/bin/sh
 # Announces a published build on the releases page (after its zips are on the shop and the product is published):
-# what's new, "Get it: <shop>" (every installed Hedron's update check opens that page), where the source is, and
-# Steinberg's ASIO logo and notices. No zips there: the builds are sold, the source is free.
+# what's new, "Get it: <shop>", where the source is, and Steinberg's ASIO logo and notices; with the three zips as
+# Hedron-<system>-update.zip, which an installed Hedron (build 45 on) downloads and installs itself when Update is
+# pressed. (Builds 44 and older look for Hedron-<system>.zip, which they'd unpack without the programs' execute
+# rights: those names are never put there, so they open the shop's page instead.)
 #   tools/release/announce.sh <n>      (n: the build tools/release/publish.sh made)
 set -e
 N="$1"
@@ -10,7 +12,11 @@ DEV_DIR=$(git rev-parse --show-toplevel)
 cd "$DEV_DIR"
 PUB_SRC="baendrmedia/hedron"
 PUB_REL="baendrmedia/hedron-releases"
-OUT="$HOME/Desktop/Hedron/Builds/Build $N"
+# where the builds go: HEDRON_OUT, else the folder named in ~/.hedron-out (one line), else ~/Desktop/Hedron
+HEDRON_HOME="${HEDRON_OUT:-}"
+[ -z "$HEDRON_HOME" ] && [ -f "$HOME/.hedron-out" ] && HEDRON_HOME=$(head -1 "$HOME/.hedron-out")
+[ -n "$HEDRON_HOME" ] || HEDRON_HOME="$HOME/Desktop/Hedron"
+OUT="$HEDRON_HOME/Builds/Build $N"
 SHA=$(cat "$OUT/.commit" 2>/dev/null) || { echo "No $OUT/.commit: run tools/release/publish.sh first"; exit 1; }
 SHOP=$(head -1 tools/release/shop-url.txt 2>/dev/null | tr -d '[:space:]')
 [ -n "$SHOP" ] || SHOP="https://github.com/baendrmedia/hedron#get-it"
@@ -61,5 +67,8 @@ ASIO is a trademark of Steinberg Media Technologies GmbH, registered in Europe a
 NOTICE
 # the title: the version (CMakeLists' project line, without a .0 at the end) and the build
 VER=$(sed -n 's/^project(Hedron VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | sed 's/\.0$//')
-gh release create "build-$N" --repo "$PUB_REL" --title "Hedron $VER, build $N" --notes-file "$NOTES"
-echo "published build-$N: upload the zips in $OUT to the shop"
+# the zips, for the app's Update button
+for P in Windows macOS Linux; do cp "$OUT/Hedron-$P.zip" "$WORK/Hedron-$P-update.zip"; done
+gh release create "build-$N" --repo "$PUB_REL" --title "Hedron $VER, build $N" --notes-file "$NOTES" \
+  "$WORK/Hedron-Windows-update.zip" "$WORK/Hedron-macOS-update.zip" "$WORK/Hedron-Linux-update.zip"
+echo "published build-$N, with its zips for the app's Update button"

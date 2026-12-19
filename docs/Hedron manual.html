@@ -67,7 +67,7 @@ the list and change its address.</li>
 the <strong>Lights</strong> bar in the header turns green when the lights get data.</li>
 <li><strong>Test each</strong> (Patch, under the list). One light after the other goes white, and the list picks it and shows its
 name and address. Walk over and check that the right light comes on. Wrong light, or none? The address on the
-light and in the list differ. Odd colors or flicker? The light's channel mode doesn't match its type.</li>
+light and in the list differ. Odd colours or flicker? The light's channel mode doesn't match its type.</li>
 <li>Optional: on <strong>Look</strong>, turn on <strong>Move</strong> and drag each light to where it really stands (left, right, front,
 back). The looks use this to know left from right.</li>
 </ol>
@@ -253,12 +253,12 @@ help when a light doesn't do what you expect.</p>
 </tr>
 <tr>
 <td><strong>calibrate</strong></td>
-<td>Making the real lights match the visualizer: where the moving heads point, color balance, timing.</td>
+<td>Making the real lights match the visualizer: where the moving heads point, colour balance, timing.</td>
 <td>focus, calibration</td>
 </tr>
 <tr>
 <td><strong>visualizer</strong></td>
-<td>The picture of your rig in the app, in 2D or 3D: every light where it stands, lit as the show lights it. The plugin calls it the stage view.</td>
+<td>The picture of your rig in the app, in 2D or 3D: every light where it stands, lit as the show lights it. The plugin has it too.</td>
 <td>(not a lighting word)</td>
 </tr>
 <tr>
@@ -318,15 +318,14 @@ still go to REAPER.</p>
 <p><strong>The visualizer</strong> is the picture of your rig: every light where it stands, with its beam, lit the way the show lights
 it, in <strong>2D</strong> or <strong>3D</strong> (the two buttons in its corner, see <a href="#the-stage-in-3d">The stage in 3D</a>). It's on the Show
 page, on the Timeline (switched on and off with the eye sign at the top right), and on the Lights page's Patch, Look
-and Calibrate sections, where you pick and move lights in it. (The plugin calls it
-the stage view.)</p>
+and Calibrate sections, where you pick and move lights in it. The plugin has it too.</p>
 <p><strong>The Lights page</strong> is the light show's setup, for whoever builds it. One row runs along its top:</p>
 <ul>
 <li>On the left, its four sections: <strong>Patch</strong> (your lights: which ones, their types and DMX addresses), <strong>Look</strong> (where
 each light sits in the visualizer and how it's drawn: beams, haze, the drum kit; the old <em>Layout</em>), <strong>Calibrate</strong>
-(lining the real lights up: the moving heads' aim, timing, colors, brightness) and <strong>MIDI</strong> (MIDI in that plays the
+(lining the real lights up: the moving heads' aim, timing, colours, brightness) and <strong>MIDI</strong> (MIDI in that plays the
 lights, MIDI out to a MIDI-to-DMX box, the mapping sheet). Each has its own chapter:
-<a href="#5-lights-tab-patch-your-lights-and-their-types">Patch</a>, <a href="#6-lights-tab-layout-the-stage-view">Look</a>,
+<a href="#5-lights-tab-patch-your-lights-and-their-types">Patch</a>, <a href="#6-lights-tab-layout-the-visualizer">Look</a>,
 <a href="#7-lights-tab-calibrate-making-the-real-lights-match">Calibrate</a> and <a href="#8-lights-tab-midi">MIDI</a>. Point at a
 section's button and it says what it's for. The Lights page opens on the section you left it on, also the next time
 Hedron starts.</li>
@@ -342,7 +341,7 @@ signs instead of words.</li>
 <strong>Import...</strong>, from any page: the looks, pads, parts and rig as one file, to take into another set or into the plugin
 in REAPER. The songs' sound isn't in it. A set with several rigs exports <strong>the rig that plays right now</strong> (the place's),
 so pick the place first; the plugin in REAPER plays one rig.</p>
-<p>How Hedron looks (the theme, the size, the colors) is on the Settings page: see <a href="#2-the-window-app-and-plugin">The window</a>.</p>
+<p>How Hedron looks (the theme, the size, the colours) is on the Settings page: see <a href="#2-the-window-app-and-plugin">The window</a>.</p>
 <p><strong>In the plugin (REAPER)</strong> the window is the same, without the Set page and the Mixer page (see
 <a href="#2-the-window-app-and-plugin">The window</a>).</p>
 <h3 id="setup-five-steps-once-per-computer">Setup: five steps, once per computer</h3>
@@ -388,7 +387,8 @@ list, <strong>Save as "&lt;name&gt;.hedronset" next to the REAPER project</stron
 such a track if the set has none. <strong>Lights</strong>: <em>DoReMiDi box (a MIDI device)</em>, <em>Open DMX cable</em>, <em>Art-Net</em> or <em>sACN</em>
 (the venue's network), <em>Enttec DMX USB Pro</em>, and which one;
 green means the lights are getting data. <strong>Foot switch or controller</strong>: pick the MIDI input it's on and press a
-pedal: the line beside it says whether anything arrives (what each pedal does: <strong>Set &gt; Foot switch...</strong>, below). <strong>Sample
+pedal: the line beside it says whether anything arrives (what each pedal does: <strong>Set &gt; Foot switch...</strong>, below;
+<strong>Monitor</strong> shows every MIDI message that comes in, see <em>The MIDI monitor</em> below). <strong>Sample
 pads</strong>: the pad controller or keyboard that fires them. Every row can stay empty.</li>
 <li><strong>Try it.</strong> <strong>Play</strong> plays the first 10 seconds of the first song; the list under it says what you
 should hear on which output in the place you picked. <strong>Done</strong> shows the Gig check: everything a show needs in one list.</li>
@@ -397,8 +397,8 @@ should hear on which output in the place you picked. <strong>Done</strong> shows
 folder with the set and a copy of every audio file it plays (as <strong>Save as</strong>, below). After that <strong>Save</strong> writes
 the set file where it is and copies nothing.</p>
 <h3 id="the-set-tab">The Set tab</h3>
-<p>With no songs yet the Set page shows four ways to start: <strong>Try</strong> the demo, <strong>Add</strong> a song, <strong>Open</strong> a Hedron set and
-<strong>Import</strong> a REAPER project (or drop a <code>.RPP</code>, a <code>.hedronset</code>, a set's folder or audio files on the window). The rest
+<p>With no songs yet the Set page shows the ways to start: <strong>Try</strong> the demo, <strong>Add</strong> a song, <strong>Open</strong> a Hedron set,
+<strong>Import</strong> a REAPER project, copy another set's songs or import a song file (or drop a <code>.RPP</code>, a <code>.hedronset</code>, a set's folder or audio files on the window). The rest
 appears with the first song.</p>
 <p><strong>Try the demo</strong> opens a set with two songs of the bands Hedron was made for, <em>Whispers in the Void</em> (Post Void) and
 <em>MAGA Quark</em> (Banshee), with their real light shows on their rig. Press <strong>PLAY</strong> and watch the <strong>Show</strong> page: no lights,
@@ -441,7 +441,7 @@ The rest is in panes:</p>
 </tr>
 <tr>
 <td><strong>Tracks</strong></td>
-<td>The tracks of the selected song, and every track for a device. <strong>All</strong> shows every track of the set, not only the selected song's. <strong>Add</strong> makes a track: <em>Audio files...</em> for the selected song, or <em>Device track...</em> for a Helix, an amp or an effect board. <em>What is it?</em> is the track's role, which decides where it goes; <em>Goes</em> shows the output. While no place is picked yet, one line over the table says that every track plays on 1/2 for now. A muted track says <strong>MUTED</strong>. Volume and <strong>Mute</strong> per track. Double-click a name to rename it. Right-click a track for <strong>Rename</strong>, <strong>What is it...</strong>, <strong>Device...</strong> and <strong>Changes...</strong> (a device's track), <strong>Delete...</strong>. A track is the same in every song. A device track with no device yet, or one that isn't connected, is red: one click picks the device. A line over the table says when files are missing, with <strong>Find</strong> to look for them.</td>
+<td>The tracks of the selected song, and every track for a device. <strong>All</strong> shows every track of the set, not only the selected song's. <strong>Add</strong> makes a track: <em>Audio files...</em> for the selected song, or <em>Device track...</em> for a Helix, an amp or an effect board. <em>What is it?</em> is the track's role, which decides where it goes; <em>Goes</em> shows the output. While no place is picked yet, one line over the table says that every track plays on 1/2 for now. A muted track's name goes dim and its <strong>Mute</strong> lights red. Volume and <strong>Mute</strong> per track. Double-click a name to rename it. Right-click a track for <strong>Rename</strong>, <strong>What is it...</strong>, <strong>Device...</strong> and <strong>Changes...</strong> (a device's track), <strong>Delete...</strong>. A track is the same in every song. A device track with no device yet, or one that isn't connected, is red: one click picks the device. A line over the table says when files are missing, with <strong>Find</strong> to look for them.</td>
 </tr>
 <tr>
 <td><strong>Sample pads</strong></td>
@@ -457,20 +457,58 @@ The rest is in panes:</p>
 </tr>
 <tr>
 <td><strong>Spoken cues</strong></td>
-<td>A voice in the in-ears: the song's name, then "one, two, three, four" over the last bar before the song starts. The pane shows <strong>On</strong>, the volume and one line that says what is said (<em>Song names, count-in</em>). <strong>Edit</strong> opens the rest: <strong>Say</strong> (<strong>Song names</strong>, <strong>Count-in</strong>, <strong>Part names</strong>, which says a part's name a little before it), <strong>Count-in</strong> (<strong>1 2 3 4</strong> counts with the voice, <strong>Beeps</strong> with beeps on the beats), <strong>Volume</strong>, <strong>Voice</strong> (which of the computer's voices), the folder (<em>Hedron's files</em>, or <em>Your recordings...</em>) and <strong>Listen</strong>. A note about the voice files (being made, missing, a problem) shows in the pane. Hedron makes the voice files itself with the computer's voice (the files are made in the background, the pane says <em>Making the voice files...</em> and you can go on working). Your own recordings are <code>blutmond.wav</code>, <code>one.wav</code>, <code>two.wav</code>... <strong>Listen</strong> plays the selected song's name. A set from REAPER with a <em>Guide</em> track already has its cues recorded: there the spoken cues start switched off.</td>
+<td>A voice in the in-ears: the song's name, then "one, two, three, four" over the last bar before the song starts. The pane shows <strong>On</strong>, the volume and one line that says what is said (<em>Song names, count-in</em>). <strong>Edit</strong> opens the rest: <strong>Say</strong> (<strong>Song names</strong>, <strong>Count-in</strong>, <strong>Part names</strong>, which says a part's name a little before it), <strong>Count-in</strong> (<strong>1 2 3 4</strong> counts with the voice, <strong>Beeps</strong> with beeps on the beats), <strong>Volume</strong>, <strong>Voice</strong> (which of the computer's voices, <em>Best voice</em> to start with) with <strong>Hear it</strong>, <strong>Files</strong> (<em>Hedron's files</em>, or <em>Your recordings...</em>) and <strong>Record the voice...</strong>. A note about the voice files (being made, missing, a problem) shows in the pane. See <a href="#spoken-cues-the-voice">Spoken cues: the voice</a> below. A set from REAPER with a <em>Guide</em> track already has its cues recorded: there the spoken cues start switched off.</td>
 </tr>
 <tr>
 <td><strong>Outputs</strong></td>
-<td>The right-hand column, on its own. A level meter per output, under the names you gave them; the pane is as tall as the window allows, so a mixer's many outputs fit (<em>+ 3 more</em> when even those don't fit: make the window taller). With no audio interface open it says so and <strong>Set up</strong> takes you to step 1. <strong>Limiter</strong> (on unless you switch it off) keeps every output under -1 dB, however much is summed onto it; a meter shows <strong>LIM</strong> while it has to work: that output is too loud, turn its tracks down. Switching it off while the set plays asks first. <strong>Volume (all outputs)</strong> turns the set's whole sound up or down on every output at once (tracks, metronome, spoken cues, sample pads), before the limiter: from -inf (silent) to +6 dB, 0 dB as the set is (double-click: 0 dB). It is saved with the set and is one step for Undo. It isn't the <strong>Lights</strong> bar in the header: that dims the lights.</td>
+<td>The right-hand column, on its own. A level meter per output, under the names you gave them; the pane is as tall as the window allows, so a mixer's many outputs fit (<em>+ 3 more</em> when even those don't fit: make the window taller). With no audio interface open it says so and <strong>Set up</strong> takes you to step 1. <strong>Limiter</strong> (on unless you switch it off) keeps every output under -1 dB, however much is summed onto it; a meter shows <strong>LIM</strong> while it has to work: that output is too loud, turn its tracks down. Switching it off while the set plays asks first. <strong>All</strong> (the set's volume) turns the set's whole sound up or down on every output at once (tracks, metronome, spoken cues, sample pads), before the limiter: from -inf (silent) to +6 dB, 0 dB as the set is (double-click: 0 dB). It is saved with the set and is one step for Undo. It isn't the <strong>Lights</strong> bar in the header: that dims the lights.</td>
 </tr>
 </tbody>
 </table>
+<h3 id="spoken-cues-the-voice">Spoken cues: the voice</h3>
+<p>The words are sound files, made before the show: nothing is worked out while you play, and nothing needs the
+internet. Hedron makes a file for each word the moment a song gets its name (or a new name), in the background (the
+pane says <em>Making the voice files...</em>, and you can go on working).</p>
+<ul>
+<li><strong>Where they are.</strong> Once the set is saved, next to it: <code>Media/Voice</code> in the set's folder, so they go along with
+the set to another computer (Save as copies them too). A set that isn't saved yet keeps them in Hedron's own
+folder until it is. <strong>Files</strong> &gt; <strong>Show the folder</strong> opens it.</li>
+<li><strong>Voice.</strong> <em>Best voice</em> is the most natural English voice the computer has (a better one you add later is used
+by itself), or pick one from the list: the English voices come first, the best at the top. Picking another voice
+makes the set's voice files again with it (your recordings stay). <strong>Hear it</strong> plays the selected song's name as the
+band will hear it. Another computer adds what's missing in the same voice when it has it.</li>
+<li><strong>A better voice, free.</strong> The voices a Mac starts with sound robotic. In <em>System Settings &gt; Accessibility &gt;
+Read &amp; Speak</em>, click the <em>i</em> button next to <em>System voice</em>, then <em>Voice</em>: type <em>Premium</em> in its search box and
+download an English voice with the cloud button (Ava, Zoe..., about 100 to 400 MB each, once); <em>(Enhanced)</em> voices
+are good too. On older macOS it's <em>Spoken Content &gt; System voice &gt; Manage Voices...</em>. Start Hedron again
+afterwards: it picks the new voice up as <em>Best voice</em> by itself, and
+the Cues settings say so while the Mac has none. On Windows more voices come from <em>Settings &gt; Time &amp; language &gt;
+Speech &gt; Add voices</em>; Windows' newest "natural" Narrator voices can't be used by other programs. On Linux the voice
+is espeak-ng.</li>
+<li><strong>Your own voice.</strong> <strong>Record the voice...</strong> opens a list of every word the cues say, in the order of the set: the
+song names, then the count's numbers, then part names and the Say lane's words. Pick the <strong>Mic</strong> (the audio
+interface's input it is on: the meter shows it), press <strong>Record all</strong> and say the words one after the other, each
+when it lights up, with a short pause (about a second) between them. Hedron cuts the take at the pauses (a click or
+a breath doesn't count as a word), trims each piece, makes it as loud as the others, and gives it to its word.
+The take stops by itself after the last word (or press <strong>Stop</strong>; <strong>Cancel</strong> keeps nothing). Then each word has
+<strong>Hear</strong> (the play sign), <strong>Again</strong> (records that one word on its own and stops by itself after it) and the bin
+(takes the recording away: the computer's voice says it again). If Hedron heard more or fewer pieces than words, it
+says so: a cough counts as a word, so listen through and record the wrong ones again. The set must be saved first.
+The recordings are in <code>Media/Voice/Recorded</code> and always win over the computer's voice; picking another voice
+never touches them.</li>
+<li><strong>When a name is long.</strong> The name starts where the song's count-in starts (its region), and the count is said on
+the beats of the last bar before the song. A name that is still going when the count should start (a long
+recording, a fast song, a one-bar count-in) is said whole, and the count starts after it: "Blutmond... three,
+four". The last two beats are always counted.</li>
+<li><strong>Your own folder.</strong> <strong>Files</strong> &gt; <em>Your recordings...</em> takes a folder of files you made elsewhere instead:
+<code>blutmond.wav</code> (the song's name in small letters), <code>one.wav</code>, <code>two.wav</code>... wav, aiff, mp3 or flac.</li>
+</ul>
 <h3 id="a-new-song">A new song</h3>
 <p><strong>Add</strong> &gt; <em>From audio files...</em> (or audio files dropped on the window) asks for the song's files: the
 backing track, a click, a guide, samples. Then one sheet asks everything Hedron can't know:</p>
 <ul>
 <li><strong>What is it?</strong> per file. Hedron proposes a role from the file's name (<em>click</em>, <em>guide</em>, <em>samples</em>...) and says
-<em>Hedron wasn't sure about this one</em> where the name told it nothing. Nothing is guessed silently: what the boxes
+<em>A guess: is it right?</em> where the name told it little. Nothing is guessed silently: what the boxes
 say when you press <strong>Add</strong> is what you get.</li>
 <li><strong>Name.</strong> The spoken cue says it.</li>
 <li><strong>Tempo.</strong> If one of the files is a click track, Hedron measures it and says so: <em>142 BPM (from "Nachtfalter
@@ -494,10 +532,10 @@ same amount from every file, so they stay together), and the count-in leads stra
 <ul>
 <li><strong>Name</strong>, <strong>Tempo</strong> (with <strong>Tap</strong>, and <strong>Measure</strong> if the song has a click track), <strong>Signature</strong>, <strong>Count-in</strong>. <strong>Apply</strong> sets them, as one step for Undo.</li>
 <li><strong>Tempo changes inside the song:</strong> the list shows them (<em>Bar 17: 150 BPM, 3 / 4</em>). To add one, fill in <strong>From
-bar</strong> and <strong>Tempo</strong> (and a time signature if it changes too) and press <strong>Add the change</strong>; select a line and press
-<strong>Delete the selected</strong> to take one out. Bars are counted in the song, the count-in included, as everywhere in the
+bar</strong> and <strong>Tempo</strong> (and a time signature if it changes too) and press <strong>Add</strong>; select a line and press
+<strong>Delete</strong> to take one out. Bars are counted in the song, the count-in included, as everywhere in the
 app.</li>
-<li><strong>Colors:</strong> the song's color palette (see <em>Song colours</em> in section 3). Picking one is a step of its own for
+<li><strong>Colours:</strong> the song's colour palette (see <em>Song colours</em> in section 3). Picking one is a step of its own for
 Undo, and can be done while the set plays.</li>
 <li><strong>Tracks:</strong> which tracks have something in this song, and how long it is. <strong>Mix</strong> beside them opens the
 song's levels (below).</li>
@@ -526,7 +564,7 @@ Timeline, its markers, and the pause after it. Every song keeps its own tempo, t
 wherever it lands, and the songs on the Show page and in Stage mode follow. It is one step for <strong>Undo</strong>. Songs
 can't be moved while the set plays.</p>
 <p><strong>Not tonight: leaving a song out without taking it out.</strong> Right-click the song, <strong>Not tonight</strong>. It stays in the
-set where it is, dim, with <em>not tonight</em> where its length was, and the line under the list counts without it
+set where it is, dim, with <em>out</em> where its length was, and the line under the list counts without it
 (<em>5 songs tonight, 21:38 (1 left out)</em>). Tonight Hedron passes over it:</p>
 <ul>
 <li><strong>PLAY</strong> in the song before it stops (or goes on) as that song says, and the set is then at <strong>the next song that
@@ -704,11 +742,12 @@ the clock and how long the set still is.</li>
 <li><strong>THEN:</strong> the next song, and whether it <em>waits for PLAY</em> or <em>starts by itself in 0:12</em>.</li>
 <li><strong>PLAY</strong> and <strong>STOP</strong> are two buttons, side by side. <strong>STOP needs a hold of one second</strong> with the mouse or a
 finger: the button fills from the left, and a stray tap does nothing. <strong>Space and the foot switch stop at once</strong>
-(nobody hits those by accident). <strong>STOP + BLACKOUT</strong> needs the same hold; then the button says <strong>LIGHTS BACK ON</strong>.</li>
+(nobody hits those by accident). <strong>STOP + BLACKOUT</strong> needs the same hold; then the button says <strong>LIGHTS ON</strong>.</li>
 <li><strong>&lt;&lt; SONG</strong> and <strong>SONG &gt;&gt;</strong> say where they go (<em>start of this song</em>, or the song's name). <strong>&lt; PART</strong> and
 <strong>PART &gt;</strong> move the lights and the set to the part before or after.</li>
 <li><strong>HELIX AGAIN</strong> sends every device what it should have at this place of the song once more (the preset, the
-snapshot, every control's last value): for the moment a Helix didn't switch. The set doesn't move.</li>
+snapshot, every control's last value): for the moment a Helix didn't switch. The set doesn't move. (With no Helix in
+any MIDI track's name or device, the button says <strong>SOUNDS AGAIN</strong>.)</li>
 <li><strong>The sample pads</strong> that have a sound, each with its key or note. A hold pad plays while you hold it.</li>
 <li><strong>Songs</strong> on the right: tap one to go there (while it plays, it keeps playing from that song's start). Songs
 that are done are dimmed; a song that's left out tonight is greyed and says <em>not tonight</em>.</li>
@@ -717,12 +756,12 @@ to end the take. A red <strong>REC 12:34</strong> at the top says it records, an
 <li><strong>Lock the mouse</strong> makes every click and touch do nothing, on the whole window, the <strong>Lights</strong> bar and <strong>Blackout</strong>
 included. <strong>Keys and the foot switch keep working.</strong> Hold the button for a second, or press <strong>L</strong>, to unlock.
 Hedron reminds you: when Stage mode opens on a set that's playing, and ten seconds after PLAY, the button lights
-up for a while and asks <strong>Lock the mouse? (L)</strong>. It never locks by itself.</li>
+up for a while and asks <strong>Lock? (L)</strong>. It never locks by itself.</li>
 <li><strong>WORK LIGHT</strong> (next to STOP + BLACKOUT, or <strong>Shift + W</strong>): every light a clean white at 80 %, for a broken string,
 a tuning break or a cable on the floor; the moving heads go dark where they point. It stays on, playing or not,
 until you press it again; then the lights are what they would be without it (the show, or the lights between
 songs). BLACKOUT still wins. It's always off when Hedron starts.</li>
-<li><strong>Rehearsal lights</strong> (top right, or <strong>W</strong>): at rehearsals, while the set is stopped, every light shows a full warm
+<li><strong>Rehearsal lights</strong> (bottom right, next to the brightness, or <strong>W</strong>): at rehearsals, while the set is stopped, every light shows a full warm
 white and the Ignition a pure white, so you can see each other; the moving heads go dark where they point. It goes
 over the lights between songs. PLAY brings the show back at once, and BLACKOUT still wins. Hedron remembers it on
 this computer: switch it off for a gig, and the between-songs look does that job there. <strong>They can show a look of
@@ -746,7 +785,8 @@ itself, and says <strong>"X32" IS BACK</strong>. The lights keep running meanwhi
 wrong for a few seconds (<em>Playing with 2 problems: ...</em>).</li>
 </ul>
 <p>Along the bottom is <strong>a dot for everything the show needs</strong>: the audio interface, each MIDI track's device (a
-Helix, say), the lights and the foot switch. Green and round is fine; red and square is not there. The foot
+Helix, say), the lights and the foot switch. A green square is fine, a hollow one isn't in use (<em>Lights off</em>, say),
+a red warning sign isn't there. The foot
 switch's dot flashes when it sends something: press the pedal before the first song to see that it's connected.</p>
 <table>
 <thead>
@@ -812,14 +852,15 @@ switch's dot flashes when it sends something: press the pedal before the first s
 </table>
 <p>A presenter's clicker sends Page Up and Page Down: that is a wireless next-song remote.</p>
 <h3 id="save-as-the-whole-set-in-one-folder-for-another-computer">Save as: the whole set in one folder, for another computer</h3>
-<p><strong>Save as...</strong> (the <strong>Set: name</strong> menu, the menu bar's <strong>File</strong> menu, Cmd/Ctrl+Shift+S) asks for the set's name and
+<p><strong>Save as...</strong> (the Set page's <strong>File</strong> menu, the menu bar's <strong>File</strong> menu, Cmd/Ctrl+Shift+S) asks for the set's name and
 where, and makes a folder of that name there, with everything the set needs:</p>
 <ul>
 <li><code>Post Void/Post Void.hedronset</code>: the set, with the light show in it (the kick drum's logo too).</li>
 <li><code>Post Void/Media/</code>: a copy of every audio file the set plays: every track's (muted ones too) and the sample pads'.
 Sounds from a REAPER set's <code>Media</code> folder and the beeps Hedron made from REAPER's click come along like the rest.</li>
-<li><code>Post Void/Media/Cues/</code>: the set's own cue folder (<strong>Spoken cues &gt; Folder...</strong>), if it has one. The computer's own
-voice files aren't copied: the other computer makes its own.</li>
+<li><code>Post Void/Media/Voice/</code>: the spoken cues' voice files and your recordings (<code>Recorded</code>), so the cues sound the
+same on the other computer. <code>Post Void/Media/Cues/</code>: the set's own cue folder instead, if it has one
+(<strong>Spoken cues &gt; Files &gt; Your recordings...</strong>).</li>
 </ul>
 <p>Copy that folder to the other computer (a USB stick, the SD card, a shared folder) and open it there: <strong>Open set...</strong>
 takes the folder itself or the <code>.hedronset</code> in it, and so does dropping either on the window. Every path in the set
@@ -843,9 +884,9 @@ files aren't copied twice).</li>
 <li>A file that can't be copied (the disk is full, it can't be read): Hedron says which, removes what it copied, and
 the open set stays as it was. A file the set names that isn't there at all is listed after saving: the set keeps
 pointing at it where it was, and the gig check lists it as missing.</li>
-<li><strong>Save the set file only...</strong> writes just the <code>.hedronset</code> wherever you say, pointing at the audio files where they
+<li><strong>Save set file only...</strong> writes just the <code>.hedronset</code> wherever you say, pointing at the audio files where they
 are (nothing is copied): quick, for a second version of a set that stays on this computer.</li>
-<li><strong>Save as a zip to share...</strong> makes the same folder as one <code>.zip</code> file, to send or upload. The open set stays as it
+<li><strong>Save as zip...</strong> makes the same folder as one <code>.zip</code> file, to send or upload. The open set stays as it
 is. On the other computer: unzip it, and open the folder.</li>
 </ul>
 <h3 id="places-the-room-the-interface-what-goes-where">Places: the room, the interface, what goes where</h3>
@@ -855,7 +896,7 @@ interface</strong>, with the buffer and the sample rate that interface was last 
 <ul>
 <li><strong>At the gig, five minutes to change over:</strong> plug the interface in. A bar across the top of the Set page says
 <em>"Scarlett 2i2" was plugged in. Play here as <strong>Concert (2 outputs)</strong></em> : one click, and the interface and the routing
-are both right. <strong>Another place...</strong> picks a different one, <strong>Not now</strong> leaves everything as it is. An interface
+are both right (<strong>Switch</strong>). <strong>Pick</strong> picks a different one, <strong>Dismiss</strong> leaves everything as it is. An interface
 no place knows yet asks <em>Which place is this?</em> once; <strong>New place</strong> in that menu makes one for it. The bar never
 comes up while the set plays. It only comes up for something you could play a show on: an interface with at least two
 outputs. A <strong>Helix or HX</strong> (they are USB audio interfaces too), and any MIDI device the set, the lights or the
@@ -978,7 +1019,7 @@ Compact (X32C, 192.168.1.20)</strong> picks it. Or type its address under <stron
 <p><strong>Each place remembers its mixer</strong> (see <a href="#places-the-room-the-interface-what-goes-where">Places</a>): the rehearsal room its X32, the other room its XR18.
 When you pick another place, Hedron talks to that place's mixer. The strip along the top: <strong>Mixer</strong> (the box: the
 place's mixer, others that were found, <strong>Find</strong>, <strong>No mixer here</strong>), a dot (green: <em>connected</em>; dim: <em>looking
-for it</em>; a red square: <em>not answering</em>) with the desk's address, the place, and <strong>Set up</strong>.</p>
+for it</em>; a red warning sign: <em>not answering</em>) with the desk's address, the place, and <strong>Set up</strong>.</p>
 <p><strong>The mixes:</strong> <strong>MAIN</strong>, then the in-ear mixes by the names the desk gives its buses (<em>IEM Jan</em>, <em>IEM Rene</em>...).</p>
 <ul>
 <li>In <strong>MAIN</strong> the faders are the channels' own faders (what goes to the PA), and the volume on the right is the
@@ -988,7 +1029,7 @@ the right (<strong>Its volume</strong>) is the bus's own master.</li>
 <li><strong>Ch 1-16</strong>, <strong>17-32</strong> and <strong>Aux / FX</strong> are the pages: on the X32 the aux inputs 1-8 and the FX returns 1-8; an
 XR18 has 16 channels, so <strong>Ch 1-16</strong> and <strong>Aux / FX</strong> (its aux return, USB or line in, and the FX returns 1-4).</li>
 </ul>
-<p>Each strip has the channel's colour and name from the desk, the fader, the dB, <strong>mute</strong> (red <strong>MUTED</strong> when it is),
+<p>Each strip has the channel's colour and name from the desk, the fader, the dB, <strong>Mute</strong> (lit red when it's on),
 and <strong>-</strong> / <strong>+</strong> (1 dB). Drag a fader (hold <strong>Shift</strong> for finer moves), scroll on it (1 dB a notch), or
 double-click it for 0 dB. Under -60 dB, <strong>-</strong> goes to -inf; <strong>+</strong> from -inf comes back at -30 dB. Moves on the
 desk itself (or in Mixing Station, or on a player's phone) show in Hedron at once.</p>
@@ -998,7 +1039,7 @@ Hedron is open; moving the send also brings it back).</p>
 <p><strong>Set up</strong> (the mixer's settings): which of the desk's buses are in-ear mixes. Every bus has a button until you untick the ones
 that aren't (a wedge, an FX send). <strong>Forget</strong>: this place has no mixer any more (the desk isn't changed).</p>
 <p><strong>When the mixer doesn't answer</strong> (switched off, the cable out, the laptop on another network): within a few
-seconds the dot is a red square and the page says <em>... isn't answering</em>. Hedron keeps asking; when the mixer is back
+seconds the dot turns into a red warning sign and the page says <em>... isn't answering</em>. Hedron keeps asking; when the mixer is back
 it connects by itself and reads the desk again.</p>
 <p><strong>MIXES in Stage mode.</strong> Where the place has a mixer, Stage mode's top row has <strong>MIXES</strong> (or press <strong>M</strong>): the
 in-ear mixes big, over the stage screen. The set keeps playing, and Space and Stage mode's other keys keep working.</p>
@@ -1071,13 +1112,22 @@ for them yet (Learn picks the input for you).</li>
 previous song, 27 stop + blackout, 20 / 21 next / previous part. <strong>Reset</strong> restores them.
 Pick the pedal's input under <strong>Input</strong> and they work without learning.</li>
 <li>Only the chosen input's messages are commands. The dot next to <strong>Input</strong> is green when it's connected and flashes
-when something arrives. <strong>None</strong> takes a pedal away from a command.</li>
+when something arrives. <strong>Clear</strong> takes a pedal away from a command (<em>No foot switch</em>, under <strong>Input</strong>, switches them all off).</li>
 <li><strong>Two kinds of pedal.</strong> One that is <em>on while held</em> sends 127 when you step on it and 0 when you let go: stepping
 on it is the press (a control change counts when it goes to 64 or more). A <em>latching</em> pedal sends 127 on one
-press and 0 on the next: for it Hedron takes <strong>every change as a press</strong>. Learn sees which it is (a pedal that goes
+press and 0 on the next: for it Hedron takes <strong>every message as a press</strong>, so a switch that sends the same value
+every time (a Helix Command Center <em>MIDI CC</em> with one value) works too. Learn sees which it is (a pedal that goes
 on and off again within a moment is on while held; one that stays on, or that starts by going off, latches), and
 the box next to the command shows it: <strong>on while held</strong> or <strong>switches on every press</strong>. If a command only comes
 on every second press, or twice per press, change that box.</li>
+<li><strong>A Helix sends its footswitch commands again when its snapshot or preset changes</strong> (a command whose value the
+snapshots keep), the same message a press sends. So for half a second after Hedron sends a snapshot, preset or
+footswitch change, and after the Helix says it changed snapshot or preset (control 69, a program change), the foot
+switch's control changes aren't presses: a song doesn't stop just after its first Helix change. A command on a
+<strong>note</strong> (Command Center: <em>MIDI Note</em>) isn't sent again with snapshots at all.
+If the pedal you learned also arrives right after a snapshot or preset change, the sheet says so under the list:
+<em>Your Helix also sends this when a snapshot changes. Hedron ignores those echoes; if the set still stops or jumps by
+itself, have the pedal send a MIDI note instead (on the Helix: Command Center).</em></li>
 <li><strong>The same input plays the lights</strong>, as a controller on Hedron's track does in REAPER, with the numbers on the
 Lights page's MIDI section: the flash pads' notes (C7 up), <strong>Master CC</strong> (the lights' brightness, CC 7), <strong>Blackout CC</strong> (CC 8), <strong>Tap</strong> (CC 22)
 and the part notes. A pedal that's learned for a command is only that command, and a note that fires a sample pad
@@ -1088,7 +1138,57 @@ is learned.</li>
 for the sample pads.</li>
 <li>A Helix can be the foot switch: give one of its footswitches a MIDI command in <em>Command Center</em> (CC 24, value 127)
 and choose the Helix's input here.</li>
+<li>Not sure what the pedal sends? <strong>MIDI monitor</strong> (bottom right of the sheet) shows every message as it arrives.</li>
 <li>The setting belongs to this computer, not to the set.</li>
+</ul>
+<h3 id="when-something-goes-wrong-at-rehearsal-the-midi-monitor-and-save-a-report">When something goes wrong at rehearsal: the MIDI monitor and Save a report</h3>
+<p><strong>The MIDI monitor</strong> shows every MIDI message that comes in, on every input, newest at the top: the last 50. Open it
+with <strong>Help &gt; MIDI monitor...</strong> in the menu bar, <strong>Monitor</strong> in Setup's step 4, or <strong>MIDI monitor</strong> on the foot switch's
+sheet. Each line says:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>For example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Time</strong></td>
+<td><em>18:30:05.12</em> (to the hundredth of a second: what came right after what)</td>
+</tr>
+<tr>
+<td><strong>Message</strong></td>
+<td><em>CC 23 = 64</em>, <em>CC 69 = 2 (Helix snapshot 3)</em>, <em>Note 36 (C1) on, velocity 100</em>, <em>Program 5</em></td>
+</tr>
+<tr>
+<td><strong>Ch</strong></td>
+<td>the MIDI channel, <em>ch 1</em></td>
+</tr>
+<tr>
+<td><strong>Input</strong></td>
+<td>the input it came from: <em>HX Stomp</em>, <em>nanoPAD2</em></td>
+</tr>
+<tr>
+<td><strong>What Hedron did</strong></td>
+<td>an arrow and the command for what it acted on (<em>Play / stop</em>, <em>Sample pad 3</em>), or why it didn't: <em>ignored: Helix echo</em>, <em>ignored: not the foot switch's input</em>, <em>let go</em>, <em>for Learn</em></td>
+</tr>
+</tbody>
+</table>
+<p>Press the pedal and look: does anything arrive, on which input, and is it the number you learned? <strong>Pause</strong> holds the
+list still to read it (what comes in meanwhile is still kept), <strong>Go on</strong> carries on, <strong>Clear</strong> empties it. MIDI clock
+and the devices' "I'm still here" messages (active sensing) aren't shown. The sheet you opened it from (Setup, the
+foot switch) is back when you close it.</p>
+<p><strong>Save a report...</strong> (<strong>Help &gt; Save a report...</strong>, the button in the MIDI monitor, or <strong>Report</strong> under <em>Updates</em> on the
+Help page) asks where, then saves one file there, named like <em>Hedron report 2026-12-19 18-30.zip</em>. Pick a USB stick or
+your Google Drive folder and send the file to whoever helps you. It has:</p>
+<ul>
+<li>the set as it is on screen (unsaved changes too)</li>
+<li>Hedron's settings on this computer, <strong>without anything secret</strong> (licence keys, tokens, passwords are left out)</li>
+<li>Hedron's logs, if there are any (what the stage commands did, the drum plugin's)</li>
+<li><em>Report.txt</em>: Hedron's version and build, the computer, the audio interface, the MIDI inputs and outputs, the foot
+switch's pedals, the lights' way out, the names of the set's audio files (the audio itself stays out: it's too big),
+and the last MIDI monitor lines.</li>
 </ul>
 <h3 id="recording-rec">Recording: REC</h3>
 <p>With a mixer that works as an audio interface (the X32 or X18 over USB: 32 or 18 inputs) Hedron records the band
@@ -1098,14 +1198,14 @@ the take are ready to open afterwards, lined up with the songs.</p>
 <ol>
 <li>Every input of the place's interface is listed with a <strong>live level meter</strong>. <strong>Tick</strong> the ones to keep and <strong>name</strong>
 them (<em>Kick</em>, <em>Snare</em>, <em>Tom 1</em>, <em>OH L</em>, <em>Bass DI</em>...): the name is the file's name. Until you tick, nothing is
-recorded; <strong>Tick all</strong> ticks every input. The place remembers it with its interface: the X32's 32 inputs at the
+recorded; <strong>Tick</strong> at the top ticks every input (<strong>Untick</strong>: none). The place remembers it with its interface: the X32's 32 inputs at the
 rehearsal room, the 2 inputs of the small interface at a gig.</li>
-<li><strong>Check levels</strong> listens for 10 seconds: play every ticked input meanwhile (each drum, each instrument, each mic).
+<li><strong>Check</strong> listens for 10 seconds: play every ticked input meanwhile (each drum, each instrument, each mic).
 Then it says which ones stayed <strong>silent</strong> (nothing came in: is it on that input, is it up on the mixer?) and which
 <strong>clip</strong> (too loud: turn its gain down on the mixer). A meter turns red and says <em>CLIPS</em> whenever an input hits
 full scale.</li>
 <li><strong>The takes go to</strong> <code>~/Music/Hedron recordings</code> (Windows: <em>Music\Hedron recordings</em>), not into the set's folder:
-a rehearsal is gigabytes, and the set folder is what you copy around (Save as, a zip, the SD card). <strong>Folder...</strong>
+a rehearsal is gigabytes, and the set folder is what you copy around (Save as, a zip, the SD card). <strong>Choose</strong>
 picks another one (an external disk).</li>
 <li>The line at the bottom says how long the disk holds the ticked inputs (<em>12 inputs ticked, 48000 Hz, 24 bit: 8 h
 40 min fit on the disk</em>). One hour of 16 inputs at 48 kHz is about 8 GB.</li>
@@ -1189,15 +1289,15 @@ it opens the outputs alone, as before. Opening them restarts the interface for a
 set plays. On a Mac, the first time Hedron opens the inputs, macOS asks for the microphone permission (that's how it
 names any audio input): allow it, or the files stay silent.</li>
 </ul>
-<p><strong>Recordings...</strong> (on the Set page's <strong>File</strong> menu) lists the takes, newest first, with their take.txt; <strong>Show in Finder</strong>
+<p><strong>Recordings...</strong> (on the Set page's <strong>File</strong> menu) lists the takes, newest first, with their take.txt; <strong>Show</strong>
 opens the folder.</p>
 <p><strong>Drum stems for the lights.</strong> With the drums on their own channels, the flashes from the drums get much better: the
 kick from the kick mic, the snare from the snare mic. After a take: <strong>File &gt; Recordings...</strong>, pick the take,
-<strong>Use these as drum tracks for the light show...</strong>.</p>
+<strong>Use</strong> (<em>Use these as drum tracks for the light show</em>).</p>
 <ol>
 <li>Say which file is which drum: <strong>Kick</strong>, <strong>Snare</strong>, <strong>Toms</strong>, <strong>Overheads, cymbals</strong> (crashes), <strong>Hi-hat, ride</strong>, or
 <strong>Not a drum</strong>. Hedron guesses from the names (<em>Kick</em>, <em>Snare</em>, <em>Tom 2</em>, <em>OH L</em>, <em>Hi-Hat</em>).</li>
-<li><strong>Add to the set</strong>: a <strong>muted</strong> track per drum (<em>Kick (drum stem)</em>, <em>Snare (drum stem)</em>, <em>Toms (drum stem)</em>,
+<li><strong>Add</strong>: a <strong>muted</strong> track per drum (<em>Kick (drum stem)</em>, <em>Snare (drum stem)</em>, <em>Toms (drum stem)</em>,
 <em>Overheads (drum stem)</em>, <em>Hi-hat (drum stem)</em>), with the files where they were played in the set. Muted, so they
 never sound, at no place, and they need no output; they are there only for the lights. Two toms go on the same
 <em>Toms</em> track. A newer take replaces an older one where both were played. It's one step for Undo; Save as copies
@@ -1360,7 +1460,7 @@ the lane shows it on the bar where it's written, as REAPER does.</p>
 <p><strong>Check gig</strong> reads everything a show needs and says in plain words what's wrong and how to fix it. The heading says
 how it stands (<em>2 THINGS WON'T WORK IF YOU PLAY NOW</em>, or <em>ALL GOOD. READY TO PLAY.</em>). Then the list, <strong>what's wrong
 first</strong>: red lines (marked <strong>!</strong>) are things that won't work, orange ones (<strong>i</strong>) are worth knowing, and what's fine
-is folded into one line at the end (<em>7 things are fine</em> (click it to show them)). <strong>Every line has its fix on the line</strong> (a button: <strong>Pick</strong>, <strong>Edit</strong>, <strong>Set up</strong> or <strong>Find</strong>):</p>
+is folded into one line at the end (<strong>What's fine</strong>, <em>7 things are fine</em>: click it to show them). <strong>Every line has its fix on the line</strong> (a button: <strong>Pick</strong>, <strong>Edit</strong>, <strong>Set up</strong> or <strong>Find</strong>):</p>
 <ul>
 <li>audio files that are missing: <strong>Find</strong> (show Hedron the folder, it finds them by name)</li>
 <li>no audio interface, or not the one you chose: <strong>Set up</strong>, or <strong>Pick</strong> when you're playing somewhere
@@ -1449,9 +1549,9 @@ outputs</strong> keeps its own. The original song has no output at rehearsals an
 (no master send, no hardware output; pick a place that plays it, as <em>Home</em> does, to hear it).</li>
 <li>The list under it says what doesn't go over, or differently (below). If the spoken cues' voice files aren't all
 made yet, Hedron makes them now; the line under the list says how many are still to come.</li>
-<li><strong>Save as a REAPER project...</strong> asks where: next to the set, as <em>&lt;set&gt; (from Hedron).RPP</em> (never over the REAPER
+<li><strong>Save</strong> asks where: next to the set, as <em>&lt;set&gt; (from Hedron).RPP</em> (never over the REAPER
 project the set came from). Then <strong>What came over to REAPER</strong> lists it all, with what to do in REAPER;
-<strong>Show in Finder</strong> shows the file.</li>
+<strong>Show</strong> shows the file.</li>
 </ol>
 <p>What goes over: the songs as regions (with their colours) and the part markers; the tempo map with every tempo change,
 ramp and time signature (a song that starts its bars anew gets a time signature marker that allows a partial measure
@@ -1554,37 +1654,52 @@ make the manual's letters smaller or bigger (up to twice as big). <strong>Light 
 which most people read more easily, above all in a bright room. To make the whole app bigger, use <strong>Size</strong> on the Settings
 page (the same as <em>View &gt; UI size</em>). And the two themes: <em>Plain</em> is the one that's easier to read.</p>
 <p><strong>Updates:</strong> when there's internet, Hedron looks for a new version when it opens. On the Help page, under the contents,
-<strong>Updates</strong> shows the version and what the check found. If there is a new one, press <strong>Get</strong>: the download page opens in the
-browser; install the new build from there as you did the first time. (Builds that come with their files say
-<strong>Install</strong> instead: it puts the new version in place, on Windows after you allow it, and REAPER uses it once
-restarted.) <strong>Check</strong> looks again by hand.</p>
+<strong>Updates</strong> shows the version and what the check found; <strong>Update</strong> in the header says so too. If there is a new one,
+press <strong>Update</strong>: Hedron downloads it and puts it in place of the one you have (on Windows, when the plugin's folder
+needs it, after you allow it). Then <strong>Restart</strong> starts the app again as the new version (it asks to save first, as
+on any quit); in REAPER, restart REAPER. <strong>Check</strong> looks again by hand. Builds older than 45 can't update themselves:
+they say <strong>Get</strong>, which opens the download page in the browser; install build 45 or newer from there once, as you
+did the first time.</p>
 <p><strong>Source code and builds:</strong> Hedron is free software (GNU AGPLv3); its source code is at
 https://github.com/baendrmedia/hedron, free to build yourself. The ready-made builds on the download page (https://baendr.gumroad.com/l/wzhslk) are
 what supports the project. <strong>About Hedron</strong> (Mac: the Hedron menu; Windows: File) shows the build, the licence and where
 the source is, in a sheet over the page (OK or Esc closes it).</p>
 <p><strong>Two themes.</strong> The first time the app starts it asks which one you'd like. After that, change it on the <strong>Settings</strong>
 page (F7) or with <strong>View &gt; Theme</strong>. The choice is saved on the computer, not in the show. Both themes have the same
-layout and the same colors for the same things.</p>
+layout and the same colours for the same things.</p>
 <ul>
 <li><strong>Terminal</strong> is an old computer's picture tube: the letters are pixels, with scan lines and a glow. Its parts can be
-adjusted on the Settings page. <strong>Type</strong>: <em>Color</em> (white text, color shows meaning) or <em>Monochrome</em> (one phosphor, a few
+adjusted on the Settings page. <strong>Type</strong>: <em>Colour</em> (white text, colour shows meaning) or <em>Monochrome</em> (one phosphor, a few
 brightness levels). <strong>Pixels</strong>: how big the tube's pixels are, so many of the screen's across one (<em>Auto</em>: 2 on an
 ordinary screen, 3 on a Retina screen; or 2x to 6x yourself). <strong>Brightness</strong> dims the whole picture, <strong>Contrast</strong> lifts the dark screen. <strong>Tube simulation</strong> switches
-the picture-tube effects on and off together, and under it <strong>Scanlines</strong>, <strong>Grille</strong> (the upright color stripes, color
+the picture-tube effects on and off together, and under it <strong>Scanlines</strong>, <strong>Grille</strong> (the upright colour stripes, colour
 monitors only), <strong>Softness</strong>, <strong>Glow</strong>, <strong>Glow size</strong> and <strong>Flicker</strong> each have a slider.</li>
 <li><strong>Plain</strong> has smooth letters and shapes and no effects at all: for daylight rehearsal rooms, outdoor gigs, or if you'd
 rather not have the effects. It has other letters too, bigger and clearer ones (Fira Sans): it's the one that's easier
 to read.</li>
 </ul>
-<p>The Settings page also has <strong>Size</strong> (how big everything is, the same as <em>View &gt; UI size</em>) and the accent color: the
-<strong>Color</strong> pane (in Terminal with <em>Monochrome</em>, the <strong>Phosphor</strong> pane) has 13 colors and <strong>Custom</strong>, which shows <strong>Hue</strong>
+<p>The Settings page also has <strong>Size</strong> (how big everything is, the same as <em>View &gt; UI size</em>) and the accent colour: the
+<strong>Colour</strong> pane (in Terminal with <em>Monochrome</em>, the <strong>Phosphor</strong> pane) has 13 colours and <strong>Custom</strong>, which shows <strong>Hue</strong>
 and <strong>Strength</strong> sliders. A <strong>Preview</strong> shows what the settings do, and <strong>Reset</strong> puts the page back as it came. (The
 old <em>Glass</em> theme is gone: a computer that had it opens in Plain.) Stage mode never has scanlines or glow, in either
 theme: it's read from a distance. The theme button in the header (the round, half-filled sign) switches between the two, in the app
 and in the plugin.</p>
-<p><strong>What the colors say</strong>, in both themes:</p>
+<p><strong>Lighter drawing</strong> (Settings page, in both themes) is for slow computers, such as an older laptop: Hedron then draws
+fewer pictures a second (30 instead of 60 while the song plays or you work, the visualizer 15, fewer still while
+nothing changes), Terminal
+has no glow and no flicker and draws the visualizer's 3D view with fewer pixels, and the Hedron sign in the header stands
+still. Everything works the same, and the music and the lights are not affected at all: only the screen moves a little
+less smoothly.</p>
 <ul>
-<li>the accent color (amber to start with): names, numbers, what something is set to; the labels and headings are dimmer. The song the set is in, and
+<li><strong>Auto</strong> (as it comes): Hedron watches how fast it can draw. When the computer can't keep up for a while, it turns
+Lighter drawing on by itself, and the first time it does, it says so in a short note (never while a song
+plays). Pointing at <strong>Auto</strong> says whether it's <em>on now</em> or <em>off now</em>. It looks again each time Hedron starts.</li>
+<li><strong>On</strong>: always lighter. Pick this on a computer you know is slow, or to save battery.</li>
+<li><strong>Off</strong>: always everything, as smoothly as the screen allows, even if the computer struggles.</li>
+</ul>
+<p><strong>What the colours say</strong>, in both themes:</p>
+<ul>
+<li>the accent colour (amber to start with): names, numbers, what something is set to; the labels and headings are dimmer. The song the set is in, and
 the time, are the brightest and have a marker (a small triangle).</li>
 <li>cyan: playing (PLAY while the set plays, the playhead, the song that plays).</li>
 <li>red with a warning sign: something is wrong (Check gig lists all of it). A red <strong>Muted</strong> button is just a mute,
@@ -1600,7 +1715,7 @@ and the flash pads. It has three columns:</p>
 <li><strong>Left:</strong> the <strong>Setlist</strong> (<strong>Edit</strong> takes you to the Set page, where songs are made and moved) and, under it, the
 <strong>Parts of</strong> the selected song.</li>
 <li><strong>Middle:</strong> the <strong>Visualizer</strong>, with the <strong>Flash pads</strong> under it.</li>
-<li><strong>Right:</strong> a frame with three tabs: <strong>Song</strong> (the song's name and colors; the selected part's name and fades),
+<li><strong>Right:</strong> a frame with three tabs: <strong>Song</strong> (the song's name and colours; the selected part's name and fades),
 <strong>Channels</strong> (the channels of the lights you picked in the visualizer) and <strong>Library</strong> (the looks).</li>
 </ul>
 <h3 id="setlist-and-parts">Setlist and parts</h3>
@@ -1609,7 +1724,7 @@ and the flash pads. It has three columns:</p>
 a song, its parts, flashes, real lights), ticked off as you do them. Click a step to go to its page; <strong>Hide</strong> puts
 the steps away for good.</li>
 <li><strong>Setlist</strong> (top left): the songs. In the app these are the set's songs; you add, remove and move them on the Set
-page (<strong>Edit</strong> takes you there). A song that is in the light show but isn't one of the set's shows <em>not set</em>.</li>
+page (<strong>Edit</strong> takes you there). A song that is in the light show but isn't one of the set's songs is marked <em>not set</em>.</li>
 <li><strong>In REAPER</strong> a song <strong>is a region</strong>: the setlist follows the project's regions. Each
 song is matched to its region once: the same name, else a name that starts the other ("Whispers" and "Whispers in
 the Void"), else the region in the same place in the set; matching renames nothing. A region with no song shows up as
@@ -1623,7 +1738,7 @@ starts in (none, 1, 2 or 4 bars; <strong>2</strong> unless you pick another, and
 there and the song is in the setlist. If the audio starts too early in the project for the whole count-in, Hedron
 says so: move the audio later and drag the region's start back. Without audio, or when REAPER isn't answering, it says
 how, and can add an empty song anyway.</li>
-<li><strong>Colors</strong> (on the <strong>Song</strong> tab, under the song's name): the song's color palette, see below.</li>
+<li><strong>Colours</strong> (on the <strong>Song</strong> tab, under the song's name): the song's colour palette, see below.</li>
 <li><strong>Parts of</strong> (left, below the setlist): the parts of the selected song, each with the look it plays. Click a part to
 go there (the lights show it), double-click it to rename it. <strong>Add</strong> puts the look that is on in as a new part, after
 the part that was on (pick looks in the <strong>Library</strong>). Right-click a part for <strong>Rename</strong>, <strong>Fades</strong>, <strong>Move up</strong>, <strong>Move
@@ -1643,9 +1758,9 @@ parts on the Timeline, not when you step through the parts by hand.</li>
 <li>These only change the look's brightness: flash pads still hit at full on top.</li>
 </ul>
 </li>
-<li><strong>Move in black</strong>: when a light is dark as a fade starts (its dimmer at 0, or all its colors for a light without
-one), it takes the new look's color, gobo and position at once and only its brightness fades up. So a light never
-comes up from black in the old color smearing into the new one, and a moving head is already where it should point
+<li><strong>Move in black</strong>: when a light is dark as a fade starts (its dimmer at 0, or all its colours for a light without
+one), it takes the new look's colour, gobo and position at once and only its brightness fades up. So a light never
+comes up from black in the old colour smearing into the new one, and a moving head is already where it should point
 before it lights. Lights that are on crossfade as before.</li>
 <li><strong>The part keys</strong> in the transport (the left and right arrow keys, the part before and the next part) step through the
 parts by hand (also MIDI CC 20 and 21, for a foot switch).</li>
@@ -1653,7 +1768,7 @@ parts by hand (also MIDI CC 20 and 21, for a foot switch).</li>
 <h3 id="song-colours-a-palette-per-song">Song colours (a palette per song)</h3>
 <p>A lighting designer gives each song one colour identity (a red song, a deep blue one) instead of a new colour on every
 part. In Hedron that's the song's <strong>colours</strong>: a <strong>main</strong> colour, an <strong>accent</strong> for the loud parts and the hits, and a
-<strong>neutral</strong> white (warm or cold). Pick them on the Show page (<strong>Song</strong> tab, <strong>Colors</strong>, under the song's name) or in the app's <strong>Settings...</strong> sheet (<em>Colors</em>):</p>
+<strong>neutral</strong> white (warm or cold). Pick them on the Show page (<strong>Song</strong> tab, <strong>Colours</strong>, under the song's name) or in the app's <strong>Settings...</strong> sheet (<em>Colours</em>):</p>
 <table>
 <thead>
 <tr>
@@ -1750,7 +1865,7 @@ light is) becomes the song's main, a clearly different colour its accent, at the
 dark, position, gobo and strobe stay as they are. Colour wheels go to their nearest slot. The look itself isn't
 changed: it's only played that way in the song.</li>
 <li><strong>A part that needs its look's own colours</strong> (the one red song moment in a blue song): right-click the part on the
-Timeline (Lights) and tick <strong>Keep the look's own colors (not the song's)</strong>. Every time that part comes in the song it plays its look
+Timeline (Lights) and tick <strong>Keep the look's own colours (not the song's)</strong>. Every time that part comes in the song it plays its look
 as it is; the block says <em>(own colours)</em>.</li>
 <li><strong>Flash pads</strong>: <strong>Colour hit</strong> hits in the song's main colour and <strong>Accent hit</strong> in its accent (factory pads 18 and
 19); the bump pads (<em>Kick</em>, <em>Snare</em>, <em>Big hit</em>...) hit in the colour of the part's look, so they follow too.</li>
@@ -1772,7 +1887,7 @@ corner says which one, <em>G16</em> for Dark intro), so a song that uses one pla
 </ul>
 <p>Banks A to H (the lettered buttons) hold 16 looks each.</p>
 <p><strong>Each look shows what it does.</strong> A look's button is a little picture of your own rig: every light where it stands
-in the visualizer, lit in the color and brightness the look gives it, with its beam; the lights it leaves dark are
+in the visualizer, lit in the colour and brightness the look gives it, with its beam; the lights it leaves dark are
 grey outlines. A look that moves (a chase, a pulse, a strobe, heads that sweep) has a small wave in the corner and
 shows its average: a chase lights every light it runs through a little, and a head that sweeps shows the range it
 sweeps. The pictures follow your patch and look: add a light or move one and they're drawn again. Point at a look
@@ -1782,8 +1897,8 @@ nothing here: no moving heads" (a look written for lights your rig doesn't have)
 look of yours made for other lights). The line under the library says how many there are on the page. A blackout is meant to be dark and isn't marked. Factory
 looks are rarely marked: Hedron fills a factory look that would be dark with one for your lights (see below).</p>
 <p><strong>The Mood box</strong> (<em>All</em>, <em>Calm</em>, <em>Colour</em>, <em>Hits</em>, <em>Strobe</em>) dims the looks on the page that aren't like
-that, so the calm or the strobing ones stand out. The looks keep their places (each pad is a MIDI note). <em>Calm</em>: dim
-and still; <em>Colour</em>: one color at a calm to middle level, or two colors; <em>Hits</em>: bright, or moving with the beat;
+that, so the calm or the strobing ones stand out. The looks stay in their slots (each slot is a MIDI note). <em>Calm</em>: dim
+and still; <em>Colour</em>: one colour at a calm to middle level, or two colours; <em>Hits</em>: bright, or moving with the beat;
 <em>Strobe</em>: looks that strobe (use them once a song).</p>
 <ul>
 <li>Click a look to put it on (the lights show it). Right-click a look for <strong>Add as a part</strong> (the look as a new part of the
@@ -1861,7 +1976,7 @@ already lights itself (front red, bars blue, no bars: the front stays red; front
 blue).</li>
 </ul>
 <p><strong>Editing a look:</strong> click lights in the visualizer (Shift-click adds more, or draw a box around several), then set their channels in the
-<strong>Channels</strong> tab. The color swatches set a color in one click; <em>Full</em> and <em>Off</em> set the selected channels; <em>Effect</em> makes a channel
+<strong>Channels</strong> tab. The colour swatches set a colour in one click; <em>Full</em> and <em>Off</em> set the picked lights' brightness (the dimmer, or for a light without one its colours: Full is full white, Off dark); <em>Effect</em> makes a channel
 move with the tempo (pulse, chase, strobe...; <em>Fade, then off</em> fades out over the first half of each cycle and stays
 dark for the second: a moving head lit going one way and dark coming back, like a <strong>Heads dive</strong> pad: the heads swing from up to over the audience every 2 beats, fading out on the way down, dark on the way up). <em>Spread</em> staggers an effect across the selected lights, which turns
 it into a chase.</p>
@@ -1876,11 +1991,11 @@ picked lights, or all of them.</li>
 <li><strong>Use the picked lights / Use all lights</strong>: which lights the flash takes over. <strong>Pick its lights</strong> picks them in the
 visualizer.</li>
 <li><strong>Latch</strong>: press on, press again off, instead of only while held.</li>
-<li><strong>Bump</strong>: only the brightness goes up; the lights keep the colors of the look that's on. Good for drum hits.
-A light with a dimmer only gets brighter in whatever color it has (a dark light stays dark). Lights without a
-dimmer channel (cheap RGB pars) get their color pushed up to full instead, and so that the hit shows on them too:
+<li><strong>Bump</strong>: only the brightness goes up; the lights keep the colours of the look that's on. Good for drum hits.
+A light with a dimmer only gets brighter in whatever colour it has (a dark light stays dark). Lights without a
+dimmer channel (cheap RGB pars) get their colour pushed up to full instead, and so that the hit shows on them too:
 one that's dark flashes in the pad's own look (white for the drum pads), one that's already at full flashes
-halfway toward the pad's color (a whiter hit).</li>
+halfway toward the pad's colour (a whiter hit).</li>
 <li><strong>Until the next downbeat</strong>: a hit drawn or recorded on the Timeline lasts until the 1 of the next bar, however
 short you draw it. The factory pad <strong>Blackout to the 1</strong> works this way: hit it on the last beat before a break and
 the stage stays black until the next bar starts. The blackout pads leave where the moving heads point alone,
@@ -1888,17 +2003,17 @@ so they don't swing in the dark.</li>
 <li><strong>Set up...</strong> opens the pad's sheet: its <strong>Name</strong>, its <strong>Look</strong>, <strong>Fade in</strong> and <strong>Fade out</strong> (after you let go the
 flash fades out over some beats instead of cutting off), <strong>Latch</strong>, <strong>Bump</strong>, <strong>To the downbeat</strong>, and <strong>Takes</strong>:
 everything (default), or only part of the lights' channels, so pads can be layered on the moving heads: <strong>only where
-the heads point</strong> (pan/tilt), <strong>color, brightness and gobo but not where they point</strong>, or <strong>only gobo and prism</strong>. Hold
+the heads point</strong> (pan/tilt), <strong>colour, brightness and gobo but not where they point</strong>, or <strong>only gobo and prism</strong>. Hold
 <em>Heads cross</em> + <em>Heads red</em> + <em>Gobo star</em> together and you get red stars crossing
 above the drummer. A pad further right wins where two pads take the same channel.</li>
 <li><strong>Clear</strong>.</li>
 </ul>
 </li>
 <li>A pad's name has a short tag at its right: <strong>L</strong> (latch), <strong>B</strong> (bump), <strong>P</strong>, <strong>C</strong> or <strong>G</strong> (it takes only part of the lights' channels), <strong>F</strong> (fades), <strong>D</strong> (until the next downbeat).</li>
-<li><strong>The factory pads</strong>, page 1 (pads 1-8): <strong>Kick</strong>, <strong>Snare</strong>, <strong>Big hit</strong> (bumps: they hit in the color of the part's
+<li><strong>The factory pads</strong>, page 1 (pads 1-8): <strong>Kick</strong>, <strong>Snare</strong>, <strong>Big hit</strong> (bumps: they hit in the colour of the part's
 look), <strong>Big hit fade</strong>, <strong>Swell</strong>, <strong>Bars hit</strong>, <strong>Blackout to the 1</strong>, <strong>Blackout</strong>. Page 2: the soft hits (left,
 right, front, back), the heads' pads and <em>White front</em>; page 3: <em>White back</em>, <strong>Colour hit</strong> and <strong>Accent hit</strong> (the
-song's main and accent color; red and blue in a song without colors), the orange, purple and teal hits, then
+song's main and accent colour; red and blue in a song without colours), the orange, purple and teal hits, then
 <strong>Blinder</strong> and <strong>Strobe 1/16</strong> last. (Until December 2026 page 1 started with Blinder and Strobe and the Kick was pad 3: flash notes
 written for that order hit other pads in a show that has the new one. A show keeps the pads it has.)</li>
 <li>Each pad shows its number on the page and, when you point at it, its MIDI note (pad 1 = C7 = note 96, unless Lights &gt; MIDI moves the first pad note: start
@@ -2221,11 +2336,11 @@ what to do next stay until you click them away ([x]).</p>
 <li><strong>Patterns:</strong> the arrow next to the Paint button (there while Paint is the tool, and the tab in the frame) picks what
 <strong>Paint</strong> lays down: a hit on every grid step, or a rhythm (the downbeat, 1 and 3, backbeat, quarters, 8ths, offbeat
 8ths, 16ths, gallop, push, dotted 8ths). The grid step is the <strong>Grid</strong> box's. Picking a rhythm picks Paint. Painting with a rhythm lays it bar by bar over where you drag.</li>
-<li><strong>Link</strong> (on from the start; switched off, it stays off on this computer): while it's on, hits you add, move or take out in a part change the same way every other time that part
+<li><strong>Link</strong> (on from the start; switched off, it stays off on this computer): while it's on, hits you add, move or take out in a part change the same way wherever else that part
 comes in the song, at the same place from the part's start. It works where the song uses the same part more than
 once (make a later chorus play the first chorus's part with <em>Play another part here</em>). Undo takes all of it back.</li>
-<li><strong>To repeats</strong> (on the selection bar): copies the selected hits into every other time their part comes in the song.</li>
-<li><strong>Every other down</strong> (on the selection bar, or <strong>A</strong>): every other selected hit (the 2nd, 4th, ... in time) moves one
+<li><strong>To repeats</strong> (on the selection bar): copies the selected hits to wherever else their part comes in the song.</li>
+<li><strong>Alternate</strong> (on the selection bar, or <strong>A</strong>): every other selected hit (the 2nd, 4th, ... in time) moves one
 row down, so a run of hits alternates between two pads (left / right, drums / tops).</li>
 <li><strong>Record</strong> (right-click <strong>Mark</strong>, <em>Record the pads</em>): record the pads while REAPER plays. From a stop REAPER counts in one bar and plays. Play
 the pads by holding their names in the timeline, or with a MIDI pad controller on Hedron's track (arm the track and
@@ -2343,14 +2458,14 @@ raise it, down or left to lower it (Shift: finer). The arrow keys and the mouse 
 <strong>Audience</strong> (behind the band, pointing out): a glowing face. <strong>Band</strong> (in front of the stage, a
 front wash on the floor or on stands, pointing back): seen from behind, with its light washing over the band, the
 drum kit and the floor where it aims (<strong>Aim</strong> turns it left or right). Place it low in the visualizer, in front.</li>
-<li><strong>House</strong>: the light's color stays a warm white whatever the looks and flashes do; only how bright it is
-follows the show (its dimmer channel, or for a light without one its overall level). No strobe, no color changes.
+<li><strong>House</strong>: the light's colour stays a warm white whatever the looks and flashes do; only how bright it is
+follows the show (its dimmer channel, or for a light without one its overall level). No strobe, no colour changes.
 Made for front lights that light the band like house lights.</li>
 <li><strong>Curve</strong> (the dimmer curve): how the light's brightness goes out to it. <em>Linear</em> sends the show's values as they are; <em>LED
 (square law)</em> evens out an LED's fades (an LED jumps up at the bottom of a fade and hardly changes at the top: with
 this a fade looks smooth, the way a lamp's does); <em>S-curve</em> eases in and out. It works on the dimmer channel, or on
-the colors of a light without one. The visualizer shows the light as the show means it either way. Lights you add
-get <em>LED</em> when their type mixes color (red, green, blue, white, amber) and <em>Linear</em> otherwise; lights from before
+the colours of a light without one. The visualizer shows the light as the show means it either way. Lights you add
+get <em>LED</em> when their type mixes colour (red, green, blue, white, amber) and <em>Linear</em> otherwise; lights from before
 stay <em>Linear</em>, so an existing show looks as it did. Pick several lights to set them all.</li>
 <li><strong>Role</strong>: what the factory looks use the light as: <em>Front</em>, <em>Back (behind the drummer)</em>, <em>Bar</em>, <em>Moving head</em> or
 <em>Centre</em>. <em>Auto</em> picks it from the type and where the light stands, and shows what it picked. The list shows each
@@ -2367,6 +2482,15 @@ is named with its DMX address ("RGBW Par 3 (DMX 9-12)"). Walk the rig and check 
 Press it again to stop (it also stops when you leave the page).</li>
 <li>Problems (overlapping addresses, lights past 512, a light on a universe the output can't reach) show in red under the list.</li>
 </ul>
+<h3 id="replace-a-light-with-another-model">Replace a light with another model</h3>
+<p>Your light is really another model, or a par died and the new one is different: right-click the light (in the list or
+in the visualizer) and choose <strong>Replace with another model...</strong>, or press <strong>Another model...</strong> over the light's settings.
+Pick the model from your types on the left, or press <strong>Library</strong> to find it in the fixture library, then <strong>Replace</strong>. The
+light keeps its name, DMX address, groups, flash pads, aims and calibration, and your looks light it the same way:
+Hedron moves them over by what each channel does (the dimmer, the colours, pan and tilt), not by its number. If the new
+model has more channels and would run into the next light, the light moves along to the next free address, and Hedron
+tells you what to set on its display. Undo takes it back. (The pencil beside <strong>Type</strong> is something else: it changes the
+type's channels for every light of that type.)</p>
 <h3 id="groups">Groups</h3>
 <p>A <strong>group</strong> is a few lights you name together, the way a lighting desk has them: <em>Singer special</em>, <em>Outer bars</em>.
 Over the list, <strong>Lights</strong> and <strong>Groups</strong> switch what it shows.</p>
@@ -2457,18 +2581,18 @@ one you made by hand. A colour wheel's slots (white 0-9, red 10-19...) come alon
 other ranges (strobe off at 0-10) are shown to check, Hedron doesn't keep them. If Hedron finds no chart, take the photo
 again: straight on, close enough that the chart fills the picture, in good light, no shadow across the table.</p>
 <hr>
-<h2 id="6-lights-tab-layout-the-stage-view">6. Lights tab: Layout (the stage view)</h2>
+<h2 id="6-lights-tab-layout-the-visualizer">6. Lights tab: Layout (the visualizer)</h2>
 <p>This is the <strong>Look</strong> section of the Lights page (the plugin's Look tab). The heading keeps its old name so that links to
 it still work. The picture of the rig is <strong>the visualizer</strong>.</p>
 <p>The section shows the visualizer, with <strong>Arrange</strong> and <strong>Move</strong> over it, and on the right three tabs: <strong>Light</strong>,
-<strong>Visualizer</strong> and <strong>Drum kit</strong>.</p>
+<strong>Drawing</strong> and <strong>Drum kit</strong>.</p>
 <ul>
 <li><strong>Light</strong>: the lights you picked in the visualizer (click one; Shift-click for more, or draw a box around several):
 <strong>Aim</strong> (where the beam points: 0 straight down, positive to the right; <strong>Mirror</strong> gives the ones on the right of the middle
 the opposite angle, so pairs point in or out together), <strong>Beam</strong> (how wide), <strong>Size</strong>, <strong>Turn</strong> (90 turns a bar to stand
 upright), <strong>Faces</strong> (<em>Audience</em> or <em>Band</em>, as on Patch), <strong>On stand</strong> and <strong>Behind kit</strong> (drawn behind the drum kit: the
 factory looks treat an Auto light there as a back light).</li>
-<li><strong>Visualizer</strong>: the colors of the <strong>Background</strong>, <strong>Floor</strong> and <strong>Truss</strong> (click one to change it); <strong>Glow</strong>, <strong>Beam
+<li><strong>Drawing</strong>: the colours of the <strong>Back</strong>(ground), <strong>Floor</strong> and <strong>Truss</strong> (click one to change it); <strong>Glow</strong>, <strong>Beam
 length</strong>, <strong>Beam width</strong>, <strong>Light size</strong>, <strong>Haze</strong>; <strong>Names</strong>, <strong>Addresses</strong>, <strong>Beams</strong> and <strong>Truss</strong> show or hide each of
 them; <strong>Band</strong> shows figures for the singer, two guitarists and the drummer in the 3D view, and <strong>Stage width</strong> says how wide
 the 3D stage is (right-click it for <strong>Small</strong>, <strong>Club</strong> or <strong>Big</strong>: 5, 8 and 12 m; in a wide window they are buttons beside it; see <a href="#the-stage-in-3d">The stage in 3D</a>).</li>
@@ -2478,7 +2602,7 @@ big it is drawn. <strong>Logo</strong> puts your band's logo on the kick drum's 
 the project; <strong>Change</strong> it, or <strong>Remove</strong> it (the bin sign). <strong>Banner</strong> (next to them) hangs the same logo on a black banner on the 3D
 stage's back wall; its sheet switches it on or off and has <strong>Place</strong> (left to right), <strong>Height</strong> (its lower edge above
 the floor, in metres) and <strong>Size</strong> (in the plugin: <em>Banner (3D)</em> and the three banner sliders).</li>
-<li><strong>Arrange</strong>: pick lights and press <em>Line up</em>, <em>Arc</em>, <em>Two rows</em> or <em>Put on floor</em> (none picked: all of them); or turn on
+<li><strong>Arrange</strong>: pick lights, open <strong>Arrange</strong> and pick <em>Line up</em>, <em>Arc</em>, <em>Two rows</em> or <em>Put on the floor</em> (none picked: all of them); or turn on
 <strong>Move</strong> and drag them.</li>
 <li><strong>2D / 3D</strong>: the two buttons in the visualizer's corner (next section).</li>
 <li>The theme and the screen effects are on the Settings page now (see <a href="#2-the-window-app-and-plugin">The window</a>). The visualizer is
@@ -2526,13 +2650,13 @@ the back wall</em>, <em>behind the drums</em>... <em>in front of the stage</em>)
 <li><strong>One rig, two views</strong>: left to right and how high a light is are the same in 2D and 3D, so moving it in one moves it
 in the other.</li>
 <li><strong>The beams go where the real lights go</strong>: a head's limits and its movement range count in both views.</li>
-<li>On <strong>Look</strong>, in the <strong>Visualizer</strong> tab: <strong>Stage width</strong> (a slider in metres; its right-click, or the buttons beside it in a wide window, has <strong>Small</strong>, <strong>Club</strong> and <strong>Big</strong>: 5, 8 and 12
+<li>On <strong>Look</strong>, in the <strong>Drawing</strong> tab: <strong>Stage width</strong> (a slider in metres; its right-click, or the buttons beside it in a wide window, has <strong>Small</strong>, <strong>Club</strong> and <strong>Big</strong>: 5, 8 and 12
 m) says how wide the 3D stage is, and <strong>Band</strong> shows the figures.</li>
 </ul>
 <hr>
 <h2 id="7-lights-tab-calibrate-making-the-real-lights-match">7. Lights tab: Calibrate (making the real lights match)</h2>
 <p>Do this once at the rehearsal space with the lights on, after the lights were moved or swapped. It's saved in the show.
-The section has four tabs: <strong>Heads</strong>, <strong>Color</strong>, <strong>Brightness</strong> and <strong>Timing</strong> (in a wide window Heads gets a pane of its
+The section has four tabs: <strong>Heads</strong>, <strong>Colour</strong>, <strong>Brightness</strong> and <strong>Timing</strong> (in a wide window Heads gets a pane of its
 own, beside the other three). The visualizer on the left is where you pick the lights (Shift-click for more, or draw a box
 around them). The <strong>Brightness</strong> trims and the <strong>spots</strong> (head positions, on Heads) are the lighting designer's tools for each
 room: set them at the soundcheck.</p>
@@ -2577,31 +2701,42 @@ lights up white and does what the step says; you <strong>steer</strong> it until
 finely), or press its <strong>arrows</strong> (one step each).</li>
 <li><strong>The arrow keys</strong> (while the pad is on screen): one step; <strong>Shift</strong> and an arrow key: ten.</li>
 </ul>
+<p><strong>The numbers.</strong> Every step says where the head is pointed, in small print: beside the aim pad on the steps that have
+one, else under the step's buttons. <em>Look: pan 128 (at the audience), tilt 173 (45° forwards)</em> (beside the pad: <em>As
+written: pan 128, tilt 173</em>) is the head's position as the looks write it: pan 128 faces the audience, tilt 128 points
+straight up (straight down when it hangs), and the visualizer shows it so. <em>Sent to the head: pan 141 (fine 0), tilt 96
+(fine 0)</em> (beside the pad: <em>Sent: pan 141, tilt 96</em> and <em>fine 0, 0</em>) is what really goes out after the set-up's
+corrections (turned round, shifted, the movement range), with the fine channels of a head that has them. Compare it with
+the head's own display or a DMX tester; the tip says the words and which channels pan and tilt are on. Aiming at a spot
+shows the same numbers for the picked head.</p>
 <p>While a head is being set up, the visualizer on the left shows <strong>that head close up in 3D</strong> (whatever you picked, 2D or
 3D), moving the way the real one should: base, yoke and head. Compare the two at every step; when the set-up ends the
 visualizer goes back to the view you had.</p>
 <p>The steps, always in this order (each one changes only its own thing, so a later step never undoes an earlier one):</p>
 <ol>
-<li><strong>Find it.</strong> The head nods up and down. <em>Yes, that one</em>, or <em>Another one</em> (another light moves: the head's own address
-isn't the one in the patch, and Hedron says which to set), or <em>Nothing moves</em> (a list of what to check: the lights
+<li><strong>Find it.</strong> The head nods up and down. <em>Yes, that one</em>, or <em>Another one</em> (another light moves: the addresses set on
+the lights don't match the patch, and Hedron says which to set on the head; set the light that moved to its own
+address too), or <em>Nothing moves</em> (a list of what to check: the lights
 output, the box, the cables, the head's DMX mode and address). If the lights output is off or has a problem, the step
 says so, with a <strong>Lights output</strong> button.</li>
 <li><strong>How it hangs.</strong> <em>Standing</em> (on the floor or a stand) or <em>Hanging</em> (from a truss or a bar). The visualizer draws it
 that way.</li>
 <li><strong>Straight up</strong> (<em>straight down</em> when it hangs). Steer up and down until the real beam points straight up or down.</li>
-<li><strong>Towards the audience.</strong> The head leans forward. Steer sideways until the beam leans straight at the middle of the
-room. Leaning backwards, away from the audience? <strong>Turn it round</strong>.</li>
+<li><strong>Towards the audience.</strong> The head leans forward. Steer sideways until the beam points straight out at the
+audience, parallel to the side walls, as in the picture. Not towards the middle of the room, even for a head at the
+side: it would then point inwards in every look, the more the further out it stands. Leaning backwards, away from the
+audience? <strong>Turn it round</strong>.</li>
 <li><strong>Left or right.</strong> The head turns to one side. Does the real beam lean to the same side of the stage as the picture
 (as the audience sees it)? <strong>Same side</strong>, or <strong>Other side</strong>, which turns this head's pan the other way round (what a
 head mirrored in its own menu, or hung the other way, needs); then look again.</li>
 <li><strong>Check the turn.</strong> A moving head can point at every spot two ways: turned one way round, or turned the other way
 round with its head flipped over. Every 3 seconds the head now swaps between the two (the step says which: <em>Now: the
-first way</em>, <em>Now: the second way</em>). The beam should land on the same spot both times. The picture stays still, since
+first way</em>, <em>Now: the second way</em>). The beam should land in the same place both times. The picture stays still, since
 both ways point the same way; only the real head turns. If the spot stays put, press <strong>Next</strong>. If it jumps sideways,
 Hedron has the head's pan range wrong: drag left or right until it stays put. If it jumps nearer or further, drag up
 or down. The <strong>Pan range</strong> under the pad is what the head really turns; you don't need its manual.</li>
-<li><strong>Level.</strong> The head should point level, straight out at the audience. Steer up or down until it does; this finds
-its real <strong>Tilt range</strong>.</li>
+<li><strong>Level.</strong> The head should point level, straight out at the audience, parallel to the floor. Steer up or down until
+it does; this finds its real <strong>Tilt range</strong>.</li>
 <li><strong>Where it may move.</strong> Pick one of two:<ul>
 <li><strong>As my looks move it</strong>: no range; the looks move the head exactly as they're written. The step says in degrees what
 they do with this head (<em>Your looks lean it from 20° forwards to 75° forwards and turn it from 30° left to 30°
@@ -2614,8 +2749,8 @@ over the range: the lowest tilt any look uses becomes your <em>from</em>, the hi
 So small sways use the whole range, and nothing goes past it. The range is in real degrees, so it's the same on a
 head that tilts 180° or 270°: Hedron sends each the numbers that get it there. The head now moves through the range one way at a time, 5 seconds leaning
 forwards and back, then 5 turning to the sides (the step says which), the real one and the one in the visualizer
-together (with no range: through what your looks do with it); if they don't move alike, go <strong>Back</strong>. The
-usual range is fine.</li>
+together (with no range: through what your looks do with it); if they don't move alike, click the step that's off
+in the path along the top and do it again. The usual range is fine.</li>
 <li><strong>Fit to looks</strong> reads the looks again (after you've made new ones). The first change to the range does it by
 itself.</li>
 <li><strong>For all heads</strong> gives the other heads this range, each fitted to its own looks; a head on the other side of the
@@ -2624,7 +2759,9 @@ stage turns the other way (mirrored), so both turn outwards.</li>
 </li>
 <li><strong>Spots.</strong> The head points at each <a href="#head-positions">spot</a> in turn (<em>Spot 1 of 7: Singer</em>), where it was aimed or at a
 first guess, and a line says what the spot is for. Steer until the beam lands there, then <strong>That's it</strong>; <strong>Skip</strong> the
-spots you don't use. <strong>Back</strong> goes to the spot before. What the starting spots are for:<ul>
+spots you don't use. <strong>Back</strong> goes to the spot before. The pad, <strong>That's it</strong> and <strong>Skip</strong> stay in the same place from
+spot to spot (the line about the spot gets the room of the longest one), so you can skip through the spots without
+moving the mouse; a note that the head can't go further shows under them. What the starting spots are for:<ul>
 <li><strong>Singer</strong>: their face, a little above the mic. <strong>Drummer</strong>: the kit, about at their chest. <strong>Guitar L</strong>, <strong>Guitar
 R</strong>: that player's chest.</li>
 <li><strong>Audience</strong>: into the crowd, over their heads (the big moments' sweeps start here), never into their eyes.</li>
@@ -2636,10 +2773,32 @@ aim it as high as it goes, or skip it.</li>
 </ul>
 </li>
 <li><strong>Done.</strong> The head sweeps from side to side; the real beam and the visualizer should move together. <strong>Finish</strong>, or
-<strong>Next: Head R</strong> for the other head.</li>
+<strong>Next: Head R</strong> for the other head.<ul>
+<li><strong>Work out the turn from the spots</strong>: instead of judging <em>straight up</em> and <em>level</em> by eye, Hedron works out how the
+head turns from the spots you aimed it at: where pan and tilt start, how far they go (the ranges) and, when the
+spots can tell, which way round the pan goes. It needs at least 3 spots whose place it knows: <strong>Singer</strong> (face
+height), <strong>Drummer</strong> (chest height, at the kit), <strong>Guitar L</strong> and <strong>Guitar R</strong> (chest height, left and right as the
+audience sees it), all where the visualizer draws the band, and <strong>Up</strong> for a head standing up. So the band should
+stand about where the visualizer draws them (set <strong>Stage width</strong> and the drum kit's <strong>Place</strong> on the Look section).
+The head itself is where the visualizer has it, so put it there first (Look section, <strong>Move</strong>). Spots spread out
+(both sides, near and far) tell the most.</li>
+<li>When it fits (<em>Worked out from 4 spots: it fits within 2°</em>, and what changed) it's put in at once, and the spots stay
+where you aimed them: the real head still lands on the singer. <strong>Undo</strong> puts the head back as it was.</li>
+<li><em>The spots don't agree</em> (it says which spot is furthest off): nothing is changed. Mostly the visualizer has the head
+or the band somewhere else than they really are, or an aim is off.</li>
+<li><em>The spots are too close together</em> (or in a line from the head): nothing is changed; aim it at spots further apart.
+With too few spots it says which it can use. Spots close together can still tell where pan and tilt start, but not
+the ranges: those then stay as the set-up found them.</li>
+</ul>
+</li>
 </ol>
 <p><strong>Stop</strong> (top right) ends the set-up at any step; what's done so far is kept, and the head stays <em>not set up yet</em> until
 a set-up goes through to the end. <strong>Back</strong> goes one step back.</p>
+<p><strong>The path</strong> under the head's name shows all the steps in a row: <em>Find, Hangs, Up</em> (<em>Down</em> when it hangs)<em>, Front, Side,
+Turn, Level, Range, Spots, Done</em>. The step you're at is lit; the ones you've been through are underlined (all of them
+for a head that was set up before). <strong>Click a step</strong> to go straight there and do just that one again, say only <em>Level</em>
+after the head was hung again: the other steps keep what they found, and the step starts from what the head has now
+(<em>Check the turn</em> from its pan range, <em>Level</em> from its tilt range, <em>Spots</em> at the first spot it wasn't aimed at yet).</p>
 <p><strong>Spots stay where you aimed them.</strong> You aimed them by looking at the real head, so whatever the set-up (or the
 fine-tuning, or the movement range) changes later, Hedron moves the aims with it: the real head still lands on the
 singer. A spot the head can't reach any more (a smaller movement range) is held at the edge of what it can reach.</p>
@@ -2654,7 +2813,7 @@ head back to the usual. Spots stay where you aimed them here too.</p>
 <h3 id="brightness-per-kind-of-light">Brightness per kind of light</h3>
 <p>Every room is different: in a small club the front pars are too hot in the singer's face and the drums' backlight
 disappears; in a big hall it's the other way round. On the <strong>Brightness</strong> tab each kind of light the rig has gets a slider:
-<strong>Front</strong>, <strong>Back (drums)</strong>, <strong>Bars</strong>, <strong>Moving heads</strong>, <strong>Center</strong>, with its lights listed under it (a hazer has no
+<strong>Front</strong>, <strong>Back (drums)</strong>, <strong>Bars</strong>, <strong>Moving heads</strong>, <strong>Centre</strong>, with its lights listed under it (a hazer has no
 brightness and isn't listed). 100 % is what the looks say; lower it to darken that kind of light, raise it (up to
 150 %) to brighten it, never past full. Double-click a slider: back to 100 %. The lights change at once.</p>
 <ul>
@@ -2696,12 +2855,12 @@ position is aimed the made looks are as before.</li>
 </ul>
 <p>The positions and the heads' aims are saved in the show (each rig's heads have their own aims).</p>
 <h3 id="colour-and-limits-fine-tuning">Colour and limits (Fine tuning)</h3>
-<p>On the <strong>Color</strong> tab, pick lights in the visualizer, turn on <strong>Test</strong> and pick <em>White</em>, <em>Red</em>, <em>Green</em>, <em>Blue</em> or
+<p>On the <strong>Colour</strong> tab, pick lights in the visualizer, turn on <strong>Test</strong> and pick <em>White</em>, <em>Red</em>, <em>Green</em>, <em>Blue</em> or
 <em>Position</em>: the picked lights show it over whatever plays, so you can look at the real lights while you adjust. Pick
 the lights again or press <strong>Test</strong> to stop.</p>
 <ul>
-<li><strong>Color</strong> tab, <strong>What goes out</strong>: a slider per color the light has (red, green, blue, white, amber, UV). If <em>White</em> looks blue
-or pink on a light, lower the color that's too strong until it looks white. <em>Max dimmer</em> caps a light that's too bright.</li>
+<li><strong>Colour</strong> tab, <strong>What goes out</strong>: a slider per colour the light has (red, green, blue, white, amber, UV). If <em>White</em> looks blue
+or pink on a light, lower the colour that's too strong until it looks white. <em>Max dimmer</em> caps a light that's too bright.</li>
 <li>A moving head's own numbers (invert, limits, its ranges): <strong>Fine-tune</strong> on Heads, see
 <a href="#setting-up-the-moving-heads">Setting up the moving heads</a>.</li>
 <li><strong>Copy to all</strong> (of the picked light's type) copies the picked light's calibration to every light of its type (a head
@@ -2785,7 +2944,7 @@ clipboard.</li>
 </tr>
 <tr>
 <td>White looks blue on some lights</td>
-<td>Lights &gt; Calibrate &gt; <strong>Color</strong>, pick them, <strong>Test</strong> <em>White</em>, lower <em>Blue</em> under <strong>What goes out</strong>.</td>
+<td>Lights &gt; Calibrate &gt; <strong>Colour</strong>, pick them, <strong>Test</strong> <em>White</em>, lower <em>Blue</em> under <strong>What goes out</strong>.</td>
 </tr>
 <tr>
 <td>The lights come a little late against the sound</td>
@@ -2830,6 +2989,14 @@ clipboard.</li>
 <tr>
 <td>Stage mode PLAY does nothing in REAPER</td>
 <td>REAPER's OSC isn't set up: see <a href="#stage-mode-in-reaper">Stage mode in REAPER</a>.</td>
+</tr>
+<tr>
+<td>A pedal does nothing, or the song stops by itself</td>
+<td><strong>Help &gt; MIDI monitor...</strong>: press the pedal and see what arrives and what Hedron did with it. <em>ignored: Helix echo</em> right after a snapshot change: use a MIDI Note command on the Helix.</td>
+</tr>
+<tr>
+<td>Someone helps you from far away</td>
+<td><strong>Help &gt; Save a report...</strong>: one zip with the set, the settings, the logs and the last MIDI messages, to send.</td>
 </tr>
 </tbody>
 </table>
@@ -2950,7 +3117,7 @@ there). REAPER keeps playing the tracks as always; Hedron tells it what to do.</
 <li><strong>Foot switch / MIDI controller</strong> (value 64 or more): CC 24 play/stop, CC 25 next song, CC 26 previous song, CC 27
 stop + blackout, CC 20/21 next/previous part. Change them on the Lights page's <strong>MIDI</strong> section.</li>
 <li><strong>Keys:</strong> space = play/stop, left/right = song, up/down = part, Esc = leave stage mode.</li>
-<li><strong>STOP + BLACKOUT</strong> stops REAPER and darkens the lights; press it again (LIGHTS BACK ON) to bring them back.</li>
+<li><strong>STOP + BLACKOUT</strong> stops REAPER and darkens the lights; press it again (LIGHTS ON) to bring them back.</li>
 <li>Going to another song stops REAPER first, then moves to the song, ready to play.</li>
 </ul>
 <p><strong>Set up REAPER once (per laptop):</strong></p>

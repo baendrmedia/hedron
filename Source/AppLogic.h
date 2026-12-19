@@ -187,7 +187,7 @@ struct SongInfo
 };
 std::vector<SongInfo> songsOf (const ShowSet&);
 
-/** The song a time is in (-1: before the first; between songs: the one before). */
+/** The song a time is in (-1: before the first; between songs: the one before). The same as songOwning. */
 int songAt (const std::vector<SongInfo>&, double seconds);
 
 /** Is the song left out tonight (SongOptions::notTonight)? It stays in the set; PLAY, the song jumps and playing
@@ -557,6 +557,27 @@ int relink (ShowSet&, const std::map<juce::String, juce::File>& found, const std
 struct CueWord { juce::String text, stem; };   // what's said, the file's name without extension
 juce::String cueStem (const juce::String& text);
 std::vector<CueWord> cueWords (const ShowSet&);
+
+/** One of the computer's voices, as the system lists it. */
+struct SystemVoice
+{
+    juce::String name;                         // what the system calls it ("Ava (Premium)", "Microsoft David Desktop")
+    juce::String language;                     // "en_US", "en-GB" (as the system writes it)
+    int quality = 0;                           // 0 the basic one, 1 Enhanced, 2 Premium (or a Windows Natural voice)
+    bool novelty = false;                      // a joke voice (Bells, Zarvox) or an old robotic one (Rocko, Eddy)
+    juce::String engine;                       // Windows: "SAPI" or "OneCore"; the Mac: empty
+    bool english() const { return language.startsWithIgnoreCase ("en"); }
+};
+/** The Mac's `say -v ?` list ("Ava (Premium)      en_US    # Hello! My name is Ava."). */
+std::vector<SystemVoice> parseSayVoices (const juce::String& list);
+/** Windows: one voice a line, "engine|name|language" (the voice list's PowerShell writes it so). */
+std::vector<SystemVoice> parseWindowsVoices (const juce::String& list);
+/** The voice Hedron speaks with when none is picked ("Best voice"): an English one, Premium before Enhanced before the
+    rest, never a joke voice. Empty when there is no English voice (then the system's default speaks). */
+juce::String bestVoice (const std::vector<SystemVoice>&);
+/** The voices in the order the menu lists them: the English ones, best first, then every other language, then the
+    joke voices. */
+std::vector<SystemVoice> voicesForMenu (const std::vector<SystemVoice>&);
 
 //==============================================================================
 // MIDI device names

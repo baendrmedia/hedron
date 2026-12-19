@@ -62,9 +62,6 @@ public:
     /** The interface that is open now becomes the user's choice (it was standing in for one that's away), without
         opening it again. */
     void keepCurrentDevice();
-    /** The interfaces that are connected, each "driver|name", as of the last look (every few seconds while the set
-        is stopped). */
-    juce::StringArray interfacesNow() const { return interfaces; }
     /** Is this interface connected, as of the last look (app::interfaceConnected: an ASIO driver counts while an
         endpoint of its box is there)? */
     bool hasInterface (const juce::String& type, const juce::String& name) const { return interfaceConnected (interfaces, type, name); }
@@ -100,6 +97,11 @@ public:
     int inputsOfInterface();
     /** The level of an input since the last call (0..1+), and whether it went to full scale (clipped). */
     float takeInputPeak (int channel, bool* clipped = nullptr);
+    /** "Record the voice": one input's sound, as it comes in, for the message thread to take (readVoiceInput) while
+        it is on. channel < 0: off. The audio thread never waits for it: what doesn't fit (nobody took it for 20 s) is
+        left out. */
+    void listenToVoiceInput (int channel);
+    int readVoiceInput (float* dest, int max);
     /** The interface's input latency and the output's (with the limiter's look-ahead), samples. */
     int inputLatency() const { return latencyIn.load(); }
     int outputLatencySamples() const { return latencyOut.load(); }
@@ -186,6 +188,10 @@ public:
         How many messages went to the engine so far (for tests). */
     int liveMidiSent() const { return liveSent.load(); }
 
+    /** The MIDI monitor: the last messages from every input (not MIDI clock and active sensing), each with what Hedron
+        did with it. */
+    MidiMonitor monitor;
+
 private:
     void audioDeviceIOCallbackWithContext (const float* const*, int, float* const*, int, int, const juce::AudioIODeviceCallbackContext&) override;
     void audioDeviceAboutToStart (juce::AudioIODevice*) override;
@@ -232,6 +238,9 @@ private:
     juce::AudioBuffer<float> fakeBuffer;
     double fakePhase = 0.0;
     std::array<AppPlayer::Span, AppPlayer::kMaxSpans> spans {};
+    std::atomic<int> voiceChannel { -1 };
+    juce::AbstractFifo voiceFifo { 1 << 20 };
+    std::vector<float> voiceRing = std::vector<float> ((size_t) (1 << 20), 0.0f);
     void applyInputs (juce::AudioDeviceManager::AudioDeviceSetup&);
     std::atomic<double> rate { 0.0 };
     std::array<std::atomic<float>, kMeters> peaks {}, limited {};
@@ -312,6 +321,9 @@ private:
     juce::String lastControlFrom;                             // (padLock)
     bool lastControlNew = false;                              // (padLock)
     std::atomic<double> controlSeen { 0.0 };
+    /** When the last change that makes a Helix send its footswitch commands again left Hedron or came in from the foot
+        switch (changesDevice): its control changes just after it are that echo, not presses (echoTime). */
+    std::atomic<double> deviceChangeMs { -1.0e9 };
     std::atomic<bool> controlLearning { false };
     std::vector<LearnStep> learnSteps;                        // (padLock)
     juce::StringArray learnFrom;                              // (padLock)

@@ -11,7 +11,8 @@ namespace sl::tube
     a pixel a tube pixel in the CRT look, as sharp as the screen in Plain), and its buttons, the lights' names, the
     handles and the ball are the tube's own controls and shapes (Visualizer::drawOver). It is still a component (out of
     the mouse's reach): the tube passes it what is pressed on it (TubeView), and it has the keys while lights are moved. */
-class LiveStage : public juce::Component
+class LiveStage : public juce::Component,
+                  private juce::ChangeListener
 {
 public:
     explicit LiveStage (HedronProcessor&);
@@ -41,7 +42,9 @@ public:
     /** How often the lights changed in the last second (as this view saw them). */
     int lightChangesPerSecond() const;
     void themeChanged() { dirty = true; }
-    void setColours (const Palette&) {}
+    /** Lighter drawing (TubeLighter.h): the lights' pictures fifteen times a second (every other frame), the 3D band
+        waiting by itself as often, and the 3D picture no finer than the tube's pixels. */
+    void setLighter (bool on) { if (on != lighter) { lighter = on; view.setLighter (on); dirty = true; } }
 
     // the mouse, from the tube (TubeView: what was pressed on the stage, until it is let go; moves over it)
     enum MouseKind { Down, Drag, Up, Move, Enter, Double };
@@ -54,11 +57,15 @@ public:
     juce::MouseCursor cursor() { return view.getMouseCursor(); }
     /** A light's menu: the tube shows it, at this place (points, in the parent's). */
     std::function<void (std::vector<MenuItem>, juce::Point<float>)> openMenu;
+    /** The light's menu's Replace with another model... for these lights (none set: it isn't offered). */
+    std::function<void (const std::vector<int>&)> replaceModel;
 
     void resized() override;
 
 private:
     struct Catcher;
+    /** The show changed (a light moved on the Patch page, the stage's colors): a new picture. */
+    void changeListenerCallback (juce::ChangeBroadcaster*) override { dirty = true; }
     /** Where the page wants it, in points of the parent, and what is picked. */
     void place (const Ask&, float k);
     /** Renders it when it is due, w x h pixels: true when there is a new picture. */
@@ -77,6 +84,7 @@ private:
     std::vector<int> agreed;      // the picked lights, as the page and the stage both know them
     bool closeUpAsked = false;    // the page wants the picked light close up (Ask::closeUp)
     bool passing = false;         // a wheel or a pinch is being passed to the view
+    bool lighter = false;
 };
 
 }

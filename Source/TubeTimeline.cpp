@@ -164,7 +164,6 @@ void TimelinePage::refresh()
             const auto k = (size_t) i;
             padNames[k] = fl.name;
             padDefined[k] = ! fl.isEmpty();
-            padBump[k] = fl.bump;
             padLatch[k] = fl.latch;
             padDownbeat[k] = fl.toDownbeat && ! fl.isEmpty();
             padColours[k] = fl.isEmpty() ? juce::Colours::transparentBlack
@@ -452,7 +451,7 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
     if (! showMode)
     {
         tools.push_back ({ "link", "Link", "link", linkRepeats, 2, [this] { linkRepeats = ! linkRepeats; sl::ui::uiSettings().setValue ("timelineLink", linkRepeats); },
-                           "Link repeats: hits added, moved or taken out in a part change the same way every other time the part comes in the song" });
+                           "Link repeats: hits added, moved or taken out in a part change the same way wherever else that part comes in the song" });
         // (Record, the pads played into the song, is on Mark's right-click; while a take runs it stands here, red)
         if (recording)
             tools.push_back ({ "tlrec", "Recording", "rec", true, 2, [this] { toggleRecording(); }, "Recording: press again (or stop) to write the take" });
@@ -530,7 +529,7 @@ void TimelinePage::toolbar (Ui& u, int x, int y, int w)
             else stageShown = ! stageShown;
             sl::ui::uiSettings().setValue ("tubeTimelineStage", stageShown);
         };
-        st.tip = stageShown ? "The visualizer, next to the timeline: click to hide it (its pane's tabs make it narrower or wider)"
+        st.tip = stageShown ? "The visualizer, next to the timeline: click to hide it (drag the gap between them to make it wider or narrower)"
                             : "Show the visualizer next to the timeline: the lights as they are now";
         rx -= 18; u.btn ("tlstage", rx, y, {}, st);   // (a sign: the word is too long up here)
     }
@@ -627,7 +626,7 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
     {
         PaneTab t; t.id = "spectrogram"; t.label = w >= 640 ? "Spectrogram" : "Pitches"; t.on = spectrogram;
         t.act = [this] { spectrogram = ! spectrogram; sl::ui::uiSettings().setValue ("timelineSpectrogram", spectrogram); };
-        t.tip = spectrogram ? "The sound as a waveform again: how loud it is" : "The sound as a spectrogram: which pitches when, low ones at the bottom, brighter is louder (a kick is a streak at the bottom, a cymbal one at the top). Alt + wheel: taller";
+        t.tip = spectrogram ? "The sound as a waveform again: how loud it is" : "The sound as a spectrogram: which pitches when, low at the bottom, brighter is louder (a kick: a streak at the bottom). Alt + wheel: taller";
         tabs.push_back (t);
     }
     {
@@ -649,8 +648,8 @@ void TimelinePage::draw (Ui& u, int x, int y, int w, int h)
         add ("selcut", "Cut", "close", [this] { copyHits(); deleteHits(); }, "Take the picked hits out and keep them for Paste (X)");
         add ("selcopy", "Copy", "copy", [this] { copyHits(); }, "Keep the picked hits for Paste (C); V puts them at the cursor");
         add ("selrepeat", "Repeat", "right", [this] { repeatHits(); }, "The picked hits again right after themselves, whole bars at a time (R)");
-        add ("seltorepeats", "To repeats", "link", [this] { hitsToRepeats(); }, "The picked hits in every other time their part comes in the song");
-        add ("selalternate", "Alternate", "down", [this] { alternateHits(); }, "Every other picked hit moves a row down (A)");
+        add ("seltorepeats", "To repeats", "link", [this] { hitsToRepeats(); }, "Copies the picked hits to wherever else their part comes in the song (the same place in the part)");
+        add ("selalternate", "Alternate", "down", [this] { alternateHits(); }, "Every second picked hit (the 2nd, 4th...) moves a row down, so the run alternates between two pads (A)");
     }
     const auto p = u.pane (x, y, w, h, "Timeline ", Ui::fit (songName, juce::jmax (0, (w - 24 - tabsW - 60) / 6)), tabs, {}, picks);
 
@@ -944,7 +943,7 @@ void TimelinePage::drawRuler (Ui& u)
             {
                 auto& r = u.region (id ("marker", i), rx, rulerY + 12, juce::jmin (a - 2 + rw, px0 + pw) - rx, 12);
                 arm (r);
-                r.tip = "Marker \"" + m.name + "\" at bar " + barOf (m.time) + ": double-click to change its words, right-click to take it out";
+                r.tip = "Marker \"" + m.name + "\" at bar " + barOf (m.time) + ": double-click to change its words or remove it (right-click: the same)";
             }
         }
     }
@@ -999,7 +998,7 @@ void TimelinePage::songMenu (int x, int y)
     tools.loadDrumSettings();   // (the old interface may have changed them)
     {
         MenuItem it; it.label = "Parts from markers";
-        it.tip = "Makes the song's parts from its markers' words (\"Verse 2 red\", \"Chorus 4 blue chase\": the number is the energy, 1 to 5)";
+        it.tip = "Makes the song's parts from its markers' words (\"Verse 2 red\", \"Chorus 4 blue chase\": the number is how loud, 1 to 5)";
         it.act = [this] { tools.buildPartsFromMarkers(); };
         m.push_back (it);
     }

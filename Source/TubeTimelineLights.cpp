@@ -406,7 +406,7 @@ void TimelinePage::alternateHits()
     commit (p, true);
     // the whole run stays picked (the moved ones and the ones that stayed)
     for (const auto& k : keep) if (std::find (selection.begin(), selection.end(), k) == selection.end()) selection.push_back (k);
-    say (juce::String (moved) + " hits moved a row down: the run alternates now. Z takes it back.");
+    say (juce::String (moved) + " hits moved a row down: the run alternates now. Z (undo) takes it back.");
 }
 
 void TimelinePage::hitsToRepeats()
@@ -699,7 +699,7 @@ void TimelinePage::addPartChangeTo (int blockIndex, double t, int part)
     plan.name = "Hedron: part change to " + label;
     const auto bar = barOf (t);
     commit (plan, false);
-    say (label + " from bar " + bar + ". Z takes it back.");
+    say (label + " from bar " + bar + ". Z (undo) takes it back.");
 }
 
 void TimelinePage::addNewPart (int blockIndex, double t, const juce::String& phrase)
@@ -791,7 +791,7 @@ void TimelinePage::addNewPart (int blockIndex, double t, const juce::String& phr
     juce::String lookName;
     processor.readShow ([&] (const Show& s) { if (juce::isPositiveAndBelow (lookId, (int) s.presets.size())) lookName = s.presets[(size_t) lookId].name; });
     if (! playing) processor.goToPart (song, newIndex);
-    say ("New part \"" + label + "\" from bar " + barOf (t) + " (look: " + lookName + "). Double-click it for another look or name; Z takes it back.");
+    say ("New part \"" + label + "\" from bar " + barOf (t) + " (look: " + lookName + "). Double-click it for another look or name; Z (undo) takes it back.");
     stale = true;
 }
 
@@ -811,7 +811,7 @@ void TimelinePage::renameMarker (int marker)
         return index;
     };
     askWords ("Marker at bar " + barOf (m.time),
-              "Its words, for Song, Parts from markers: the part's name, 1 to 5 for how loud, and color or movement words if you like (\"Chorus 4 blue chase\"). The same words are the same part.",
+              "Its words, for Song > Parts from markers: the part's name, 1 to 5 for how loud, and colour or movement words if you like (\"Chorus 4 blue chase\"). The same words are the same part.",
               m.name, "Rename",
               [this, find, old = m.name] (juce::String name)
               {
@@ -821,7 +821,7 @@ void TimelinePage::renameMarker (int marker)
                   plan.markers.push_back (sl::renameMarker (data.markers[(size_t) index], name));
                   plan.name = "Hedron: rename marker";
                   commit (plan, false);
-                  say ("Marker renamed to \"" + name + "\". Song, Parts from markers makes the parts from the new words.");
+                  say ("Marker renamed to \"" + name + "\". Song > Parts from markers makes the parts from the new words.");
               },
               "Remove", [this, find] { if (const int index = find(); index >= 0) removeMarker (index); });
 }
@@ -1069,7 +1069,7 @@ void TimelinePage::emptyPartsMenu (double t)
     m.push_back (item ("Add a part here (bar " + barOf (t) + ")", [this, t]
     {
         askWords ("Add a part at bar " + barOf (t),
-                  "Name it like a marker: the part's name, 1 to 5 for how loud, and color or movement words if you like (\"Bridge 3 purple sweep\", \"Chorus 4 blue chase\").",
+                  "Name it like a marker: the part's name, 1 to 5 for how loud, and colour or movement words if you like (\"Bridge 3 purple sweep\", \"Chorus 4 blue chase\").",
                   "Intro 2", "Add", [this, t] (juce::String phrase)
                   {
                       // the song's parts are made from its markers, with this one more (as Song, Parts from markers)
@@ -1143,7 +1143,7 @@ void TimelinePage::partMenu (int blockIndex, double t)
         }, false, false, "Another look for this part, every time it comes: the looks the song uses first"));
         m.push_back (item ("Another look", [this, blockIndex] { anotherLook (blockIndex); }, false, false, "The next best look for the part's words; again for the one after"));
         m.push_back (item ("Keep this look when building from markers", [this, song, part, keep = b.keep] { setPartFlag (song, part, true, ! keep); }, b.keep));
-        m.push_back (item (palette ? "Keep the look's own colors (not the song's)" : "Keep the look's own colors (the song has no palette)",
+        m.push_back (item (palette ? "Keep the look's own colours (not the song's)" : "Keep the look's own colours (the song has no palette)",
                            [this, song, part, own = b.ownColours] { setPartFlag (song, part, false, ! own); }, b.ownColours));
 
         // its musical fades (every time it comes in the song)
@@ -1238,7 +1238,7 @@ void TimelinePage::partMenu (int blockIndex, double t)
             items.push_back (item ("New part", [this, blockIndex, t]
             {
                 askWords ("New part at bar " + barOf (t),
-                          "Name it like a marker: the part's name, 1 to 5 for how loud, and color or movement words if you like (\"Bridge 3 purple sweep\", \"Chorus 4 blue chase\").",
+                          "Name it like a marker: the part's name, 1 to 5 for how loud, and colour or movement words if you like (\"Bridge 3 purple sweep\", \"Chorus 4 blue chase\").",
                           "Bridge 3", "Add", [this, blockIndex, t] (juce::String phrase) { addNewPart (blockIndex, t, phrase); });
             }));
             items.push_back ({});
@@ -1667,7 +1667,7 @@ void TimelinePage::drawParts (Ui& u)
         const auto number = juce::String (b.part + 1);
         const bool numbered = b.part < 0 || b.label.startsWith (number + " ") || b.label == number;
         const auto speed = speedLabel (speedForVelocity (b.velocity));
-        const auto text = (numbered ? b.label : number + " " + b.label) + (b.keep ? " (kept)" : "") + (b.ownColours ? " (own colors)" : "") + (speed.isEmpty() ? juce::String() : "  " + speed);
+        const auto text = (numbered ? b.label : number + " " + b.label) + (b.keep ? " (kept)" : "") + (b.ownColours ? " (own colours)" : "") + (speed.isEmpty() ? juce::String() : "  " + speed);
         const int lx = juce::jmax (a, px0) + 3, chars = (e - lx - 3) / 6;
         if (chars >= 1) u.tx (lx, y + 9, Ui::fit (text, chars), picked ? c.on : i == current ? c.hot : known ? c.ink : c.dim);
         s.unclip();
@@ -1712,7 +1712,7 @@ void TimelinePage::drawPads (Ui& u)
                                                                                          : juce::String ("No pads in this group."), c.dim);
         return;
     }
-    const juce::String laneTip = tool == Tool::Select ? "Select: click a hit, or drag a box around several; drag them to move (Ctrl: a copy), right-click for the speed"
+    const juce::String laneTip = tool == Tool::Select ? "Select: click a hit, or drag a box around several; drag them to move (Ctrl: a copy). Right-click erases (a moving look: its speed)"
                                : tool == Tool::Draw ? "Draw: click for a hit, drag for a longer one; drag a hit's end for its length (Alt: off the grid)"
                                : tool == Tool::Paint ? "Paint: drag along the row for a run of hits"
                                                      : "Erase: click or drag over the hits that should go";
@@ -1815,7 +1815,7 @@ void TimelinePage::drawPads (Ui& u)
                 arm (reg);
                 const auto speed = speedLabel (speedForVelocity (h.velocity));
                 reg.tip = "Pad " + juce::String (h.pad + 1) + " " + padNames[k] + " at bar " + barOf (h.start) + (speed.isEmpty() ? juce::String() : ", " + speed + " speed") + (h.muted ? ", muted" : "")
-                          + (tool == Tool::Erase ? ": click to take it out" : tool == Tool::Draw ? ": drag to move it, its end for its length; right-click for more" : ": drag to move it (Ctrl: a copy), right-click for more");
+                          + (tool == Tool::Erase ? ": click to take it out" : tool == Tool::Draw ? ": drag to move it, its end for its length; right-click erases (a moving look: its speed)" : ": drag to move it (Ctrl: a copy); right-click erases (a moving look: its speed)");
             }
         }
     }

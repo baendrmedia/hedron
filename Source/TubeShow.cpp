@@ -191,7 +191,7 @@ void ShowPage::partList (Ui& u, int x, int y, int w, int h)
     if (song >= 0)
     {
         PaneTab add; add.id = "partadd"; add.icon = "plus"; add.label = "Add"; add.act = [this] { addPart (active); };
-        add.tip = "Add the look that is on as a part, after the part it was on (pick looks in the Library)";
+        add.tip = "Add the look that is on as a new part, after the part you were on (pick looks in the Library)";
         tabs.push_back (add);
     }
     const int titleChars = (w - 24 - (tabs.empty() ? 0 : 51)) / 6 - 9;
@@ -257,7 +257,7 @@ void ShowPage::partList (Ui& u, int x, int y, int w, int h)
         }
         auto& r = u.region ("partfades", p.x, fy, p.w, two ? 36 : 24);
         r.click = [this] { side = sideSong; };
-        r.tip = "How this part comes in and goes: change it in the Song pane";
+        r.tip = "How this part comes in and goes out: click to change it on the Song tab";
     }
 }
 
@@ -273,13 +273,13 @@ void ShowPage::steps (Ui& u, const Box& p)
     processor.readShow ([&] (const Show& s)
     {
         const bool anyParts = std::any_of (s.songs.begin(), s.songs.end(), [] (const Song& so) { return ! so.parts.empty(); });
-        st.push_back ({ "Your lights", "Lights page, Patch: add your lights and their DMX addresses. The example rig is fine for trying it out.", ! s.fixtures.empty(), 0 });
+        st.push_back ({ "Your lights", "Lights page, Patch section: add your lights and their DMX addresses. The example rig is fine for trying it out.", ! s.fixtures.empty(), 0 });
         st.push_back ({ "A song", host.isApp() ? juce::String ("Add the song's audio files: Hedron asks what each one is, the song's name and its tempo. (Click here to do it now.)")
                                                : juce::String ("Select the song's audio item in REAPER, then click here: Hedron makes its region (a song is a region). Or make a region in REAPER yourself."),
                         ! s.songs.empty(), 1 });
-        st.push_back ({ "Its parts", "Timeline page: double-click the parts lane and type the part's words (\"Intro 2\", \"Chorus 4 blue\"). Or add looks here.", anyParts, 2 });
-        st.push_back ({ "Flashes", "Timeline page: draw hits on a pad's row, or record them while you play the pads.", hits > 0, 2 });
-        st.push_back ({ "Real lights", "Lights page, MIDI: how Hedron reaches the lights. Until then the visualizer shows the show.", s.output.mode != OutputMode::Off, 3 });
+        st.push_back ({ "Its parts", "On the Timeline: double-click the Parts lane, Add a part here, and type its words (\"Intro 2\", \"Chorus 4 blue\"). Or add looks here.", anyParts, 2 });
+        st.push_back ({ "Flashes", "On the Timeline: draw hits on a pad's row, or record them while you play the pads (right-click Mark).", hits > 0, 2 });
+        st.push_back ({ "Real lights", "Lights page, the Lights off box: pick how Hedron reaches the lights (DMX cable, MIDI box, Art-Net). Until then only the visualizer shows it.", s.output.mode != OutputMode::Off, 3 });
     });
     const int done = (int) std::count_if (st.begin(), st.end(), [] (const Step& s) { return s.done; });
     u.tx (p.x, p.y, "Getting started", c.hi);
@@ -524,7 +524,7 @@ void ShowPage::padMenu (Ui& u, int i, int x, int y)
                 }
             });
         }, "bulb" };
-        it.tip = "The pad flashes the look that is on now (pick it in the Library)";
+        it.tip = "The pad flashes the look that is on now (pick it in the Library). An empty pad also takes the picked lights, or all lights";
         m.push_back (it);
     }
     MenuItem useSel { "Use the picked lights (" + juce::String ((int) picked.size()) + ")", [this, i, picked] { processor.editShow ([&] (Show& s) { s.flashes[(size_t) i].group.clear(); s.flashes[(size_t) i].fixtures = picked; }); }, "sel" };
@@ -552,12 +552,12 @@ void ShowPage::padMenu (Ui& u, int i, int x, int y)
         m.push_back (g);
     }
     MenuItem pick { "Pick its lights", [this, i] { select (processor.readShow ([i] (const Show& s) { return s.flashes[(size_t) i].fixtures; })); }, "eye" };
-    pick.off = in.empty; pick.tip = "Its lights are picked in the visualizer"; m.push_back (pick);
+    pick.off = in.empty; pick.tip = "Picks the pad's lights in the visualizer, so you see which they are"; m.push_back (pick);
     m.push_back ({});
     MenuItem latch { "Latch: press on, press off", [this, i] { processor.getEngine().setFlash (i, false); processor.editShow ([&] (Show& s) { auto& f = s.flashes[(size_t) i]; f.latch = ! f.latch; }); } };
     latch.on = in.latch; latch.off = in.empty; m.push_back (latch);
     MenuItem bump { "Bump: brightness only", [this, i] { processor.editShow ([&] (Show& s) { auto& f = s.flashes[(size_t) i]; f.bump = ! f.bump; }); } };
-    bump.on = in.bump; bump.off = in.empty; bump.tip = "Only the brightness: the colors of the look that is on stay"; m.push_back (bump);
+    bump.on = in.bump; bump.off = in.empty; bump.tip = "Only the brightness goes up: the lights keep the colours of the look that is on"; m.push_back (bump);
     MenuItem down { "Until the next downbeat", [this, i] { processor.editShow ([&] (Show& s) { auto& f = s.flashes[(size_t) i]; f.toDownbeat = ! f.toDownbeat; }); } };
     down.on = in.downbeat; down.off = in.empty; down.tip = "On the Timeline a hit lasts until the 1 of the next bar"; m.push_back (down);
     MenuItem setUp { "Set up...", [this, i] { front.open (makePadSheet (*this, front, i)); }, "gear" };
@@ -579,7 +579,7 @@ void ShowPage::sidePane (Ui& u, int x, int y, int w, int h)
         PaneTab t; t.id = tid; t.label = label; t.on = side == which; t.act = [this, which] { side = which; }; t.tip = tip;
         left.push_back (t);
     };
-    tab ("sidesong", "Song", sideSong, "The song: its name and colors; the part: its name, fades and place");
+    tab ("sidesong", "Song", sideSong, "The song's name and colours; the part's name, fades and order");
     tab ("sidech", "Channels", sideChannels, "The channels of the picked lights in the look that is on");
     tab ("sidelib", "Library", sideLibrary, "The looks: a click puts one on");
     std::vector<PaneTab> right;
@@ -598,7 +598,7 @@ void ShowPage::sidePane (Ui& u, int x, int y, int w, int h)
 }
 
 //==============================================================================
-// edits: as the classic Show tab's song panel makes them
+// edits
 
 void ShowPage::addPart (int preset)
 {

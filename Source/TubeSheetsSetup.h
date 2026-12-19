@@ -8,29 +8,30 @@ namespace sl::app { class AppSession; }
 namespace sl::tube
 {
 
-// The sheets of getting ready to play, as the tube has them (the old Set tab's AppSheets.cpp and the foot switch's
-// sheet in AppStage.cpp): Setup's five steps (TubeSheetsSetup.cpp), the place's editor, the REAPER report and a text
-// to read (TubeSheetsPlace.cpp), the gig check and the foot switch (TubeSheetsGig.cpp). They call what the old ones
-// call; only the drawing is the tube's.
+// The sheets of getting ready to play: Setup's five steps (TubeSheetsSetup.cpp), the place's editor and the REAPER
+// report (TubeSheetsPlace.cpp), the gig check and the foot switch (TubeSheetsGig.cpp).
 
 /** Setup: the interface, the place, the set, the devices, a try. step < 0: the first step that still has something
     open. */
 void openSetup (Frontend&, int step);
 /** The gig check: what won't work, each line with its fix. beforePlay: PLAY asked for it (Play is on it). */
 void openGigCheck (Frontend&, bool beforePlay);
-/** The place in use: what goes where, its name, the outputs' names (the old Set tab's "Edit place"). */
+/** The place in use: what goes where, its name, the outputs' names. */
 void openPlace (Frontend&);
 /** What came over from REAPER, with each track's role to confirm. */
 void openReport (Frontend&);
-/** A text to read (and copy). */
-void openText (Frontend&, const juce::String& title, const juce::String& text);
 /** About Hedron: the build, the licence, the ASIO notices with Steinberg's logo (TubeHelp.cpp). */
 void openAbout (Frontend&);
 /** The foot switch: its input, and per command a Learn ("press the pedal"). */
 void openFootSwitch (Frontend&);
+/** The MIDI monitor: every message that comes in, newest at the top, and what Hedron did with it (TubeSheetsMonitor.cpp).
+    Whatever sheet is up waits under it. */
+void openMidiMonitor (Frontend&);
+/** Save a report...: asks for a folder, then saves one zip there to send when something goes wrong (AppReport.h). */
+void saveReport (Frontend&);
 
 /** While the tube is on, what asks the session for Setup, the gig check (PLAY with a problem, Set > Gig check...)
-    and the REAPER report gets the tube's sheets; the old Set tab's are back when the tube goes. The Frontend makes
+    and the REAPER report gets the tube's sheets; the ones there were are back when the tube goes. The Frontend makes
     it. */
 class SessionSheets
 {
@@ -59,6 +60,10 @@ namespace setup
         /** The width the content has (less the bar's when it scrolls). */
         int width() const { return contentH > h0 ? w0 - 9 : w0; }
     };
+
+    /** The foot switch's pedal that also comes with the Helix's snapshot or preset changes (its echo), in a plain hint;
+        empty when none does (as far as the MIDI monitor's last messages show). */
+    juce::String echoHint (sl::app::AppSession&);
 
     /** Words into lines of whole characters (for a list of them). */
     juce::StringArray wrapLines (const juce::String& text, int chars);

@@ -1,5 +1,6 @@
 # Spoken cues, driven in the tube (the Set page's Spoken cues and Metronome panes and their sheets): on, what is said,
-# Voice, Folder, Listen, the metronome's switches and the limiter.
+# Voice (Best voice), Folder, Hear it, Record the voice (a take cut at its pauses, one word again, one taken away),
+# the metronome's switches and the limiter.
 demo
 click "Close setup"
 wait 500
@@ -19,13 +20,13 @@ expect tube has "c_voice" = yes
 tube click "c_listen"
 tube click "c_voice"
 wait 1500
-expect tube menu contains Default voice
+expect tube menu contains Best voice
 expect tube menu contains Daniel
 # (by its name: a computer with two Daniels lists them with their languages)
 tube click "Daniel"
 expect voice contains Daniel
 tube click "c_voice"
-tube click "menu:Default voice"
+tube click "menu:Best voice"
 expect voice =
 
 # a folder of your own recordings, and back to Hedron's
@@ -40,6 +41,32 @@ tube click "c_folder"
 expect tube menu contains Your recordings...
 tube click "menu:Hedron's own files"
 expect cues folder =
+tube click "c_listen"
+
+# Record the voice: one take of every word (5 song names, one .. four), cut at its pauses; a click in a pause is no word
+tube click "c_record"
+expect tube sheet = Record the voice
+inputs 2
+wait 500
+tube click "vr_all"
+expect voice take = running
+voice says 9 click
+expect voice take contains Recorded 9 words
+expect voice recorded contains Blutmond
+expect voice recorded contains four
+expect voice folder contains Voice
+# one word again, on its own (it stops by itself after the word)
+tube click "vr_again0"
+expect voice take = running
+voice says 1
+expect voice take contains is recorded
+# a recording taken away: the computer's voice says it again
+tube click "vr_remove0"
+expect voice recorded lacks Blutmond
+expect voice recorded contains Banshee
+tube key "escape"
+expect tube sheet = Spoken cues
+inputs 0
 tube click "c_listen"
 
 tube click "c_parts"

@@ -1,5 +1,6 @@
 #include "AppTests.h"
 #include "../Source/RppExport.h"
+#include "../Source/RppImport.h"
 #include "../Source/AppPlayer.h"
 #include "../Source/AppLogic.h"
 

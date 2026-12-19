@@ -34,7 +34,7 @@ expect light "Head L" range = off
 # a range, then fitted to the looks
 tube click "calrangeon"
 expect light "Head L" range contains tilt 0 to 90, pan -45 to 45
-expect tube text contains Tilt: straight up to 90° forwards
+expect tube text contains Tilt: straight down to 90° forwards
 tube click "calrangefit"
 expect light "Head L" range contains tilt 0 to 90, pan -45 to 45, looks tilt
 tube shot headrange-step

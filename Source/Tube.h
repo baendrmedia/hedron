@@ -56,10 +56,6 @@ bool plainLook();
 int textWidth (const juce::String&, int h = 12, bool bold = false);
 /** Plain's typeface for a type that is h tube pixels high, at k points a tube pixel. */
 juce::Font plainFont (int h, float k, bool bold = false);
-/** Has Plain its own drawing of this sign? (the tests: every sign has one) */
-bool hasPlainSign (const juce::String& name);
-/** The names of all the signs there are. */
-std::vector<juce::String> signNames();
 
 //==============================================================================
 class Screen
@@ -153,6 +149,7 @@ struct Look
     float contrast = 1.0f, bright = 1.0f;
     float scan = 0.5f, soft = 0.5f, grille = 0.5f, glow = 0.5f, glowSize = 0.5f, flicker = 0.5f;
     float hue = 0.08f, sat = 0.8f;      // the color of "custom"
+    int lighter = 0;                    // Lighter drawing (TubeLighter.h): 0 Auto, 1 On, 2 Off
 
     void load();
     void save() const;
@@ -265,6 +262,7 @@ public:
     juce::String tipCut;
     double now = 0.0;           // seconds
     bool still = false;         // no animation (pictures)
+    bool calm = false;          // Lighter drawing: what only moves for its looks (the logo) stands still
     std::string scriptAim;      // the region a script aims at (TubeView::aim): it is reached even when scriptOnly
 
     void begin();               // before a frame's drawing
@@ -316,9 +314,7 @@ public:
     int btn (const std::string& id, int x, int y, const juce::String& label, const BtnOpts& o = {});
     int onoff (const std::string& id, int x, int y, bool on, std::function<void()> act, const juce::String& tip);
     void slider (const std::string& id, int x, int y, int w, float value, std::function<void (float)> set, const SliderOpts& o = {});
-    void fader (const std::string& id, int x, int y, int w, int h, float value, std::function<void (float)> set, bool muted, float unity, const juce::String& tip);
     void meter (int x, int y, int w, int h, float v);
-    void vmeter (int x, int y, int w, int h, float v);
     Box pane (int x, int y, int w, int h, const juce::String& title, const juce::String& titleHi = {}, const std::vector<PaneTab>& tabs = {}, const juce::String& note = {}, const std::vector<PaneTab>& leftTabs = {});
     /** Scrolls by whole rows and keeps the current row in sight. draw (row, x, y, w). */
     void list (const std::string& id, int x, int y, int w, int h, int n, int rowH, const std::function<void (int, int, int, int)>& draw, int current = -1);
@@ -332,7 +328,6 @@ public:
         there is no room below). It closes with a choice, a click elsewhere or Esc. */
     void menu (std::vector<MenuItem> items, int x, int y, int minW = 0, int anchorH = 0);
     bool menuOpen() const { return popup.open; }
-    void closeMenu() { popup.open = false; }
     /** One of several: shows the chosen one, a click opens the list. Returns the width. */
     int choice (const std::string& id, int x, int y, int w, const juce::StringArray& items, int current, std::function<void (int)> set, const juce::String& tip = {}, bool off = false);
     /** Everything drawn so far is dimmed and out of the pointer's reach: what follows is a sheet over it. */
@@ -350,7 +345,7 @@ private:
     bool boxShown = false;
     bool activeOn = false;
     float activeV0 = 0.0f;
-    int activeX0 = 0, activeY0 = 0;
+    int activeX0 = 0;
     std::map<std::string, int> scroll, seen;
     size_t modalFrom = 0;             // regions before this one are under a sheet or a menu
     // the text field that is typed into

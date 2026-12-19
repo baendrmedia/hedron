@@ -2,8 +2,9 @@
 
 #include "LiveDrums.h"
 #include "AppAudio.h"
-#include "RppImport.h"
+#include "AppSet.h"
 #include "Mixer.h"
+#include "VoiceTake.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -71,8 +72,6 @@ public:
     juce::String newPlace();
     /** Has the user said where they are? (With one place only, that's it.) Until then everything plays on 1/2. */
     bool placeChosen();
-    /** The first start's setup steps were closed in this run. */
-    bool setupSeen = false;
     void saveLayouts (const std::vector<OutputLayout>&, const juce::String& current);
     OutputNames outputNames() { return settings.outputNames (engine.deviceName()); }
     /** The mixer the place in use remembers (!isSet(): none). */
@@ -107,6 +106,8 @@ public:
     /** The same for what's on screen (the title's star, Save set): the light show part as the last check on its own
         thread found it, at most a moment old. Never stalls the window. */
     bool looksDirty() const;
+    /** The set as it would be saved now (unsaved changes and the light show too), as text: for Save a report. */
+    juce::String setTextNow() const { return setToText (withShow()); }
     /** Starts that check on its own thread (one at a time); looksDirty follows when it is done. */
     void checkShowLater();
     /** For the scripted click-through: the first place where the light show isn't as it was saved ("" when all is). */
@@ -151,7 +152,7 @@ public:
         std::vector<NewFile> files;
         std::vector<bool> unsure;                  // per file: Hedron had nothing to go by for its role
         juce::String name;
-        int toSong = -1, toTrack = -1;             // more files for this song; onto this track
+        int toSong = -1;                           // more files for this song
     };
     void offerFiles (const juce::Array<juce::File>&, int toSong = -1);
     std::function<void (const SongRequest&)> onShowSong;
@@ -236,7 +237,6 @@ public:
         place to link to (its copy; the file itself when the set isn't saved yet, it's in the folder already, or the
         copy failed: said). */
     void copyIntoSet (const juce::Array<juce::File>&, std::function<void (const juce::Array<juce::File>&)> then);
-    bool copyingIntoSet() const { return ! copiers.empty(); }
     /** A new recording in place of a clip's (the mix for the demo): asks for the file, finds where it matches the old
         one (in the background), and puts it there, with Undo. done (what to tell) when it's over. */
     void replaceClipAudio (int track, double position, const juce::String& file, std::function<void (juce::String)> done);
@@ -388,7 +388,23 @@ public:
 
     //==============================================================================
     // spoken cues: the computer's voice
+    /** Where the cues' voice files are: the set's own folder (cues.folder), else Media/Voice next to the saved set
+        (setVoiceFolder: the files go along with the set), else the app's own folder for the voice (a set not saved
+        yet). The recordings are in its Recorded folder (kRecordedVoiceFolder). */
     juce::File voiceFolder();
+    /** Media/Voice next to the set file, when the set uses it: saved, Hedron's files (no folder of its own), and the
+        set's folder can be written. Empty otherwise. */
+    juce::File setVoiceFolder();
+    /** The computer's voices, as the system listed them (empty until voicesReady()). */
+    const std::vector<SystemVoice>& systemVoices() const { return voiceInfo; }
+    /** The voice picked in the Cues settings as this computer can speak it: "Best voice" (empty setting) is
+        bestVoice(); a voice this computer doesn't have is too. Empty: the system's default. */
+    juce::String chosenVoice();
+    /** The voice the set's cues are made with: the one that made the set's files (Media/Voice/.voice) when this
+        computer has it, else chosenVoice(). */
+    juce::String cueVoice();
+    /** The user picks a voice (empty: Best voice): the set's made files are made again with it; recordings stay. */
+    void chooseVoice (const juce::String& name);
     int voicesMissing();
     void makeVoices();
     bool makingVoices() const;
@@ -408,6 +424,37 @@ public:
     void speakRole (Role, const std::vector<TrackOutput>&);
     bool roleVoicesReady();
     juce::String lastSpoken;                       // what Test said last ("click"), or "tone"
+
+    //==============================================================================
+    // Record the voice: the cues' words in the band's own voice, from the mic (AppSessionVoice.cpp)
+    /** The words the cues say, in the order a take asks for them: the song names in the set's order, the count's
+        numbers the count-ins use, the part names, the Say lane's words. */
+    std::vector<CueWord> voiceItems();
+    /** A word's recording, if it has one. */
+    juce::File recordedVoiceFile (const juce::String& stem);
+    /** Starts a take: from item `from` on (single: that one only, it stops by itself after the word). The input is
+        the one picked (AppSettings::voiceInput). False (why says it in plain words) when it can't start. */
+    bool startVoiceTake (int from, bool single, juce::String& why);
+    /** The take is over: it is cut at its pauses, each piece cleaned up and saved as its word's recording. */
+    void stopVoiceTake();
+    void cancelVoiceTake();                        // nothing is kept
+    bool voiceTaking() const { return voiceSplit != nullptr; }
+    /** Takes what came in from the mic since the last call (the sheet's frames and the timer call it); stops the
+        take by itself once every word asked for has been said and it's quiet. */
+    void pollVoiceTake();
+    /** The take that is running (nullptr when none is). */
+    const VoiceSplitter* voiceTake() const { return voiceSplit.get(); }
+    int voiceTakeFrom() const { return voiceFrom; }
+    int voiceTakeCount() const { return (int) voiceWords.size(); }   // the words the take asks for
+    bool voiceTakeSingle() const { return voiceSingle; }
+    /** The word to say now (an index of voiceItems), -1 when the take has all it asked for. */
+    int voiceTakeNow() const;
+    juce::String voiceTakeSaid;                    // what came of the last take, in plain words
+    /** A word's recording goes (to the bin): the computer's voice says it again. */
+    void removeRecordedVoice (const juce::String& stem);
+    /** For the scripted click-through: this sound goes into the take as if it came from the mic (and the mic's own
+        sound is left out of it from then on). */
+    void feedVoiceTake (const std::vector<float>&);
 
     void undo();
     void redo();
@@ -508,8 +555,16 @@ private:
     struct CopyThread;
     std::vector<std::unique_ptr<CopyThread>> copiers;
     juce::StringArray voiceFailed, voiceList;
+    std::vector<SystemVoice> voiceInfo;
     bool voiceListRead = false;
     int voiceCountdown = 0;
+    juce::String hearWhenMade;                     // a word Listen asked for before its file was there
+    juce::File pushedVoiceFolder;                  // the voice folder the player was given last
+    juce::String voiceEngine (const juce::String& name) const;
+    std::unique_ptr<VoiceSplitter> voiceSplit;     // the voice take that is running
+    std::vector<CueWord> voiceWords;               // what it asks for
+    int voiceFrom = 0;
+    bool voiceSingle = false, voiceFed = false;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (AppSession)
 };

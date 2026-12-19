@@ -146,9 +146,12 @@ public:
     bool recordWhole() { return file().getBoolValue ("recordWhole", false); }
     void setRecordWhole (bool on) { file().setValue ("recordWhole", on); }
 
-    /** The computer's voice for the spoken cues (empty: its default one). */
+    /** The computer's voice for the spoken cues (empty: the best one it has, app::bestVoice). */
     juce::String voice() { return file().getValue ("voice"); }
     void setVoice (const juce::String& v) { file().setValue ("voice", v); }
+    /** The input the mic is on for "Record the voice" (0-based). */
+    int voiceInput() { return file().getIntValue ("voiceInput", 0); }
+    void setVoiceInput (int channel) { file().setValue ("voiceInput", channel); }
 
     /** Where the app keeps the spoken cues it makes. */
     static juce::File voiceFolder()

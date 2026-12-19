@@ -7,13 +7,12 @@
 namespace sl::tube
 {
 
-/** The Lights page's Calibrate section: how these lights behave (the old Lights tab's Calibrate section,
-    CalibratePage). On the left the stage, to pick lights; on the right the faces: Heads (the guided set-up of each
+/** The Lights page's Calibrate section: how these lights behave. On the left the stage, to pick lights; on the right the faces: Heads (the guided set-up of each
     moving head, step by step, its spots, and its fine-tuning), Color (test the picked lights in a color, each color
     channel's level out, the most the dimmer gives), Brightness (each kind of light against the looks, kept per place)
     and Timing (the lights and the stage view earlier or later than the sound). With room to spare Heads gets a pane
-    of its own. Every change goes through processor.editShow and the processor's test, as the old page's do; the test
-    stops when the section is left.
+    of its own. Every change goes through processor.editShow and the processor's test; the test stops when the
+    section is left.
 
     The section is in three files: TubeCalibrate.cpp (the layout, the stage, Color, the fine-tuning, the test),
     TubeCalibrateHeads.cpp (Heads: the set-up, the spots, the aim pad) and TubeCalibrateMore.cpp (Brightness, the
@@ -50,8 +49,14 @@ private:
     int flipSteps = 85;                    // the flip check: half a turn of pan, in DMX values
     int levelSteps = 43;                   // the level step: straight up to level, in DMX values
     int spot = 0;                          // the spots step: which head position
+    int wizDone = 0;                       // the steps gone through (a bit for each Step), for the path along the top
     juce::String wizNote;                  // what the last answer brought up (Find: another light moves ...)
     juce::String edgeNote;                 // aiming went as far as it can: why (the range, the head's own reach, a limit)
+    juce::String fitNote;                  // Done: what working out the turn from the spots found
+    bool fitGood = false;                  // ... and whether it was put in
+    int fitUndoHead = -1;                  // the head it was put in (-1: nothing to undo), and that head as it was before
+    Calibration fitUndoCal;
+    std::map<juce::String, Fixture::Aim> fitUndoAims;
     std::function<void()> edgeWiden;       // ... and, when it's the movement range, widening it that way
 
     // the fine-tuning of one head (its range, invert, limits, the test position): -1 none
@@ -89,8 +94,12 @@ private:
     void headList (Ui&, const Box&);
     void spotList (Ui&, int x, int& y, int w, int bottom);
     void wizardPane (Ui&, const Box&);
+    /** The set-up's steps in a row (done ones underlined, the one it's at lit): a click goes to that step. */
+    void wizPath (Ui&, const Box&, int& y, bool hanging);
     void startWizard (int fixture);
     void setWizStep (int step);
+    /** Straight to a step from the path (the other steps' results stay as they are). */
+    void jumpTo (int step);
     void endWizard();
     void wizSend();
     /** Changes the set-up head's calibration (the output corrections rebuilt), its aims kept where the real head lands. */
@@ -99,7 +108,14 @@ private:
     void pauseRange (bool on);             // lifts the set-up head's range while it aligns (and puts it back)
     void clearPauses();                    // no head's range lifted (the set-up left, the section left, an undo)
     std::pair<int, int> flipPoses (bool second) const;
+    /** Works out the set-up head's pan and tilt (offsets, ranges, which way round) from the spots it was aimed at
+        (stage3d::fitHead); puts it in only when it fits well, its aims kept where they land, with an Undo. */
+    void fitFromSpots();
     std::pair<int, int> levelPose() const;
+    /** What a head is pointed at: the look's pan and tilt (128 = facing the audience / straight up, as the looks are
+        written) and what's sent to the head after the corrections (fine channels too). Two lines with words, or beside
+        an aim pad in short lines (the words in the tips). Returns the height used. */
+    int dmxReadout (Ui&, const std::string& sid, int x, int y, int w, int fixture, int pan, int tilt, bool beside);
     void aimingPanel (Ui&, const Box&);
     void startAiming (const juce::String& position);
     void pickAimHead (int fixture);
@@ -120,8 +136,6 @@ private:
     /** A range in whole steps between two numbers, its two ends dragged (rangeRow's, for other numbers). */
     void spanRow (Ui&, const std::string& sid, int x, int& y, int w, int lw, const juce::String& label, float lo, float hi, float least, float most, float step,
                   std::function<void (float, float)> set, const juce::String& tip);
-    /** A row of four: -10, -1, +1, +10 (ids <base>-10 ...). */
-    int nudgeRow (Ui&, const std::string& base, int x, int y, const juce::String& what, std::function<void (int)> act);
 };
 
 /** "+20 ms", "-5 ms", "0 ms" */

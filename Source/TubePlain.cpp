@@ -162,8 +162,6 @@ const juce::GlyphArrangement& glyphs (const juce::String& t, int h, float k, boo
 }
 }
 
-bool hasPlainSign (const juce::String& name) { return name == "gear" || signs().find (name) != signs().end(); }
-
 //==============================================================================
 namespace plain
 {
@@ -323,7 +321,19 @@ void paint (juce::Graphics& g, const std::vector<Screen::Cmd>& cmds, const Palet
                 glyphs (m.t, m.h, k, m.a == 1).draw (g, juce::AffineTransform::translation (snap ((float) m.x * k), base));
                 break;
             }
-            case Cmd::Picture: g.setOpacity (1.0f); g.drawImage (*m.image, r); break;
+            case Cmd::Picture:
+            {
+                // the stage view's picture is made as sharp as the screen: drawn pixel for pixel it needs no
+                // smoothing, and the smoothing made it slow (a picture of the whole stage, every frame, took most of
+                // the computer's time on a sharp screen); one of another size is smoothed as before
+                const float px = g.getInternalContext().getPhysicalPixelScaleFactor();
+                const bool exact = std::abs (r.getWidth() * px - (float) m.image->getWidth()) < 1.5f && std::abs (r.getHeight() * px - (float) m.image->getHeight()) < 1.5f;
+                g.setOpacity (1.0f);
+                if (exact) g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+                g.drawImage (*m.image, r);
+                if (exact) g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+                break;
+            }
             case Cmd::Disc: g.fillEllipse ((juce::Rectangle<float> ((float) m.x, (float) m.y, (float) m.w, (float) m.h) / 16.0f) * k); break;
             case Cmd::Ring: g.drawEllipse (((juce::Rectangle<float> ((float) m.x, (float) m.y, (float) m.w, (float) m.h) / 16.0f) * k).reduced (0.7f), 1.4f); break;
         }

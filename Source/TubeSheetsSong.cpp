@@ -7,7 +7,7 @@
 #include "FilePick.h"
 
 // The sheets of a song (its settings, its levels, a new song from audio files), of a sample pad and of a device
-// track's MIDI changes, as the old Set tab's sheets have them (AppSheets.cpp); and the session's calls that open
+// track's MIDI changes; and the session's calls that open
 // them, taken over while the tube is up.
 
 namespace sl::tube
@@ -311,7 +311,7 @@ namespace
                 label (what);
                 int rx = x + w - 6;
                 rx -= Ui::btnW ("Remove");
-                action (u, clearId, rx, ry, "Remove", "close", std::move (clear), juce::String ("No ") + juce::String (what).toLowerCase() + " for this pad", ! has);
+                action (u, clearId, rx, ry, "Remove", "close", std::move (clear), juce::String ("Take it off this pad"), ! has);
                 rx -= 6 + Ui::btnW ("Learn");
                 lamp (u, learnId, rx, ry, "Learn", learning, std::move (learn), learnTip);
                 u.tx (fx + 3, ry + 3, Ui::fit (now, (rx - 6 - fx - 3) / 6), learning ? c.hot : has ? c.hi : c.dim);
@@ -339,7 +339,7 @@ namespace
                 const bool bad = ! allThere || (shown.isEmpty() && p.midiNote >= 0);
                 pickBox (u, "sp_from", fx, ry, fw, shown.isEmpty() ? juce::String ("No MIDI input: pick one") : shown.joinIntoString (", "), bad ? c.bad : c.ink,
                          [this, &u, fx, ry, fw] { inputsMenu (u, fx, ry, fw); },
-                         "Which MIDI inputs fire the sample pads (all pads, on this computer). Only the ones ticked here do: a Helix or a keyboard that happens to send the same note can't set a pad off");
+                         "Which MIDI inputs fire the sample pads (all of them, on this computer). Only the ticked ones do, so a Helix sending the same note can't set a pad off");
             }
             action (u, "sp_clear", x + w - 6 - Ui::btnW ("Clear"), y + h - 18, "Clear", "trash", [this]
             {
@@ -516,13 +516,12 @@ namespace
                 {
                     const int ms = steps[(size_t) i];
                     editTrack ("MIDI timing", [ms] (SetTrack& tr) { tr.playOffset = -0.001 * ms; });
-                }, "Sends this track's changes earlier (or later) than they're written, so the device has switched when the bar comes. A Helix needs about 67 ms early");
+                }, "Sends this track's changes early (or late), so the device has switched when the bar comes. A Helix needs about 67 ms early");
                 ry += 21;
                 // MIDI clock to the device: the set's tempo, all the time
                 BtnOpts ck; ck.on = t->sendClock; ck.icon = "clock";
                 ck.act = [this, on = t->sendClock] { editTrack (on ? "MIDI clock off" : "MIDI clock on", [on] (SetTrack& tr) { tr.sendClock = ! on; }); };
-                ck.tip = "Sends MIDI clock to the device: the set's tempo where it is, playing or stopped, so a Helix's delays and modulation follow the song. "
-                         "On the Helix: Global Settings > MIDI/Tempo, receive MIDI clock on";
+                ck.tip = "Sends the set's tempo as MIDI clock, playing or stopped, so a Helix's delays follow it. Helix: Global Settings > MIDI/Tempo, receive clock on";
                 u.tx (x + 6, ry + 3, "Clock", c.dim);
                 u.btn ("mc_clock", x + 6 + lw, ry, t->sendClock ? "Sends MIDI clock" : "No MIDI clock", ck);
                 ry += 24;
@@ -792,13 +791,13 @@ namespace
                     const int cx = fx + 96;
                     u.tx (cx, fy + 3, "Count-in", c.dim);
                     u.choice ("ns_countin", cx + 60, fy, 96, countInItems(), countIn, [this] (int i) { countIn = i; },
-                              "Before the song's sound: the click, and \"one, two, three, four\" in the last bar");
+                              "How many bars of click before the song's sound; the spoken cues count \"one, two, three, four\" in the last one");
                 }
                 fy += 21;
                 sayLine (u, x + 6, statusY, w - 12, status, statusBad ? c.bad : c.dim, "ns_status");
                 const int sw = Ui::btnW ("Starter light show");
                 lamp (u, "ns_starter", x + w - 6 - Ui::btnW ("Add") - 6 - sw, addY, "Starter light show", starter, [this] { starter = ! starter; },
-                      "Hedron listens to the song and makes its first light show by itself: a part where the music changes, a look for each, flashes on the hits. Z takes it back");
+                      "Hedron listens and makes the song's first light show: parts where the music changes, a look each, flashes from a drum file. Undo takes it back");
             }
             action (u, "ns_add", x + w - 6 - Ui::btnW ("Add"), addY, "Add", "plus", [this] { commit(); }, adding ? "Add the files to the song (Return)" : "Add the song to the set (Return)");
         }
@@ -1021,7 +1020,7 @@ namespace
                 if (noAudio) { items = { "(no audio)" }; cur = 0; }
                 u.choice ("sg_countin", cx + 60, ry, 138, items, cur, [this] (int i) { if (i <= 5) { countIn = i; edited = true; } },
                           noAudio ? juce::String ("The song has no audio yet: nothing to count in to")
-                                  : juce::String ("Before the song's sound: the click, and \"one, two, three, four\" in the last bar. A longer or shorter one moves the song's sound, and the songs after it. Apply sets it"),
+                                  : juce::String ("Bars of click before the song's sound. A longer or shorter one moves the song's sound, and the songs after it. Apply sets it"),
                           noAudio);
                 BtnOpts ap; ap.icon = "check"; ap.on = edited; ap.tip = "Sets the name, the tempo, the time signature and the count-in (Return). One step for Undo";
                 if (edited) ap.act = [this] { applyHead(); }; else ap.text = c.line;
@@ -1039,12 +1038,12 @@ namespace
                 u.tx (fx + 222, ry + 3, Ui::fit (goesOn ? "it goes on into the next song: no pause" : "the lights while the set waits for PLAY", (x + w - 6 - fx - 222) / 6), c.dim);
             }
             ry += 21;
-            label ("Colors");
+            label ("Colours");
             {
                 const int show = session.showSong (at);
                 const auto pal = session.songColours (at);
                 const auto& presets = palettePresets();
-                juce::StringArray items { "Own colors (no palette)" };
+                juce::StringArray items { "Own colours (no palette)" };
                 int current = 0;
                 bool known = ! pal.isSet();
                 for (int i = 0; i < (int) presets.size(); ++i)
@@ -1053,7 +1052,7 @@ namespace
                     if (pal.isSet() && presets[(size_t) i].sameColours (pal)) { current = i + 1; known = true; }
                 }
                 int own = -1;
-                if (! known) { items.add (pal.name.isNotEmpty() ? pal.name : juce::String ("Its own colors")); own = current = items.size() - 1; }
+                if (! known) { items.add (pal.name.isNotEmpty() ? pal.name : juce::String ("Its own colours")); own = current = items.size() - 1; }
                 items.add (known ? "Make your own..." : "Change your own...");
                 const int makeOwn = items.size() - 1, song = at;
                 u.choice ("sg_colors", fx, ry, 216, items, current, [this, own, makeOwn, show, song] (int i)
@@ -1068,8 +1067,8 @@ namespace
                     }
                     const auto p = i == 0 ? SongPalette {} : palettePresets()[(size_t) (i - 1)];
                     if (! session.setSongColours (song, p)) { say ("This song has no light show yet.", true); return; }
-                    say (p.isSet() ? "The song's lights in " + p.name + ". Undo (Ctrl+Z) takes it back." : juce::String ("The song's looks in their own colors."));
-                }, "The song's light colors: a main color, an accent for the loud parts and the hits, a neutral white. The looks keep to them", show < 0);
+                    say (p.isSet() ? "The song's lights in " + p.name + ". Undo (Ctrl+Z) takes it back." : juce::String ("The song's looks in their own colours."));
+                }, "The song's light colours: a main colour, an accent for the loud parts and the hits, a neutral white. The looks keep to them", show < 0);
                 if (pal.isSet())
                 {
                     const juce::String cols[] = { pal.main, pal.accent, pal.neutral };
@@ -1150,7 +1149,7 @@ namespace
                 sayLine (u, x + 6, soundY + 3, w - 12 - tw - 6, "The sound starts " + juce::String (least, 1) + " s into the file" + (soundKeys.size() > 1 ? "s" : "") + ": the count-in leads up to silence.",
                      c.warn, "sg_silence");
                 action (u, "sg_trim", x + w - 6 - tw, soundY, "Trim", "left", [this] { startAtSound(); },
-                        "Leaves out the silence at the start of the song's files (the same from each, so they stay together): the music then starts right after the count-in");
+                        "Leaves out the silence at the start of the song's files, the same amount from each: the music then starts right after the count-in");
             }
             sayLine (u, x + 6, statusY, w - 12, status, statusBad ? c.bad : c.dim, "sg_status");
         }
@@ -1242,7 +1241,7 @@ namespace
             ry = statusY;
             if (status.isNotEmpty()) u.wrap (x + 6, ry, w - 12, status, statusBad ? c.bad : c.dim);
             action (u, "lv_match", x + 6, bottom, "Match", "mixer", [this] { measure(); },
-                    "Match loudness: measures how loud this song and the set's other songs are (LUFS), then sets this song's tracks so it's as loud as the others (the click and the cues keep their level). One step for Undo",
+                    "Measures how loud this song and the others are (LUFS) and brings this song to their level; the click and the cues stay. One step for Undo",
                     levels.empty() || measuring);
         }
     };
@@ -1270,7 +1269,7 @@ std::shared_ptr<void> takeOverSongSheets (Frontend& f)
     auto& s = (*f.app);
     auto saved = std::shared_ptr<Saved> (new Saved { s, s.onShowSong, s.onShowRecord, s.onShowRppExport }, [] (Saved* p)
     {
-        // the old interface's own again
+        // the ones there were again
         p->session.onShowSong = p->song;
         p->session.onShowRecord = p->record;
         p->session.onShowRppExport = p->rppExport;

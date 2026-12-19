@@ -3,7 +3,6 @@
 #include "TubeStageWindow.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
-#include "LookPreview.h"
 #include "KeyText.h"
 
 namespace sl::tube
@@ -35,6 +34,7 @@ Frontend::Frontend (Host& h, HedronProcessor& p, Look& l) : host (h), app (h.ses
         songSheets = takeOverSongSheets (*this);
     }
     else tab = tabShow;
+    updater->check (true);   // quietly, once per session: a newer build shows as Update in the header
 }
 
 Frontend::~Frontend() = default;
@@ -285,7 +285,7 @@ void Frontend::logo (Ui& u, int x, int y)   // a gem turning: an apex above and 
     struct V { float x, y, z; };
     V v[6] = { { 0, 1, 0 }, { 0, -1.25f, 0 }, {}, {}, {}, {} };
     for (int i = 0; i < 4; ++i) v[2 + i] = { std::cos ((float) i * juce::MathConstants<float>::halfPi), 0.2f, std::sin ((float) i * juce::MathConstants<float>::halfPi) };
-    const float a = u.still ? 0.6f : (float) std::fmod (u.now * 0.9, juce::MathConstants<double>::twoPi), ca = std::cos (a), sa = std::sin (a), cb = std::cos (0.38f), sb = std::sin (0.38f), R = 9.4f;
+    const float a = u.still || u.calm ? 0.6f : (float) std::fmod (u.now * 0.9, juce::MathConstants<double>::twoPi), ca = std::cos (a), sa = std::sin (a), cb = std::cos (0.38f), sb = std::sin (0.38f), R = 9.4f;
     struct P { float x, y, z; } pt[6];
     for (int i = 0; i < 6; ++i)
     {
@@ -354,7 +354,7 @@ void Frontend::header (Ui& u)
     int r = lightsControls (u, W - 6, y + 3, narrow, false);
     const bool dark = host.blackout();
 
-    // the gig check, as the old header's GIG CHECK has it: looked at once a second (it reads the disk)
+    // the gig check: looked at once a second (it reads the disk)
     if (const double now = juce::Time::getMillisecondCounterHiRes(); app != nullptr && now - gigAt > 1000.0)
     {
         auto& session = *app;
@@ -374,7 +374,7 @@ void Frontend::header (Ui& u)
     {
         // the other theme in one click (the Settings page has the rest)
         BtnOpts o; o.icon = "theme"; o.act = [this] { if (onLook) onLook (! plainLook()); };
-        o.tip = plainLook() ? "Terminal: Hedron as an old computer's screen (the Settings page, F7, has more)" : "Plain: smooth letters and shapes, no effects (the Settings page, F7, has more)";
+        o.tip = plainLook() ? "Switch to Terminal: Hedron as an old computer's screen (the Settings page, F7, has more)" : "Switch to Plain: smooth letters and shapes, no effects (the Settings page, F7, has more)";
         r -= 6 + Ui::btnW ({}); u.btn ("theme", r, y + 3, {}, o);
     }
     {
@@ -420,7 +420,7 @@ void Frontend::header (Ui& u)
               (going ? "A take is recording: it ends in Stage mode (R) or with the foot switch. " : "REC is ready: PLAY starts recording. ") + session.recDetail());
     }
     if (updater->updateAvailable())
-        flag ("update", "down", "Update", false, [this] { setTab (tabHelp); }, "Build " + juce::String (updater->getLatestBuild()) + " of Hedron is out: the Help page has it");
+        flag ("update", "down", "Update", false, [this] { setTab (tabHelp); }, "Build " + juce::String (updater->getLatestBuild()) + " of Hedron is out: the Help page has what's new and the Update button");
     const int room = (r - 6 - x - 15) / 6 - 1;   // characters left for the set's name
     if (room >= 3)
     {
@@ -565,7 +565,7 @@ void Frontend::footer (Ui& u, int ty, int fy)
         reg.tip = "The " + name + " page";
         x += tw + 6;
     }
-    // full screen at the right end of the tabs (the old interface's four corners): the window over the whole screen,
+    // full screen at the right end of the tabs: the window over the whole screen,
     // the page as it is (Stage mode is the gig's), and back
     int right = W - 6;
     if (onFullScreen)

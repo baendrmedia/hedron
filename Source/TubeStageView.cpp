@@ -20,13 +20,15 @@ LiveStage::LiveStage (HedronProcessor& p) : processor (p), view (p, state)
     setCachedComponentImage (new Catcher (*this));
     setInterceptsMouseClicks (false, false);   // (the tube passes it the mouse: TubeView)
     view.getProperties().set ("throughTube", true);   // (the scripts' mouse steps: AppScript)
+    processor.addChangeListener (this);
     view.onMenu = [this] (std::vector<MenuItem> items, juce::Point<float> at)
     {
         if (openMenu) openMenu (std::move (items), getPosition().toFloat() + at);
     };
+    view.onReplaceModel = [this] (const std::vector<int>& lights) { if (replaceModel) replaceModel (lights); };
 }
 
-LiveStage::~LiveStage() { setCachedComponentImage (nullptr); }
+LiveStage::~LiveStage() { processor.removeChangeListener (this); setCachedComponentImage (nullptr); }
 
 void LiveStage::resized() { view.setBounds (getLocalBounds()); dirty = true; }
 
@@ -69,7 +71,9 @@ bool LiveStage::render (int w, int h)
     if (getWidth() < 8 || getHeight() < 8) return false;
     const double now = juce::Time::getMillisecondCounterHiRes();
     // the lights: every frame while they move (a fast strobe needs every one), thirty a second while the mouse is on
-    // it or the 3D band waits by itself, a few times a second while nothing moves
+    // it or the 3D band waits by itself, a few times a second while a light flashes or turns by itself; while nothing
+    // moves only when something changed (the view's own repaints and the show's changes make it dirty), and once a
+    // second all the same
     DmxFrame f {};
     processor.getPreviewFrame (f);
     const bool changed = std::memcmp (&f, &frame, sizeof (f)) != 0;
@@ -79,7 +83,11 @@ bool LiveStage::render (int w, int h)
         changes.erase (std::remove_if (changes.begin(), changes.end(), [now] (double t) { return now - t > 1000.0; }), changes.end());
         changes.push_back (now);
     }
-    if (now - framedAt >= (changed || processor.isHostPlaying() ? 0.0 : view.wantsFrames() ? 32.0 : 150.0))
+    const bool moving = changed || processor.isHostPlaying(), bySelf = ! moving && view.wantsFrames();
+    // (Lighter drawing: the lights' and the band's pictures fifteen times a second, every other frame)
+    bool due = now - framedAt >= (moving ? (lighter ? 48.0 : 0.0) : bySelf ? (lighter ? 66.0 : 32.0) : 150.0);
+    if (due && ! moving && ! bySelf && now - framedAt < 1000.0 && ! view.changesByItself (f)) due = false;
+    if (due)
     {
         framedAt = now;
         frame = f;

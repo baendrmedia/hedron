@@ -21,6 +21,9 @@ struct HeadAngles { float pan = 0.0f, tilt = 0.0f; };
 HeadAngles headAngles (const Calibration&, int pan, int tilt);
 
 LightLook lightLook (const FixtureType&, const Fixture&, const DmxFrame&, double timeSeconds);
+/** The light's picture moves by itself at this frame, with no channel changing: a strobe flashing, a colour wheel
+    turning round, a gobo shaking or spinning, a prism turning (the stage view draws these from the time). */
+bool changesByItself (const FixtureType&, const Fixture&, const DmxFrame&);
 
 /** A look's channels at a moment: its values with its effects where they are `beat` beats in (no fade, no strobe
     limits). */

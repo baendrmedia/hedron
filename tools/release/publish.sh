@@ -3,7 +3,8 @@
 #  1. the source: tools/release/export-public.sh puts it in the public repository, tagged build-<n> (the AGPL's
 #     "source for every build");
 #  2. the build: CI in the public repository (free there) builds that tag for Windows, macOS and Linux;
-#  3. the zips for the shop: Hedron-Windows.zip, Hedron-macOS.zip and Hedron-Linux.zip in ~/Desktop/Hedron/Builds/Build <n>, to upload there;
+#  3. the zips for the shop: Hedron-Windows.zip, Hedron-macOS.zip and Hedron-Linux.zip in <builds folder>/Builds/Build <n> (and at its top, in place of the last ones), to upload there;
+#     the builds folder is HEDRON_OUT, else the folder in ~/.hedron-out, else ~/Desktop/Hedron;
 # Then upload the zips to the shop and publish the product there, and only then announce it:
 #   tools/release/announce.sh <n>   the release on the releases page (what every installed Hedron's update check sees)
 #   tools/release/publish.sh
@@ -47,7 +48,11 @@ done
 gh run watch "$RUN" --repo "$PUB_SRC" --exit-status
 
 # 3. the zips for the shop
-OUT="$HOME/Desktop/Hedron/Builds/Build $N"
+# where the builds go: HEDRON_OUT, else the folder named in ~/.hedron-out (one line), else ~/Desktop/Hedron
+HEDRON_HOME="${HEDRON_OUT:-}"
+[ -z "$HEDRON_HOME" ] && [ -f "$HOME/.hedron-out" ] && HEDRON_HOME=$(head -1 "$HOME/.hedron-out")
+[ -n "$HEDRON_HOME" ] || HEDRON_HOME="$HOME/Desktop/Hedron"
+OUT="$HEDRON_HOME/Builds/Build $N"
 WORK=$(mktemp -d)
 mkdir -p "$OUT"
 gh run download "$RUN" --repo "$PUB_SRC" --dir "$WORK"
@@ -56,4 +61,6 @@ for P in Windows macOS Linux; do
 done
 
 printf '%s\n' "$SHA" > "$OUT/.commit"
+# the newest zips at the top of the builds folder too, in place of the last ones (a link to them stays the same)
+for P in Windows macOS Linux; do cp "$OUT/Hedron-$P.zip" "$HEDRON_HOME/Hedron-$P.zip"; done
 echo "Build $N is in $OUT. Upload the three zips to the shop, publish the product there, then run: tools/release/announce.sh $N"

@@ -6,8 +6,7 @@
 #include "DrumTriggers.h"
 
 // The drums played live, as the tube has them: the sheet with every drum (its note, sound, output, how hard), the
-// trigger module, the delay and the drum plugin. It calls LiveDrums, as the old interface's DrumSheet does; only the
-// drawing is the tube's.
+// trigger module, the delay and the drum plugin, through LiveDrums.
 
 namespace sl::tube
 {
@@ -287,7 +286,7 @@ namespace
             int rx = x + w - 6;
             if (drums.canBeFaster())
             {
-                BtnOpts o; o.icon = "clock"; o.tip = "The audio interface's buffer at 128 samples: less delay. Listen for crackles after it; Setup, step 1, sets it back. Not while the set plays";
+                BtnOpts o; o.icon = "clock"; o.tip = "Sets the interface's buffer to 128 samples: less delay. Listen for crackles; Setup, step 1, sets it back. Not while the set plays";
                 if (drums.mayGoFasterNow())
                     o.act = [this]
                     {
@@ -312,7 +311,7 @@ namespace
             const bool plugin = drums.hasPlugin();
             pickBox (u, "dplugin", x + 6 + lw, ry, bw, plugin ? drums.pluginName() : juce::String ("Load a drum plugin..."), plugin ? c.ink : c.dim,
                      [this, &u, px = x + 6 + lw, py = ry] { pluginMenu (u, px, py, bw); },
-                     "A VST3 drum plugin or sampler that plays the drums instead of Hedron's own sounds. It runs apart from Hedron: if it crashes, the set plays on, Hedron's sounds take over and it's started again");
+                     "A VST3 drum plugin or sampler plays the drums instead of Hedron's sounds. If it crashes, the set plays on with Hedron's sounds until it's back");
             rx = x + w - 6;
             if (plugin)
             {

@@ -173,8 +173,6 @@ public:
     /** "connected", "looking", "lost", "none" (for the scripts). */
     juce::String stateText() const;
     DeskKind kind() const { return deskKind; }
-    /** How much of what Hedron reads on connecting has come (0..1). */
-    float readDone() const;
     /** "192.168.1.20" (or "127.0.0.1:50123"). */
     static juce::String addressOf (const PlaceMixer&);
 

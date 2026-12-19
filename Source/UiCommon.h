@@ -3,7 +3,6 @@
 #include "PluginProcessor.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "BinaryData.h"
-#include "FineSlider.h"
 #include "GlowCache.h"
 #include <map>
 
@@ -120,9 +119,6 @@ inline void applyTheme (Theme t)
     running = ok;   // playing is the same green as "fine" (no near-copies of one colour)
 }
 
-/** "Worth knowing" (advice, a guess to check): orange. */
-inline juce::Colour adviceColour() { return colours::hot; }
-
 /** The text of a control that can't be used now: no colour of its own, still readable (Terminal: the outline
     colour, 3.8:1 on the background, so a player hunting for STOP sees STOP, not an empty slot). */
 inline juce::Colour disabledInk() { return colours::outline; }
@@ -140,83 +136,13 @@ inline void drawDashedRect (juce::Graphics& g, juce::Rectangle<float> r, juce::C
     g.fillPath (dashed);
 }
 
-/** How a device or connection is: said by the shape as well as the colour (the green, amber and red of the theme
-    look alike to about one man in twelve): a filled circle fine, a hollow circle not in use, a triangle with a "!"
-    in trouble. */
-enum class StatusMark { ok, off, trouble };
-inline void drawStatusMark (juce::Graphics& g, juce::Rectangle<float> r, StatusMark m)
-{
-    const auto d = juce::jmin (r.getWidth(), r.getHeight());
-    r = r.withSizeKeepingCentre (d, d);
-    if (m == StatusMark::ok)
-    {
-        g.setColour (colours::ok);
-        g.fillEllipse (r);
-    }
-    else if (m == StatusMark::off)
-    {
-        g.setColour (colours::dim);
-        g.drawEllipse (r.reduced (0.75f), 1.5f);
-    }
-    else
-    {
-        // a warning triangle, a bit bigger than the dots so it reads as the odd one out
-        auto t = r.expanded (d * 0.2f);
-        juce::Path tri;
-        tri.addTriangle (t.getCentreX(), t.getY(), t.getRight(), t.getBottom(), t.getX(), t.getBottom());
-        g.setColour (colours::bad);
-        g.fillPath (tri);
-        if (d >= 9.0f)
-        {
-            const float w = juce::jmax (1.5f, t.getWidth() * 0.13f);
-            g.setColour (colours::ink);
-            g.fillRect (juce::Rectangle<float> (t.getCentreX() - w * 0.5f, t.getY() + t.getHeight() * 0.36f, w, t.getHeight() * 0.32f));
-            g.fillRect (juce::Rectangle<float> (t.getCentreX() - w * 0.5f, t.getBottom() - t.getHeight() * 0.2f, w, w));
-        }
-    }
-}
-
-/** "This one, now": a small filled triangle pointing right, in front of the current item, so it isn't said by the
-    orange alone. */
-inline void drawCurrentMarker (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    const float h = juce::jmin (r.getHeight(), r.getWidth() * 1.4f);
-    auto t = r.withSizeKeepingCentre (h * 0.7f, h);
-    juce::Path tri;
-    tri.addTriangle (t.getX(), t.getY(), t.getRight(), t.getCentreY(), t.getX(), t.getBottom());
-    g.setColour (c);
-    g.fillPath (tri);
-}
-
-/** A warning that has to be read, not a coloured line among others: a filled block in the warning colour, dark
-    text on it, an "!" at the start. */
-inline void drawWarningBlock (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& text, const juce::Font& font, int maxLines = 2)
-{
-    g.setColour (colours::bad);
-    g.fillRoundedRectangle (r, 2.0f);
-    auto in = r.reduced (6.0f, 3.0f);
-    auto mark = in.removeFromLeft (juce::jmin (font.getHeight() * 1.2f, in.getHeight()));
-    g.setColour (colours::ink);
-    g.setFont (fonts::display (juce::jmax (18.0f, font.getHeight() * 1.5f)));
-    g.drawText ("!", mark, juce::Justification::centred);
-    g.setFont (font);
-    g.drawFittedText (text, in.toNearestInt(), juce::Justification::centredLeft, maxLines, 0.85f);
-}
-
 /** Components with this property set (true) show colours as they are: the CRT overlay leaves them out (the stage
     view, the colour swatches), so the scanlines and the tint don't change the colours being programmed. */
 inline const juce::Identifier& trueColourProperty() { static const juce::Identifier id ("hedronTrueColour"); return id; }
-inline void markTrueColour (juce::Component& c) { c.getProperties().set (trueColourProperty(), true); }
 
 /** A fault (GIG CHECK with problems, NO SOUND, a missing file): its button or line gets a warning sign in front
     of the text, so it isn't the same red block as an active Mute. */
 inline const juce::Identifier& faultProperty() { static const juce::Identifier id ("hedronFault"); return id; }
-inline void markFault (juce::Component& c, bool fault)
-{
-    if ((bool) c.getProperties()[faultProperty()] == fault) return;
-    c.getProperties().set (faultProperty(), fault);
-    c.repaint();
-}
 inline bool isFault (const juce::Component& c) { return c.getProperties()[faultProperty()]; }
 
 /** A warning triangle with a "!" (in `sign`), the "!" cut out in `mark`. */
@@ -237,7 +163,6 @@ inline void drawWarningSign (juce::Graphics& g, juce::Rectangle<float> r, juce::
 /** A volume (a gain, not a level): drawn as a fader with its 0 dB mark, not as an LED meter. `unity` is the
     slider's value at 0 dB (1.0 for a gain, 0.0 for a slider in dB). LED segments stay for real meters. */
 inline const juce::Identifier& faderUnityProperty() { static const juce::Identifier id ("hedronFaderUnity"); return id; }
-inline void makeFader (juce::Slider& s, double unity) { s.getProperties().set (faderUnityProperty(), unity); }
 
 /** Per-computer UI settings (the theme), in the user's application data folder. */
 #ifndef HEDRON_TEST_IDENTITY
@@ -267,22 +192,15 @@ inline Theme savedTheme()
     const auto t = uiSettings().getValue ("theme");
     return t == "plain" || t == "glass" ? Theme::Plain : Theme::Terminal;
 }
-/** Was a theme ever picked on this computer? (Not yet: the app asks at its first start, see ThemePicker.) */
+/** Was a theme ever picked on this computer? (Not yet: the app asks at its first start, the tube's first-start sheet.) */
 inline bool themePicked() { return uiSettings().containsKey ("theme"); }
 /** "Terminal", "Plain": what the themes are called. */
 inline juce::String themeName (Theme t) { return t == Theme::Plain ? "Plain" : "Terminal"; }
-inline Theme otherTheme() { return isPlain() ? Theme::Terminal : Theme::Plain; }
 inline void saveTheme (Theme t) { uiSettings().setValue ("theme", t == Theme::Plain ? "plain" : "terminal"); uiSettings().saveIfNeeded(); }
 
-/** Stage mode is up (in any window): the CRT effects are off, glow included, so the text is as sharp as it gets on
-    a dark stage. A count, as two plugin windows can each have their Stage mode up. */
-inline int& stageModesUp() { static int n = 0; return n; }
-
-/** Hidden (right-click Terminal on Lights > Layout): the old CRT on everything, the glow on all text and the screen over
-    the stage views and swatches too, Stage mode included. Kept in the app's settings. */
+/** Hidden, from the old interface: the glow on all text. Kept in the app's settings; nothing switches it any more. */
 inline bool& crtEverywhereRef() { static bool on = uiSettings().getBoolValue ("crtEverywhere", false); return on; }
-inline void saveCrtEverywhere (bool on) { crtEverywhereRef() = on; uiSettings().setValue ("crtEverywhere", on); uiSettings().saveIfNeeded(); }
-inline bool crtEffectsAllowed() { return ! isPlain() && (stageModesUp() == 0 || crtEverywhereRef()); }
+inline bool crtEffectsAllowed() { return ! isPlain(); }
 
 
 /** Text big enough to glow: the halo smears small letters (body text, table rows, captions) and is kept for the
@@ -332,19 +250,6 @@ inline void drawGlowRect (juce::Graphics& g, juce::Rectangle<float> r, juce::Col
     g.drawRect (r.expanded (1.0f), 3.0f);
     g.setColour (c.interpolatedWith (juce::Colour (0xfffff4dc), 0.18f));
     g.drawRect (r, thickness);
-}
-
-/** Pads and tiles: nearly square. */
-inline float cornerRadius() { return 4.0f; }
-inline void fillPad (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c)
-{
-    g.setColour (c);
-    g.fillRoundedRectangle (r, cornerRadius());
-}
-inline void outlinePad (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, float thickness = 1.0f)
-{
-    g.setColour (c);
-    g.drawRoundedRectangle (r, cornerRadius(), thickness);
 }
 
 class LookAndFeel : public juce::LookAndFeel_V4
@@ -733,21 +638,10 @@ struct SharedLookAndFeel
     LookAndFeel lnf;
 };
 
-/** Shared editor state: which fixtures are selected and which bank is showing. */
+/** Shared editor state: which fixtures are selected. */
 struct UiState : public juce::ChangeBroadcaster
 {
     std::vector<int> selection;
-    int bank = 0;
-    bool userLibrary = false;      // the library shows My looks instead of the factory looks
-    bool factoryUnlocked = false;  // factory looks can be edited (off: they're read-only, so a regenerated library can't wipe your work)
-    bool starterLibrary = false;   // the library shows the Starter page (16 factory looks for a whole show)
-    bool libraryPicked = false;    // a page was picked (until then a new user's library opens on Starter)
-    int libraryMood = 0;           // the library's mood chip (LookMood): looks that aren't like that are dimmed
-
-    /** First look shown in the library: 0 for factory, kNumPresets for My looks. */
-    int libraryBase() const { return userLibrary ? kNumPresets : 0; }
-    bool isLocked (int preset) const { return ! isUserPreset (preset) && ! factoryUnlocked; }
-    void setFactoryUnlocked (bool u) { if (u != factoryUnlocked) { factoryUnlocked = u; sendChangeMessage(); } }
 
     bool isSelected (int i) const { return std::find (selection.begin(), selection.end(), i) != selection.end(); }
 
@@ -765,449 +659,6 @@ struct UiState : public juce::ChangeBroadcaster
         else s.push_back (i);
         setSelection (s);
     }
-};
-
-/** Small dim uppercase caption ("PAN RANGE"). */
-inline void styleSectionLabel (juce::Label& l, const juce::String& text)
-{
-    l.setText (text.toUpperCase(), juce::dontSendNotification);
-    l.setFont (fonts::mono (13.0f));
-    l.setColour (juce::Label::textColourId, colours::dim);
-}
-
-/** A button that throws something away (Delete, Delete type, Remove part): outlined and lettered in the warning colour,
-    never filled, so it doesn't look like the safe buttons beside it. Put it apart from them, not at the end of their row. */
-inline void styleDestructive (juce::TextButton& b)
-{
-    b.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
-    b.setColour (juce::TextButton::textColourOffId, colours::bad);
-}
-
-/** A panel title, terminal style: "> SETLIST". */
-inline void styleHeading (juce::Label& l, const juce::String& text)
-{
-    l.setText ("> " + text.toUpperCase(), juce::dontSendNotification);
-    l.setFont (fonts::display (22.0f));
-    l.setColour (juce::Label::textColourId, colours::dim);   // a heading names, it isn't a value
-}
-
-/** A panel with a double-line frame. */
-inline void paintPanel (juce::Graphics& g, juce::Rectangle<int> r)
-{
-    g.setColour (colours::panel);
-    g.fillRect (r);
-    // a panel's frame is a passive line (outline, then divider inside): the amber lines are the controls'.
-    // Plain: one crisp 1 px line
-    g.setColour (isPlain() ? colours::divider.brighter (0.25f) : colours::outline);
-    g.drawRect (r.toFloat().reduced (0.5f), 1.0f);
-    if (! isPlain())
-    {
-        g.setColour (colours::divider);
-        g.drawRect (r.reduced (3), 1);
-    }
-}
-
-/** Full screen as a picture: four corner brackets pointing out, or in while it's full screen. Its words (Full / Back)
-    stay its text, for the screen reader, the tooltip's sake and the scripts; they just aren't drawn. */
-class FullScreenButton : public juce::TextButton
-{
-public:
-    using juce::TextButton::TextButton;
-
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const bool on = getToggleState();
-        getLookAndFeel().drawButtonBackground (g, *this, findColour (on ? buttonOnColourId : buttonColourId), over, down);
-        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (14.0f, 14.0f);
-        const float a = 5.0f;
-        juce::Path p;
-        for (auto [cx, cy, dx, dy] : { std::tuple (r.getX(), r.getY(), 1.0f, 1.0f), std::tuple (r.getRight(), r.getY(), -1.0f, 1.0f),
-                                       std::tuple (r.getX(), r.getBottom(), 1.0f, -1.0f), std::tuple (r.getRight(), r.getBottom(), -1.0f, -1.0f) })
-        {
-            // out: the corner itself, its arms along the edges; in: the corner a step inside, its arms out to the edges
-            const float x = on ? cx + dx * a : cx, y = on ? cy + dy * a : cy;
-            p.startNewSubPath (on ? cx : x + dx * a, y);
-            p.lineTo (x, y);
-            p.lineTo (x, on ? cy : y + dy * a);
-        }
-        g.setColour (findColour (on ? textColourOnId : textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
-        g.strokePath (p, juce::PathStrokeType (1.8f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
-    }
-};
-
-/** Stage mode as a picture: someone on a stage in two spotlights. Its word (Stage) stays its text, for the
-    screen reader and the scripts; it isn't drawn. */
-class StageButton : public juce::TextButton
-{
-public:
-    using juce::TextButton::TextButton;
-
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        const bool on = getToggleState();
-        getLookAndFeel().drawButtonBackground (g, *this, findColour (on ? buttonOnColourId : buttonColourId), over, down);
-        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (24.0f, 19.0f);
-        const auto ink = findColour (on ? textColourOnId : textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f);
-        const float cx = r.getCentreX(), top = r.getY(), floor = r.getBottom() - 2.0f;
-        // a beam from each top corner, see-through, onto the middle of the stage
-        for (float side : { -1.0f, 1.0f })
-        {
-            juce::Path beam;
-            beam.startNewSubPath (cx + side * 11.5f, top);
-            beam.lineTo (cx + side * 8.5f, top);
-            beam.lineTo (cx - side * 4.5f, floor);
-            beam.lineTo (cx + side * 4.5f, floor);
-            beam.closeSubPath();
-            g.setColour (ink.withMultipliedAlpha (0.38f));
-            g.fillPath (beam);
-        }
-        // who stands there, and the stage
-        g.setColour (ink);
-        g.fillEllipse (cx - 2.4f, top + 3.6f, 4.8f, 4.8f);
-        juce::Path body;
-        body.addRoundedRectangle (cx - 3.8f, top + 9.4f, 7.6f, floor - top - 9.4f + 1.0f, 3.4f, 3.4f, true, true, false, false);
-        g.fillPath (body);
-        g.fillRect (juce::Rectangle<float> (r.getX(), floor, r.getWidth(), 2.0f));
-    }
-};
-
-/** The theme switch in the header: a disc, half of it filled (light and dark), as on other programs. Its words are its
-    text, for the screen reader and the scripts; they aren't drawn. */
-class ThemeButton : public juce::TextButton
-{
-public:
-    using juce::TextButton::TextButton;
-
-    void paintButton (juce::Graphics& g, bool over, bool down) override
-    {
-        getLookAndFeel().drawButtonBackground (g, *this, findColour (buttonColourId), over, down);
-        const auto r = getLocalBounds().toFloat().withSizeKeepingCentre (14.0f, 14.0f);
-        g.setColour (findColour (textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
-        g.drawEllipse (r.reduced (0.9f), 1.8f);
-        juce::Path half;
-        half.addPieSegment (r.reduced (0.9f), isPlain() ? 0.0f : juce::MathConstants<float>::pi,
-                            isPlain() ? juce::MathConstants<float>::pi : juce::MathConstants<float>::twoPi, 0.0f);
-        g.fillPath (half);
-    }
-};
-
-/** Old monitor over everything: scanlines, a faint RGB shimmer, a vignette and a curved tube edge.
-    Pre-rendered once per size, so it costs one or two image draws per repaint. The screen part (scanlines, shimmer,
-    vignette) leaves out the components marked with markTrueColour (the stage view, the colour swatches): over them
-    it would tint the colours being programmed. The owner hides it in Stage mode. */
-class CrtOverlay : public juce::Component
-{
-public:
-    CrtOverlay() { setInterceptsMouseClicks (false, false); }
-
-    void resized() override { screen = {}; bezel = {}; }
-
-    void paint (juce::Graphics& g) override
-    {
-        if (screen.isNull() || screen.getWidth() != getWidth() || screen.getHeight() != getHeight())
-            render();
-        {
-            juce::Graphics::ScopedSaveState ss (g);
-            if (auto* top = getParentComponent(); top != nullptr && ! crtEverywhereRef())
-                excludeTrueColour (g, *top);
-            g.drawImageAt (screen, 0, 0);
-        }
-        g.drawImageAt (bezel, 0, 0);
-    }
-
-private:
-    /** Takes every showing component marked true-colour under `c` out of the clip. */
-    void excludeTrueColour (juce::Graphics& g, juce::Component& c)
-    {
-        for (auto* child : c.getChildren())
-        {
-            if (child == this || ! child->isVisible()) continue;
-            if (child->getProperties()[trueColourProperty()])
-            {
-                if (child->isShowing())
-                    g.excludeClipRegion (getLocalArea (child, child->getLocalBounds()));
-                continue;
-            }
-            excludeTrueColour (g, *child);
-        }
-    }
-
-    void render()
-    {
-        const int w = juce::jmax (1, getWidth()), h = juce::jmax (1, getHeight());
-        screen = juce::Image (juce::Image::ARGB, w, h, true);
-        {
-            juce::Graphics g (screen);
-
-            g.setColour (juce::Colours::black.withAlpha (0.24f));     // scanlines
-            for (int y = 2; y < h; y += 3)
-                g.fillRect (0, y, w, 1);
-
-            for (int x = 0; x < w; x += 3)                            // phosphor triads, barely there
-            {
-                g.setColour (juce::Colour (0x09ff3c00)); g.fillRect (x, 0, 1, h);
-                g.setColour (juce::Colour (0x0700ff50)); g.fillRect (x + 1, 0, 1, h);
-                g.setColour (juce::Colour (0x080050ff)); g.fillRect (x + 2, 0, 1, h);
-            }
-
-            const auto c = juce::Point<float> ((float) w * 0.5f, (float) h * 0.5f);   // vignette
-            juce::ColourGradient vig (juce::Colours::transparentBlack, c, juce::Colours::black.withAlpha (0.28f),
-                                      { 0.0f, 0.0f }, true);
-            vig.addColour (0.72, juce::Colours::transparentBlack);
-            g.setGradientFill (vig);
-            g.fillRect (0, 0, w, h);
-        }
-
-        bezel = juce::Image (juce::Image::ARGB, w, h, true);
-        {
-            juce::Graphics g (bezel);
-            juce::Path outside;                                       // the tube's rounded edge
-            outside.addRectangle (0.0f, 0.0f, (float) w, (float) h);
-            juce::Path tube;
-            tube.addRoundedRectangle (4.0f, 4.0f, (float) w - 8.0f, (float) h - 8.0f, 22.0f);
-            outside.setUsingNonZeroWinding (false);
-            outside.addPath (tube);
-            g.setColour (juce::Colour (0xff050302));
-            g.fillPath (outside);
-        }
-    }
-
-    juce::Image screen, bezel;
-};
-
-/** A look colour ("red", "#FF0018", "#6496FFC8") as the screen shows it: its white mixed in, half. */
-inline juce::Colour lookColourOnScreen (const juce::String& colour)
-{
-    std::array<int, 4> c { 255, 255, 255, 0 };
-    lookColourRgbw (colour, c);
-    auto ch = [&c] (int i) { return (juce::uint8) juce::jmin (255, c[(size_t) i] + c[3] / 2); };
-    return juce::Colour (ch (0), ch (1), ch (2));
-}
-
-/** Picks a song's colour palette (Song::palette): the palettes Hedron offers, or the looks' own colours, with the
-    three colours (main, accent, neutral) beside the list. */
-/** A song's own palette: its main, accent and neutral colour, each picked on the colour field or typed as #RRGGBB. Shown
-    in a call-out from the Song colours list; Done (or clicking away) keeps the colours. */
-class OwnPaletteEditor : public juce::Component, private juce::ChangeListener
-{
-public:
-    OwnPaletteEditor (const SongPalette& start, std::function<void (const SongPalette&)> whenDone) : onDone (std::move (whenDone))
-    {
-        pal = start.isSet() ? start : palettePresets().front();
-        pal.name = "Own palette";
-        const char* names[] = { "Main", "Accent", "Neutral" };
-        for (int i = 0; i < 3; ++i)
-        {
-            auto& r = rows[(size_t) i];
-            r.button.setButtonText (names[i]);
-            r.button.setTitle (juce::String (names[i]) + " colour");
-            r.button.setClickingTogglesState (false);
-            r.button.onClick = [this, i] { pick (i); };
-            addAndMakeVisible (r.button);
-            r.hex.setTitle (juce::String (names[i]) + " colour hex");
-            r.hex.setFont (fonts::mono (14.0f));
-            r.hex.onReturnKey = r.hex.onFocusLost = [this, i] { typed (i); };
-            r.hex.onTextChange = [this, i] { if (rows[(size_t) i].hex.getText().length() == 7) typed (i); };
-            addAndMakeVisible (r.hex);
-        }
-        selector.addChangeListener (this);
-        addAndMakeVisible (selector);
-        done.onClick = [this] { finish(); if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss(); };
-        addAndMakeVisible (done);
-        refreshRows();
-        pick (0);
-        setSize (300, 360);
-    }
-    ~OwnPaletteEditor() override { finish(); }
-
-    void resized() override
-    {
-        auto r = getLocalBounds().reduced (8);
-        for (auto& row : rows)
-        {
-            auto line = r.removeFromTop (28);
-            row.button.setBounds (line.removeFromLeft (90));
-            line.removeFromLeft (8);
-            row.hex.setBounds (line.removeFromLeft (100).reduced (0, 2));
-            row.swatch = line.reduced (8, 4);
-            r.removeFromTop (4);
-        }
-        done.setBounds (r.removeFromBottom (28).removeFromRight (90));
-        r.removeFromBottom (6);
-        selector.setBounds (r);
-    }
-    void paint (juce::Graphics& g) override
-    {
-        g.fillAll (colours::panel);
-        for (size_t i = 0; i < rows.size(); ++i)
-        {
-            g.setColour (lookColourOnScreen (colourOf ((int) i)));
-            g.fillRoundedRectangle (rows[i].swatch.toFloat(), 3.0f);
-            g.setColour ((int) i == editing ? colours::text : colours::outline);
-            g.drawRoundedRectangle (rows[i].swatch.toFloat(), 3.0f, (int) i == editing ? 2.0f : 1.0f);
-        }
-    }
-
-private:
-    struct Row { juce::TextButton button; juce::TextEditor hex; juce::Rectangle<int> swatch; };
-    std::array<Row, 3> rows;
-    juce::ColourSelector selector { juce::ColourSelector::showColourspace | juce::ColourSelector::showSliders };
-    juce::TextButton done { "Done" };
-    SongPalette pal;
-    int editing = 0;
-    bool finished = false, changed = false;
-    std::function<void (const SongPalette&)> onDone;
-
-    juce::String& colourRef (int i) { return i == 0 ? pal.main : i == 1 ? pal.accent : pal.neutral; }
-    juce::String colourOf (int i) const { return i == 0 ? pal.main : i == 1 ? pal.accent : pal.neutral; }
-    static juce::Colour asColour (const juce::String& c)
-    {
-        std::array<int, 4> rgbw {};
-        if (! lookColourRgbw (c, rgbw)) return juce::Colours::white;
-        return juce::Colour ((juce::uint8) rgbw[0], (juce::uint8) rgbw[1], (juce::uint8) rgbw[2]);
-    }
-    void pick (int i)
-    {
-        editing = i;
-        for (int k = 0; k < 3; ++k) rows[(size_t) k].button.setToggleState (k == i, juce::dontSendNotification);
-        selector.setCurrentColour (asColour (colourOf (i)), juce::dontSendNotification);
-        repaint();
-    }
-    void set (int i, juce::Colour c)
-    {
-        const auto hex = hexLookColour (c.getRed(), c.getGreen(), c.getBlue());
-        if (colourRef (i) == hex) return;
-        colourRef (i) = hex;
-        changed = true;
-        refreshRows();
-        repaint();
-    }
-    void typed (int i)
-    {
-        auto t = rows[(size_t) i].hex.getText().trim();
-        if (! t.startsWithChar ('#')) t = "#" + t;
-        std::array<int, 4> rgbw {};
-        if (t.length() != 7 || ! lookColourRgbw (t, rgbw)) return;
-        set (i, juce::Colour ((juce::uint8) rgbw[0], (juce::uint8) rgbw[1], (juce::uint8) rgbw[2]));
-        if (i == editing) selector.setCurrentColour (asColour (colourOf (i)), juce::dontSendNotification);
-    }
-    void refreshRows()
-    {
-        for (int i = 0; i < 3; ++i)
-            if (! rows[(size_t) i].hex.hasKeyboardFocus (true))
-                rows[(size_t) i].hex.setText (colourOf (i).toUpperCase(), false);
-    }
-    void changeListenerCallback (juce::ChangeBroadcaster*) override { set (editing, selector.getCurrentColour()); }
-    void finish()
-    {
-        if (finished) return;
-        finished = true;
-        for (int i = 0; i < 3; ++i) typed (i);
-        if (changed && onDone) onDone (pal);
-    }
-};
-
-class PalettePicker : public juce::Component
-{
-public:
-    PalettePicker()
-    {
-        box.setTitle ("Song colours");
-        box.setTooltip ("The song's colours: a main colour, an accent for the loud parts and the hits, and a neutral white. "
-                        "Parts from markers lights the song in them, and the factory looks and pads that take a song's colour "
-                        "(Colour hit, Accent hit, Lightning, Heartbeat, Silhouette...) play in them, and every other look turns its colours "
-                        "to the song's (a part you right-click on the Timeline can keep its look's own). Own colours (no palette): every look "
-                        "as it is. Make your own...: three colours of your own.");
-        fill ({});
-        box.setSelectedId (1, juce::dontSendNotification);
-        box.onChange = [this]
-        {
-            const int id = box.getSelectedId();
-            const auto& presets = palettePresets();
-            if (id == 1) current = {};
-            else if (id >= 2 && id - 2 < (int) presets.size()) current = presets[(size_t) (id - 2)];
-            else if (id == 200) { makeOwn(); return; }
-            else return;   // the song's own (custom) one, as it is
-            repaint();
-            if (onChange) onChange (current);
-        };
-        addAndMakeVisible (box);
-    }
-
-    /** Shows a song's palette (no onChange). */
-    void setPalette (const SongPalette& p, bool force = false)
-    {
-        if (! force && current.sameColours (p) && current.name == p.name && box.getSelectedId() != 0 && box.getSelectedId() != 200) return;
-        current = p;
-        fill (p);
-        int id = 1;
-        if (p.isSet())
-        {
-            const auto& list = palettePresets();
-            id = 100;
-            for (int i = 0; i < (int) list.size(); ++i) if (list[(size_t) i].sameColours (p)) id = 2 + i;
-        }
-        box.setSelectedId (id, juce::dontSendNotification);
-        repaint();
-    }
-    const SongPalette& getPalette() const { return current; }
-    std::function<void (const SongPalette&)> onChange;
-
-    void resized() override
-    {
-        auto r = getLocalBounds();
-        r.removeFromRight (swatchWidth());
-        box.setBounds (r.withTrimmedRight (6));
-    }
-
-    void paint (juce::Graphics& g) override
-    {
-        auto r = getLocalBounds().removeFromRight (swatchWidth()).toFloat().reduced (0.0f, 3.0f);
-        const float w = r.getWidth() / 3.0f;
-        const juce::String cols[] = { current.main, current.accent, current.neutral };
-        for (int i = 0; i < 3; ++i)
-        {
-            auto cell = r.removeFromLeft (w).reduced (2.0f, 0.0f);
-            if (current.isSet())
-            {
-                g.setColour (lookColourOnScreen (cols[i]));
-                g.fillRoundedRectangle (cell, 3.0f);
-            }
-            g.setColour (colours::outline);
-            g.drawRoundedRectangle (cell, 3.0f, 1.0f);
-        }
-    }
-
-    juce::ComboBox box;
-
-private:
-    static int swatchWidth() { return 66; }
-    /** The list: own colours, the palettes, and a song's own palette that isn't one of them (id 100). */
-    void fill (const SongPalette& p)
-    {
-        box.clear (juce::dontSendNotification);
-        box.addItem ("Own colours (no palette)", 1);
-        const auto& list = palettePresets();
-        bool known = ! p.isSet();
-        for (int i = 0; i < (int) list.size(); ++i) { box.addItem (list[(size_t) i].name, 2 + i); known = known || list[(size_t) i].sameColours (p); }
-        if (! known) box.addItem (p.name.isNotEmpty() ? p.name : juce::String ("Its own colours"), 100);
-        box.addSeparator();
-        box.addItem (known ? "Make your own..." : "Change your own...", 200);
-    }
-    /** The song's own palette: three colours of its own, from the one it has (or the first palette). */
-    void makeOwn()
-    {
-        // back to what the song has while the call-out is open; Done sets the new one
-        setPalette (current, true);
-        auto ed = std::make_unique<OwnPaletteEditor> (current, [safe = juce::Component::SafePointer<PalettePicker> (this)] (const SongPalette& p)
-        {
-            if (safe == nullptr) return;
-            safe->setPalette (p, true);
-            if (safe->onChange) safe->onChange (p);
-        });
-        juce::CallOutBox::launchAsynchronously (std::move (ed), box.getScreenBounds(), nullptr);
-    }
-    SongPalette current;
 };
 
 } // namespace sl::ui

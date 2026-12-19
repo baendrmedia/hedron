@@ -476,14 +476,6 @@ struct AppScript::Run final : private juce::Timer
             });
             return problem;
         }
-        if (verb == "slider")
-        {
-            auto found = control (w, i, [] (Comp& c) { return dynamic_cast<juce::Slider*> (&c) != nullptr; });
-            if (found.comp == nullptr || found.problem.isNotEmpty()) return found.problem;
-            if (! found.comp->isEnabled()) return "it is greyed out";
-            dynamic_cast<juce::Slider*> (found.comp)->setValue (after (line, "=").getDoubleValue(), juce::sendNotificationSync);
-            return {};
-        }
         if (verb == "import")
         {
             const juce::File f (rest (w, 1));
@@ -519,6 +511,34 @@ struct AppScript::Run final : private juce::Timer
             host.session.engine.setFakeInputs (w[1].getIntValue());
             return {};
         }
+        if (verb == "voice" && w[1] == "says")
+        {
+            // "voice says <n> [click]": n made-up words into the voice take that is running (Record the voice), as if
+            // said into the mic: half a second of a voice-like tone each, a second of room noise between them;
+            // click: a short click in the first pause too (it must not count as a word)
+            if (! host.session.voiceTaking()) return "no voice take is running";
+            const double sr = host.session.voiceTake()->sampleRate();
+            const int n = juce::jmax (1, w[2].getIntValue());
+            juce::Random noise (7);
+            std::vector<float> sound;
+            auto room = [&] (double seconds) { for (int k = 0; k < (int) (seconds * sr); ++k) sound.push_back (0.001f * (noise.nextFloat() * 2.0f - 1.0f)); };
+            room (0.6);
+            for (int i = 0; i < n; ++i)
+            {
+                const int len = (int) (0.5 * sr);
+                for (int k = 0; k < len; ++k)
+                {
+                    const double t = k / sr, env = std::sin (juce::MathConstants<double>::pi * k / len);
+                    sound.push_back ((float) (0.3 * env * (std::sin (juce::MathConstants<double>::twoPi * (180.0 + 20.0 * i) * t) + 0.4 * std::sin (juce::MathConstants<double>::twoPi * 540.0 * t))));
+                }
+                room (0.5);
+                if (i == 0 && w[3] == "click") for (int k = 0; k < (int) (0.003 * sr); ++k) sound.push_back (0.9f);
+                room (0.5);
+            }
+            room (1.6);   // (quiet long enough for the take to stop by itself)
+            host.session.feedVoiceTake (sound);
+            return {};
+        }
         if (verb == "mixer")
         {
             // "mixer fake x32|xr18": a made-up desk on 127.0.0.1 (found by Find mixers, its address is $DESK);
@@ -545,33 +565,10 @@ struct AppScript::Run final : private juce::Timer
             }
             return "mixer fake x32|xr18|off|back, or mixer desk <path> <value>";
         }
-        if (verb == "drop")
-        {
-            // "drop <file> [; <file>...] on "<control>" [<x>,<y>]": files dropped onto the Set tab, at a point of a control
-            const auto paths = line.fromFirstOccurrenceOf ("drop ", false, false).upToLastOccurrenceOf (" on ", false, false);
-            juce::StringArray files;
-            for (const auto& path : juce::StringArray::fromTokens (paths, ";", {})) if (path.trim().isNotEmpty()) files.add (path.trim());
-            const auto target = wordsOf (line.fromLastOccurrenceOf (" on ", false, false));
-            int j = 0;
-            auto found = control (target, j, {}, false);
-            if (found.comp == nullptr) return found.problem;
-            const auto at = j < target.size() ? pointIn (*found.comp, target[j]) : found.comp->getLocalBounds().getCentre();
-            // the drop goes to the nearest thing under the point that takes these files, as the system finds it
-            for (Comp* c = found.comp->getComponentAt (at) != nullptr ? found.comp->getComponentAt (at) : found.comp; c != nullptr; c = c->getParentComponent())
-                if (auto* taker = dynamic_cast<juce::FileDragAndDropTarget*> (c); taker != nullptr && taker->isInterestedInFileDrag (files))
-                {
-                    const auto p = c->getLocalPoint (found.comp, at);
-                    taker->fileDragEnter (files, p.x, p.y);
-                    taker->fileDragMove (files, p.x, p.y);
-                    taker->filesDropped (files, p.x, p.y);
-                    return {};
-                }
-            return "nothing there takes these files";
-        }
 
         if (verb == "click" && (w[1].unquoted() == "Close setup" || w[1].unquoted() == "Later"))
         {
-            // the first start's Setup (the old scripts closed the old Set tab's, with Close or Later): the tube's, if it is open
+            // the first start's Setup (older scripts close it with Close or Later): the tube's, if it is open
             if (auto* t = tubeView(); t != nullptr && t->frontend().sheetTitle().containsIgnoreCase ("setup")) t->frontend().closeSheet();
             return {};
         }
@@ -590,64 +587,13 @@ struct AppScript::Run final : private juce::Timer
             if (safe != nullptr) sendMouse (*safe, at, {});
             return {};
         }
-        if (verb == "select")
-        {
-            auto found = control (w, i, [] (Comp& c) { return dynamic_cast<juce::ComboBox*> (&c) != nullptr; });
-            if (found.comp == nullptr || found.problem.isNotEmpty()) return found.problem;
-            if (! found.comp->isEnabled()) return "it is greyed out";
-            auto& box = *dynamic_cast<juce::ComboBox*> (found.comp);
-            const auto item = after (line, "=");
-            int pick = -1;
-            for (int n = 0; n < box.getNumItems() && pick < 0; ++n) if (box.getItemText (n).equalsIgnoreCase (item)) pick = n;
-            for (int n = 0; n < box.getNumItems() && pick < 0; ++n) if (box.getItemText (n).startsWithIgnoreCase (item)) pick = n;
-            if (pick < 0)
-            {
-                juce::StringArray has;
-                for (int n = 0; n < box.getNumItems(); ++n) has.add (box.getItemText (n));
-                return "it has no \"" + item + "\", only: " + has.joinIntoString (" | ");
-            }
-            if (! box.isItemEnabled (box.getItemId (pick))) return "that item is greyed out";
-            box.setSelectedItemIndex (pick, juce::sendNotificationSync);
-            return {};
-        }
-        if (verb == "type")
-        {
-            auto found = control (w, i, [] (Comp& c)
-            {
-                if (auto* box = dynamic_cast<juce::ComboBox*> (&c)) return box->isTextEditable();   // (a box you can also type into)
-                return dynamic_cast<juce::TextEditor*> (&c) != nullptr || dynamic_cast<juce::Label*> (&c) != nullptr;
-            });
-            if (found.comp == nullptr || found.problem.isNotEmpty()) return found.problem;
-            const auto text = after (line, "=");
-            if (auto* box = dynamic_cast<juce::ComboBox*> (found.comp))
-            {
-                if (! box->isEnabled()) return "it is greyed out";
-                box->setText (text, juce::sendNotificationSync);
-                return {};
-            }
-            if (auto* editor = dynamic_cast<juce::TextEditor*> (found.comp))
-            {
-                if (editor->isReadOnly() || ! editor->isEnabled()) return "it can't be typed into";
-                editor->grabKeyboardFocus();
-                editor->setText (text, true);
-                return {};
-            }
-            auto& label = *dynamic_cast<juce::Label*> (found.comp);
-            if (! label.isEditable()) return "it can't be typed into";
-            label.showEditor();
-            if (auto* editor = label.getCurrentTextEditor()) editor->setText (text, false);
-            label.hideEditor (false);
-            return {};
-        }
         if (verb == "mouse")
         {
             const auto what = w[i++];
             auto found = control (w, i, {}, false);
             if (found.comp == nullptr) return found.problem;
             auto& c = *found.comp;
-            // (a place on the Timeline's lanes: tube lane ...)
             juce::Point<int> at;
-            if (w[i] == "lane") return "the old Timeline is gone: tube lane ... has the Timeline's lanes";
             at = pointIn (c, w[i++]);
             int button = what == "rclick" ? juce::ModifierKeys::rightButtonModifier : juce::ModifierKeys::leftButtonModifier, keys = 0;
             juce::Point<int> to = at;
@@ -868,27 +814,10 @@ struct AppScript::Run final : private juce::Timer
             }
             return "no such made-up device";
         }
-        if (verb == "menu")
-        {
-            const auto text = rest (w, 1);
-            const auto items = menuItems();
-            if (items.empty()) return "no menu is open";
-            for (const auto& item : items)
-                if (item.text.equalsIgnoreCase (text) || (item.text.startsWithIgnoreCase (text) && text.length() > 3))
-                {
-                    if (! item.enabled) return "that item is greyed out";
-                    if (auto* h = item.comp->getAccessibilityHandler()) h->getActions().invoke (juce::AccessibilityActionType::press);
-                    return {};
-                }
-            juce::StringArray has;
-            for (const auto& item : items) has.add (item.text);
-            return "the menu has no \"" + text + "\", only: " + has.joinIntoString (" | ");
-        }
         if (verb == "tube")
         {
             const auto what = w[1];
             if (what == "on") return {};   // (the tube is the app's interface)
-            if (what == "off") return "the old interface is gone";
             auto* tube = tubeView();
             if (tube == nullptr) return "the tube is off";
             if (! tube->isShowing()) return "the tube is not what the window shows now";
@@ -1080,9 +1009,6 @@ struct AppScript::Run final : private juce::Timer
         if (all == "undo") return s.doc.undoName();
         if (all == "redo") return s.doc.redoName();
         if (all == "markers") return juce::String ((int) set.markers.size());
-        // the Timeline's Show mode: lane "<name>" (its marks' words) | lane "<name>" times | lane "<name>" bars | picked | timeline mode
-        if (all == "audio height" || all == "spectrograms" || what == "lane" || all == "picked" || all == "timeline mode")
-            return "(the old Timeline is gone: expect tube timeline ...)";
         if (all == "tracks") return names (set.tracks);
         if (all == "hits")
         {
@@ -1875,6 +1801,18 @@ struct AppScript::Run final : private juce::Timer
             return v <= 0.001f ? juce::String ("-inf dB") : juce::String (juce::Decibels::gainToDecibels (v), 1) + " dB";
         }
         if (all == "voice") return s.settings.voice();
+        // the voice the cues are made with here; voice folder (where the files are); voice recorded (the words with a
+        // recording, ", " between); voice take (running, or what came of the last one); voice best
+        if (all == "voice used") return s.cueVoice();
+        if (all == "voice best") return bestVoice (s.systemVoices());
+        if (all == "voice folder") return s.voiceFolder().getFullPathName();
+        if (all == "voice take") return s.voiceTaking() ? juce::String ("running") : s.voiceTakeSaid;
+        if (all == "voice recorded")
+        {
+            juce::StringArray n;
+            for (const auto& wd : s.voiceItems()) if (s.recordedVoiceFile (wd.stem) != juce::File()) n.add (wd.text);
+            return n.joinIntoString (", ");
+        }
         if (all == "setup done") return yesNo (s.settings.setupDone());
         if (all == "recent")
         {
@@ -1956,31 +1894,19 @@ struct AppScript::Run final : private juce::Timer
         }
         if (what == "file") return yesNo (juce::File (q.joinIntoString (" ", 1)).exists());
         if (what == "filetext") return juce::File (q.joinIntoString (" ", 1)).loadFileAsString();   // a file's text ("expect filetext <path> contains ...")
+        if (what == "folder")   // the files in a folder, by name ("expect folder $TMP/Reports contains Hedron report"; "none")
+        {
+            juce::StringArray names;
+            for (const auto& f : juce::File (q.joinIntoString (" ", 1)).findChildFiles (juce::File::findFiles, false)) names.add (f.getFileName());
+            names.sort (true);
+            return names.isEmpty() ? juce::String ("none") : names.joinIntoString (" | ");
+        }
         if (what == "button")
         {
             // a button on screen that says exactly this (not one that only mentions it, as "visible" finds)
             for (auto* c : everythingOnScreen())
                 if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->isShowing() && b->getButtonText().equalsIgnoreCase (q[1])) return "yes";
             return "no";
-        }
-        if (what == "text" || what == "enabled" || what == "visible" || what == "on" || what == "tooltip")
-        {
-            int i = 1;
-            const auto found = control (q, i, {}, false);
-            if (what == "visible") return yesNo (found.comp != nullptr && inTheWay (*found.comp).isEmpty());
-            if (found.comp == nullptr) return "(" + found.problem + ")";
-            if (what == "enabled") return yesNo (found.comp->isEnabled());
-            if (what == "tooltip") return tooltipOf (*found.comp);
-            if (what == "on") { auto* b = dynamic_cast<juce::Button*> (found.comp); return yesNo (b != nullptr && b->getToggleState()); }
-            if (auto* editor = dynamic_cast<juce::TextEditor*> (found.comp)) return editor->getText();
-            return saysOf (*found.comp)[0];
-        }
-        if (what == "value")   // a slider's value
-        {
-            int i = 1;
-            const auto found = control (q, i, [] (Comp& c) { return dynamic_cast<juce::Slider*> (&c) != nullptr; }, false);
-            if (found.comp == nullptr) return "(" + found.problem + ")";
-            return juce::String (dynamic_cast<juce::Slider*> (found.comp)->getValue(), 0);
         }
         return "(expect doesn't know \"" + all + "\")";
     }

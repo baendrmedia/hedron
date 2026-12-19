@@ -5,7 +5,7 @@
 namespace sl::tube
 {
 
-// The Set page's own sheets (TubeSetMore.cpp): what the old Set tab folds open in place.
+// The Set page's own sheets (TubeSetMore.cpp).
 /** The metronome: on, its sound, the beats, count-in only, the accent, the volume. */
 std::unique_ptr<Sheet> makeMetronomeSheet (Frontend&);
 /** The spoken cues: on, what is said, the volume, the voice, the folder, Listen. song: the song Listen says. */

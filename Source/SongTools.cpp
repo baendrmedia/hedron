@@ -470,9 +470,7 @@ void SongTools::buildPartsFromMarkers (double atTime, std::vector<TimelineMarker
             if (label.length() > 24) label = {};
         }
         if (label.isEmpty()) label = "Part " + juce::String (i + 1);
-        auto unique = label;
-        for (int n = 2; labels.contains (unique); ++n) unique = label + " " + juce::String (n);
-        labels.add (unique);
+        labels.add (numberedName (label, [&labels] (const juce::String& n) { return labels.contains (n); }));
     }
 
     // the show: made looks into My looks (the same name reuses its slot), and the song's parts

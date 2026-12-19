@@ -29,6 +29,12 @@ public:
     /** It moves by itself even while the lights stand still (the 3D band, waiting or playing; the flying camera):
         whoever feeds it frames repaints it often while this says so. */
     bool wantsFrames() const;
+    /** A light in this frame moves by itself (a strobe, a turning colour wheel, gobo or prism: LookPreview.h's
+        changesByItself), so the picture changes while the frame stays the same. */
+    bool changesByItself (const DmxFrame&) const;
+    /** Lighter drawing (TubeLighter.h): the 3D picture no finer than the one it is drawn into (in the tube's pixels in
+        the Terminal theme), not as sharp as the screen. */
+    void setLighter (bool on) { lighter = on; }
     /** 3D is up (not 2D). */
     bool in3D() const { return showing3D && ! failed3D; }
     /** What lies over the picture, drawn by the tube in the view's box at (x, y), k points a tube pixel: the buttons,
@@ -36,6 +42,8 @@ public:
     void drawOver (sl::tube::Ui&, int x, int y, float k);
     /** A right-click on a light: its menu, at this place in the view (points); the tube shows it. */
     std::function<void (std::vector<sl::tube::MenuItem>, juce::Point<float>)> onMenu;
+    /** The light's menu offers Replace with another model... for the picked lights when this is set (the tube's sheet). */
+    std::function<void (const std::vector<int>& lights)> onReplaceModel;
     /** A close look at the picked light in 3D, whatever the 2D / 3D choice (the moving heads' set-up: the head on the
         screen moves as the real one should); off: back to the view as it was. */
     void closeUp (bool on);
@@ -70,6 +78,7 @@ private:
     HedronProcessor& processor;
     UiState& state;
     DmxFrame frame {};
+    bool lighter = false;
     juce::Image kickLogo;          // the band's logo on the kick drum, decoded from the show
     juce::String kickLogoSource;
     /** The show as far as a picture needs it (its look, lights and their kinds), copied for each picture. */

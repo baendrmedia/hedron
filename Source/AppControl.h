@@ -30,8 +30,8 @@ struct ControlTrigger
     Kind kind = Kind::None;
     int number = 0;
     int channel = 0;                           // 0: any channel, else 1-16
-    /** A latching pedal: it sends 127 on one press and 0 on the next, so every change of its control change is a
-        press. Off: a pedal that is on while it's held (127 down, 0 up): only going up to 64 or more is a press.
+    /** A latching pedal: it sends 127 on one press and 0 on the next, so every message of its control change is a
+        press (also one that sends the same value on every press, as a Helix command with a set value does). Off: a pedal that is on while it's held (127 down, 0 up): only going up to 64 or more is a press.
         Says nothing for notes and program changes. (Not part of ==: it's the same pedal either way.) */
     bool everyPress = false;
 
@@ -75,8 +75,8 @@ struct ControlMap
 
 /** Reads the foot switch's messages: a press when a control change goes from under 64 to 64 or more (a pedal that
     sends 127 and 0), on a note-on and on a program change; a release when the control change goes back or the note
-    ends (a hold pad stops). A latching pedal (ControlTrigger::everyPress): a press each time its control change
-    crosses 64, up or down, and never a release. One per input. */
+    ends (a hold pad stops). A latching pedal (ControlTrigger::everyPress): a press on every message of its control
+    change (crossing 64 or not: a switch that always sends the same value), and never a release. One per input. */
 class ControlReader
 {
 public:
@@ -94,6 +94,88 @@ private:
     std::array<juce::uint8, 16 * 128> last {};
     std::array<double, kControls> pressedMs {};    // per command: when its last press counted (0: never)
 };
+
+/** A Helix answers a snapshot or preset change by sending the values of its footswitch commands again (a command whose
+    value the snapshots keep): the same control change a press of that footswitch sends. What does that: a program change,
+    control 69 (the snapshot) or a control that presses something on a Helix (49 to 68). */
+bool changesDevice (const juce::MidiMessage&);
+/** How long after such a change a foot switch's control change is taken as the Helix's echo and left alone (from a
+    moment before it: the answer to a change sent can come before the time it was due). */
+constexpr double kEchoMs = 500.0;
+inline bool echoTime (double nowMs, double changeMs) { return nowMs >= changeMs - 50.0 && nowMs <= changeMs + kEchoMs; }
+
+//==============================================================================
+// The MIDI monitor (Setup, the foot switch's sheet, Help menu): what came in on every input, newest first, and what
+// Hedron did with each message. For "what does my Helix really send?" at rehearsal.
+
+/** One message that came in, as the monitor keeps it. */
+struct MidiSeen
+{
+    /** What Hedron did with it. */
+    enum class Did : juce::uint8
+    {
+        Nothing,       // nothing that has to do with the foot switch, the pads or the drums
+        Command,       // a foot switch command (`control`), a sample pad's included
+        Release,       // a pedal (or a hold pad's note) let go
+        Repeat,        // a pedal's control change on the same side of 64 again: not a press
+        Pad,           // a note that fired a sample pad (`pad`)
+        Drum,          // a drum played live
+        Learn,         // taken by Learn
+        Echo,          // a foot switch control change right after a snapshot or preset change: the Helix's echo
+        Bounce,        // the same press again within a moment (a switch that bounces)
+        OtherInput,    // a foot switch command's message from another input
+        NoInput        // a foot switch command's message, but no input is chosen for the foot switch
+    };
+    juce::uint8 data[3] {};
+    int size = 0;                  // of the whole message (a SysEx is longer than the 3 bytes kept)
+    double ms = 0.0;               // juce::Time::getMillisecondCounterHiRes when it came
+    juce::int64 when = 0;          // the clock on the wall (juce::Time::currentTimeMillis), for the lines
+    juce::String from;             // the input, as Hedron shows it
+    Did did = Did::Nothing;
+    Control control = Control::count;
+    int pad = -1;                  // Did::Pad: the sample pad (0-based)
+
+    static MidiSeen of (const juce::MidiMessage&, double ms, juce::int64 when);
+    juce::MidiMessage message() const;
+    /** "CC 23 = 64", "CC 69 = 2 (Helix snapshot 3)", "Note 36 (C1) on, velocity 100", "Program 5". */
+    juce::String what() const;
+    /** "ch 1" (empty for a message without a channel). */
+    juce::String channel() const;
+    /** "Play / stop" for a command; empty when it did nothing (the window draws an arrow before a command). */
+    juce::String done() const;
+    /** Did Hedron do something with it (a command, a pad, a drum)? Else done() says why not, or nothing. */
+    bool acted() const { return did == Did::Command || did == Did::Pad || did == Did::Drum; }
+    /** "18:30:05.12" */
+    juce::String time() const;
+    /** The whole line, for a report: "18:30:05.12  CC 23 = 64 · ch 1 · HX Stomp  → Play / stop". */
+    juce::String line() const;
+};
+
+/** The last messages that came in. Written on the MIDI inputs' threads, read by the window's timer: a short lock
+    (a copy of one message), never a wait for the window. */
+class MidiMonitor
+{
+public:
+    static constexpr int kKept = 64;
+    void add (const MidiSeen&);
+    /** The latest, newest first (at most `most`). */
+    std::vector<MidiSeen> latest (int most = kKept) const;
+    void clear();
+    /** Changes whenever what is kept changes (a message came in, or the list was cleared). */
+    juce::uint64 count() const;
+
+private:
+    mutable juce::SpinLock lock;
+    std::array<MidiSeen, kKept> ring;
+    int next = 0, held = 0;
+    juce::uint64 added = 0;
+};
+
+/** After Learn: does this pedal's control change also arrive with the device's snapshot or preset changes (a Helix
+    sending its footswitch commands' values again)? True when, in what the monitor kept (newest first), the trigger's
+    control change came from `input` (any input when empty) around a program change or a control 69 from it (within
+    echoTime), or Hedron left it alone as the Helix's echo. */
+bool echoesWithChanges (const std::vector<MidiSeen>& newestFirst, const ControlTrigger&, const juce::String& input);
 
 //==============================================================================
 // What Stage mode shows about where the set is

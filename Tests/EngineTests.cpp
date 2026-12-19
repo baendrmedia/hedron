@@ -7,7 +7,6 @@
 #include "../Source/MidiDmxEncoder.h"
 #include "../Source/NetDmx.h"
 #include "../Source/OpenDmx.h"
-#include "../Source/FineSlider.h"
 #include "../Source/Timeline.h"
 #include "../Source/ShowHealth.h"
 #include "../Source/DrumHits.h"
@@ -1482,58 +1481,6 @@ static void testTwoUniverses()
     CHECK (! setup.rows[0].isEmpty() && ! setup.rows[512].isEmpty() && setup.rows[512].dmx == 512);   // row = DMX channel, like the DoReMiDi software
 }
 
-static juce::MouseEvent mouseAt (juce::Component& c, float x, bool shift, bool dragged)
-{
-    const auto now = juce::Time::getCurrentTime();
-    const juce::ModifierKeys mods (juce::ModifierKeys::leftButtonModifier | (shift ? juce::ModifierKeys::shiftModifier : 0));
-    return { juce::Desktop::getInstance().getMainMouseSource(), { x, 10.0f }, mods, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-             &c, &c, now, { x, 10.0f }, now, 1, dragged };
-}
-
-static void testFineSlider()
-{
-    juce::ScopedJuceInitialiser_GUI gui;
-    sl::ui::FineSlider s;
-    s.setSliderStyle (juce::Slider::LinearBar);
-    s.setRange (0, 255, 1);
-    s.setBounds (0, 0, 256, 20);
-    s.setValue (100);
-    const double p100 = s.getPositionOfValue (100);
-
-    // Shift-drag from anywhere: no jump, a tenth of the speed
-    s.mouseDown (mouseAt (s, 30, true, false));
-    s.mouseDrag (mouseAt (s, 130, true, true));
-    CHECK (std::abs (s.getValue() - 110) <= 1);
-    // let go of Shift mid-drag: carries on at full speed from there, no jump
-    const double before = s.getValue();
-    s.mouseDrag (mouseAt (s, 130, false, true));
-    CHECK (s.getValue() == before);
-    s.mouseDrag (mouseAt (s, 150, false, true));
-    CHECK (std::abs (s.getValue() - (before + 20)) <= 1);
-    s.mouseUp (mouseAt (s, 150, false, true));
-
-    // a plain drag still follows the mouse
-    s.mouseDown (mouseAt (s, (float) p100, false, false));
-    s.mouseDrag (mouseAt (s, (float) p100 + 50, false, true));
-    CHECK (std::abs (s.getValue() - 150) <= 1);
-    s.mouseUp (mouseAt (s, (float) p100 + 50, false, true));
-
-    // arrow keys: one step, Shift ten
-    s.setValue (100);
-    s.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
-    CHECK (s.getValue() == 101);
-    s.keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0));
-    CHECK (s.getValue() == 91);
-
-    // wheel: an even step per notch, one with Shift
-    juce::MouseWheelDetails notch {};
-    notch.deltaY = 0.1f;
-    s.mouseWheelMove (mouseAt (s, 50, false, false).withNewPosition (juce::Point<float> (50, 10)), notch);
-    CHECK (s.getValue() == 96);
-    s.mouseWheelMove (mouseAt (s, 50, true, false), notch);
-    CHECK (s.getValue() == 97);
-}
-
 static void testBumpFlash()
 {
     auto show = makeShow();             // Par A: RGB at 1-3, Par B: dim+RGB at 10-13
@@ -1830,7 +1777,7 @@ static void testShowHealth()
     CHECK (! has ("Rainbow", K::NoContrast) && ! has ("Rainbow", K::OneLook));
     CHECK (has ("Faces", K::Faces, "red for 60 %", "Warm white or amber on the front lights"));
     CHECK (linesOf ("Faces").size() == 1);                                  // red and blue (and warm): no colour overload
-    CHECK (has ("Late", K::Gaps, "first part starts 0:25 into the song", "Timeline tab"));
+    CHECK (has ("Late", K::Gaps, "first part starts 0:25 into the song", "on the Timeline"));
     CHECK (has ("Late", K::Gaps, "1:40-2:40 (60 s)"));
     CHECK (has ("Late", K::OneLook, "Every part plays the same look"));    // "Verse warm" and "Verse again" light the rig the same
     CHECK (linesOf ("Late").size() == 2);
@@ -3432,7 +3379,6 @@ int main (int argc, char** argv)
         return failures == 0 ? 0 : 1;
     }
 
-    testFineSlider();
     testTwoUniverses();
     testBoxSetup();
     testNetworkDmx();
@@ -3489,18 +3435,21 @@ int main (int argc, char** argv)
     runRppExportTests (failures);
     runPlayerTests (failures);
     runRecordTests (failures);
+    runVoiceTests (failures);
     runTriggerTests (failures);
     runAppHostTests (failures);
     runAppIntegrationTests (failures);
     runLineUpTests (failures);
     runAppShellTests (failures);
     runAppControlTests (failures);
+    runReportTests (failures);
     runChartTests (failures);
     runMixerTests (failures);
     runRigTests (failures);
     runLookPreviewTests (failures);
     runStage3DTests (failures);
     runSectionTests (failures);
+    runLighterTests (failures);
 
     if (failures == 0) std::printf ("All Hedron tests passed.\n");
     return failures == 0 ? 0 : 1;

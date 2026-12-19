@@ -190,7 +190,7 @@ namespace
             FieldOpts b; b.numeric = true; b.maxChars = 2; b.tip = "How many beats it counts: 1 to 16, the voice 1 to 8";
             b.commit = [this] (const juce::String& t) { beats = t.trim(); status.clear(); };
             const bool typing = u.field ("cntbeats", x + 6, y + 12, 60, beats, b);
-            BtnOpts o; o.on = ! voice; o.act = [this] { voice = false; status.clear(); }; o.tip = "Beeps, the metronome's sound, the first one higher";
+            BtnOpts o; o.on = ! voice; o.act = [this] { voice = false; status.clear(); }; o.tip = "Beeps: a short high beep on every beat, all the same, clear over the click";
             int bx = x + 78;
             bx += u.btn ("cntbeeps", bx, y + 12, "Beeps", o) + 3;
             BtnOpts v; v.on = voice; v.act = [this] { voice = true; status.clear(); }; v.tip = "The voice counts: one, two, three, four";
@@ -436,7 +436,7 @@ void TimelinePage::drawShowLanes (Ui& u)
                 // stays under the pointer: every lane above it grows too)
                 auto& edge = u.region ("laneedge" + std::to_string (i), labelX, ey, labelW - 1, 6);
                 edge.cursor = Region::ns;
-                edge.tip = "Drag for taller or shorter audio tracks (or Alt + wheel); double-click for the usual";
+                edge.tip = "Drag for taller or shorter audio tracks (or Alt + wheel); double-click: the usual height";
                 edge.down = [this, i] (const Pointer& m, const juce::ModifierKeys&) { audioHFrom = audioH; audioHLane = i; audioHDownY = m.y; };
                 edge.drag = [this] (const Pointer& m, const juce::ModifierKeys&) { setAudioHeight (audioHFrom + (m.y - audioHDownY) / (audioHLane + 1)); };
                 edge.dbl = [this] { setAudioHeight (usualAudioH); };

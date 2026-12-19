@@ -427,7 +427,7 @@ namespace
                 Answer empty; empty.label = "Empty song"; empty.icon = "plus"; empty.act = [this] { addEmptySong(); };
                 Answer cancel; cancel.label = "Cancel"; cancel.esc = true;
                 front.ask ("REAPER isn't answering",
-                           "Hedron makes a song's region through REAPER's OSC. Lights page, MIDI: the REAPER row says how to switch it on.\n\n"
+                           "Hedron makes a song's region through REAPER's OSC (its remote control port). Lights page, MIDI section: the REAPER OSC row says how to switch it on.\n\n"
                            "Or make a region in REAPER yourself (select the song's time, Shift+R): it shows up here as a song. "
                            "An empty song has no region: its parts follow REAPER's position only once it has one.",
                            { empty, cancel });

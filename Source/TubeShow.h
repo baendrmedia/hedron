@@ -63,7 +63,7 @@ public:
     void lookMenu (Ui&, int preset, int x, int y);
 
     //==============================================================================
-    // edits (as the classic Show tab makes them)
+    // edits
     void addPart (int preset);
     void movePart (int delta);
     void removePart();

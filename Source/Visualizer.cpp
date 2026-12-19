@@ -279,6 +279,16 @@ const Show& Visualizer::paintCopy()
     return paintShow;
 }
 
+bool Visualizer::changesByItself (const DmxFrame& f) const
+{
+    return processor.readShow ([&f] (const Show& s)
+    {
+        for (const auto& fx : s.fixtures)
+            if (const auto* t = s.typeOf (fx); t != nullptr && sl::changesByItself (*t, fx, f)) return true;
+        return false;
+    });
+}
+
 void Visualizer::paintFront (juce::Graphics& g)
 {
     const double time = juce::Time::getMillisecondCounterHiRes() / 1000.0;
@@ -302,8 +312,13 @@ void Visualizer::paintFront (juce::Graphics& g)
             pg.setGradientFill (juce::ColourGradient (vs.floor.darker (0.4f), 0, floorY, vs.floor, 0, bounds.getBottom(), false));
             pg.fillRect (bounds.withTop (floorY));
         }
+        // (as sharp as the view, as in Plain: drawn pixel for pixel, the smoothing of a picture this size was most of
+        // the view's time)
+        const bool exact = std::abs (g.getInternalContext().getPhysicalPixelScaleFactor() - px) < 0.01f;
         g.setOpacity (1.0f);
+        if (exact) g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
         g.drawImage (groundPicture, bounds);
+        if (exact) g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
 
         // haze level from hazers + the global boost
         float haze = vs.hazeBoost;
@@ -402,7 +417,9 @@ void Visualizer::paintFront (juce::Graphics& g)
                 pg.fillRect (bounds);
             }
             g.setColour (juce::Colours::black.withAlpha (haze));
+            if (exact) g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
             g.drawImage (hazePicture, bounds);
+            if (exact) g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
         }
 
         // stands

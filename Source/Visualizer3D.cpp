@@ -215,8 +215,9 @@ bool Visualizer::paint3D (juce::Graphics& g)
     scene.picture.camera = stage3d::cameraFor (look3D, size3D, (float) getWidth(), (float) getHeight());
     scene.picture.workLight = editing() ? 0.6f : 0.0f;
 
-    // as sharp as the screen, up to about two million pixels
-    float k = juce::jlimit (1.0f, 2.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    // as sharp as the screen, up to about two million pixels (Lighter drawing: as sharp as the picture it goes into)
+    const float into = g.getInternalContext().getPhysicalPixelScaleFactor();
+    float k = lighter ? juce::jlimit (0.5f, 2.0f, into) : juce::jlimit (1.0f, 2.0f, into);
     if (const float pixels = (float) getWidth() * (float) getHeight() * k * k; pixels > 2.2e6f) k *= std::sqrt (2.2e6f / pixels);
     const int w = juce::jmax (1, juce::roundToInt ((float) getWidth() * k)), h = juce::jmax (1, juce::roundToInt ((float) getHeight() * k));
     if (picture.getWidth() != w || picture.getHeight() != h) picture = juce::Image (juce::Image::ARGB, w, h, false, juce::SoftwareImageType());
@@ -303,9 +304,9 @@ void Visualizer::drawButtons (Pen& pen)
     if (stage3d::Renderer::available())
     {
         right -= chipW ("3D");
-        chip ("stage3d", right, top, "3D", threeD(), [this] { pick2D3D (true); }, "The stage view in 3D: drag to look around, scroll to come closer.");
+        chip ("stage3d", right, top, "3D", threeD(), [this] { pick2D3D (true); }, "The visualizer in 3D: drag to look around, scroll to come closer.");
         right -= gap + chipW ("2D");
-        chip ("stage2d", right, top, "2D", ! threeD(), [this] { pick2D3D (false); }, "The stage view flat, from the front.");
+        chip ("stage2d", right, top, "2D", ! threeD(), [this] { pick2D3D (false); }, "The visualizer flat, from the front.");
         right -= 6;
     }
     if (! in3D())
@@ -1199,6 +1200,16 @@ void Visualizer::lightMenu (int light)
     for (int i = 0; i < (int) named.size(); ++i)
         add (100 + i, "Put it " + juce::String (named[(size_t) i].name), std::abs (named[(size_t) i].depth - depth) < 0.01f);
     add (10, "Where Hedron would put it", false, ! (f.depth >= 0.0f || f.aimedAt));
+    if (onReplaceModel)
+    {
+        // another model for the picked lights (the Patch page's sheet): everything else about them stays
+        m.push_back ({});
+        sl::tube::MenuItem it;
+        it.label = "Replace with another model...";
+        it.tip = "Pick the model it really is (your models or the library): its name, DMX address, groups, pads, aims and looks stay";
+        it.act = [safe = juce::Component::SafePointer<Visualizer> (this)] { if (safe != nullptr && safe->onReplaceModel) safe->onReplaceModel (safe->state.selection); };
+        m.push_back (std::move (it));
+    }
     if (onMenu) onMenu (std::move (m), lastMouse);
 }
 

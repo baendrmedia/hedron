@@ -109,10 +109,8 @@ public:
     /** Picks the song in Hedron and moves REAPER to its region (region number = song number). Stops first if playing. */
     void stageGoToSong (int song);
     bool isHostPlaying() const { return hostPlaying.load(); }
-    bool isHostRecording() const { return hostRecording.load(); }
     bool isStageRecording() const { return readShow ([] (const sl::Show& s) { return s.midiIn.stageRecord; }); }
     void setStageRecording (bool on) { editShow ([on] (sl::Show& s) { s.midiIn.stageRecord = on; }); }
-    double getHostSeconds() const { return hostSeconds.load(); }
     /** Looks up where each song's region is (message thread). A part's start is only learned from a note inside
         its own song's region. Called by itself while the host plays; call it after the regions changed. */
     void refreshSongRegions();

@@ -2,9 +2,8 @@
 #include "TubeSet.h"
 #include "AppSession.h"
 
-// The place's editor (what goes where, its name, new places, the outputs' names), the REAPER report and a text to
-// read: as sheets of their own and inside Setup's steps. What they do is the old Set tab's (AppSheets.cpp:
-// LayoutEditor, StepNames, ImportReport, TextSheet); the drawing is the tube's.
+// The place's editor (what goes where, its name, new places, the outputs' names) and the REAPER report: as sheets of
+// their own and inside Setup's steps.
 
 namespace sl::tube
 {
@@ -118,7 +117,7 @@ namespace
             case Role::Click:    return "the metronome and click tracks";
             case Role::Cues:     return "spoken cues and the guide track";
             case Role::Other:    return "anything else";
-            case Role::Original: return "the song as recorded: to program the lights to, not played at shows";
+            case Role::Original: return "the song as recorded, to program the lights to: set it Off at rehearsals and gigs";
         }
         return "";
     }
@@ -201,7 +200,7 @@ void PlaceEditor::draw (Ui& u, int x, int y, int w, int h)
             if (! juce::isPositiveAndBelow (i, (int) all.size())) return;
             shown = all[(size_t) i].name;
             session.chooseLayout (shown);
-        }, "Another place: that's saying where we are (its interface is opened if it's there)");
+        }, "Another place to edit: it becomes the place you're playing at (its interface opens if it's plugged in)");
         u.tx (x + 42 + half + 12, ry + 3, "Name", c.hi);
         FieldOpts fo; fo.tip = "The place's name: type, then Return";
         fo.commit = [this, cur] (const juce::String& t)
@@ -402,7 +401,7 @@ void Report::draw (Ui& u, int x, int y, int w, int h)
     // the audio tracks with something on them, each with its role to confirm
     if (! tracks.empty())
     {
-        u.tx (x, ry, "What is each track? It decides where it goes", c.info);
+        u.tx (x, ry, "What is each track? Its role decides where it goes", c.info);
         ry += 15;
         const int n = (int) tracks.size();
         const int listH = juce::jmin (n * 24, juce::jmax (48, (bottom - ry) * 55 / 100 / 24 * 24));
@@ -443,7 +442,7 @@ void Report::draw (Ui& u, int x, int y, int w, int h)
             const bool asGuessed = unsure && (t.role == Role::Song || t.role == Role::Original);
             const bool notHere = ! t.ownOutputs && t.role == Role::Original && outsNow.empty();
             const auto note = t.ownOutputs ? "goes to " + route + ", as in REAPER"
-                            : asGuessed ? juce::String (t.role == Role::Original ? "Is this the original song? It's never played at shows." : "Hedron wasn't sure about this one: is it the backing track?")
+                            : asGuessed ? juce::String (t.role == Role::Original ? "Is this the original song? It's for programming the lights." : "Hedron wasn't sure about this one: is it the backing track?")
                             : notHere ? juce::String ("not played in this place: it's for programming the lights")
                                       : "goes to " + route;
             const int nx = rx + nameW + boxW + 12;
@@ -451,7 +450,7 @@ void Report::draw (Ui& u, int x, int y, int w, int h)
             {
                 u.tx (nx, rowY + 3, Ui::fit (note, (rx + rw - nx) / 6), asGuessed ? c.warn : c.dim);
                 u.region (id ("rp_note", ti), nx, rowY, rx + rw - nx, 18).tip = t.role == Role::Original
-                    ? note + ". The original song: the song as recorded, to program the lights to and play along at home. At a place where the band plays it itself, set it to Off."
+                    ? note + ". The original song: the recording, to program the lights to at home. In the places where the band plays live, set its output to Off."
                     : note;
             }
         });
@@ -490,24 +489,9 @@ namespace
         explicit ReportSheet (Frontend& f) : report (f) { title = "What came over from REAPER"; width = 760; height = 480; }
         void draw (Ui& u, int x, int y, int w, int h) override { report.draw (u, x, y + 3, w, h - 3); }
     };
-
-    struct TextSheet final : Sheet
-    {
-        juce::String text;
-        TextSheet (const juce::String& t, const juce::String& words) : text (words) { title = t; width = 820; height = 500; }
-        void draw (Ui& u, int x, int y, int w, int h) override
-        {
-            const auto lines = setup::wrapLines (text, (w - 12) / 6);
-            u.list ("tx_text", x, y + 3, w, h - 3 - 24, lines.size(), 12, [&] (int i, int rx, int rowY, int) { u.tx (rx, rowY, lines[i], u.c.ink); });
-            BtnOpts o; o.icon = "copy"; o.tip = "Copy the whole text, to paste it somewhere else";
-            o.act = [words = text] { juce::SystemClipboard::copyTextToClipboard (words); };
-            u.btn ("tx_copy", x + w - Ui::btnW ("Copy"), y + h - 18, "Copy", o);
-        }
-    };
 }
 
 void openPlace (Frontend& f) { f.open (std::make_unique<PlaceSheet> (f)); }
 void openReport (Frontend& f) { f.open (std::make_unique<ReportSheet> (f)); }
-void openText (Frontend& f, const juce::String& title, const juce::String& text) { f.open (std::make_unique<TextSheet> (title, text)); }
 
 }

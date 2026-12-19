@@ -23,13 +23,8 @@ namespace sl::app
         demo newcomer                     the demo a user opens with Try the demo (in $TMP/Hedron demo)
         import <project.RPP>              a REAPER project (a copy!)
         click "<control>"                 a button; anything else gets a mouse click in its middle
-        select "<combo box>" = "<item>"
-        type "<text box>" = "<text>"
         mouse click|rclick|dblclick|down|up|move "<control>" <x>,<y> [alt] [shift] [cmd]
         mouse drag "<control>" <x>,<y> to <x>,<y>          (x < 0: from the right edge, y < 0: from the bottom)
-        mouse click "Timeline" lane "<lane>" <seconds> | bar <bar>[.<beat>]   a place on a Show lane (Show mode; an audio lane by its track):
-                                          "Helix Jan", "Count-ins"; drag: ... to <seconds> | to bar <bar>[.<beat>]
-        menu "<item>"                     picks from the popup menu that's open (a submenu's name opens it)
         appmenu File > Save as...         an item of the menu bar
         window <width>x<height>           the main window that big (inside its title bar)
         key "<key>"                       "spacebar", "page down", "alt + cursor up", "cmd + z", "b", "F12"...
@@ -45,7 +40,9 @@ namespace sl::app
         midi unplug "<name>"
         interface plug|unplug "<name>" [n] a made-up audio interface with n outputs (2) shows up in the list; "opening"
                                           it only changes the name Hedron shows, the sound stays on the real one
-        drop <file> [; <file>...] on "<control>" [<x>,<y>]     files dropped there
+        voice says <n> [click]            n made-up words into the Record the voice take that runs (click: a click
+                                          in the first pause, which must not count); expect voice take | voice recorded |
+                                          voice used | voice best | voice folder
         inputs <n>                        the interface's inputs are n made-up ones (a tone each, the 2nd clips, the
                                           last of 3+ silent; as HEDRON_APP_FAKE_INPUTS): REC without a mixer
         mixer fake x32|xr18               a made-up desk on 127.0.0.1 that answers like the real one (Find mixers finds it,
@@ -60,7 +57,6 @@ namespace sl::app
                                           as the Channels panel sets it
         flash lights <n> "<light>, ..."   flash pad n's lights, as "Use the selected lights" sets them (an empty pad gets
                                           the look that's on); "expect flash <n> lights = ..." asks them back
-        slider "<slider>" = <value>       a slider (found by its title: "Front brightness") set, as a drag would
         wait <milliseconds>
         theme picker                      the very first start's question (which look?); a script starts without it
         places examples                   three places (Rehearsal X32, Concert, Laptop) instead of a new user's Home
@@ -95,8 +91,7 @@ namespace sl::app
     What `expect` can ask is listed in AppScript.cpp (query: set file, copying, saved as, clip files, tab, tabs (by their F keys:
     "F1 SET, ..."), tab labels (as shown: "⌘1 SET" on the Mac), appmenu <menu> (its items with the keys shown: "Save (⌘S)"),
     window size, full screen, ui size, button "<text>" ..., song "<name>" parts | markers | flashes: its light show's parts,
-    its part markers' words, its flash hits); the Timeline's Show lanes: lane "<lane>" (the marks' words),
-    lane "<lane>" bars | times, picked, timeline mode; track "<name>" clip <n> position | length | offset; lights (their output: mode and device), light names (the show's lights),
+    its part markers' words, its flash hits); track "<name>" clip <n> position | length | offset; lights (their output: mode and device), light names (the show's lights),
     light "<name>" (its channels now: "255 120 50 0"), light "<name>" place (where it stands in 3D, in words), flash <n> setup (how a pad is set up), look (the look that's on),
     look "<A5>" name | fade | empty, look "<light>" <channel> (in the look that's on: value, effect, rate, high, phase),
     light "<name>" type | address | xy (its place on the 2D stage, "0.10 0.15") | aim | rotation | size | beam |
@@ -104,7 +99,7 @@ namespace sl::app
     (the lights between songs: show, between, dark), stand still shown (how far its fade has come, "1.00"), end of song <n>
     (between, hold, blackout), dark before the first song. The light rigs: rig (the one playing), rigs
     (the set's), place rig (what the place in use names, "none"); my look "<name>" (follows, kept as made, made for this
-    rig: <reason>, made for <rig>), my looks ("3 of 4 follow"). Calibrate: value "<slider>" (its value), trims and place trims
+    rig: <reason>, made for <rig>), my looks ("3 of 4 follow"). Calibrate: trims and place trims
     (the brightness trims the show plays with / the place keeps: "front 70, back 120", "none"), head positions (their
     names), aim "<light>" "<position>" ("116 165", "guess 116 165" when that head wasn't aimed there). The mixer: mixer (connected, looking, lost, none),
     mixer name, mixer place, mixer buses (the in-ear mixes), mixer sent (value changes sent so far), mixer channel <ch>,

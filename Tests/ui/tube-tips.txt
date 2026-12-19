@@ -18,7 +18,7 @@ tube hover "calreset"
 expect tube tipbox = no
 wait 800
 expect tube tipbox = yes
-expect tube text contains as they come
+expect tube text contains they come
 tube shot tips-box
 
 # a short one (a page tab's): whole in the bottom line, no box

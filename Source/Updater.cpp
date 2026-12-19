@@ -3,6 +3,11 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 
+#if ! JUCE_WINDOWS
+ #include <unistd.h>
+ #include <cstdlib>
+#endif
+
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -19,9 +24,11 @@ namespace
     juce::String assetName()
     {
        #if JUCE_WINDOWS
-        return "Hedron-Windows.zip";
+        return "Hedron-Windows-update.zip";
+       #elif JUCE_MAC
+        return "Hedron-macOS-update.zip";
        #else
-        return "Hedron-macOS.zip";
+        return "Hedron-Linux-update.zip";
        #endif
     }
 
@@ -49,6 +56,31 @@ namespace
         return juce::File::getSpecialLocation (juce::File::currentExecutableFile);
        #endif
     }
+}
+
+juce::String Updater::apiUrl()
+{
+    const auto test = juce::SystemStats::getEnvironmentVariable ("HEDRON_UPDATES_API", {});
+    return test.isNotEmpty() ? test : juce::String (releasesApi);
+}
+
+bool Updater::relaunchWhenQuit()
+{
+   #if JUCE_WINDOWS
+    return false;
+   #else
+    const auto product = runningProduct();
+    const auto pid = juce::String ((int) getpid());
+   #if JUCE_MAC
+    const auto start = "open " + product.getFullPathName().quoted ('\'');
+   #else
+    const auto start = product.getFullPathName().quoted ('\'') + " >/dev/null 2>&1";
+   #endif
+    // waits (up to a minute) for this process to end, then starts the new one; runs on after we quit
+    const auto cmd = "(i=0; while kill -0 " + pid + " 2>/dev/null; do sleep 0.2; i=$((i+1)); [ $i -gt 300 ] && exit 0; done; "
+                   + start + ") >/dev/null 2>&1 &";
+    return std::system (cmd.toRawUTF8()) == 0;
+   #endif
 }
 
 juce::String Updater::versionText()
@@ -86,6 +118,8 @@ void Updater::check (bool quiet)
 {
     if (isThreadRunning()) return;
     if (quiet && checkedThisSession.exchange (true)) return;   // the quiet check runs once per session
+    // (a developer build has no number to compare: no quiet check, nothing asked of the network in tests)
+    if (quiet && currentBuild() == 0 && juce::SystemStats::getEnvironmentVariable ("HEDRON_UPDATES_API", {}).isEmpty()) return;
     quietCheck = quiet;
     wantInstall = false;
     startThread();
@@ -126,7 +160,7 @@ void Updater::doCheck()
                        .withConnectionTimeoutMs (8000)
                        .withStatusCode (&status)
                        .withExtraHeaders ("User-Agent: Hedron-updater\r\nAccept: application/vnd.github+json");
-    std::unique_ptr<juce::InputStream> in (juce::URL (releasesApi).createInputStream (options));
+    std::unique_ptr<juce::InputStream> in (juce::URL (apiUrl()).createInputStream (options));
     if (in == nullptr || status == 0)
     {
         setState (quietCheck ? State::Idle : State::Offline, "Couldn't reach the update server (no internet?).");
@@ -209,12 +243,19 @@ void Updater::doInstall()
             setState (State::Failed, "The download was damaged. Try again.");
             return;
         }
+       #if ! JUCE_WINDOWS
+        // the zip keeps each file's Unix rights; JUCE unpacks without them: the programs get their execute right back
+        for (int i = 0; i < zip.getNumEntries(); ++i)
+            if (const auto* e = zip.getEntry (i); e != nullptr && ! e->isSymbolicLink && ((e->externalFileAttributes >> 16) & 0111) != 0)
+                if (auto f = unzipped.getChildFile (e->filename); f.existsAsFile())
+                    f.setExecutePermission (true);
+       #endif
     }
 
     juce::String error;
     if (installFrom (unzipped, error))
         setState (State::Installed, error.isNotEmpty() ? error
-                                    : "Build " + juce::String (build) + " is installed. Restart REAPER (or Hedron) to use it.");
+                                    : "Build " + juce::String (build) + " is installed. Start Hedron again (in REAPER: restart REAPER) to use it.");
     else
         setState (State::Failed, error);
 }

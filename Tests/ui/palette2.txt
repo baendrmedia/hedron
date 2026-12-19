@@ -8,7 +8,7 @@ window 1440x900
 tube on
 tube tab Show
 tube click "sidesong"
-expect tube text "songcolors" contains Own colors
+expect tube text "songcolors" contains Own colours
 expect part colours 1 1 = song's
 tube click "songcolors"
 tube click "menu:Deep blue & cyan"
@@ -18,11 +18,11 @@ tube shot palette2-deep-blue
 # a part keeps its look's own colours: right-click it on the Timeline (every time it comes in the song)
 tube tab Timeline
 tube lane rclick "Parts" bar 3.2
-tube click "menu:Keep the look's own colors (not the song's)"
+tube click "menu:Keep the look's own colours (not the song's)"
 expect part colours 1 1 = own
 tube shot palette2-own-colours-part
 tube lane rclick "Parts" bar 3.2
-tube click "menu:Keep the look's own colors (not the song's)"
+tube click "menu:Keep the look's own colours (not the song's)"
 expect part colours 1 1 = song's
 
 # a palette of the song's own: three colours, picked or typed
@@ -30,7 +30,7 @@ tube tab Show
 tube click "sidesong"
 tube click "songcolors"
 tube click "menu:Make your own..."
-expect tube sheet = Song colors: your own
+expect tube sheet = Song colours: your own
 tube click "palhex0"
 tube type "#FF0020"
 tube key "return"
@@ -54,7 +54,7 @@ expect show part = 3
 wait 1500
 tube shot palette2-main-riff-own-palette
 tube click "songcolors"
-tube click "menu:Own colors (no palette)"
+tube click "menu:Own colours (no palette)"
 expect palette 1 = none
 wait 1500
 tube shot palette2-main-riff-no-palette

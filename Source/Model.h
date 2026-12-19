@@ -27,6 +27,15 @@ inline bool isUserPreset (int index) { return index >= kNumPresets; }
 using DmxFrame = std::array<uint8_t, kChannels>;
 using ChannelMask = std::array<bool, kChannels>;
 
+/** A name nothing has yet: `base` itself, else "base 2", "base 3" ... (taken (name): is it in use?). */
+template <typename Taken>
+juce::String numberedName (const juce::String& base, Taken&& taken)
+{
+    auto name = base;
+    for (int n = 2; taken (name); ++n) name = base + " " + juce::String (n);
+    return name;
+}
+
 //==============================================================================
 enum class ChannelKind : uint8_t
 {
@@ -82,15 +91,17 @@ struct FixtureType
 
 /** Per-light calibration.
     Output side (changes what's sent to the light): colour gains, maximum dimmer, pan/tilt invert and limits.
-    Geometry (only for the preview): pan/tilt range in degrees and the DMX values where the head points
-    at the audience (pan) and straight along its base axis, up or down (tilt). */
+    Geometry (only for the preview): pan/tilt range in degrees (and, from old sets, the centres below). */
 struct Calibration
 {
     float gainR = 1.0f, gainG = 1.0f, gainB = 1.0f, gainW = 1.0f, gainA = 1.0f, gainUV = 1.0f;
     float dimmerMax = 1.0f;
 
     float panRange = 540.0f, tiltRange = 270.0f;   // degrees across the full DMX range
-    int panCentre = 128, tiltCentre = 128;         // DMX values
+    /** Legacy: the DMX values the stage view takes as facing the audience (pan) and straight along the base axis
+        (tilt), for a head without a movement range. Only a set saved by the old Calibrate page can hold anything but
+        128 (no control sets them now); the output never uses them; saved only when not 128. */
+    int panCentre = 128, tiltCentre = 128;
     bool panInvert = false, tiltInvert = false;
     int panMin = 0, panMax = 255, tiltMin = 0, tiltMax = 255;
     /** Output: added to pan / tilt (after invert) so the real head points where the look means it to:
@@ -371,6 +382,13 @@ struct Preset
 
 bool samePreset (const Preset&, const Preset&);
 
+/** One light's part of a look as another model takes it: each channel's value and effect (read from `from` at
+    fromFirst in `source`) goes to the channel that does the same on `to` (at toFirst in `look`), the first of its kind
+    when the new model has more of them (a bar's segments); channels it had nothing for are 0. A model without a dimmer
+    before is full where it had colour; one without a dimmer after takes the dimmer (and its effect) into its colours;
+    white goes into red, green and blue on a model without it. Only the new channels are written. */
+void lightAsModel (const Preset& source, const FixtureType& from, int fromFirst, Preset& look, const FixtureType& to, int toFirst);
+
 /** A factory look as intent, rebuilt for whatever rig is patched. */
 struct LookSpec
 {
@@ -455,7 +473,6 @@ struct VisualSettings
     bool showTruss    = true;
     bool editLayout   = false;  // drag fixtures around
     bool showDrums    = true;   // drum kit silhouette on stage
-    bool crtOverlay   = true;   // scanlines and the curved monitor edge over the whole window
     float drumX       = 0.5f;   // 0..1 across the stage
     juce::String kickLogo;      // the band's logo on the kick drum: an image (PNG), base64; "" = none
     bool drumLeftHanded = false; // the kit set up for a left-handed drummer (hi-hat on the audience's left)
@@ -701,6 +718,27 @@ struct Show
     /** Removes lights and fixes flashes that pointed at them or past them. */
     void removeFixtures (std::vector<int> indices);
     int nextFreeAddress (int universe = 1) const;   // first address after the last light on that universe
+    /** Where a light would go with this many channels: its own address when they fit there (no other light in the way,
+        not past 512), else the next free address on its universe that holds them (from the top again when none
+        after it does); -1 when there's no room anywhere. */
+    int addressFor (int fixture, int channels) const;
+    /** What replaceModel did. */
+    struct ModelChange
+    {
+        struct Move { juce::String light; int universe = 1, from = 0, to = 0; };
+        int replaced = 0;               // lights that are of the new model now
+        std::vector<Move> moved;        // lights that moved along to a free address
+        juce::StringArray noRoom;       // lights the new model's channels run into another light (no free address held them)
+    };
+    /** Lights of another model (fixture type): each keeps its name, address, place, role, groups, pads, aims and
+        calibration, and the looks keep what they do to it by what each channel does (its dimmer, colours, pan, tilt),
+        not by where the channel is in the light (the looks Hedron builds follow by themselves; the ones kept as made
+        are moved over here). A light with more channels now that would run into another light moves along to the next
+        free address on its universe. */
+    ModelChange replaceModel (const std::vector<int>& lights, int typeIndex);
+    /** The type with this name, shape and channels: the show's own, else added (named apart from one of the same name
+        that differs). Its index. */
+    int typeIndexFor (const FixtureType&);
     /** Returns a description of overlapping or out-of-range fixtures, or an empty string. */
     juce::String patchProblems() const;
 

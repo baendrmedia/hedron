@@ -132,7 +132,7 @@ void CalibrateSection::draw (Ui& u, int x, int y, int w, int h)
 
 void CalibrateSection::timerCallback()
 {
-    // only while the section is on the screen (the old Calibrate tab's test stops when it is left, too)
+    // only while the section is on the screen
     if (nowSeconds() - lastDrawn > 0.5)
     {
         stopTimer();
@@ -177,9 +177,9 @@ void CalibrateSection::stagePane (Ui& u, int x, int y, int w, int h)
 
 void CalibrateSection::facePane (Ui& u, int x, int y, int w, int h, const std::vector<int>& faces, int current)
 {
-    static const char* const names[numFaces] = { "Color", "Heads", "Brightness", "Timing" };
+    static const char* const names[numFaces] = { "Colour", "Heads", "Brightness", "Timing" };
     static const char* const tips[numFaces] = {
-        "Test the picked lights in a color; each color's level out, and the most the dimmer gives",
+        "Test the picked lights in a colour; each colour's level out, and the most the dimmer gives",
         "Set up each moving head step by step, and aim it at the spots (Singer, Drummer ...) once per room",
         "Each kind of light brighter or darker than the looks make it, here (kept per place)",
         "The lights and the visualizer earlier or later than the sound" };
@@ -215,7 +215,7 @@ void CalibrateSection::facePane (Ui& u, int x, int y, int w, int h, const std::v
 void CalibrateSection::testRow (Ui& u, int x, int& y, bool moving)
 {
     BtnOpts t; t.on = testOn;
-    t.tip = testOn ? "Stop the test" : "The picked lights show the test color (or position) over whatever is playing: look at the real lights while you adjust";
+    t.tip = testOn ? "Stop the test" : "The picked lights show the test colour (or position) over whatever is playing: look at the real lights while you adjust";
     t.act = [this, moving]
     {
         testOn = ! testOn;
@@ -232,7 +232,7 @@ void CalibrateSection::testRow (Ui& u, int x, int& y, bool moving)
         mode = modes[juce::jlimit (0, 4, i)];
         testOn = true;
         applyTest();
-    }, "What the test shows: white (lower the color that's too strong until it looks white), one color, or the test position");
+    }, "What the test shows: white (lower the colour that's too strong until it looks white), one colour, or the test position");
     y += 24;
 }
 
@@ -270,7 +270,7 @@ void CalibrateSection::bottomRow (Ui& u, const Box& p, const juce::String& typeN
     const int rw = Ui::btnW ("Reset");
     const int used = u.btn ("calcopy", compact ? p.x + p.w - rw - 3 - Ui::btnW ("Copy") : p.x, y, "Copy", cp);
     if (! compact) u.tx (p.x + used + 6, y + 3, Ui::fit ("to all " + (shortType.isNotEmpty() ? shortType : juce::String ("of this type")), (p.w - used - 6 - rw - 6) / 6), c.dim);
-    BtnOpts rs; rs.icon = "undo"; rs.tip = "The picked lights' calibration back to the usual: colors and dimmer at 100 %, the heads' range, centers, limits and alignment as they come";
+    BtnOpts rs; rs.icon = "undo"; rs.tip = "The picked lights' calibration back to the usual: colours and dimmer at 100 %, the heads' ranges, limits and set-up as they come";
     rs.act = [this] { editCal ([] (Calibration& cal) { cal = Calibration {}; }); };
     u.btn ("calreset", p.x + p.w - rw, y, "Reset", rs);
 }
@@ -281,8 +281,8 @@ void CalibrateSection::colorFace (Ui& u, const Box& p)
     const auto in = readPicked (processor, st.sel);
     if (! in.ok)
     {
-        u.wrap (p.x, p.y + 3, p.w, "Pick lights on the stage (Shift-click for more, or draw a box around them). Turn on Test and look at the real "
-                                   "lights while you adjust: lower the color that's too strong until White looks white.", c.dim);
+        u.wrap (p.x, p.y + 3, p.w, "Pick lights in the visualizer (Shift-click for more, or draw a box around them). Turn on Test and look at the real "
+                                   "lights while you adjust: lower the colour that's too strong until White looks white.", c.dim);
         return;
     }
     int y = p.y;
@@ -370,15 +370,15 @@ void CalibrateSection::fineFace (Ui& u, const Box& p)
         applyTest();
     };
     numRow (u, "caltestpan", x, y, w, lw, "Test pan", 0.0f, 255.0f, (float) testPan, 128.0f, juce::String (testPan),
-            [moveTest] (float v) { moveTest (juce::roundToInt (v), -1); }, "Moves the picked heads (the test, in Position)", off, false);
+            [moveTest] (float v) { moveTest (juce::roundToInt (v), -1); }, "Turns the picked heads there (it switches Test on, in Position)", off, false);
     numRow (u, "caltesttilt", x, y, w, lw, "Test tilt", 0.0f, 255.0f, (float) testTilt, 128.0f, juce::String (testTilt),
-            [moveTest] (float v) { moveTest (-1, juce::roundToInt (v)); }, "Tilts the picked heads (the test, in Position)", off, false);
+            [moveTest] (float v) { moveTest (-1, juce::roundToInt (v)); }, "Tilts the picked heads there (it switches Test on, in Position)", off, false);
     numRow (u, "calpanrange", x, y, w, lw, "Pan range", 90.0f, 720.0f, in.cal.panRange, 540.0f, juce::String (juce::roundToInt (in.cal.panRange)) + deg,
             [this] (float v) { const float to = std::round (v / 5.0f) * 5.0f; editCal ([to] (Calibration& cal) { cal.panRange = to; }); },
-            "How far it pans from one end to the other (the set-up's flip check finds it; for the visualizer and the movement range)", off);
+            "How far it pans from one end to the other (the set-up's Check the turn step finds it; for the visualizer and the movement range)", off);
     numRow (u, "caltiltrange", x, y, w, lw, "Tilt range", 90.0f, 360.0f, in.cal.tiltRange, 270.0f, juce::String (juce::roundToInt (in.cal.tiltRange)) + deg,
             [this] (float v) { const float to = std::round (v / 5.0f) * 5.0f; editCal ([to] (Calibration& cal) { cal.tiltRange = to; }); },
-            "How far it tilts from one end to the other (the set-up's level step finds it; for the visualizer and the movement range)", off);
+            "How far it tilts from one end to the other (the set-up's Level step finds it; for the visualizer and the movement range)", off);
 
     if (! off)
     {

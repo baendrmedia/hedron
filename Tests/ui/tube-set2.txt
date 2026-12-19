@@ -257,8 +257,8 @@ tube click "c_folder"
 tube click "menu:Hedron's own files"
 expect cues folder =
 tube click "c_voice"
-expect tube menu contains Default voice
-tube click "menu:Default voice"
+expect tube menu contains Best voice
+tube click "menu:Best voice"
 expect voice =
 tube click "sheetclose"
 expect tube sheet = none

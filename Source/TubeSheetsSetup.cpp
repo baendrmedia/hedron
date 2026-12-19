@@ -5,8 +5,7 @@
 #include "OutputThread.h"
 #include "NetDmx.h"
 
-// Setup: five steps, each on the sheet in turn (the old Set tab's SetupSheet with StepAudio, StepWhere, StepSet,
-// StepDevices with LightsRow, StepTry in AppSheets.cpp): the audio interface with a test tone per output; where we
+// Setup: five steps, each on the sheet in turn: the audio interface with a test tone per output; where we
 // are playing (the places, and the place's editor in the step); the set; the devices (each MIDI track's, the lights',
 // the foot switch, the pads' input); a try. Back, the steps, Next along the bottom; Done shows the gig check. And
 // what makes the session's calls for these sheets open the tube's while the tube is on.
@@ -40,7 +39,7 @@ namespace
     const char* const stepOpen[numSteps] = { "No interface is open, or not the one you chose.", "No place picked yet.", "The set has no songs yet.",
                                              "A device is missing or not picked.", "Not tried yet." };
 
-    // the lights' ways out, as the old step's box lists them
+    // the lights' ways out
     const OutputMode lightModes[] = { OutputMode::Off, OutputMode::MidiDevice, OutputMode::OpenDmx, OutputMode::ArtNet, OutputMode::Sacn, OutputMode::UsbPro };
     const juce::StringArray lightModeNames { "Off (no lights)", "DoReMiDi box (a MIDI device)", "Open DMX cable", "Art-Net (the venue's network)",
                                              "sACN / E1.31 (the venue's network)", "Enttec DMX USB Pro" };
@@ -136,7 +135,7 @@ namespace
             const juce::String nextLabel = last ? "Done" : "Next";
             {
                 BtnOpts o; o.icon = last ? "check" : "right"; o.on = true;
-                o.tip = last ? juce::String ("Setup is done: the gig check shows everything a show needs, in one list")
+                o.tip = last ? juce::String ("Setup is done: the Gig check shows everything a show needs, in one list")
                              : juce::String ("On to the next step. What you picked here is kept; a step you leave as it is can be done any time later");
                 o.act = [this, last]
                 {
@@ -230,7 +229,7 @@ namespace
             else if (! open)
                 more =
                       #if JUCE_WINDOWS
-                       "For an X32 or X18: is Behringer's USB driver installed? Driver must say ASIO.";
+                       "For an X32 or X18: is Behringer's USB driver installed? Driver should say ASIO.";
                       #else
                        "Plug it in and switch it on: it shows up under Interface by itself.";
                       #endif
@@ -404,7 +403,7 @@ namespace
 
         bool pluginOut() const { return session.processor.readShow ([] (const Show& s) { return s.output.mode; }) == OutputMode::MidiPluginOut; }
 
-        /** The lights go out this way: the device the old step's box would pick (the one chosen before, a DoReMiDi box,
+        /** The lights go out this way: the device that fits (the one chosen before, a DoReMiDi box,
             the one cable), then applied. */
         void useLights (OutputMode m)
         {
@@ -590,14 +589,19 @@ namespace
                 const int sx = x + boxW + 12;
                 // what each pedal does: the foot switch sheet (it comes over Setup, and Setup is back after it)
                 const int fw = Ui::btnW ("Pedals"), fx = x + cw - fw;
+                // what comes in on every input: the MIDI monitor (Setup is back after it)
+                const int mw = Ui::btnW ("Monitor"), mx = fx - 6 - mw;
                 if (scroll.shows (cy, 18))
                 {
                     BtnOpts fo; fo.icon = "gear"; fo.act = [this] { openFootSwitch (front); };
                     fo.tip = "What each pedal does: play / stop, next song, next part, the sample pads (Learn, then press the pedal)";
                     u.btn ("s4_pedals", fx, cy, "Pedals", fo);
+                    BtnOpts mo; mo.icon = "eye"; mo.act = [this] { openMidiMonitor (front); };
+                    mo.tip = "The MIDI monitor: every message that comes in on any input, and what Hedron does with it";
+                    u.btn ("s4_monitor", mx, cy, "Monitor", mo);
                 }
-                u.tx (sx, cy + 3, Ui::fit (said, (fx - 6 - sx) / 6), chosen.isEmpty() ? c.dim : at < 0 ? c.bad : heard ? c.ok : c.dim);
-                u.region ("s4_fstatus", sx, cy, fx - 6 - sx, 18).tip = said;
+                u.tx (sx, cy + 3, Ui::fit (said, (mx - 6 - sx) / 6), chosen.isEmpty() ? c.dim : at < 0 ? c.bad : heard ? c.ok : c.dim);
+                u.region ("s4_fstatus", sx, cy, mx - 6 - sx, 18).tip = said;
                 cy += 30;
             }
 
@@ -608,7 +612,7 @@ namespace
                 if (scroll.shows (cy, 18))
                     pickBox (u, "s4_pads", x, cy, boxW, pads.isEmpty() ? juce::String ("No MIDI input: pick one") : pads.joinIntoString (", "), pads.isEmpty() ? c.dim : c.ink,
                              [this, &u, by = cy, x, boxW] { setup::padInputsMenu (u, session, x, by + 18, juce::jmax (boxW, 240)); },
-                             "Which MIDI inputs fire the sample pads. Only the ones ticked here do: a Helix or a keyboard that happens to send the same note can't set a pad off");
+                             "Which MIDI inputs fire the sample pads. Only the ticked ones do, so a Helix or keyboard sending the same note can't set a pad off");
                 const int sx = x + boxW + 12;
                 cy += u.wrap (sx, cy + 3, x + cw - sx, "A pad controller or keyboard that fires the sample pads by MIDI note. None: pads by click and key.", c.dim);
                 cy += 9;
@@ -672,7 +676,7 @@ namespace
             {
                 if (! used[(size_t) r]) continue;
                 const auto& o = place.outputs[(size_t) r];
-                cy += u.wrap (x + 18, cy, cw - 18, juce::String (what[(int) r]) + (o.empty() ? juce::String (r == Role::Original ? ": not in this place (it's only for programming)" : ": nowhere in this place")
+                cy += u.wrap (x + 18, cy, cw - 18, juce::String (what[(int) r]) + (o.empty() ? juce::String (r == Role::Original ? ": not in this place (it's for programming the lights at home)" : ": nowhere in this place")
                                                                                              : " on " + routeLabel (names, outs, o)), o.empty() && r != Role::Original ? c.warn : c.ink);
             }
             cy += 6;
@@ -693,7 +697,7 @@ void openSetup (Frontend& f, int step) { f.open (std::make_unique<SetupSheet> (f
 //==============================================================================
 SessionSheets::SessionSheets (Frontend& f) : session ((*f.app))
 {
-    // (the old Set tab's handlers, kept for when the tube goes)
+    // (the handlers there were, given back when the tube goes)
     setupWas = session.onShowSetup;
     gigWas = session.onShowGigCheck;
     reportWas = session.onShowReport;

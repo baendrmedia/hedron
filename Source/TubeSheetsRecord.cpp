@@ -5,8 +5,8 @@
 #include "RppExport.h"
 #include "FilePick.h"
 
-// REC's setup, the recordings and a take as drum tracks; Save as a REAPER project. As the old Set tab's sheets have
-// them (AppSheets.cpp: RecordSheet, RppExportSheet), doing the work through the same session calls.
+// REC's setup, the recordings and a take as drum tracks; Save as a REAPER project. The work is done through the
+// session's calls.
 
 namespace sl::tube
 {
@@ -259,7 +259,7 @@ namespace
             int bx = x + 6;
             bx += action (u, "rc_reveal", bx, by, "Show", "folder", [take] { take.revealToUser(); }, "Shows the take's folder in the Finder (Explorer on Windows)") + 6;
             action (u, "rc_drums", bx, by, "Use", "note", [this, take] { openDrums (take); },
-                    "Use these as drum tracks for the light show: the take's drum files on muted tracks of the set, so Timeline > Song > Flashes from the drums reads each drum from its own track");
+                    "Use these as drum tracks for the light show: the drum files on muted tracks, for Timeline > Song > Flashes from the drums");
         }
 
         void drums (Ui& u, int x, int y, int w, int h)
@@ -287,7 +287,7 @@ namespace
                 if (std::all_of (kinds.begin(), kinds.end(), [] (int k) { return k < 0; })) { drumText = "Pick which drum at least one file is."; return; }
                 const int added = session.useAsDrumStems (drumFolder, kinds);
                 session.lastTakeSaid = juce::String (added) + " drum stem clips added (muted tracks \"... (drum stem)\"): Timeline > Song > Flashes from the drums.";
-                drumText = juce::String (added) + " clips went on the drum stem tracks (muted). On the Timeline page: Song > Flashes from the drums, and pick each drum's own track. Undo takes them out again.";
+                drumText = juce::String (added) + " clips went on the drum stem tracks (muted). On the Timeline: Song > Flashes from the drums, and pick each drum's own track. Undo takes them out again.";
                 drumsAdded = true;
             }, "Add them to the set, on muted drum stem tracks where they were recorded. One step for Undo", aligned == 0 || drumFolder.files.empty());
         }
@@ -354,7 +354,7 @@ namespace
             if (! names.contains (place) && ! names.isEmpty()) place = names[0];
             u.tx (x + 6, ry + 3, "Outputs as in", c.dim);
             u.choice ("rx_place", x + 6 + 90, ry, juce::jmin (240, w - 12 - 90), names, cur, [this, names] (int i) { place = names[i]; },
-                      "Each track goes to the outputs its role has in this place (the click to the in-ears, the backing track to the PA...), as hardware outputs in REAPER");
+                      "Each track goes to its role's outputs in this place (the click to the in-ears, the backing track to the PA...), as hardware outputs in REAPER");
             ry += 27;
             OutputLayout chosen = session.layout();
             for (const auto& l : places) if (l.name == place) chosen = l;

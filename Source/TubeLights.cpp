@@ -13,7 +13,7 @@ using namespace sl::app;
 
 namespace
 {
-    // the outputs the app offers, in the order of the old Lights tab's box ("MIDI out of plugin" is a MIDI device here)
+    // the outputs the app offers ("MIDI out of plugin" is a MIDI device here)
     const OutputMode outModes[] = { OutputMode::Off, OutputMode::MidiDevice, OutputMode::OpenDmx, OutputMode::ArtNet, OutputMode::Sacn, OutputMode::UsbPro };
     const char* const outNames[] = { "Lights off", "DoReMiDi (MIDI)", "Open DMX (USB)", "Art-Net", "sACN", "DMX USB Pro" };
     constexpr int numOutModes = 6;
@@ -29,7 +29,8 @@ namespace
 }
 
 /** The Lights page: setting the lights up. Four sections, each a page of its own in its own file: Patch (which
-    lights there are and where), Look (the looks the show is made of), Calibrate (how these lights behave) and
+    lights there are, their types and addresses), Look (where each light sits in the visualizer and how it is drawn),
+    Calibrate (how these lights behave) and
     MIDI (what sends and what plays them). The row along the top chooses the section; to its right is what the old
     Lights tab has on every section: the lights' output (how Hedron reaches them, which device, Scan), the lights'
     tempo with Tap, and the light show alone as a file (Save, Load). When the window is too narrow for both, the
@@ -53,8 +54,10 @@ public:
         if (juce::isPositiveAndBelow (front.lightsSectionAsked, numSections)) choose (front.lightsSectionAsked);
         front.lightsSectionAsked = -1;
         static const char* const names[numSections] = { "Patch", "Look", "Calibrate", "MIDI" };
-        static const char* const tips[numSections] = { "Which lights there are, and where they stand", "The looks the show is made of",
-                                                       "How these lights behave: brightness, color, where the heads point", "What sends to the lights, and what plays them" };
+        static const char* const tips[numSections] = { "Which lights there are: their types and DMX addresses",
+                                                       "Where each light sits in the visualizer and how it is drawn: beams, haze, the drum kit",
+                                                       "How these lights behave: making the real ones match (where the heads point, timing, colour, brightness)",
+                                                       "What sends to the lights, and what plays them: MIDI out to a MIDI-to-DMX box, MIDI in, the tempo" };
         int bx = x;
         for (int i = 0; i < numSections; ++i)
         {
@@ -95,13 +98,13 @@ private:
     {
         section = i;
         sections[i]->shown();
-        // (the section is there again at the next start, as the old Lights tab has it)
+        // (the section is there again at the next start)
         auto& f = sl::ui::uiSettings();
         if (f.getIntValue ("tube.lightsSection", 0) != i) { f.setValue ("tube.lightsSection", i); f.saveIfNeeded(); }
     }
 
     //==============================================================================
-    // the lights' output: the same steps as the old interface's output boxes (EditorContent::outputChanged)
+    // the lights' output
     bool pluginOut (const OutputSettings& out) const
     {
         return processor.appHooks != nullptr && processor.appHooks->lightsDevice && out.mode == OutputMode::MidiPluginOut;
@@ -130,7 +133,7 @@ private:
         processor.applyOutputSettings();
     }
 
-    /** Another output picked: its device as the old box picks it (the one there was, else a DoReMiDi box, else the
+    /** Another output picked: its device (the one there was, else a DoReMiDi box, else the
         only one there is). */
     void pickMode (int i)
     {
@@ -149,7 +152,7 @@ private:
     }
 
     //==============================================================================
-    // the light show alone as a file (as the old Lights tab's Save... and Load..., and File > Light show alone)
+    // the light show alone as a file (as File > Light show alone)
     void saveShow()
     {
         pickFiles (chooser, "Export the light show", juce::File::getSpecialLocation (juce::File::userDocumentsDirectory), "*.hedron",
@@ -260,7 +263,7 @@ private:
         // the light show alone as a .hedron file
         {
             BtnOpts sv; sv.icon = "save"; sv.act = [this] { saveShow(); };
-            sv.tip = "Save the light show alone (looks, pads, parts, rig) as a .hedron file. The set itself is saved with File > Save";
+            sv.tip = "Save the light show alone (looks, pads, parts, rig) as a .hedron file, for another set or project; it isn't the set's own Save";
             sx += u.btn ("showsave", sx, y, level >= 2 ? juce::String() : juce::String ("Save"), sv) + 3;
             BtnOpts ld; ld.icon = "open"; ld.act = [this] { loadShow(); };
             ld.tip = "Load a light show from a .hedron file into this set (looks, pads, parts, rig)";

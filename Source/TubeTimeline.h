@@ -14,8 +14,8 @@ namespace sl::tube
 
 /** The Timeline page: the set over time. A ruler (the songs, the markers, the bars), the parts of the light show, and
     under them either the flash pads' rows with their hits (Lights) or the show's lanes (Show): one per MIDI track,
-    the count-ins, the words said, and the songs' audio. It reads what the old Timeline tab reads (the host's items,
-    markers and grid through ReaperBridge, the set) and makes its changes the same way: the light show's notes and
+    the count-ins, the words said, and the songs' audio. It reads the host's items, markers and grid through
+    ReaperBridge, and the set, and makes its changes the same way: the light show's notes and
     markers as edit plans (ReaperBridge::applyEdit), the show lanes as steps of the set, so there is one undo history.
 
     TubeTimeline.cpp has the page's frame, the ruler and the pointer; TubeTimelineLights.cpp the parts and the pads;
@@ -233,7 +233,7 @@ private:
     std::vector<juce::Colour> partColours;
     std::array<juce::String, kNumFlashes> padNames;
     std::array<juce::Colour, kNumFlashes> padColours;
-    std::array<bool, kNumFlashes> padDefined {}, padBump {}, padLatch {}, padDownbeat {};
+    std::array<bool, kNumFlashes> padDefined {}, padLatch {}, padDownbeat {};
     std::vector<PadGroup> groups;
     int flash0 = 96, channel = 0;
     std::vector<MidiLane> midiLanes;
@@ -317,8 +317,7 @@ private:
     juce::String note;
     double noteUntil = 0.0;
     bool noteStays = false;
-    /** The Song menu's tools (Parts from markers, Flashes from the drums, the starter light show): shared with the old
-        interface. What they say comes up along the bottom. */
+    /** The Song menu's tools (Parts from markers, Flashes from the drums, the starter light show). What they say comes up along the bottom. */
     sl::ui::SongTools tools { processor };
     std::function<void (double)> oldStarterShow;   // who + Song asked before (the old Timeline tab): it asks again once this page is gone
     const void* oldStarterOwner = nullptr;

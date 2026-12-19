@@ -1,7 +1,6 @@
 #pragma once
 
-#include "UiCommon.h"
-#include "OflImport.h"
+#include "Model.h"
 
 namespace sl::ui
 {

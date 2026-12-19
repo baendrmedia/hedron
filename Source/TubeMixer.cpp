@@ -70,7 +70,7 @@ namespace
     };
 }
 
-/** The Mixer page (the classic one is MixerPage): the place's mixer, an X32 or an X18 / XR18 on the network, as a desk.
+/** The Mixer page: the place's mixer, an X32 or an X18 / XR18 on the network, as a desk.
     On top the mixer (a choice of the desks found, Find, its state and address, the place, Set up), the mixes (MAIN,
     then the in-ear buses by the desk's names) and the channels' pages; sixteen faders and the mix's own volume. In an
     in-ear mix the faders are the channels' sends to that bus, in MAIN the channels' faders. A fader is dragged (Shift:

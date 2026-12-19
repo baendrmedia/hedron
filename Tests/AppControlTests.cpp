@@ -90,8 +90,24 @@ void runAppControlTests (int& failures)
         ControlReader::Hit hit;
         APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 40, 127), hit) && hit.control == Control::PlayStop && hit.down);
         APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 40, 0), hit) && hit.control == Control::PlayStop && hit.down);
-        APP_CHECK (! reader.read (map, juce::MidiMessage::controllerEvent (1, 40, 0), hit));            // the same value again isn't a press
+        APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 40, 0), hit) && hit.down);   // the same value again: a press too
         APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 40, 127), hit) && hit.down);
+        APP_CHECK (! reader.read (map, juce::MidiMessage::controllerEvent (1, 41, 0), hit));             // a CC no command has
+        // a Helix command with a set value (CC 23, value 0 on every press): learned from one press, then each press plays / stops
+        {
+            const auto l = learnPedal ({ { { ControlTrigger::Kind::CC, 23, 0 }, false, 0.0 } }, 10.0);
+            APP_CHECK (l.done && l.trigger.number == 23 && l.trigger.everyPress);
+            auto helix = ControlMap::defaults();
+            helix.learn (Control::PlayStop, l.trigger);
+            ControlReader r2;
+            for (int i = 0; i < 3; ++i)
+                APP_CHECK (r2.read (helix, juce::MidiMessage::controllerEvent (1, 23, 0), hit) && hit.control == Control::PlayStop && hit.down);
+        }
+        // what makes a Helix send its footswitch commands again, and the moments after it
+        APP_CHECK (changesDevice (juce::MidiMessage::programChange (1, 5)) && changesDevice (juce::MidiMessage::controllerEvent (1, 69, 2))
+                   && changesDevice (juce::MidiMessage::controllerEvent (1, 50, 127)) && ! changesDevice (juce::MidiMessage::controllerEvent (1, 23, 0))
+                   && ! changesDevice (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100)));
+        APP_CHECK (echoTime (1000.0, 1000.0) && echoTime (1400.0, 1000.0) && echoTime (980.0, 1000.0) && ! echoTime (1600.0, 1000.0) && ! echoTime (900.0, 1000.0));
         // the others stay as they are: CC 25 is on while held
         APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 25, 127), hit) && hit.down);
         APP_CHECK (reader.read (map, juce::MidiMessage::controllerEvent (1, 25, 0), hit) && ! hit.down);
@@ -110,6 +126,62 @@ void runAppControlTests (int& failures)
         APP_CHECK (map.uses (juce::MidiMessage::noteOn (1, 96, (juce::uint8) 100)) && map.uses (juce::MidiMessage::noteOff (1, 96)));
         APP_CHECK (map.uses (juce::MidiMessage::controllerEvent (5, 30, 1)) && ! map.uses (juce::MidiMessage::controllerEvent (4, 30, 1)));
         APP_CHECK (! map.uses (juce::MidiMessage::pitchWheel (1, 100)));
+    }
+
+    {   // the MIDI monitor: each message in plain words, newest first, the last 64 kept
+        auto seen = [] (const juce::MidiMessage& m, double ms, const char* from, MidiSeen::Did did = MidiSeen::Did::Nothing, Control c = Control::count)
+        {
+            auto s = MidiSeen::of (m, ms, juce::Time (2026, 11, 19, 18, 30, 5, 120).toMilliseconds());
+            s.from = from; s.did = did; s.control = c;
+            return s;
+        };
+        const auto cc = seen (juce::MidiMessage::controllerEvent (1, 23, 64), 0.0, "HX Stomp", MidiSeen::Did::Command, Control::PlayStop);
+        APP_CHECK (cc.what() == "CC 23 = 64" && cc.channel() == "ch 1" && cc.done() == "Play / stop" && cc.acted());
+        APP_CHECK (cc.time() == "18:30:05.12");
+        APP_CHECK (cc.line() == juce::String::fromUTF8 ("18:30:05.12  CC 23 = 64 \xc2\xb7 ch 1 \xc2\xb7 HX Stomp  \xe2\x86\x92 Play / stop"));
+        APP_CHECK (seen (juce::MidiMessage::controllerEvent (1, 69, 2), 0.0, "HX").what() == "CC 69 = 2 (Helix snapshot 3)");
+        APP_CHECK (seen (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 100), 0.0, "Pads").what() == "Note 36 (C1) on, velocity 100");
+        APP_CHECK (seen (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 100), 0.0, "Pads").channel() == "ch 10");
+        APP_CHECK (seen (juce::MidiMessage::noteOff (1, 36), 0.0, "Pads").what() == "Note 36 (C1) off");
+        APP_CHECK (seen (juce::MidiMessage::programChange (1, 4), 0.0, "HX").what() == "Program 5");   // as the foot switch's sheet counts
+        APP_CHECK (seen (juce::MidiMessage::pitchWheel (1, 8192), 0.0, "Keys").what() == "Pitch bend 8192");
+        const auto echo = seen (juce::MidiMessage::controllerEvent (1, 23, 0), 0.0, "HX Stomp", MidiSeen::Did::Echo);
+        APP_CHECK (echo.done() == "ignored: Helix echo" && ! echo.acted() && echo.line().endsWith ("  ignored: Helix echo"));
+        APP_CHECK (seen (juce::MidiMessage::controllerEvent (1, 7, 30), 0.0, "HX").done().isEmpty());
+        {
+            const juce::uint8 sysex[] = { 0xf0, 0x00, 0x01, 0x0c, 0x22, 0xf7 };
+            APP_CHECK (seen (juce::MidiMessage (sysex, 6), 0.0, "HX").what() == "SysEx (6 bytes)" && seen (juce::MidiMessage (sysex, 6), 0.0, "HX").channel().isEmpty());
+        }
+
+        MidiMonitor monitor;
+        APP_CHECK (monitor.latest().empty());
+        for (int i = 0; i < 70; ++i) monitor.add (seen (juce::MidiMessage::controllerEvent (1, 1, i), i, "Keys"));
+        auto got = monitor.latest (50);
+        APP_CHECK (got.size() == 50 && got.front().what() == "CC 1 = 69" && got.back().what() == "CC 1 = 20");
+        APP_CHECK (monitor.latest().size() == (size_t) MidiMonitor::kKept && monitor.latest().back().what() == "CC 1 = 6");
+        const auto before = monitor.count();
+        monitor.clear();
+        APP_CHECK (monitor.latest().empty() && monitor.count() != before);
+        monitor.add (seen (juce::MidiMessage::programChange (1, 0), 0.0, "HX"));
+        APP_CHECK (monitor.latest().size() == 1 && monitor.latest()[0].what() == "Program 1");
+
+        // after Learn: a Helix that sends the pedal's CC with its snapshot changes (newest first, as the monitor gives them)
+        const ControlTrigger pedal { ControlTrigger::Kind::CC, 23, 0 };
+        const std::vector<MidiSeen> snapshot { seen (juce::MidiMessage::controllerEvent (1, 23, 0), 1030.0, "HX Stomp"),
+                                               seen (juce::MidiMessage::controllerEvent (1, 69, 1), 1000.0, "HX Stomp") };
+        APP_CHECK (echoesWithChanges (snapshot, pedal, "HX Stomp") && echoesWithChanges (snapshot, pedal, {}));
+        APP_CHECK (! echoesWithChanges (snapshot, pedal, "Other"));                                        // not the foot switch's input
+        APP_CHECK (! echoesWithChanges (snapshot, { ControlTrigger::Kind::CC, 24, 0 }, "HX Stomp"));       // another pedal
+        APP_CHECK (! echoesWithChanges (snapshot, { ControlTrigger::Kind::Note, 23, 0 }, "HX Stomp"));     // a note is never echoed
+        const std::vector<MidiSeen> preset { seen (juce::MidiMessage::controllerEvent (1, 23, 0), 2200.0, "HX Stomp"),
+                                             seen (juce::MidiMessage::programChange (1, 3), 2000.0, "HX Stomp") };
+        APP_CHECK (echoesWithChanges (preset, pedal, "HX Stomp"));
+        // pressed on its own, well apart from the snapshot change: no hint
+        const std::vector<MidiSeen> apart { seen (juce::MidiMessage::controllerEvent (1, 23, 0), 5000.0, "HX Stomp"),
+                                            seen (juce::MidiMessage::controllerEvent (1, 69, 1), 1000.0, "HX Stomp") };
+        APP_CHECK (! echoesWithChanges (apart, pedal, "HX Stomp"));
+        // Hedron left it alone as the echo (after a change Hedron sent itself)
+        APP_CHECK (echoesWithChanges ({ seen (juce::MidiMessage::controllerEvent (1, 23, 0), 100.0, "HX Stomp", MidiSeen::Did::Echo) }, pedal, "HX Stomp"));
     }
 
     {   // Learn sees which kind of pedal it is

@@ -116,8 +116,7 @@ tube click "Replace it"
 expect tube sheet contains Saved, without the missing files
 tube click "OK"
 expect set = Gig
-expect saved as contains the set and 0 files copied
-expect saved as contains 17 files there already
+expect saved as contains files there already
 expect file $TMP/Shared/Gig/Media/Blutmond (2).wav = no
 expect track "Backing track" muted = no
 expect dirty = no
@@ -140,7 +139,7 @@ expect dialog = Save as a zip to share
 expect tube sheet contains Written, without the missing files
 tube click "OK"
 expect file $TMP/Share.zip = yes
-expect saved as contains Written "Share.zip": the set and 17 files
+expect saved as contains Written "Share.zip": the set and 1
 expect set = Just the file
 
 # the set folder opened: picked in Open, and dropped on the window

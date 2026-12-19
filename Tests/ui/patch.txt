@@ -2,8 +2,9 @@
 # big and plain, with Add and Load the demo rig; the Add sheet finds the light (the library, a photo of its DMX chart,
 # or by channel count: the cheap pars' usual modes, the same count again for the next kind), starts on a plain RGB
 # par, names its channels and the mode to set; after Add the line under the list says what to set each light's display
-# to. The fixture-type editor is a sheet of its own (the type button beside the light's type). Test each light,
-# Duplicate and Delete still work. (The demo set has no lights.) This drives the tube; tube-patch.txt goes through the
+# to. The fixture-type editor is a sheet of its own (the type button beside the light's type). Replace with another
+# model (the light's menu) keeps the light and moves it along when it needs more room. Test each light, Duplicate and
+# Delete still work. (The demo set has no lights.) This drives the tube; tube-patch.txt goes through the
 # light's own settings and the stage.
 demo
 click "Close setup"
@@ -116,6 +117,35 @@ tube click "lightdel"
 expect tube sheet = Delete Par 3 copy?
 tube click "answer0"
 expect light names = Par, Par 2, Par 3
+
+# another model for a light: its menu in the list; 7 channels from DMX 5 would run into Par 3 (9-11), so it moves
+# along to the next free address and says so; it keeps its name; Undo takes it back, Redo does it again
+tube rclick "light1"
+expect tube menu contains Replace with another model...
+tube click "menu:Replace with another model..."
+expect tube sheet = Replace with another model
+expect tube text contains Par 2: RGBW Par (4ch), DMX 5-8.
+tube click "repsearch"
+tube type "rgb par (7"
+tube key "return"
+tube click "RGB Par (7ch)"
+expect tube text "repwhere" contains would run into Par 3, so it moves
+expect tube text "repwhere" contains DMX 12-18
+tube shot patch-replace
+tube click "repgo"
+expect tube sheet = Par 2 moved to DMX 12
+expect light "Par 2" type = RGB Par (7ch)
+expect light "Par 2" address = 12
+expect light names = Par, Par 2, Par 3
+tube key "escape"
+expect tube sheet = none
+expect tube has "lreplace" = yes
+key "cmd + z"
+expect light "Par 2" type = RGBW Par (4ch)
+expect light "Par 2" address = 5
+key "cmd + shift + z"
+expect light "Par 2" type = RGB Par (7ch)
+expect light "Par 2" address = 12
 
 # Test each light walks the lights
 tube click "lighttest"

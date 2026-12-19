@@ -25,8 +25,19 @@ struct PlannedCue
 };
 /** The spoken cues and count-ins of a set in time order of the set's lists (not sorted): song names, the spoken
     count before each song, part names, the Say lane's words, the count-ins. The voice files are looked up in the set's
-    cues.folder, or fallbackVoiceFolder when that's empty. missing: the words without a voice file (once each). */
+    cues.folder, or fallbackVoiceFolder when that's empty (its recordings first, kRecordedVoiceFolder). A song's name
+    that runs into its count-in leaves out the numbers it would be said over (the last two always stay). missing: the
+    words without a voice file (once each). */
 std::vector<PlannedCue> planCues (const ShowSet&, const juce::File& fallbackVoiceFolder, std::vector<juce::String>* missing = nullptr);
+/** The voice folder's own recordings ("Record the voice") are in this folder inside it. They win over the files the
+    computer's voice made (the same name in the voice folder itself), and making the voice files again never
+    touches them. */
+inline const char* const kRecordedVoiceFolder = "Recorded";
+/** A word's voice file in a voice folder: the recording if there is one, else the made one; none: no file. */
+juce::File voiceFileFor (const juce::File& voiceFolder, const juce::String& stem);
+/** Where a sound ends, in seconds from its start: the last moment it is still loud (more than 40 dB under its
+    loudest), so a spoken name's trailing silence doesn't count. Remembered per file (its size and time). */
+double soundEnd (const juce::File&);
 /** Where a sound gets loud, in seconds from its start (the vowel of a spoken number); what the player moves a counted
     number earlier by. */
 double soundAttack (const juce::File&);
@@ -120,7 +131,8 @@ public:
     struct Preload { double seconds = 0.0; double megabytes = 0.0; };
     Preload preload() const;
 
-    /** The voice files' folder when the set's cues.folder is empty (the app's own voice folder). */
+    /** The voice files' folder when the set's cues.folder is empty: the set's Media/Voice, or the app's own voice
+        folder (AppSession::voiceFolder; pushSet tells it). Its Recorded folder wins (planCues). */
     void setVoiceFolder (const juce::File&);
 
         /** For the light engine's play head in the current block (audio thread). */

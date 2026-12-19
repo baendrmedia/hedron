@@ -698,12 +698,214 @@ void testGoboPicture (int& failures)
     APP_CHECK (diff < 4.0);
    #endif
 }
+
+// the values a head whose real turn is `real` is sent to point along `want`, as aiming it by eye would leave them: whole
+// steps, the way round (of the two, and the whole turns) that stays inside 0-255 nearest the middle
+bool idealSent (const Fixture& f, const Calibration& real, V3 want, int& pan, int& tilt)
+{
+    const V3 axis = headDirection (f, 0.0f, 0.0f), across = headDirection (f, 90.0f, 90.0f), front = headDirection (f, 0.0f, 90.0f);
+    const float th0 = juce::radiansToDegrees (std::acos (juce::jlimit (-1.0f, 1.0f, dot (axis, want))));
+    const float ph0 = juce::radiansToDegrees (std::atan2 (dot (across, want), dot (front, want)));
+    float best = 1.0e9f;
+    for (int flip = 0; flip < 2; ++flip)
+        for (int k = -2; k <= 2; ++k)
+        {
+            const float ph = ph0 + (flip != 0 ? 180.0f : 0.0f) + 360.0f * (float) k, th = flip != 0 ? -th0 : th0;
+            const float lp = 128.0f + ph / real.panRange * 255.0f, lt = 128.0f + th / real.tiltRange * 255.0f;
+            const float sp = real.panInvert ? 255.0f - lp + (float) real.panOffset : lp + (float) real.panOffset;
+            const float st = real.tiltInvert ? 255.0f - lt + (float) real.tiltOffset : lt + (float) real.tiltOffset;
+            if (sp < 0.0f || sp > 255.0f || st < 0.0f || st > 255.0f) continue;
+            if (const float cost = std::abs (sp - 128.0f) + std::abs (st - 128.0f); cost < best)
+            {
+                best = cost;
+                pan = juce::roundToInt (sp);
+                tilt = juce::roundToInt (st);
+            }
+        }
+    return best < 1.0e8f;
+}
+
+float degreesApart (V3 a, V3 b) { return juce::radiansToDegrees (std::acos (juce::jlimit (-1.0f, 1.0f, dot (norm (a), norm (b))))); }
+
+// the most the stage view (drawing the looks with `fitted`) and the real head (turning as `real` says, sent what
+// `fitted` sends) point apart, over the looks' usual span
+float worstApart (const Fixture& f, const Calibration& fitted, const Calibration& real)
+{
+    float worst = 0.0f;
+    for (int lp = 64; lp <= 192; lp += 16)
+        for (int lt = 64; lt <= 192; lt += 16)
+        {
+            const auto a = headAngles (fitted, lp, lt);
+            const float sp = (float) fitted.sentPan ((float) lp), st = (float) fitted.sentTilt ((float) lt);
+            const V3 seen = headDirection (f, (real.lookForSentPan (sp) - 128.0f) / 255.0f * real.panRange,
+                                              (real.lookForSentTilt (st) - 128.0f) / 255.0f * real.tiltRange);
+            worst = juce::jmax (worst, degreesApart (headDirection (f, a.pan, a.tilt), seen));
+        }
+    return worst;
+}
+
+void testHeadFit (int& failures)
+{
+    auto show = bandShow3D (failures);
+    const int h = named (show, "Head L");
+    APP_CHECK (h >= 0);
+    if (h < 0) return;
+    using V = HeadFit::Verdict;
+    auto head = show.fixtures[(size_t) h];
+    const auto& type = *show.typeOf (head);
+    const auto size = stageSize (show.visual);
+    // hanging over the stage, left of the middle; the set-up's numbers as they start (540 and 270, nothing shifted)
+    head.aim = 0.0f; head.y = 0.15f; head.onStand = false; head.depth = 0.52f; head.behindDrums = false;
+    head.cal = {};
+    const V3 place = placeOf (head, type, size);
+    Calibration real;   // how the real head turns
+    real.panRange = 530.0f; real.tiltRange = 262.0f; real.panOffset = 9; real.tiltInvert = true; real.tiltOffset = -6;
+    const std::vector<std::pair<juce::String, V3>> spotsAt {
+        { "Singer", { -0.6f, 1.6f, -1.0f } }, { "Drummer", { 0.0f, 1.0f, -3.8f } }, { "Guitar L", { -2.2f, 1.3f, -1.6f } }, { "Guitar R", { 2.0f, 1.3f, -1.6f } } };
+    auto aimed = [&] (const Fixture& f, const Calibration& truth, int noise, int count = 4)
+    {
+        std::vector<HeadFitSpot> out;
+        const V3 from = placeOf (f, type, size);
+        for (int i = 0; i < count && i < (int) spotsAt.size(); ++i)
+        {
+            int p = 0, t = 0;
+            APP_CHECK (idealSent (f, truth, norm (spotsAt[(size_t) i].second - from), p, t));
+            HeadFitSpot sp;
+            sp.name = spotsAt[(size_t) i].first;
+            sp.at = spotsAt[(size_t) i].second;
+            sp.pan = (float) (p + noise * ((i * 7) % 3 - 1));      // (a step off, this way or that, or not)
+            sp.tilt = (float) (t + noise * ((i * 5 + 1) % 3 - 1));
+            out.push_back (sp);
+        }
+        return out;
+    };
+
+    // known turn -> the aims it leaves -> worked out again: the stage view and the real head agree
+    auto fit = fitHead (head, type, size, aimed (head, real, 0));
+    APP_CHECK (fit.verdict == V::good);
+    APP_CHECK (fit.spots == 4);
+    APP_CHECK (fit.rms < 1.5f);
+    APP_CHECK (fit.panRangeFound && fit.tiltRangeFound);
+    APP_CHECK (std::abs (fit.cal.panRange - 530.0f) < 20.0f);
+    APP_CHECK (std::abs (fit.cal.tiltRange - 262.0f) < 12.0f);
+    APP_CHECK (! fit.cal.panInvert);
+    APP_CHECK (fit.cal.panCentre == 128 && fit.cal.tiltCentre == 128);
+    APP_CHECK (worstApart (head, fit.cal, real) < 2.5f);
+    APP_CHECK (worstApart (head, head.cal, real) > 5.0f);       // (and it was off before)
+
+    // aimed a step off here and there: still within a few degrees
+    fit = fitHead (head, type, size, aimed (head, real, 1));
+    APP_CHECK (fit.verdict == V::good);
+    APP_CHECK (worstApart (head, fit.cal, real) < 4.0f);
+
+    // a head whose pan goes the other way round (mirrored in its own menu): found
+    auto mirrored = real;
+    mirrored.panInvert = true; mirrored.panOffset = -3;
+    fit = fitHead (head, type, size, aimed (head, mirrored, 0));
+    APP_CHECK (fit.verdict == V::good);
+    APP_CHECK (fit.cal.panInvert && fit.panInvertFound);
+    APP_CHECK (worstApart (head, fit.cal, mirrored) < 2.5f);
+
+    // a head standing on the floor, with Up (straight up, a direction) as one of its spots
+    {
+        auto floorHead = head;
+        floorHead.aim = 180.0f; floorHead.y = 0.86f; floorHead.depth = 0.36f;
+        Calibration truth;
+        truth.panRange = 545.0f; truth.tiltRange = 185.0f; truth.panOffset = -11; truth.tiltOffset = 4;
+        auto spots = aimed (floorHead, truth, 0, 3);
+        int p = 0, t = 0;
+        APP_CHECK (idealSent (floorHead, truth, { 0.0f, 1.0f, 0.0f }, p, t));
+        HeadFitSpot up; up.name = "Up"; up.at = { 0.0f, 1.0f, 0.0f }; up.direction = true; up.pan = (float) p; up.tilt = (float) t;
+        spots.push_back (up);
+        fit = fitHead (floorHead, type, size, spots);
+        APP_CHECK (fit.verdict == V::good);
+        APP_CHECK (worstApart (floorHead, fit.cal, truth) < 2.5f);
+    }
+
+    // too few spots
+    fit = fitHead (head, type, size, aimed (head, real, 0, 2));
+    APP_CHECK (fit.verdict == V::tooFew);
+    APP_CHECK (fit.cal.panOffset == head.cal.panOffset && fit.cal.panRange == head.cal.panRange);
+
+    // three spots in a line from the head: one direction, nothing to tell
+    {
+        std::vector<HeadFitSpot> line;
+        const V3 d = norm (spotsAt[0].second - place);
+        int p = 0, t = 0;
+        APP_CHECK (idealSent (head, real, d, p, t));
+        for (float m : { 1.5f, 2.5f, 3.5f })
+        {
+            HeadFitSpot sp; sp.name = "On the line"; sp.at = place + d * m; sp.pan = (float) p; sp.tilt = (float) t;
+            line.push_back (sp);
+        }
+        APP_CHECK (fitHead (head, type, size, line).verdict == V::unclear);
+        // two of them in a line (the same direction twice) and one elsewhere: the ranges can't be told, the offsets can
+        Calibration rangesKnown;
+        rangesKnown.panOffset = 9; rangesKnown.tiltInvert = true; rangesKnown.tiltOffset = -6;
+        auto two = aimed (head, rangesKnown, 0, 2);
+        HeadFitSpot again = two[0]; again.name = "Singer again"; again.at = place + (two[0].at - place) * 1.6f;
+        two.push_back (again);
+        fit = fitHead (head, type, size, two);
+        APP_CHECK (fit.verdict == V::good);
+        APP_CHECK (! (fit.panRangeFound && fit.tiltRangeFound));
+        APP_CHECK (worstApart (head, fit.cal, rangesKnown) < 2.5f);
+    }
+
+    // a spot the stage view has in the wrong place (the guitarist 1.5 m further out than they stand): the spots don't agree
+    {
+        auto spots = aimed (head, real, 0);
+        spots[2].at = spots[2].at + V3 { -1.5f, 0.0f, 0.0f };
+        fit = fitHead (head, type, size, spots);
+        APP_CHECK (fit.verdict == V::poor);
+        APP_CHECK (fit.worst > 4.0f);
+    }
+
+    // in the show: aimed by eye at the band's spots with the starting numbers, worked out, put in: the aims keep landing
+    // where they were aimed (what's sent stays), and the stage view now draws them there too
+    {
+        auto& f = show.fixtures[(size_t) h];
+        f.aim = 0.0f; f.y = 0.15f; f.onStand = false; f.depth = 0.52f; f.behindDrums = false;
+        f.cal = {};
+        const juce::StringArray names { "Singer", "Drummer", "Guitar L", "Guitar R" };
+        std::map<juce::String, V3> places;
+        std::map<juce::String, std::pair<int, int>> sent;
+        for (const auto& name : names)
+        {
+            V3 at; bool direction = false;
+            APP_CHECK (spotPlace (show, name, at, direction) && ! direction);
+            int p = 0, t = 0;
+            APP_CHECK (idealSent (f, real, norm (at - place), p, t));
+            show.setAim (h, name, { juce::roundToInt (f.cal.lookForSentPan ((float) p)), juce::roundToInt (f.cal.lookForSentTilt ((float) t)) });
+            places[name] = at;
+            sent[name] = { p, t };
+        }
+        V3 at; bool direction = false;
+        APP_CHECK (spotPlace (show, "Up", at, direction) && direction);
+        APP_CHECK (! spotPlace (show, "Audience", at, direction) && ! spotPlace (show, "Floor", at, direction));
+        const auto spots = headFitSpots (show, h);
+        APP_CHECK (spots.size() == 4);            // (Up: it hangs; Audience, Floor: no place to go by; none aimed anyway)
+        fit = fitHead (f, type, size, spots);
+        APP_CHECK (fit.verdict == V::good);
+        const auto before = f.cal;
+        f.cal = fit.cal;
+        show.keepAims (h, before);
+        for (const auto& name : names)
+        {
+            const auto aim = show.aimFor (h, name);
+            APP_CHECK (std::abs (f.cal.sentPan ((float) aim.pan) - sent[name].first) <= 1);
+            APP_CHECK (std::abs (f.cal.sentTilt ((float) aim.tilt) - sent[name].second) <= 1);
+            const auto a = headAngles (f.cal, aim.pan, aim.tilt);
+            APP_CHECK (degreesApart (headDirection (f, a.pan, a.tilt), places[name] - place) < 3.0f);
+        }
+    }
+}
 } // namespace
 
 void runStage3DTests (int& failures)
 {
     std::printf ("3D stage...\n");
     testHeads (failures);
+    testHeadFit (failures);
     testPlaces (failures);
     testCameras (failures);
     testDragging (failures);

@@ -142,6 +142,7 @@ key "1"
 # the light's menu
 mouse rclick "Lights on stage" 367,278
 expect tube menu contains Put it at the front edge
+expect tube menu contains Replace with another model...
 tube click "menu:Put it at the front edge"
 expect light "RGBW Par R" place contains at the front edge
 wait 400

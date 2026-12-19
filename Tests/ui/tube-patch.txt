@@ -246,7 +246,7 @@ tube shot patch-stage
 # no light picked: Duplicate and Delete aren't there
 tube drag "stagemap" from 0.02 to 0.03,0.6
 expect tube has "lightdel" = no
-expect tube text contains Pick a light in the list or on the
+expect tube text contains Pick a light in the list or in the
 
 # the demo rig, asked first when there are lights
 tube click "lightadd"

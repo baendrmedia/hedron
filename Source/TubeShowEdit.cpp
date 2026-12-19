@@ -49,10 +49,10 @@ void ShowPage::songSide (Ui& u, const Box& b)
         u.field ("songname", fx, y, fw, in.name, o);
     }
     y += 21;
-    label ("Colors");
+    label ("Colours");
     {
         const auto& presets = palettePresets();
-        juce::StringArray items { "Own colors (no palette)" };
+        juce::StringArray items { "Own colours (no palette)" };
         int current = 0;
         bool known = ! in.palette.isSet();
         for (int i = 0; i < (int) presets.size(); ++i)
@@ -61,7 +61,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
             if (in.palette.isSet() && presets[(size_t) i].sameColours (in.palette)) { current = i + 1; known = true; }
         }
         int own = -1;
-        if (! known) { items.add (in.palette.name.isNotEmpty() ? in.palette.name : juce::String ("Its own colors")); own = current = items.size() - 1; }
+        if (! known) { items.add (in.palette.name.isNotEmpty() ? in.palette.name : juce::String ("Its own colours")); own = current = items.size() - 1; }
         items.add (known ? "Make your own..." : "Change your own...");
         const int makeOwn = items.size() - 1, s0 = song, n = (int) presets.size();
         const int sw = in.palette.isSet() ? 36 : 0;
@@ -70,7 +70,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
             if (i == makeOwn) { front.open (makePaletteSheet (front, s0)); return; }
             if (i == own) return;
             host.setShowSongColours (s0, i == 0 ? SongPalette {} : palettePresets()[(size_t) (i - 1)]);
-        }, "The song's colors: a main color, an accent for the loud parts and the hits, and a neutral white. The looks play in them. Own colors: every look as it is");
+        }, "The song's colours: a main, an accent for the loud parts and hits, and a neutral white. Every look plays in them. Own colours: looks as made");
         if (sw > 0)
         {
             const juce::String cols[] = { in.palette.main, in.palette.accent, in.palette.neutral };
@@ -99,7 +99,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
     // the part
     if (! in.part.has_value())
     {
-        u.wrap (b.x, y, b.w, numParts > 0 ? "Click a part to change its name, fades and place." : "No parts yet: put a look on (Library) and press Add above the parts.", c.dim);
+        u.wrap (b.x, y, b.w, numParts > 0 ? "Click a part on the left to change its name, fades and order." : "No parts yet: put a look on (Library) and press Add above the parts.", c.dim);
         return;
     }
     const auto& pt = *in.part;
@@ -137,7 +137,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
         u.choice ("fadeout", fx, y, fw, items, current, [this, n] (int i)
         {
             if (i < n) editPart ([i] (SongPart& p) { p.fadeOutBeats = partFadeOutChoices()[(size_t) i].first; p.fadeByHand = true; });
-        }, "The lights fade to black over this long before the next part starts");
+        }, "The lights fade to black over this long before the next part starts (while the song plays, not when you step through by hand)");
     }
     y += 21;
     label ("Ramp");
@@ -150,7 +150,7 @@ void ShowPage::songSide (Ui& u, const Box& b)
         u.choice ("ramp", fx, y, fw, items, current, [this, n] (int i)
         {
             if (i < n) editPart ([i] (SongPart& p) { p.rampFrom = partRampChoices()[(size_t) i].from; p.rampTo = partRampChoices()[(size_t) i].to; p.fadeByHand = true; });
-        }, "A build-up: the part's brightness goes from the first number to the second over the part");
+        }, "The part's brightness, from the first number to the second over the part: 30-100% builds up, 100-30% dies away, 50% stays at half");
     }
     y += 24;
     int bx = b.x;
@@ -325,7 +325,7 @@ void ShowPage::channelSide (Ui& u, const Box& b)
     u.tx (b.x, y, Ui::fit (selectionText(), b.w / 6), c.hi);
     y += 15;
     if (locked)
-        y += u.wrap (b.x, y, b.w, "Factory look (locked): Library > Edit > Copy it to My looks to change it.", c.hot) + 6;
+        y += u.wrap (b.x, y, b.w, "Factory look (locked): to change it, copy it to My looks (Library > Edit > Copy to My looks).", c.hot) + 6;
     else
     {
         if (used > 1) { u.tx (b.x, y, Ui::fit ("The look is in " + juce::String (used) + " parts", b.w / 6), c.dim); y += 15; }
@@ -343,10 +343,10 @@ void ShowPage::channelSide (Ui& u, const Box& b)
         }
         y += 18;
         int bx = b.x;
-        { BtnOpts o; o.icon = "bulb"; o.tip = "The picked lights at full brightness in this look"; o.act = [this, a, picked] { processor.editShow ([&] (Show& sh) { applyIntensity (sh, picked, a, true); }); }; bx += u.btn ("chfull", bx, y, "Full", o) + 3; }
+        { BtnOpts o; o.icon = "bulb"; o.tip = "The picked lights at full brightness in this look (lights without a dimmer go full white)"; o.act = [this, a, picked] { processor.editShow ([&] (Show& sh) { applyIntensity (sh, picked, a, true); }); }; bx += u.btn ("chfull", bx, y, "Full", o) + 3; }
         { BtnOpts o; o.icon = "minus"; o.tip = "The picked lights dark in this look"; o.act = [this, a, picked] { processor.editShow ([&] (Show& sh) { applyIntensity (sh, picked, a, false); }); }; bx += u.btn ("choff", bx, y, "Off", o) + 3; }
         {
-            BtnOpts o; o.icon = "follow"; o.tip = "Offsets the effects' phase across the picked lights, in order: one effect becomes a chase";
+            BtnOpts o; o.icon = "follow"; o.tip = "Staggers the picked lights' effects one after another (in patch order), so one effect runs from light to light: a chase";
             o.act = [this, a, picked]
             {
                 if (picked.size() < 2) return;
@@ -373,7 +373,7 @@ void ShowPage::channelSide (Ui& u, const Box& b)
             rows.clear(); anchorRow = -1;
             for (int i = 0; i < (int) chans.size(); ++i) if (want (chans[(size_t) i].kind)) rows.push_back (i);
         };
-        { BtnOpts o; o.icon = "sel"; o.tip = "Pick the color channels (red, green, blue, white, amber, UV): one change sets them all"; o.act = [pickRows] { pickRows ([] (ChannelKind k) { return isColourKind (k); }); }; bx += u.btn ("rowscolor", bx, y, "Colors", o) + 3; }
+        { BtnOpts o; o.icon = "sel"; o.tip = "Pick the colour channels (red, green, blue, white, amber, UV): one change sets them all"; o.act = [pickRows] { pickRows ([] (ChannelKind k) { return isColourKind (k); }); }; bx += u.btn ("rowscolor", bx, y, "Colours", o) + 3; }
         { BtnOpts o; o.icon = "sel"; o.tip = "Pick every channel"; o.act = [pickRows] { pickRows ([] (ChannelKind) { return true; }); }; bx += u.btn ("rowsall", bx, y, "All", o) + 3; }
         { BtnOpts o; o.icon = "sel"; o.tip = "Pick no channel"; o.act = [pickRows] { pickRows ([] (ChannelKind) { return false; }); }; u.btn ("rowsnone", bx, y, "None", o); }
         y += 24;
@@ -391,7 +391,7 @@ void ShowPage::channelSide (Ui& u, const Box& b)
         u.tx (rx + 3, ry + 2, Ui::fit (ch.name, 7), on ? c.on : c.ink);
         auto& nr = u.region (nid, rx, ry + 1, 45, 13);
         nr.on = on;
-        nr.tip = "Pick " + ch.name + " (Shift: a range, Cmd: add or take away): a change goes to every picked channel";
+        nr.tip = "Pick " + ch.name + " (Shift: a range, Ctrl: add or take away): a change goes to every picked channel";
         nr.down = [this, i] (const Pointer&, const juce::ModifierKeys& mods)
         {
             if (mods.isShiftDown() && anchorRow >= 0)
@@ -431,7 +431,7 @@ void ShowPage::channelSide (Ui& u, const Box& b)
     u.choice ("fxshape", b.x, fy, shapeW, allFxShapeNames(), (int) ch.fx.shape, [write, fr] (int i)
     {
         write (fr, [i] (Preset& p, int dmx) { p.fx[(size_t) dmx].shape = (FxShape) i; });
-    }, "The channel's effect: it moves between the value and High");
+    }, "The channel's effect: it moves between the channel's value and High, in time with the tempo");
     {
         juce::StringArray rates;
         int best = 0;

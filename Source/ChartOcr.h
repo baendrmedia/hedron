@@ -39,13 +39,6 @@ bool chartReaderReadsPdf();
 std::vector<OcrPage> readChart (const juce::File&, juce::String& error, int maxPages = 30,
                                 std::function<bool()> stop = {});
 
-/** One picture's lines (the first page of a PDF). */
-inline std::vector<OcrLine> readChartImage (const juce::File& f, juce::String& error)
-{
-    auto pages = readChart (f, error, 1);
-    return pages.empty() ? std::vector<OcrLine>() : std::move (pages.front().lines);
-}
-
 namespace ocr
 {
     /** A word with its box, as Windows' OCR and tesseract give them. */

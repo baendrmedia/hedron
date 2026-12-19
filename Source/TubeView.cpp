@@ -1,7 +1,10 @@
 #include "TubeView.h"
 #include "TubePages.h"
+#include "TubePatch.h"
 #include "AppSession.h"
 #include "TubePlain.h"
+#include "TubeLighter.h"
+#include "UiCommon.h"
 
 namespace sl::tube
 {
@@ -77,9 +80,8 @@ void main()
     vec2 pos = uv + vec2 (0., phase / res.y);
     // glow is light that leaks into the dark around something bright; where nearly everything around is lit
     // already there is little dark left to leak into, so it fades out there
-    vec3 bl = Bloom (pos); float full = max (bl.r, max (bl.g, bl.b));
     vec3 c = Tri (pos);
-    c += bl * bloomAmount * (1. - smoothstep (.25, .7, full));
+    if (bloomAmount > 0.) { vec3 bl = Bloom (pos); float full = max (bl.r, max (bl.g, bl.b)); c += bl * bloomAmount * (1. - smoothstep (.25, .7, full)); }   // (no glow: none of its taps)
     c *= mix (vec3 (1.), Mask (gl_FragCoord.xy), mask);
     // the flicker: a soft darker band that drifts down the picture, slowly enough to follow, and a slow breathing
     float band = .5 - .5 * cos (6.2832 * clamp (fract (uv.y - time * .16) / .4, 0., 1.));
@@ -119,7 +121,12 @@ void TubeView::start (HedronProcessor& p)
         tube.menu (std::move (items), (int) std::floor (at.x * k), (int) std::floor (at.y * k));
         drawFrame();
     };
+    // its Replace with another model...: the Patch page's sheet (only where there are pages: not the stage window's view)
+    if (pages != nullptr)
+        stage->replaceModel = [this] (const std::vector<int>& lights) { patch::openReplace (*pages, lights); drawFrame(); };
     started = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    stats.on = juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_STATS", {}).isNotEmpty();
+    stats.since = started;
 
     const auto shot = juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SHOT", {});
     if (shot.isNotEmpty()) { shotFile = juce::File (shot); tube.still = true; }
@@ -133,7 +140,10 @@ void TubeView::start (HedronProcessor& p)
     vblank = juce::VBlankAttachment (this, [this] (double screenTime)
     {
         // which pictures to draw goes by the screen's own times (even, unlike when this call comes)
+        const double was = vblankAt;
         vblankAt = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        // the screen's own rate (the shortest gap lately: a beat missed while busy doesn't lower it)
+        if (const double gap = vblankAt - was; gap > 0.003 && gap < 0.1) screenHz = juce::jlimit (24.0, 240.0, juce::jmax (screenHz * 0.999, 1.0 / gap));
         tick (vblankAt, screenTime);
     });
     startTimerHz (60);
@@ -183,16 +193,32 @@ void TubeView::tick (double now, double beat)
     if (sharedLook != nullptr) { const bool plain = look.plain; look = *sharedLook; look.plain = plain; }   // (the main window's Settings)
     useLook();
     // sixty times a second while a hand is on it or the lights move (a fast strobe looks uneven at 30), thirty
-    // otherwise, five while nobody can be looking; on a faster screen (120 Hz) every second of its pictures
+    // otherwise, five while nobody can be looking; on a faster screen (120 Hz) every second of its pictures.
+    // Lighter drawing (TubeLighter.h): half that, and five a second once nothing has changed for two seconds
     const bool playing = host != nullptr && host->isPlaying();
-    const bool fast = now - touchedAt < 0.6 || playing || stage->lively() || stage->wantsFrames();
+    lighterNow = lighterOn ((Lighter) look.lighter, autoFoundSlow());
+    stage->setLighter (lighterNow);
+    const bool fast = now - touchedAt < 0.6 || playing || stage->lively() || (stage->wantsFrames() && ! lighterNow);
     const bool away = ! juce::Process::isForegroundProcess() && ! playing && sharedLook == nullptr;
-    const double hz = fast ? 60.0 : away ? 5.0 : 30.0;
-    if (shotFile == juce::File() && std::abs (beat - drewAt) < 0.75 / hz) return;
+    const double hz = framesWanted (fast, away, lighterNow, now - changedAt > 2.0);
+    const bool due = shotFile != juce::File() || std::abs (beat - drewAt) >= 0.75 / hz;
+    if (! due) { watch (now, away ? 0.0 : hz, false, 0.0); return; }
     drewAt = beat;
     const double t0 = juce::Time::getMillisecondCounterHiRes();
     drawFrame();
     const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+    watch (now, away ? 0.0 : hz, true, ms);
+    if (hintDue && pages != nullptr && ! playing && ! pages->sheetOpen() && ! pages->stageMode())
+    {
+        // once on this computer: why the screen looks a little different now, and where to change it
+        hintDue = false;
+        sl::ui::uiSettings().setValue ("tube.lighterHinted", true);
+        sl::ui::uiSettings().saveIfNeeded();
+        pages->say ("Lighter drawing is on",
+                    "This computer was slow to draw Hedron, so Hedron now draws in a lighter way: fewer pictures a second, "
+                    "no glow and no flicker. The music and the lights are not affected.\n\n"
+                    "To change it: the Settings page (F7), Lighter drawing.");
+    }
     for (auto* times : { &drawTimes, &stageTimes })
         while (! times->empty() && now - times->front() > 1.0) times->pop_front();
     for (auto* cost : { &frameCost, &stageCost })
@@ -200,6 +226,7 @@ void TubeView::tick (double now, double beat)
     drawTimes.push_back (now);
     frameCost.push_back ({ now, ms });
     if (stageDrewNow) { stageTimes.push_back (now); stageCost.push_back ({ now, stageMsNow }); }
+    if (stats.on) noteStats (now, ms);
     if (shotFile != juce::File() && ++shotFrames == 90)
     {
         // a picture of the framebuffer as it is; the tube's own picture follows from the thread that draws it
@@ -208,6 +235,37 @@ void TubeView::tick (double now, double beat)
     }
     if (shotDone.load() || (shotFile != juce::File() && shotFrames > 600))
         if (auto* app = juce::JUCEApplicationBase::getInstance()) { shotFile = juce::File(); shotDone = false; juce::ignoreUnused (app); juce::JUCEApplicationBase::quit(); }   // (no question about the unsaved set)
+}
+
+void TubeView::watch (double now, double hz, bool drew, double ms)
+{
+    // Lighter drawing's Auto: the main window's tube watches how its frames come (not in a scripted run, which has
+    // its own pace, unless HEDRON_TUBE_SLOW=1 pretends no frame ever comes in time, to try the switch and its hint)
+    static const bool scripted = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_SCRIPT", {}).isNotEmpty();
+    static const bool pretend = juce::SystemStats::getEnvironmentVariable ("HEDRON_TUBE_SLOW", {}).isNotEmpty();
+    if (host == nullptr || autoFoundSlow() || (Lighter) look.lighter != Lighter::autoChoice || shotFile != juce::File() || (scripted && ! pretend)) return;
+    slowWatch.beat (now, juce::jmin (hz, screenHz), drew && ! pretend, ms);
+    if (! slowWatch.slow()) return;
+    autoFoundSlow() = true;
+    juce::Logger::writeToLog ("The tube: this computer is slow to draw it, Lighter drawing is on (Auto)");
+    hintDue = ! sl::ui::uiSettings().getBoolValue ("tube.lighterHinted", false);
+}
+
+void TubeView::noteStats (double now, double ms)
+{
+    ++stats.frames; stats.ms += ms; stats.slowest = juce::jmax (stats.slowest, ms);
+    if (stageDrewNow) { ++stats.stagePictures; stats.stageMs += stageMsNow; }
+    const double span = now - stats.since;
+    if (span < 5.0) return;
+    const int gl = stats.glPictures.exchange (0), up = stats.glUploads.exchange (0);
+    const double glMs = stats.glMs.exchange (0.0);
+    std::fprintf (stderr, "tube stats: %.1f frames/s (%.2f ms, slowest %.1f), screen %.1f/s (%s, %.1f uploads/s, %.2f ms), stage %.1f/s (%.2f ms), %dx%d x%d%s\n",
+                  stats.frames / span, stats.frames > 0 ? stats.ms / stats.frames : 0.0, stats.slowest,
+                  (plainNow ? stats.paints : gl) / span, plainNow ? "painted" : "OpenGL", up / span, gl > 0 ? glMs / gl : 0.0,
+                  stats.stagePictures / span, stats.stagePictures > 0 ? stats.stageMs / stats.stagePictures : 0.0,
+                  tube.s.W, tube.s.H, scale, plainNow ? " plain" : "");
+    std::fflush (stderr);
+    stats.since = now; stats.frames = stats.stagePictures = stats.paints = 0; stats.ms = stats.slowest = stats.stageMs = 0.0;
 }
 
 void TubeView::drawStage (Ui& u, const LiveStage::Ask& ask)
@@ -239,12 +297,12 @@ void TubeView::drawFrame()
     const int w = juce::jmax (1, (int) std::floor ((float) getWidth() * ps / perUnit)), h = juce::jmax (1, (int) std::floor ((float) getHeight() * ps / perUnit));
     if (w != tube.s.W || h != tube.s.H) tube.s.size (w, h);
     tube.now = juce::Time::getMillisecondCounterHiRes() * 0.001 - started;
+    tube.calm = lighterNow;
     look.plain = plainNow;
     tube.c.set (look);
     tube.s.clear (tube.c.bg);
     tube.begin();
     stageDrewNow = stageOn = false;
-    stage->setColours (tube.c);
     if (pages != nullptr) pages->draw (tube);
     else
     {
@@ -271,20 +329,41 @@ void TubeView::drawFrame()
         if (shownColours.bg != tube.c.bg || shown.empty()) { parts.clear(); parts.add (getLocalBounds()); }
         shown.swap (tube.s.cmds);
         shownColours = tube.c;
+        if (! parts.isEmpty()) changedAt = juce::Time::getMillisecondCounterHiRes() * 0.001;
         for (const auto& r : parts) repaint (r);
         return;
     }
-    const bool animated = look.crt && look.flicker > 0.0f && ! tube.still;
+    // Lighter drawing: the tube without its glow and flicker (the flicker alone makes it draw every frame)
+    Look onScreen = look;
+    if (lighterNow) onScreen.glow = onScreen.flicker = 0.0f;
+    const bool animated = onScreen.crt && onScreen.flicker > 0.0f && ! tube.still;
     bool changed = false;
     {
         const juce::ScopedLock sl (frontLock);
-        if (front != tube.s.buf || frontW != w || frontH != h || frontScale != scale || std::memcmp (&frontLook.contrast, &look.contrast, sizeof (float) * 10) != 0 || frontLook.crt != look.crt || frontLook.colour != look.colour)
+        const bool whole = frontW != w || frontH != h || front.size() != tube.s.buf.size();
+        // the rows that differ from what the screen has (only those are copied and go to the graphics chip: most
+        // frames change a few lines, the clock or a meter)
+        int top = whole ? 0 : -1, bottom = whole ? h : -1;
+        if (! whole)
+            for (int y = 0; y < h; ++y)
+                if (std::memcmp (front.data() + (size_t) y * (size_t) w, tube.s.buf.data() + (size_t) y * (size_t) w, sizeof (Px) * (size_t) w) != 0) { if (top < 0) top = y; bottom = y + 1; }
+        if (top >= 0)
         {
-            front = tube.s.buf; frontW = w; frontH = h; frontScale = scale; frontLook = look;
+            if (whole) front = tube.s.buf;
+            else std::copy (tube.s.buf.begin() + (std::ptrdiff_t) top * w, tube.s.buf.begin() + (std::ptrdiff_t) bottom * w, front.begin() + (std::ptrdiff_t) top * w);
+            frontTop = frontNew ? juce::jmin (frontTop, top) : top;
+            frontBottom = frontNew ? juce::jmax (frontBottom, bottom) : bottom;
+            frontW = w; frontH = h;
             frontNew = changed = true;
+        }
+        if (frontScale != scale || std::memcmp (&frontLook.contrast, &onScreen.contrast, sizeof (float) * 10) != 0 || frontLook.crt != onScreen.crt || frontLook.colour != onScreen.colour)
+        {
+            frontScale = scale; frontLook = onScreen;
+            changed = true;
         }
         frontTime = tube.now; frontStill = tube.still;
     }
+    if (changed) changedAt = juce::Time::getMillisecondCounterHiRes() * 0.001;
     if (! changed && ! animated) return;
     if (context.isAttached()) context.triggerRepaint(); else repaint();
 }
@@ -311,6 +390,7 @@ juce::Image TubeView::picture() const
 
 void TubeView::paint (juce::Graphics& g)
 {
+    ++stats.paints;
     if (plainNow)
     {
         g.fillAll (juce::Colour (shownColours.bg));
@@ -358,12 +438,22 @@ void TubeView::openGLContextClosing()
 
 void TubeView::renderOpenGL()
 {
-    int w, h, sc; Look l; double t; bool still, fresh;
+    const double glStart = stats.on ? juce::Time::getMillisecondCounterHiRes() : 0.0;
+    struct Done { TubeView& v; double t0; ~Done() { if (v.stats.on) { ++v.stats.glPictures; v.stats.glMs = v.stats.glMs.load() + juce::Time::getMillisecondCounterHiRes() - t0; } } } done { *this, glStart };
+    int w, h, sc, top = 0, bottom = 0; Look l; double t; bool still, fresh;
     {
         const juce::ScopedLock sl (frontLock);
-        fresh = frontNew || texW == 0; frontNew = false;
-        if (fresh) upload = front;
         w = frontW; h = frontH; sc = frontScale; l = frontLook; t = frontTime; still = frontStill;
+        fresh = frontNew || texW != w || texH != h;
+        if (fresh)
+        {
+            // the rows that changed since the last picture (all of them for a new texture)
+            top = frontNew && texW == w && texH == h ? juce::jlimit (0, h, frontTop) : 0;
+            bottom = frontNew && texW == w && texH == h ? juce::jlimit (top, h, frontBottom) : h;
+            if (upload.size() != front.size()) { upload = front; top = 0; bottom = h; }
+            else std::copy (front.begin() + (std::ptrdiff_t) top * w, front.begin() + (std::ptrdiff_t) bottom * w, upload.begin() + (std::ptrdiff_t) top * w);
+        }
+        frontNew = false;
     }
     juce::OpenGLHelpers::clear (juce::Colours::black);
     if (w <= 0 || h <= 0 || (int) upload.size() < w * h) return;
@@ -374,9 +464,10 @@ void TubeView::renderOpenGL()
     glActiveTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, texture);
     glPixelStorei (GL_UNPACK_ALIGNMENT, 4);
+    if (fresh && stats.on) ++stats.glUploads;
     if (! fresh) {}
     else if (w != texW || h != texH) { glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, upload.data()); texW = w; texH = h; }
-    else glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, w, h, GL_BGRA, GL_UNSIGNED_BYTE, upload.data());
+    else if (bottom > top) glTexSubImage2D (GL_TEXTURE_2D, 0, 0, top, w, bottom - top, GL_BGRA, GL_UNSIGNED_BYTE, upload.data() + (size_t) top * (size_t) w);
     if (shader == nullptr) return;
     shader->use();
     auto dv = [] (float v) { return juce::jlimit (0.0f, 1.0f, v); };

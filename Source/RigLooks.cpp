@@ -652,9 +652,7 @@ int Show::rigIndex (const juce::String& name) const
 juce::String Show::freeRigName (const juce::String& wanted) const
 {
     const auto base = wanted.trim().isEmpty() ? juce::String ("New rig") : wanted.trim();
-    auto name = base;
-    for (int n = 2; rigIndex (name) >= 0; ++n) name = base + " " + juce::String (n);
-    return name;
+    return numberedName (base, [this] (const juce::String& name) { return rigIndex (name) >= 0; });
 }
 
 bool Show::useRig (int index)
@@ -943,9 +941,7 @@ int Show::groupIndex (const juce::String& name) const
 juce::String Show::freeGroupName (const juce::String& wanted) const
 {
     const auto base = wanted.trim().isEmpty() ? juce::String ("Group") : wanted.trim();
-    auto name = base;
-    for (int n = 2; groupIndex (name) >= 0 || isAutoGroupName (name); ++n) name = base + " " + juce::String (n);
-    return name;
+    return numberedName (base, [this] (const juce::String& name) { return groupIndex (name) >= 0 || isAutoGroupName (name); });
 }
 
 std::vector<int> Show::groupLights (int group) const
@@ -1048,7 +1044,7 @@ juce::StringArray Show::groupsOf (int fixture) const
 
 void Show::renameFixture (int fixture, const juce::String& name)
 {
-    // (as given: the old interface renames with every key typed)
+    // (as given)
     if (! juce::isPositiveAndBelow (fixture, (int) fixtures.size())) return;
     const auto old = fixtures[(size_t) fixture].name;
     if (old == name) return;

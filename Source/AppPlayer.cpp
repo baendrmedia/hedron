@@ -768,18 +768,20 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
     if (! (cuesOn || ((! s.countIns.empty() || ! s.spokenWords.empty()) && s.cues.volume > 0.0f))) return out;
     const auto folder = s.cues.folder.isNotEmpty() ? s.resolve (s.cues.folder) : fallbackVoiceFolder;
     std::map<juce::String, juce::File> voice;
-    if (folder.isDirectory())
-        for (const auto& f : folder.findChildFiles (juce::File::findFiles, false))
-            if (f.hasFileExtension ("wav;aiff;aif;mp3;flac"))
-                voice.insert ({ normalised (f.getFileNameWithoutExtension(), true), f });
+    // the recordings first: a word recorded and made too is the recording
+    for (const auto& dir : { folder != juce::File() ? folder.getChildFile (kRecordedVoiceFolder) : juce::File(), folder })
+        if (dir != juce::File() && dir.isDirectory())
+            for (const auto& f : dir.findChildFiles (juce::File::findFiles, false))
+                if (f.hasFileExtension ("wav;aiff;aif;mp3;flac"))
+                    voice.insert ({ normalised (f.getFileNameWithoutExtension(), true), f });
     auto add = [&] (double t, const juce::String& key, bool onBeat = false)
     {
-        if (key.isEmpty()) return;
+        if (key.isEmpty()) return false;
         const auto it = voice.find (key);
         if (it == voice.end())
         {
             if (missing != nullptr && std::find (missing->begin(), missing->end(), key) == missing->end()) missing->push_back (key);
-            return;
+            return false;
         }
         PlannedCue c;
         c.time = t;
@@ -787,6 +789,7 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
         c.onBeat = onBeat;
         c.key = key;
         out.push_back (c);
+        return true;
     };
     auto addBeep = [&out] (double t)
     {
@@ -804,7 +807,8 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
     {
         const auto& m = *regions[r];
         const double start = starts[r];
-        if (s.cues.songNames) add (m.time, normalised (m.name, true));
+        double nameEnd = -1.0;   // where the song's name stops sounding
+        if (s.cues.songNames && add (m.time, normalised (m.name, true))) nameEnd = m.time + soundEnd (out.back().file);
         if (! s.cues.countIn || start <= m.time + 1.0e-6) continue;
         // the beats of the last bar before the song starts
         const auto grid = s.tempo.grid (std::max (0.0, start - 30.0), start - 1.0e-6);
@@ -812,12 +816,21 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
         for (int i = (int) grid.size() - 1; i >= 0; --i)
             if (grid[(size_t) i].beat == 0) { bar = i; break; }
         if (bar < 0) continue;
+        std::vector<int> beats;   // the grid's beats of that bar that are in the song's region
         for (int i = bar; i < (int) grid.size() && i - bar < 8; ++i)
-            if (grid[(size_t) i].time >= m.time - 1.0e-6)
-            {
-                if (s.cues.countBeeps) addBeep (grid[(size_t) i].time);
-                else add (grid[(size_t) i].time, numbers[i - bar], true);
-            }
+            if (grid[(size_t) i].time >= m.time - 1.0e-6) beats.push_back (i);
+        // a name too long for the room before the count (a recorded one, a fast song, a one-bar count-in): the count
+        // starts after it, "Blutmond... three, four" (the last two beats are always counted). It can't start earlier:
+        // PLAY starts the song at its region, and a word cut off at its start is worse than a shorter count.
+        size_t first = 0;
+        constexpr double kGap = 0.08;
+        while (nameEnd > 0.0 && first + 2 < beats.size() && grid[(size_t) beats[first]].time < nameEnd + kGap) ++first;
+        for (size_t b = first; b < beats.size(); ++b)
+        {
+            const int i = beats[b];
+            if (s.cues.countBeeps) addBeep (grid[(size_t) i].time);
+            else add (grid[(size_t) i].time, numbers[i - bar], true);
+        }
     }
     if (cuesOn && s.cues.partNames)
         for (const auto& m : s.markers)
@@ -841,6 +854,52 @@ std::vector<PlannedCue> planCues (const ShowSet& s, const juce::File& fallbackVo
         }
     }
     return out;
+}
+
+juce::File voiceFileFor (const juce::File& voiceFolder, const juce::String& stem)
+{
+    if (voiceFolder == juce::File() || stem.isEmpty()) return {};
+    for (const auto& dir : { voiceFolder.getChildFile (kRecordedVoiceFolder), voiceFolder })
+        for (auto* ext : { ".wav", ".aiff", ".aif", ".mp3", ".flac", ".ogg" })
+            if (const auto f = dir.getChildFile (stem + ext); f.existsAsFile()) return f;
+    return {};
+}
+
+double soundEnd (const juce::File& file)
+{
+    struct Known { juce::Time modified; juce::int64 size = 0; double end = 0.0; };
+    static std::mutex lock;
+    static std::map<juce::String, Known> known;
+    const auto modified = file.getLastModificationTime();
+    const auto size = file.getSize();
+    {
+        const std::lock_guard<std::mutex> l (lock);
+        if (const auto it = known.find (file.getFullPathName()); it != known.end() && it->second.modified == modified && it->second.size == size)
+            return it->second.end;
+    }
+    double end = 0.0;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file)); r != nullptr && r->sampleRate > 0.0)
+    {
+        const int n = (int) juce::jmin<juce::int64> (r->lengthInSamples, (juce::int64) (r->sampleRate * 30.0));
+        juce::AudioBuffer<float> b ((int) juce::jmax (1u, r->numChannels), juce::jmax (1, n));
+        b.clear();
+        r->read (&b, 0, n, 0, true, true);
+        float peak = 0.0f;
+        for (int c = 0; c < b.getNumChannels(); ++c) peak = juce::jmax (peak, b.getMagnitude (c, 0, n));
+        int last = 0;
+        for (int c = 0; c < b.getNumChannels() && peak > 0.0f; ++c)
+        {
+            const float* d = b.getReadPointer (c);
+            for (int i = n - 1; i > last; --i)
+                if (std::abs (d[i]) > peak * 0.01f) { last = i; break; }
+        }
+        end = (double) last / r->sampleRate;
+    }
+    const std::lock_guard<std::mutex> l (lock);
+    known[file.getFullPathName()] = { modified, size, end };
+    return end;
 }
 
 double soundAttack (const juce::File& file)

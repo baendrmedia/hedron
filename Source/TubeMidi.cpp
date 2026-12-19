@@ -36,7 +36,7 @@ namespace
     follow), MIDI out (how DMX goes to a MIDI-to-DMX box such as the DoReMiDi: notes, control changes or a table of
     its own, the numbering, the box's own setup file) and the mapping (the sheet that says which message each patched
     channel goes out as, or the own table to set each one by hand). When the page is small one pane shows at a time,
-    chosen in its frame. Everything goes through processor.editShow and applyOutputSettings, as the old page does. */
+    chosen in its frame. Everything goes through processor.editShow and applyOutputSettings. */
 class MidiSection final : public Page
 {
 public:
@@ -183,7 +183,7 @@ private:
         {
             u.choice ("midinotes", cx, cy, cw, { "Parts of the song", "Library looks" }, mi.notesSelectParts ? 0 : 1,
                       [this] (int i) { editIn ([i] (MidiInSettings& m) { m.notesSelectParts = i == 0; }); },
-                      "What the notes from the part 1 note up pick: the parts of the current song, or the looks of the library (A1, A2 ...)");
+                      "What the notes from the Part 1 note upwards pick: the parts of the current song, or the looks of the library (A1, A2 ...)");
         } });
         list.push_back ({ "Part 1 note", [&] (int cx, int cy, int)
         {
@@ -315,7 +315,7 @@ private:
                 number (u, "midinet", cx, cy, sacn ? out.sacnUniverse : out.artNetUniverse, sacn ? 1 : 0, sacn ? 63998 : 32766, 1, 0, [this, sacn] (double n)
                 {
                     editOut ([sacn, n] (OutputSettings& o) { if (sacn) o.sacnUniverse = (int) n; else o.artNetUniverse = (int) n; });
-                }, "The universe DMX 1-512 goes out as over the network (513-1024 as the next one). Ask the venue's light tech which one is free. Art-Net counts from 0, sACN from 1");
+                }, "The network universe Hedron's DMX 1-512 goes out as (513-1024: the next one). Ask the venue's light tech which one is free. Art-Net counts from 0, sACN from 1");
             } });
             if (sacn)
                 list.push_back ({ "sACN priority", [&] (int cx, int cy, int)
@@ -381,7 +381,7 @@ private:
         const juce::String title = v.own ? "Mapping table" : "Mapping sheet";
         const auto p = u.pane (x, y, w, h, choose.empty() && w - 24 - tabsW >= textWidth (title) ? title : juce::String(), {}, tabs, {}, choose);
 
-        if (v.lines.empty()) { u.wrap (p.x, p.y + 3, p.w, "No lights patched yet: add them in Patch. Each of their channels is listed here then, with the MIDI message it goes out as.", c.dim); return; }
+        if (v.lines.empty()) { u.wrap (p.x, p.y + 3, p.w, "No lights patched yet: add them in the Patch section. Then each of their channels is listed here, with the MIDI message it goes out as.", c.dim); return; }
 
         // what the sheet means, along the bottom when there is room
         int bottom = p.y + p.h;
@@ -474,7 +474,7 @@ private:
     void menuAt (std::vector<MenuItem> items, int x, int y) { if (lastUi != nullptr) lastUi->menu (std::move (items), x, y, 0, 12); }
 
     //==============================================================================
-    // the table and the box: as the old page's
+    // the table and the box
 
     void setTableEntry (int dmxChannel, int status, int number)
     {
@@ -520,7 +520,7 @@ private:
             t << "Hedron -> MIDI-to-DMX mapping\n"
               << "Each DMX channel below is sent as the MIDI message next to it, value = DMX value / 2.\n"
               << "2/9 means universe 2 (the box's second output, DMX 513+), channel 9.\n\n";
-            if (s.fixtures.empty()) t << "(no fixtures patched yet)\n";
+            if (s.fixtures.empty()) t << "(no lights patched yet)\n";
             for (auto& f : s.fixtures)
             {
                 auto* type = s.typeOf (f);

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 
-project(Hedron VERSION 1.1.0 LANGUAGES C CXX)
+project(Hedron VERSION 1.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,6 +63,10 @@ juce_add_plugin(Hedron
 
 target_sources(Hedron PRIVATE
     Source/Model.cpp
+    Source/ModelNames.cpp
+    Source/ModelLooks.cpp
+    Source/ModelIO.cpp
+    Source/ModelPalettes.cpp
     Source/RigLooks.cpp
     Source/RigChanges.cpp
     Source/Engine.cpp
@@ -98,6 +102,10 @@ target_sources(Hedron PRIVATE
     Source/AppRecord.cpp
     Source/AppHost.cpp
     Source/AppLogic.cpp
+    Source/AppPlaces.cpp
+    Source/AppMidiChanges.cpp
+    Source/AppLanes.cpp
+    Source/AppGigCheck.cpp
     Source/DemoSet.cpp
     Source/LineUp.cpp
     Source/SongLevels.cpp
@@ -108,6 +116,12 @@ target_sources(Hedron PRIVATE
     Source/DrumPlugin.cpp
     Source/LiveDrums.cpp
     Source/AppSession.cpp
+    Source/AppSessionPlaces.cpp
+    Source/AppSessionFiles.cpp
+    Source/AppSessionSongs.cpp
+    Source/AppSessionRecord.cpp
+    Source/AppSessionVoice.cpp
+    Source/VoiceTake.cpp
     Source/AppControl.cpp
     Source/Mixer.cpp
     Source/ChartOcr.cpp
@@ -155,6 +169,8 @@ target_sources(Hedron PRIVATE
     Source/TubeMixer.cpp Source/TubeHelp.cpp Source/TubeSettings.cpp Source/TubePatch.cpp Source/TubePatchSheets.cpp Source/TubeLook.cpp
     Source/TubeCalibrate.cpp Source/TubeMidi.cpp Source/TubeStage.cpp Source/TubeLightsStage.cpp Source/TubeCalibrateMore.cpp Source/TubeCalibrateHeads.cpp Source/TubeSheetsSetup.cpp
     Source/TubeSheetsPlace.cpp Source/TubeSheetsGig.cpp Source/TubeSheetsSong.cpp Source/TubeSheetsRecord.cpp)
+# the MIDI monitor and Save a report... (when something goes wrong at rehearsal)
+target_sources(Hedron PRIVATE Source/TubeSheetsMonitor.cpp Source/AppReport.cpp)
 if(APPLE)
     target_sources(Hedron_Standalone PRIVATE Source/DrumPluginMac.mm)
     target_sources(Hedron_Standalone PRIVATE Source/AppScriptMac.mm)   # the scripted click-through (a developer aid)
@@ -284,17 +300,23 @@ target_sources(HedronTests PRIVATE
     Tests/ChartTests.cpp
     Tests/SetCollectTests.cpp
     Tests/RecordTests.cpp
+    Tests/VoiceTests.cpp
     Tests/MixerTests.cpp
     Tests/RigTests.cpp
     Tests/LookPreviewTests.cpp
     Tests/Stage3DTests.cpp
     Tests/SectionTests.cpp
     Tests/TriggerTests.cpp
+    Tests/LighterTests.cpp
     Source/DrumTriggers.cpp
     Source/Mixer.cpp
     Source/ChartOcr.cpp
     Source/ChartParse.cpp
     Source/AppLogic.cpp
+    Source/AppPlaces.cpp
+    Source/AppMidiChanges.cpp
+    Source/AppLanes.cpp
+    Source/AppGigCheck.cpp
     Source/DemoSet.cpp
     Source/LineUp.cpp
     Source/SongLevels.cpp
@@ -308,6 +330,7 @@ target_sources(HedronTests PRIVATE
     Source/RppExport.cpp
     Source/AppPlayer.cpp
     Source/AppRecord.cpp
+    Source/VoiceTake.cpp
     Source/AppHost.cpp
     Source/ReaperBridge.cpp
     Source/OflImport.cpp
@@ -320,6 +343,10 @@ target_sources(HedronTests PRIVATE
     Source/Stage3D.cpp
     Source/BandFigures.cpp
     Source/Model.cpp
+    Source/ModelNames.cpp
+    Source/ModelLooks.cpp
+    Source/ModelIO.cpp
+    Source/ModelPalettes.cpp
     Source/RigLooks.cpp
     Source/RigChanges.cpp
     Source/Engine.cpp
@@ -339,6 +366,8 @@ else()
 endif()
 # the 3D view's drawing, for the picture tests (Stage3DTests: OpenGL everywhere, Metal next to it on the Mac)
 target_sources(HedronTests PRIVATE Source/StageRendererGL.cpp)
+# Save a report...: what goes into the zip, the settings' secrets left out
+target_sources(HedronTests PRIVATE Tests/ReportTests.cpp Source/AppReport.cpp)
 if(APPLE)
     target_sources(HedronTests PRIVATE Source/ChartOcrMac.mm Source/StageRendererMac.mm)
     target_link_libraries(HedronTests PRIVATE "-framework Vision" "-framework ImageIO" "-framework Metal")

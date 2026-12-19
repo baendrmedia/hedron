@@ -93,6 +93,20 @@ CollectPlan planCollect (const ShowSet& set, const juce::File& setFile, bool onD
         }
     };
 
+    // a voice folder's sounds and its recordings (Recorded), under `to`, each under its own name
+    auto addVoiceFolder = [&] (const juce::File& dir, const juce::String& to)
+    {
+        for (const auto& [from, into] : { std::pair<juce::File, juce::String> { dir, to }, { dir.getChildFile ("Recorded"), to + "/Recorded" } })
+        {
+            if (! from.isDirectory()) continue;
+            juce::Array<juce::File> files;
+            for (const auto& e : juce::RangedDirectoryIterator (from, false, "*", juce::File::findFiles | juce::File::ignoreHiddenFiles))
+                if (isAudioName (e.getFile())) files.add (e.getFile());
+            files.sort();
+            for (const auto& f : files) add (f, into, true);
+        }
+    };
+
     // the set's own cue folder first (its files keep their names), so a clip that plays one of them shares the copy
     if (set.cues.folder.isNotEmpty() && (set.file != juce::File() || juce::File::isAbsolutePath (set.cues.folder)))
     {
@@ -102,15 +116,19 @@ CollectPlan planCollect (const ShowSet& set, const juce::File& setFile, bool onD
         else if (dir.isDirectory())
         {
             plan.paths[dir.getFullPathName()] = "Media/Cues";
-            juce::Array<juce::File> files;
-            for (const auto& e : juce::RangedDirectoryIterator (dir, false, "*", juce::File::findFiles | juce::File::ignoreHiddenFiles))
-                if (isAudioName (e.getFile())) files.add (e.getFile());
-            files.sort();
-            for (const auto& f : files) add (f, "Media/Cues", true);
+            addVoiceFolder (dir, "Media/Cues");
         }
         else
             plan.missing.addIfNotAlreadyThere (dir.getFullPathName());
     }
+    // the voice Hedron keeps next to a saved set (Media/Voice): the files the computer's voice made (and which voice
+    // that was), and the band's own recordings in its Recorded folder
+    if (set.cues.folder.isEmpty() && set.file != juce::File())
+        if (const auto voice = set.file.getParentDirectory().getChildFile ("Media").getChildFile ("Voice"); voice.isDirectory() && ! inside (voice))
+        {
+            addVoiceFolder (voice, "Media/Voice");
+            if (const auto made = voice.getChildFile (".voice"); made.existsAsFile()) add (made, "Media/Voice", true);
+        }
 
     auto addPath = [&] (const juce::String& p)
     {
@@ -264,7 +282,10 @@ bool copyCollected (const CollectPlan& plan, const std::function<bool()>& should
 void removeCollected (const CollectPlan& plan, const juce::StringArray& written)
 {
     for (const auto& f : written) juce::File (f).deleteFile();
+    removeIfEmpty (plan.folder.getChildFile ("Media").getChildFile ("Cues").getChildFile ("Recorded"));
     removeIfEmpty (plan.folder.getChildFile ("Media").getChildFile ("Cues"));
+    removeIfEmpty (plan.folder.getChildFile ("Media").getChildFile ("Voice").getChildFile ("Recorded"));
+    removeIfEmpty (plan.folder.getChildFile ("Media").getChildFile ("Voice"));
     removeIfEmpty (plan.folder.getChildFile ("Media"));
     removeIfEmpty (plan.folder);
 }

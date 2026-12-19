@@ -1,4 +1,5 @@
 #include "FixtureLibrary.h"
+#include "BinaryData.h"
 
 namespace sl::ui
 {

@@ -294,7 +294,7 @@ tube drag "fade1" by -40,0
 expect part fades 1 2 = in cut, out none, ramp none
 tube key "z"
 expect part fades 1 2 = in 2 bars, out none, ramp none
-# its look: kept when the parts are built again, in its own colors
+# its look: kept when the parts are built again, in its own colours
 tube lane rclick "Parts" bar 13
 tube click "menu:Keep this look when building from markers"
 expect tube text contains (kept)
@@ -303,7 +303,7 @@ expect tube text contains Undone: keep look
 expect tube text lacks (kept)
 expect part colours 1 2 = song's
 tube lane rclick "Parts" bar 13
-tube click "Keep the look's own colors"
+tube click "Keep the look's own colours"
 expect part colours 1 2 = own
 tube key "z"
 expect part colours 1 2 = song's

@@ -15,7 +15,7 @@ tube tab Set
 tube rclick "song0"
 tube click "menu:Settings..."
 expect tube sheet = Song: Blutmond
-expect tube text "sg_colors" contains Own colors
+expect tube text "sg_colors" contains Own colours
 expect palette 1 = none
 tube click "sg_colors"
 tube click "menu:Crimson & amber"
@@ -57,8 +57,8 @@ tube click "bank6"
 tube click "look15"
 tube click "sidesong"
 tube click "songcolors"
-tube click "menu:Own colors (no palette)"
-expect tube text "songcolors" contains Own colors
+tube click "menu:Own colours (no palette)"
+expect tube text "songcolors" contains Own colours
 expect light "Par 1" = 35 0 0 255 0
 
 # Undo brings the colours back, Redo takes them away again
@@ -66,5 +66,5 @@ tube key "cmd + z"
 expect tube text "songcolors" = Deep blue & cyan
 expect light "Par 1" = 35 16 0 255 0
 tube key "cmd + shift + z"
-expect tube text "songcolors" contains Own colors
+expect tube text "songcolors" contains Own colours
 expect light "Par 1" = 35 0 0 255 0

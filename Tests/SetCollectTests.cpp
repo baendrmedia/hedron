@@ -398,9 +398,41 @@ void addedFiles (int& failures)
     dir.deleteRecursively();
 }
 
+/** The voice Hedron keeps next to a saved set (Media/Voice: the made files, which voice made them, the recordings in
+    Recorded) goes along with Save as, and into the zip. */
+void setVoice (int& failures)
+{
+    const auto root = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("hedron-collect-voice");
+    root.deleteRecursively();
+    const auto voice = root.getChildFile ("Old/Media/Voice");
+    writeBytes (voice.getChildFile ("blutmond.aiff"), 3000, 1);
+    writeBytes (voice.getChildFile ("Recorded/blutmond.wav"), 4000, 2);
+    voice.getChildFile ("Recorded").getChildFile ("notes.txt").replaceWithText ("not a sound");
+    voice.getChildFile (".voice").replaceWithText ("Ava (Premium)");
+    ShowSet set;
+    set.file = root.getChildFile ("Old/Old.hedronset");
+    juce::String error;
+    APP_CHECK (saveSet (set, set.file, error));
+    CollectPlan plan;
+    ShowSet saved;
+    const auto target = root.getChildFile ("New/New.hedronset");
+    APP_CHECK (collectSet (set, target, plan, saved, error));
+    APP_CHECK (plan.copies.size() == 3);
+    APP_CHECK (bytesEqual (root.getChildFile ("New/Media/Voice/blutmond.aiff"), voice.getChildFile ("blutmond.aiff")));
+    APP_CHECK (bytesEqual (root.getChildFile ("New/Media/Voice/Recorded/blutmond.wav"), voice.getChildFile ("Recorded/blutmond.wav")));
+    APP_CHECK (root.getChildFile ("New/Media/Voice/.voice").loadFileAsString() == "Ava (Premium)");
+    APP_CHECK (! root.getChildFile ("New/Media/Voice/Recorded/notes.txt").exists());
+    APP_CHECK (saved.cues.folder.isEmpty());
+    // saved into its own folder again: nothing to copy
+    CollectPlan again;
+    APP_CHECK (collectSet (saved, target, again, saved, error) && again.copies.empty());
+    root.deleteRecursively();
+}
+
 void runSetCollectTests (int& failures)
 {
     addedFiles (failures);
+    setVoice (failures);
     madeUpSet (failures);
     realSets (failures);
 }

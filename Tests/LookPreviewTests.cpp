@@ -2,7 +2,6 @@
 // page and the mood filters.
 #include "AppTests.h"
 #include "../Source/LookPreview.h"
-#include "../Source/AutoLook.h"
 #include <set>
 
 using namespace sl;

@@ -18,7 +18,7 @@ class SessionSheets;
 
 /** One page of the tube (Set, Show, Timeline...). It is drawn again from the app's state every frame: it keeps
     no copy of that state, only what belongs to the page itself (what is selected, which sub-page is up). It asks
-    the session and the lights' processor and calls what the old pages call. Each page is in its own file
+    the session and the lights' processor. Each page is in its own file
     (TubeSet.cpp, TubeShow.cpp...), made by its make...Page function below. */
 class Page
 {
@@ -59,7 +59,7 @@ public:
     int width = 420, height = 240;   // of the pane, in tube pixels; the screen has the last word
     bool closable = true;            // Close in the frame and Esc
     /** A sheet another one is opened over (a question, a sheet it asked for) waits under it and is back when that one
-        is closed, instead of going (Setup, as the old interface has it). A sheet that keeps itself so replaces it. */
+        is closed, instead of going (Setup). A sheet that keeps itself so replaces it. */
     bool keepUnder = false;
     /** A question: whatever sheet is up waits under it and is back when it is answered. */
     bool onTop = false;
@@ -154,7 +154,7 @@ public:
     bool dropHover = false;
 
     // Stage mode (TubeStage.cpp): while it is up it has the whole screen, instead of the header, the page and the
-    // transport. The app brings it up and takes it away (its rules: AppHooks, EditorContent::showStage) and says so
+    // transport. The app brings it up and takes it away (its rules: HedronProcessor::AppHooks) and says so
     // here; Stage mode's own keys come to it through keyPressed.
     bool stageMode() const { return stageOn; }
     void setStageMode (bool);

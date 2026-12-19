@@ -5,9 +5,7 @@
 #include "OutputThread.h"
 
 // The gig check (every line with its fix right on it, Play when PLAY asked for it) and the foot switch's sheet (the
-// input, Learn per command), and the device pickers a gig check line and Setup's devices step show. What they do is
-// the old interface's (AppSheets.cpp: GigSheet, pickTrackDevice, pickLightsDevice, pickPadInputs; AppStage.cpp:
-// FootSheet); the drawing is the tube's.
+// input, Learn per command), and the device pickers a gig check line and Setup's devices step show.
 
 namespace sl::tube
 {
@@ -166,7 +164,7 @@ namespace
         void draw (Ui& u, int x, int y, int w, int h) override
         {
             const auto& c = u.c;
-            // (it reads the disk: once a second, as the old sheet)
+            // (it reads the disk: once a second)
             if (const double now = juce::Time::getMillisecondCounterHiRes(); now - checkedAt > 1000.0) { checkedAt = now; all = gigSorted (session.gigCheck()); }
             const int problems = gigProblems (all);
             const bool good = gigAllGood (all);
@@ -265,7 +263,7 @@ namespace
                     step.name = ! on ? "Light show advice on" : "Light show advice off";
                     session.processor.getReaper().applyEdit (step, 0, nullptr, [set, on] { set (on); }, [set, on] { set (! on); });
                     checkedAt = -1.0e9;
-                }, "On: the check also says what a lighting designer would point at in the light show (a lot of strobe, too many colors, gaps). Off: those lines aren't shown. Saved with the show");
+                }, "On: the check also says what a lighting designer would point at (a lot of strobe, too many colours, gaps). Off: those lines go. Saved with the show");
                 if (problems > 0) u.tx (x + bw + 12, by + 3, Ui::fit ("Each line has its fix on the right.", (w - 132 - bw) / 6), c.dim);
             }
             int rx = x + w;
@@ -339,7 +337,7 @@ namespace
                                         "while the mouse is locked. Press Learn next to a command, then press the pedal: Hedron takes whatever it sends (a control "
                                         "change, a note or a program change), remembers which input it came from and sees which kind of pedal it is: one that's on "
                                         "while held, or one that switches on every press (a latching pedal). With two pedals, learn Play / stop and Next song first. "
-                                        "The same input also plays the lights: flash pads, Master, Blackout and Tap, with the numbers on the Lights page, MIDI.", c.dim) + 9;
+                                        "The same input also plays the lights: flash pads, Master, Blackout and Tap, with the numbers in the Lights page's MIDI section.", c.dim) + 9;
 
             // the input, and whether it's there and sending
             {
@@ -384,8 +382,17 @@ namespace
                 ry += 30;
             }
 
+            // a pedal whose control change the Helix also sends with its snapshot changes: said under the list
+            const auto echo = learning < 0 ? setup::echoHint (session) : juce::String();
+            const int echoH = echo.isEmpty() ? 0 : u.wrap (x, 0, w, echo, c.warn, false) + 6;
+            if (echo.isNotEmpty())
+            {
+                u.wrap (x, y + h - 24 - echoH + 3, w, echo, c.warn);
+                u.region ("ft_echo", x, y + h - 24 - echoH + 3, w, echoH - 6).tip = echo;
+            }
+
             // a command per row: what it listens for, the kind of pedal, Learn, Clear
-            const int listH = y + h - 24 - ry;
+            const int listH = y + h - 24 - ry - echoH;
             const auto& pads = session.set().samplePads;
             u.list ("ft_list", x, ry, w, listH, kControls, 24, [&] (int i, int rx, int rowY, int rw)
             {
@@ -427,8 +434,7 @@ namespace
                         auto m = session.engine.controlMap();
                         m.triggers[(size_t) i].everyPress = v == 1;
                         session.engine.setControlMap (m);
-                    }, "What kind of pedal this is. \"On while held\" sends 127 when you step on it and 0 when you let go: stepping on it is the press. "
-                       "\"Switches on every press\" (a latching pedal) sends 127 on one press and 0 on the next: Hedron takes every change as a press");
+                    }, "\"On while held\": 127 when you step on it, 0 when you let go (stepping on is the press). \"Switches on every press\" (latching): every message is a press");
                     right -= 6;
                 }
                 else right -= pedalW + 6;
@@ -443,7 +449,7 @@ namespace
             });
 
             // back to the usual numbers
-            BtnOpts o; o.icon = "undo"; o.tip = "Back to the numbers Hedron's plugin uses in REAPER: CC 24 play / stop, 25 / 26 next / previous song, 27 stop + blackout, 20 / 21 next / previous part";
+            BtnOpts o; o.icon = "undo"; o.tip = "Back to the plugin's numbers in REAPER (control changes): 24 play / stop, 25 / 26 next / previous song, 27 stop + blackout, 20 / 21 next / previous part";
             o.act = [this]
             {
                 auto m = ControlMap::defaults();
@@ -453,6 +459,11 @@ namespace
                 session.engine.setControlLearning (false);
             };
             u.btn ("ft_reset", x, y + h - 18, "Reset", o);
+
+            // what the pedals really send: the MIDI monitor (this sheet is back after it)
+            BtnOpts mo; mo.icon = "eye"; mo.tip = "The MIDI monitor: every message that comes in, and what Hedron does with it (what does the pedal really send?)";
+            mo.act = [this] { if (learning >= 0) learn (learning); openMidiMonitor (front); };
+            u.btn ("ft_monitor", x + w - Ui::btnW ("MIDI monitor"), y + h - 18, "MIDI monitor", mo);
         }
     };
 }

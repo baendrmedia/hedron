@@ -190,9 +190,23 @@ bool ControlReader::read (const ControlMap& map, const juce::MidiMessage& m, Hit
         const auto now = (juce::uint8) m.getControllerValue();
         const bool rising = now >= 64 && was < 64, falling = now < 64 && was >= 64;
         was = now;
-        if (! rising && ! falling) return false;
         kind = ControlTrigger::Kind::CC;
         down = rising;
+        if (! rising && ! falling)
+        {
+            // the same side of 64 again: a switch that sends one fixed value on every press (a Helix command with a
+            // set value) is pressed each time; a pedal that's on while held isn't
+            for (int i = 0; i < kControls; ++i)
+            {
+                const auto& t = map.triggers[(size_t) i];
+                if (t.kind == kind && t.number == number && (t.channel == 0 || t.channel == channel) && t.everyPress)
+                {
+                    hit = { (Control) i, true };
+                    return true;
+                }
+            }
+            return false;
+        }
     }
     else if (m.isNoteOnOrOff())
     {
@@ -221,12 +235,167 @@ bool ControlReader::read (const ControlMap& map, const juce::MidiMessage& m, Hit
     return false;
 }
 
+bool changesDevice (const juce::MidiMessage& m)
+{
+    if (m.isProgramChange()) return true;
+    return m.isController() && (m.getControllerNumber() == kHelixSnapshotCC || helixPressCC (m.getControllerNumber()));
+}
+
 bool ControlReader::bounced (Control c, double nowMs)
 {
     if ((int) c < 0 || (int) c >= (int) Control::Pad1) return false;
     auto& was = pressedMs[(size_t) c];
     if (was > 0.0 && nowMs >= was && nowMs - was < bounceMs) return true;
     was = nowMs;
+    return false;
+}
+
+//==============================================================================
+MidiSeen MidiSeen::of (const juce::MidiMessage& m, double ms, juce::int64 when)
+{
+    MidiSeen s;
+    s.size = m.getRawDataSize();
+    std::memcpy (s.data, m.getRawData(), (size_t) juce::jlimit (0, 3, s.size));
+    s.ms = ms;
+    s.when = when;
+    return s;
+}
+
+juce::MidiMessage MidiSeen::message() const
+{
+    if (size < 1 || size > 3 || data[0] < 0x80 || data[0] == 0xf0) return {};
+    return juce::MidiMessage (data, size);
+}
+
+juce::String MidiSeen::what() const
+{
+    if (size < 1) return "-";
+    const int status = data[0], type = status & 0xf0, a = data[1], b = data[2];
+    auto note = [] (int n) { return "Note " + juce::String (n) + " (" + juce::MidiMessage::getMidiNoteName (n, true, true, 3) + ")"; };
+    switch (type)
+    {
+        case 0x80: return note (a) + " off";
+        case 0x90: return b == 0 ? note (a) + " off" : note (a) + " on, velocity " + juce::String (b);
+        case 0xa0: return "Aftertouch " + note (a) + " = " + juce::String (b);
+        case 0xb0:
+        {
+            juce::String t = "CC " + juce::String (a) + " = " + juce::String (b);
+            if (a == kHelixSnapshotCC && b <= 7) t << " (Helix snapshot " << (b + 1) << ")";
+            else if (a == kHelixSnapshotCC && (b == 8 || b == 9)) t << (b == 8 ? " (Helix: next snapshot)" : " (Helix: previous snapshot)");
+            return t;
+        }
+        case 0xc0: return "Program " + juce::String (a + 1);
+        case 0xd0: return "Channel pressure " + juce::String (a);
+        case 0xe0: return "Pitch bend " + juce::String (a | (b << 7));
+        default: break;
+    }
+    switch (status)
+    {
+        case 0xf0: return "SysEx (" + juce::String (size) + " bytes)";
+        case 0xf2: return "Song position";
+        case 0xf3: return "Song select " + juce::String (a + 1);
+        case 0xfa: return "Start";
+        case 0xfb: return "Continue";
+        case 0xfc: return "Stop";
+        case 0xff: return "Reset";
+        default: break;
+    }
+    return "MIDI " + juce::String::toHexString (data, juce::jlimit (1, 3, size));
+}
+
+juce::String MidiSeen::channel() const
+{
+    return size >= 1 && data[0] >= 0x80 && data[0] < 0xf0 ? "ch " + juce::String ((data[0] & 0x0f) + 1) : juce::String();
+}
+
+juce::String MidiSeen::done() const
+{
+    const auto name = control != Control::count ? controlName (control) : juce::String();
+    switch (did)
+    {
+        case Did::Command:    return name;
+        case Did::Pad:        return "Sample pad " + juce::String (pad + 1);
+        case Did::Drum:       return "a drum, played live";
+        case Did::Release:    return name.isEmpty() ? juce::String ("let go") : "let go (" + name + ")";
+        case Did::Repeat:     return data[2] >= 64 ? juce::String ("not a press: the pedal was down already") : juce::String ("not a press: the pedal was up already");
+        case Did::Learn:      return "for Learn";
+        case Did::Echo:       return "ignored: Helix echo";
+        case Did::Bounce:     return "ignored: the same press twice at once";
+        case Did::OtherInput: return "ignored: not the foot switch's input";
+        case Did::NoInput:    return "ignored: no input chosen for the foot switch";
+        case Did::Nothing:    break;
+    }
+    return {};
+}
+
+juce::String MidiSeen::time() const
+{
+    const juce::Time t (when);
+    return t.formatted ("%H:%M:%S") + "." + juce::String (t.getMilliseconds() / 10).paddedLeft ('0', 2);
+}
+
+juce::String MidiSeen::line() const
+{
+    const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+    auto l = time() + "  " + what();
+    if (const auto ch = channel(); ch.isNotEmpty()) l << dot << ch;
+    if (from.isNotEmpty()) l << dot << from;
+    if (const auto d = done(); d.isNotEmpty()) l << "  " << (acted() ? juce::String::fromUTF8 ("\xe2\x86\x92 ") : juce::String()) << d;
+    return l;
+}
+
+void MidiMonitor::add (const MidiSeen& s)
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    ring[(size_t) next] = s;
+    next = (next + 1) % kKept;
+    held = juce::jmin (kKept, held + 1);
+    ++added;
+}
+
+std::vector<MidiSeen> MidiMonitor::latest (int most) const
+{
+    std::vector<MidiSeen> out;
+    const juce::SpinLock::ScopedLockType sl (lock);
+    const int n = juce::jmin (held, juce::jmax (0, most));
+    out.reserve ((size_t) n);
+    for (int i = 1; i <= n; ++i) out.push_back (ring[(size_t) ((next - i + kKept) % kKept)]);
+    return out;
+}
+
+void MidiMonitor::clear()
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    held = 0;
+    ++added;
+}
+
+juce::uint64 MidiMonitor::count() const
+{
+    const juce::SpinLock::ScopedLockType sl (lock);
+    return added;
+}
+
+bool echoesWithChanges (const std::vector<MidiSeen>& seen, const ControlTrigger& t, const juce::String& input)
+{
+    if (t.kind != ControlTrigger::Kind::CC) return false;
+    auto fromIt = [&input] (const MidiSeen& s) { return input.isEmpty() || s.from == input; };
+    auto isPedal = [&t] (const juce::MidiMessage& m)
+    {
+        return m.isController() && m.getControllerNumber() == t.number && (t.channel == 0 || t.channel == m.getChannel());
+    };
+    // the Helix's own snapshot or preset change: a program change, or control 69
+    auto isChange = [&isPedal] (const juce::MidiMessage& m)
+    {
+        return ! isPedal (m) && (m.isProgramChange() || (m.isController() && m.getControllerNumber() == kHelixSnapshotCC));
+    };
+    for (const auto& s : seen)
+    {
+        if (! fromIt (s) || ! isPedal (s.message())) continue;
+        if (s.did == MidiSeen::Did::Echo) return true;
+        for (const auto& c : seen)
+            if (&c != &s && fromIt (c) && isChange (c.message()) && echoTime (s.ms, c.ms)) return true;
+    }
     return false;
 }
 

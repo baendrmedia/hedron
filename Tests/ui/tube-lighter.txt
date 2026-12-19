@@ -1,0 +1,46 @@
+# Lighter drawing (Settings): for slow computers, fewer frames a second (30 while the song plays or a hand is on the
+# tube, 15 while nothing moves, 5 once nothing has changed for two seconds), no glow and no flicker; Auto (as it
+# comes), On, Off. The demo a user opens; the show's output is off.
+click "Close setup"
+demo newcomer
+wait 1000
+window 1440x900
+tube on
+tube tab Settings
+expect tube has "lighterauto" = yes
+expect tube on "lighterauto" = yes
+expect tube on "lighteron" = no
+expect tube text contains Lighter drawing
+# (a scripted run keeps its own pace: Auto doesn't judge it)
+expect tube tip "lighterauto" contains (off now)
+# On: the Set page with nothing moving, fifteen to twenty frames a second, or five once settled (not thirty)
+tube click "lighteron"
+expect tube on "lighteron" = yes
+expect tube on "lighterauto" = no
+tube tab Set
+wait 4000
+expect tube fps < 24
+# the song plays: thirty a second, not sixty, and a new picture of the stage in every other one
+tube rclick "song0"
+tube click "menu:Play"
+expect playing = yes
+tube tab Show
+wait 1500
+expect tube fps > 24
+expect tube fps < 40
+expect tube stagefps > 11
+expect tube stagefps < 20
+# Off: sixty while it plays, as always
+tube tab Settings
+tube click "lighteroff"
+expect tube on "lighteroff" = yes
+tube tab Show
+wait 1500
+expect tube fps > 52
+tube key "spacebar"
+expect playing = no
+# back to Auto (as it came)
+tube tab Settings
+tube click "lighterauto"
+expect tube on "lighterauto" = yes
+tube shot settings-lighter

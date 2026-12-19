@@ -33,7 +33,7 @@ namespace
     Along the top the rig (a set can hold several; the place in use plays with its own). Below, left to right: the
     lights in a list (Add, Duplicate, Delete in its frame; Test each walks them), the stage with the lights to pick and
     drag, and the picked light's settings. Adding, the fixture types and the library are sheets (TubePatchSheets.cpp).
-    Every change goes through processor.editShow, as the old Patch tab's do. */
+    Every change goes through processor.editShow. */
 class PatchSection final : public Page, private juce::Timer
 {
 public:
@@ -43,6 +43,7 @@ public:
     void draw (Ui& u, int x, int y, int w, int h) override
     {
         lastDrawn = nowSeconds();
+        ui = &u;
         const auto v = read();
         // the picked lights that are still there (another rig, a light deleted elsewhere)
         sh.sel.erase (std::remove_if (sh.sel.begin(), sh.sel.end(), [n = (int) v.fx.size()] (int i) { return ! juce::isPositiveAndBelow (i, n); }), sh.sel.end());
@@ -75,6 +76,7 @@ public:
 
 private:
     Shared sh;
+    Ui* ui = nullptr;                                         // (for a light's menu)
     std::unique_ptr<juce::FileChooser> chooser;               // the patch sheet's dialog
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     bool testing = false;
@@ -150,6 +152,26 @@ private:
         processor.editShow ([&] (Show& s) { for (int i : sel) if (juce::isPositiveAndBelow (i, (int) s.fixtures.size())) fn (s.fixtures[(size_t) i]); }, patchChanged);
     }
 
+    /** A light's menu in the list (right-click): it is picked first (with the others, when it was picked already). */
+    void lightMenu (int i)
+    {
+        if (! picked (i)) sh.sel = { i };
+        if (ui == nullptr) return;
+        auto item = [] (const juce::String& label, std::function<void()> act, const juce::String& tip, const char* icon = nullptr)
+        {
+            MenuItem it; it.label = label; it.act = std::move (act); it.tip = tip; it.icon = icon;
+            return it;
+        };
+        const bool many = sh.sel.size() > 1;
+        std::vector<MenuItem> m;
+        m.push_back (item ("Replace with another model...", [this] { openReplace (front, sh.sel); },
+                           juce::String (many ? "The picked lights are" : "The light is") + " another model: name, DMX address, groups, pads, aims and looks stay"));
+        m.push_back ({});
+        m.push_back (item ("Duplicate", [this] { duplicate(); }, "A copy of the picked lights, at the next free addresses", "copy"));
+        m.push_back (item ("Delete...", [this] { remove(); }, "Delete the picked lights", "trash"));
+        ui->menu (std::move (m), ui->mouse.x - 6, ui->mouse.y + 6, 0, 12);
+    }
+
     //==============================================================================
     // the rig
     bool showsRigs() const { return processor.appHooks != nullptr && processor.appHooks->useRigHere != nullptr; }
@@ -192,7 +214,7 @@ private:
             const auto text = juce::JSON::toString (processor.readShow ([] (const Show& s) { return s.rigToVar(); }));
             if (! f.replaceWithText (text)) { front.say ("Couldn't export the rig", f.getFullPathName()); return; }
             front.say ("Rig exported", "\"" + rig + "\" is in " + f.getFullPathName()
-                       + "\n\nIn another set: Patch page, Rig, New, From file. Its lights come with their types, addresses, places, calibration and aims, and its groups.");
+                       + "\n\nIn another set: Patch section, Rig, New, From file. Its lights come with their types, addresses, places, calibration and aims, and its groups.");
         });
     }
 
@@ -417,8 +439,9 @@ private:
             if (room >= 26 && t != nullptr) u.tx (rx + 21 + (nameChars + 1) * 6, ry, Ui::fit (t->name, room - nameChars - 1), on ? c.on : c.dim);
             auto& r = u.region (rid, rx, ry, rw, 12);
             r.on = on;
-            r.tip = f.name + (t != nullptr ? ", " + t->name : juce::String()) + ", DMX " + addr + ": click to pick it, Shift-click to pick more";
+            r.tip = f.name + (t != nullptr ? ", " + t->name : juce::String()) + ", DMX " + addr + ": click to pick it, Shift-click to pick more, right-click for more";
             r.down = [this, i] (const Pointer&, const juce::ModifierKeys& mods) { pick (i, mods); };
+            r.context = [this, i] { lightMenu (i); };
         }, sh.sel.empty() ? -1 : sh.sel.back());
     }
 
@@ -442,7 +465,7 @@ private:
         const bool own = picked >= 0 && v.groups[(size_t) picked].own;
         std::vector<PaneTab> tabs;
         tabs.push_back (paneTab ("groupnew", "New", "plus", [this] { openGroupName (front, sh); },
-                                 "A new group of the picked lights (pick them in the list, on the stage, or click a group first)"));
+                                 "A new group of the picked lights (pick them in the list, in the visualizer, or click a group first)"));
         if (own)
         {
             tabs.push_back (paneTab ("grouprename", "Rename", "pencil", [this] { openGroupName (front, sh, ownGroup (sh.group)); }, "Rename this group"));
@@ -463,7 +486,7 @@ private:
                 const int wTake = Ui::btnW ("Take picked"), wOrder = Ui::btnW ("Left to right"), wArrows = 18 + 3 + 18;
                 const bool oneRow = wTake + 6 + wOrder + 6 + wArrows <= p.w;
                 bottom -= 18;
-                BtnOpts t; t.icon = "check"; t.tip = "The group holds the picked lights from now on (Shift-click lights on the stage to add or take some away)";
+                BtnOpts t; t.icon = "check"; t.tip = "The group holds the picked lights from now on (Shift-click lights in the visualizer to add or take some away)";
                 t.act = [this, name = g.name] { const auto sel = sh.sel; processor.editShow ([&] (Show& s2) { s2.setGroupLights (s2.groupIndex (name), sel); }); };
                 u.btn ("grouptake", p.x, bottom, "Take picked", t);
                 BtnOpts up; up.icon = "up"; up.tip = "Move the group up in the list";
@@ -530,7 +553,7 @@ private:
         int cy = p.y + 6;
         u.tx (p.x, cy, "No lights yet.", c.hi);
         cy += 18;
-        cy += u.wrap (p.x, cy, p.w, "Each light has a DMX address (set on its display, e.g. d001) and a channel mode (how many channels it uses: in its manual).", c.dim) + 6;
+        cy += u.wrap (p.x, cy, p.w, "Each light has a DMX address (set on its display, e.g. d001 or A001) and a channel mode (how many channels it uses: in its manual).", c.dim) + 6;
         BtnOpts a; a.icon = "plus"; a.act = [this] { openAdd (front, sh); }; a.tip = "Add lights: find their type (the library, a photo of the DMX chart, the channel count), say how many. A photo of a DMX chart dropped on this page is read right away";
         u.btn ("emptyadd", p.x, cy, "Add", a);
         cy += 27;
@@ -579,7 +602,7 @@ private:
 
     void timerCallback() override
     {
-        // only while the section is on the screen (the old Patch tab's test stops when it is left, too)
+        // only while the section is on the screen
         if (nowSeconds() - lastDrawn > 0.5) { stopTest(); return; }
         if (nowSeconds() >= testNextAt) stepTest();
     }
@@ -590,7 +613,7 @@ private:
     {
         PaneTab mv; mv.id = "stagemove"; mv.label = "Move"; mv.on = v.move;
         mv.act = [this, on = v.move] { processor.editShow ([on] (Show& sh2) { sh2.visual.editLayout = ! on; }); };
-        mv.tip = v.move ? "The lights can be dragged on the stage: click to lock them in place" : "Let the lights be dragged on the stage (as Edit layout on the visualizer)";
+        mv.tip = v.move ? "The lights can be dragged in the visualizer: click to lock them in place" : "Let the lights be dragged in the visualizer (as Move on the Look section)";
         const auto p = u.pane (x, y, w, h, w >= 160 ? "Visualizer" : "", {}, { mv });
         const int sx = p.x - 3, sy = p.y - 3, sw = p.w + 6, sh2 = p.h + 6;
         auto X = [sx, sw] (float f) { return sx + juce::roundToInt ((float) sw * (0.04f + f * 0.92f)); };
@@ -599,7 +622,7 @@ private:
         // the floor: a click picks nothing, a box drawn picks what is in it
         auto& bg = u.region ("stagemap", sx, sy, sw, sh2);
         bg.scriptOnly = true;   // (the stage view has the mouse: these are the scripts' way, AppScript.h)
-        bg.tip = "The stage: click a light to pick it, Shift-click for more, or draw a box around lights";
+        bg.tip = "The visualizer: click a light to pick it, Shift-click for more, or draw a box around lights";
         bg.down = [this] (const Pointer& m, const juce::ModifierKeys& mods)
         {
             banding = true; bandX0 = bandX1 = m.x; bandY0 = bandY1 = m.y;
@@ -673,11 +696,19 @@ private:
         const int n = (int) sh.sel.size();
         const juce::String title = n > 1 ? "Lights " : "Light ";
         const juce::String hiTitle = n == 1 ? v.fx[(size_t) sh.sel.front()].name : n > 1 ? juce::String (n) + " picked" : juce::String();
-        const auto p = u.pane (x, y, w, h, title, Ui::fit (hiTitle, (w - 24) / 6 - title.length()));
+        // over it: another model for the picked lights (they keep their name, address, groups, pads, aims and looks)
+        std::vector<PaneTab> tabs;
+        const char* replaceLabel = "Another model...";
+        if (n > 0)
+            tabs.push_back (paneTab ("lreplace", replaceLabel, nullptr, [this] { openReplace (front, sh.sel); },
+                                     juce::String (n > 1 ? "Replace the picked lights with another model" : "Replace the light with another model")
+                                         + ": pick it from your types or the library. Name, DMX address, groups, pads, aims and looks stay"));
+        const int tabsW = n > 0 ? textWidth (replaceLabel) + 12 : 0;
+        const auto p = u.pane (x, y, w, h, title, Ui::fit (hiTitle, (w - 24 - tabsW) / 6 - title.length()), tabs);
         if (n == 0)
         {
             u.wrap (p.x, p.y + 3, p.w, v.fx.empty() ? juce::String ("Add the lights first: their settings are here then.")
-                                                    : juce::String ("Pick a light in the list or on the stage: its name, type, DMX address and how it stands are here."), c.dim);
+                                                    : juce::String ("Pick a light in the list or in the visualizer: its name, type, DMX address and how it stands are here."), c.dim);
             return;
         }
         const int first = sh.sel.front();
@@ -726,9 +757,11 @@ private:
             u.choice ("ltype", cx + lw, cy, cw - lw - 21, items, cur, [this, at] (int k)
             {
                 const int t = at[(size_t) k];
-                if (t >= 0) editPicked ([t] (Fixture& q) { q.typeIndex = t; }, true);
-            }, "What kind of light it is: its type says which channel does what");
-            BtnOpts e; e.icon = "pencil"; e.tip = "The channels of this type, in DMX order: change them to match the light's manual";
+                if (t < 0) return;
+                const auto model = processor.readShow ([t] (const Show& s2) { return juce::isPositiveAndBelow (t, (int) s2.types.size()) ? s2.types[(size_t) t] : FixtureType(); });
+                if (model.numChannels() > 0) replaceModel (front, sh.sel, model);
+            }, "What kind of light it is (its model): its type says which channel does what. Replace with another model has the library too");
+            BtnOpts e; e.icon = "pencil"; e.tip = "The channels of this type, in DMX order, for every light of it: change them to match the light's manual";
             e.act = [this, t = f.typeIndex] { openType (front, sh, t); };
             u.btn ("ltypeedit", cx + cw - 18, cy, {}, e);
             cy += 21;
@@ -809,8 +842,8 @@ private:
         struct Num { const char* sid; const char* name; float lo, hi, step, def; float Fixture::* m; const char* unit; int decimals; const char* tip; };
         const Num nums[] = {
             { "laim", "Aim", -180.0f, 180.0f, 1.0f, 0.0f, &Fixture::aim, "\xc2\xb0", 0, "Where the beam points: 0 straight down, positive to the right" },
-            { "lbeam", "Beam", 0.2f, 3.0f, 0.05f, 1.0f, &Fixture::beamWidth, "\xc3\x97", 2, "How wide its beam is, times the visualizer's beam width" },
-            { "lsize", "Size", 0.3f, 3.0f, 0.05f, 1.0f, &Fixture::size, "\xc3\x97", 2, "How big it is drawn on the stage, times its type's own size" },
+            { "lbeam", "Beam", 0.2f, 3.0f, 0.05f, 1.0f, &Fixture::beamWidth, "\xc3\x97", 2, "How wide its beam is, times Beam width (Look section, Drawing)" },
+            { "lsize", "Size", 0.3f, 3.0f, 0.05f, 1.0f, &Fixture::size, "\xc3\x97", 2, "How big it is drawn in the visualizer, times its type's own size" },
             { "lrot", "Turn", -90.0f, 90.0f, 1.0f, 0.0f, &Fixture::rotation, "\xc2\xb0", 0, "Its body turned (90: a bar standing upright)" } };
         for (const auto& k : nums)
         {
@@ -841,7 +874,7 @@ private:
             BtnOpts st; st.on = f.onStand; st.tip = "It stands on a stand: drawn with the stand down to the floor";
             st.act = [this, on = f.onStand] { editPicked ([on] (Fixture& q) { q.onStand = ! on; }); };
             const int used2 = u.btn ("lstand", cx + lw, cy, "On stand", st);
-            BtnOpts hs; hs.on = f.houseLight; hs.tip = "A house light: its color stays a warm white whatever the looks do, only its brightness follows the show";
+            BtnOpts hs; hs.on = f.houseLight; hs.tip = "A house light: its colour stays a warm white whatever the looks do, only its brightness follows the show";
             hs.act = [this, on = f.houseLight] { editPicked ([on] (Fixture& q) { q.houseLight = ! on; }); };
             u.btn ("lhouse", cx + lw + used2 + 3, cy, "House", hs);
 

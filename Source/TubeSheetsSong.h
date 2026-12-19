@@ -3,9 +3,8 @@
 #include "TubePages.h"
 #include "AppSession.h"
 
-// The sheets of a song and of the Set page's other parts that the old Set tab showed (AppSheets.cpp), drawn by the
-// tube (TubeSheetsSong.cpp, TubeSheetsRecord.cpp). They do their work through the same session and model calls as
-// the old ones.
+// The sheets of a song and of the Set page's other parts (TubeSheetsSong.cpp, TubeSheetsRecord.cpp). They do their
+// work through the session and model calls.
 
 namespace sl::tube
 {

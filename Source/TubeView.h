@@ -5,6 +5,7 @@
 #include "Tube.h"
 #include "TubeStageView.h"
 #include "TubeHost.h"
+#include "TubeLighter.h"
 #include <juce_opengl/juce_opengl.h>
 
 class HedronProcessor;
@@ -122,6 +123,14 @@ private:
     Palette shownColours;
     bool plainNow = false;
     double touchedAt = 0.0;           // when the pointer or a key last did something (seconds)
+    double changedAt = 0.0;           // when what is on the screen last changed (seconds)
+    double screenHz = 60.0;           // how often the screen shows a new picture
+    bool lighterNow = false;          // Lighter drawing is on (TubeLighter.h)
+    bool hintDue = false;             // Auto just turned it on: say so once, when the song isn't playing
+    SlowWatch slowWatch;
+    /** A beat for Lighter drawing's Auto: the frames a second wanted (0: nobody is looking), whether one was drawn
+        and what it took (ms). */
+    void watch (double now, double hz, bool drew, double ms);
     double drewAt = -1.0e9;           // the beat of the last frame drawn (seconds)
     double vblankAt = -1.0e9;         // when the screen last said it was about to show a new picture (seconds)
     juce::VBlankAttachment vblank;    // the screen's own beat, so each frame lands on one of its pictures
@@ -144,6 +153,7 @@ private:
     juce::CriticalSection frontLock;
     std::vector<Px> front;
     int frontW = 0, frontH = 0, frontScale = 2;
+    int frontTop = 0, frontBottom = 0;   // the rows that changed since the thread that draws last took them
     Look frontLook;
     double frontTime = 0.0;
     bool frontStill = false;
@@ -155,6 +165,19 @@ private:
     int texW = 0, texH = 0;
     std::vector<Px> upload;
     bool frontNew = false;
+
+    // developer aid: HEDRON_TUBE_STATS=1 writes how much drawing the tube did to the log every five seconds (frames drawn,
+    // pictures put on the screen, the time they took): to measure how hard it works for the computer
+    struct Stats
+    {
+        bool on = false;
+        double since = 0.0;
+        int frames = 0, stagePictures = 0, paints = 0;
+        double ms = 0.0, slowest = 0.0, stageMs = 0.0;
+        std::atomic<int> glPictures { 0 }, glUploads { 0 };
+        std::atomic<double> glMs { 0.0 };
+    } stats;
+    void noteStats (double now, double ms);
 
     juce::File shotFile;              // HEDRON_TUBE_SHOT: the tube's picture goes here after a moment, then the app quits
     int shotFrames = 0;

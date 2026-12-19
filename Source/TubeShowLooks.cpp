@@ -26,7 +26,7 @@ int ShowPage::copyToMyLooks (int idx)
         sh.presets[(size_t) target] = sh.presets[(size_t) idx];
         if (sh.presets[(size_t) target].name.isEmpty()) sh.presets[(size_t) target].name = presetLabel (idx);
     });
-    if (target < 0) { front.say ("My looks are full", "All 128 places of My looks are used. Clear one first."); return -1; }
+    if (target < 0) { front.say ("My looks are full", "All 128 slots of My looks are used. Clear one first (right-click a look > Clear)."); return -1; }
     processor.selectLibraryPreset (target);
     userLibrary = true; starterLibrary = false; libraryPicked = true;
     bank = (target % kNumPresets) / kPadsPerBank;
@@ -88,9 +88,9 @@ void ShowPage::librarySide (Ui& u, const Box& b)
         int bx = b.x;
         BtnOpts st; st.on = starterLibrary; st.act = [this] { showStarter(); }; st.tip = "Sixteen factory looks that make a whole show on any rig, from the dark intro to the blackout. Start here";
         bx += u.btn ("libstarter", bx, y, "Starter", st) + 3;
-        BtnOpts fa; fa.on = ! starterLibrary && ! userLibrary; fa.act = [this] { showSet (false); }; fa.tip = "The looks that come with Hedron, built for your lights. Locked unless you allow editing (Edit)";
+        BtnOpts fa; fa.on = ! starterLibrary && ! userLibrary; fa.act = [this] { showSet (false); }; fa.tip = "The 128 looks that come with Hedron, built for your lights. Locked: copy one to My looks to change it";
         bx += u.btn ("libfactory", bx, y, "Factory", fa) + 3;
-        BtnOpts my; my.on = ! starterLibrary && userLibrary; my.act = [this] { showSet (true); }; my.tip = "Your own looks: 128 more places that nothing overwrites. Songs and flash pads use them like any look";
+        BtnOpts my; my.on = ! starterLibrary && userLibrary; my.act = [this] { showSet (true); }; my.tip = "Your own looks: 128 slots that Hedron never overwrites. Songs and flash pads use them like any look";
         u.btn ("libmine", bx, y, wide ? "My looks" : "Mine", my);
     }
     y += 21;
@@ -113,7 +113,7 @@ void ShowPage::librarySide (Ui& u, const Box& b)
         juce::StringArray moods;
         for (int m = 0; m < 5; ++m) moods.add (moodName ((LookMood) m));
         u.choice ("libmood", b.x + 36, y, juce::jmin (114, b.w - 36), moods, mood, [this] (int m) { mood = m; },
-                  "Dim the looks that aren't like this (they keep their places: a look is a MIDI note)");
+                  "Dims the looks that aren't like this (they stay in their slots: each slot is a MIDI note)");
     }
     y += 24;
 
@@ -295,7 +295,7 @@ namespace
                 }
                 if (! locked && ! in.empty)
                 {
-                    BtnOpts cl; cl.icon = "trash"; cl.text = c.bad; cl.tip = "Empty this look's place";
+                    BtnOpts cl; cl.icon = "trash"; cl.text = c.bad; cl.tip = "Empty this look's slot";
                     cl.act = [&processor, a] { processor.editShow ([&] (Show& sh) { sh.clearLook (a); }); };
                     u.btn ("lookclear", x + w - 6 - Ui::btnW ("Clear"), ry, "Clear", cl);
                 }
@@ -317,11 +317,11 @@ namespace
             if (! isUserPreset (idx))
             {
                 ry += u.wrap (x + 6, ry, w - 12 - Ui::btnW ("Copy") - 6, locked ? "A factory look (locked): copy it to My looks to change it there." : "A factory look: a copy in My looks is yours to change.", locked ? c.hot : c.dim);
-                BtnOpts m; m.icon = "copy"; m.tip = "Copy this look into the first empty place of My looks and put it on, ready to change";
+                BtnOpts m; m.icon = "copy"; m.tip = "Copy this look into the first empty slot of My looks and put it on, ready to change";
                 m.act = [this] { const int t = page.copyToMyLooks (idx); if (t >= 0) idx = t; };
                 u.btn ("lookmine", x + w - 6 - Ui::btnW ("Copy"), ry - 15, "Copy", m);
                 ry += 9;
-                BtnOpts un; un.on = page.factoryUnlocked; un.tip = "Allows changing the factory looks. Careful: building the shows again replaces them";
+                BtnOpts un; un.on = page.factoryUnlocked; un.tip = "Lets you change the factory looks. One you change stays exactly as you made it and no longer follows your rig";
                 un.act = [this] { page.factoryUnlocked = ! page.factoryUnlocked; };
                 u.btn ("unlockfactory", x + 6, ry, "Edit factory looks", un);
             }
@@ -379,18 +379,18 @@ namespace
             ry += 21;
             u.tx (x + 6, ry + 3, "Takes", c.dim);
             {
-                const juce::StringArray takes { "Everything", "Only where moving heads point (pan/tilt)", "Color, brightness and gobo, not where they point", "Only gobo and prism" };
+                const juce::StringArray takes { "Everything", "Only where moving heads point (pan/tilt)", "Colour, brightness and gobo, not where they point", "Only gobo and prism" };
                 static const FlashPart kinds[] = { FlashPart::All, FlashPart::Position, FlashPart::Look, FlashPart::Beam };
                 int cur = 0; for (int k = 0; k < 4; ++k) if (kinds[k] == in.f.part) cur = k;
                 u.choice ("padtakes", fx, ry, fw, takes, cur, [edit] (int k) { const auto p = kinds[k]; edit ([p] (Flash& f) { f.part = p; }); },
-                          "Which channels of its lights the pad takes, so pads can be layered: a position pad under a color pad under a gobo pad");
+                          "Which channels of its lights the pad takes, so pads can be layered: a position pad under a colour pad under a gobo pad");
             }
             ry += 27;
             int bx = x + 6;
             BtnOpts la; la.on = in.f.latch; la.tip = "Press: on, press again: off (instead of only while held)";
             la.act = [&processor, edit, i] { processor.getEngine().setFlash (i, false); edit ([] (Flash& f) { f.latch = ! f.latch; }); };
             bx += u.btn ("padlatch", bx, ry, "Latch", la) + 6;
-            BtnOpts bu; bu.on = in.f.bump; bu.tip = "Only the brightness: the colors of the look that is on stay";
+            BtnOpts bu; bu.on = in.f.bump; bu.tip = "Only the brightness goes up: the lights keep the colours of the look that is on";
             bu.act = [edit] { edit ([] (Flash& f) { f.bump = ! f.bump; }); };
             bx += u.btn ("padbump", bx, ry, "Bump", bu) + 6;
             BtnOpts dn; dn.on = in.f.toDownbeat; dn.tip = "On the Timeline a hit lasts until the 1 of the next bar";
@@ -410,7 +410,7 @@ namespace
 
         PaletteSheet (Frontend& f, int s) : front (f), song (s)
         {
-            title = "Song colors: your own";
+            title = "Song colours: your own";
             width = 380; height = 222;
             const auto now = f.processor.readShow ([s] (const Show& sh) { return juce::isPositiveAndBelow (s, (int) sh.songs.size()) ? sh.songs[(size_t) s].palette : SongPalette {}; });
             pal = now.isSet() ? now : palettePresets().front();
@@ -443,10 +443,10 @@ namespace
             int ry = y + 3;
             for (int i = 0; i < 3; ++i)
             {
-                BtnOpts o; o.on = i == editing; o.w = 84; o.act = [this, i] { pick (i); }; o.tip = juce::String ("Change the ") + names[i] + " color with the sliders below";
+                BtnOpts o; o.on = i == editing; o.w = 84; o.act = [this, i] { pick (i); }; o.tip = juce::String ("Change the ") + names[i] + " colour with the sliders below";
                 u.btn (id ("palpick", i), x + 6, ry, names[i], o);
                 u.s.block (x + 96, ry, 42, 18, lookColourPx (c, ref (i)), 1);
-                FieldOpts f; f.hint = "#RRGGBB"; f.maxChars = 9; f.tip = juce::String ("The ") + names[i] + " color as #RRGGBB (Return keeps it)";
+                FieldOpts f; f.hint = "#RRGGBB"; f.maxChars = 9; f.tip = juce::String ("The ") + names[i] + " colour as #RRGGBB (Return keeps it)";
                 f.commit = [this, i] (const juce::String& typed)
                 {
                     auto t = typed.trim();
@@ -468,10 +468,10 @@ namespace
                 u.slider (sid, x + 84, ry, w - 84 - 12, v, [this, set] (float nv) { set (nv); setFromSliders(); }, o);
                 ry += 18;
             };
-            slider ("palhue", "Hue", hue, [this] (float v) { hue = v; }, "Which color: drag around the colors");
-            slider ("palsat", "Saturation", sat, [this] (float v) { sat = v; }, "How deep the color is: left white, right the pure color");
-            slider ("palbright", "Brightness", val, [this] (float v) { val = v; }, "How bright the color is");
-            BtnOpts d; d.icon = "check"; d.tip = "Keep these colors for the song"; d.act = [this] { front.closeSheet(); };
+            slider ("palhue", "Hue", hue, [this] (float v) { hue = v; }, "Which colour: drag around the colours");
+            slider ("palsat", "Saturation", sat, [this] (float v) { sat = v; }, "How deep the colour is: left white, right the pure colour");
+            slider ("palbright", "Brightness", val, [this] (float v) { val = v; }, "How bright the colour is");
+            BtnOpts d; d.icon = "check"; d.tip = "Keep these colours for the song"; d.act = [this] { front.closeSheet(); };
             u.btn ("paldone", x + w - 6 - Ui::btnW ("Done"), ry + 3, "Done", d);
         }
         void closed() override

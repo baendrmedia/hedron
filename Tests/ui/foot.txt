@@ -96,6 +96,63 @@ tube click "ft_pedal2"
 tube click "menu:switches on every press"
 expect foot Stop pedal = every press
 tube shot foot-sheet
+# the MIDI monitor (on the sheet; also Setup's Monitor and Help > MIDI monitor...): every message that comes in, newest
+# at the top, with what Hedron did with it
+tube click "ft_monitor"
+expect tube sheet = MIDI monitor
+midi play "Keyboard" note 60
+expect tube tip "mon_row0" contains Note 60 (C3) on, velocity 100
+expect tube tip "mon_row0" contains Keyboard
+midi play "Keyboard" note 60 off
+expect tube tip "mon_row0" contains Note 60 (C3) off
+# a foot switch command's message from another input does nothing, and the monitor says why
+midi play "Keyboard" cc 40 127
+expect tube tip "mon_row0" contains CC 40 = 127
+expect tube tip "mon_row0" contains ignored: not the foot switch's input
+midi play "Keyboard" cc 40 0
+# the foot switch's own pedal: the pad fires, and lets go
+midi play "Pedal" cc 41 127
+expect tube tip "mon_row0" contains Sample pad 2
+expect tube tip "mon_row0" contains Pedal
+midi play "Pedal" cc 41 0
+expect tube tip "mon_row0" contains let go
+# a Helix that sends the pedal's control change again with its snapshot change: Hedron leaves it alone, and says
+# what to do about it (here and on the foot switch's sheet)
+midi play "Pedal" cc 69 1
+midi play "Pedal" cc 41 127
+expect tube tip "mon_row1" contains CC 69 = 1 (Helix snapshot 2)
+expect tube tip "mon_row0" contains ignored: Helix echo
+expect pad 2 sounding = no
+expect tube tip "mon_echo" contains your Helix also sends this when a snapshot changes
+midi play "Pedal" cc 41 0
+tube shot midi-monitor
+tube key "escape"
+expect tube sheet = Foot switch
+expect tube tip "ft_echo" contains Sample pad 2 (CC 41): your Helix also sends this
+# Pause holds the list still, Clear empties it
+appmenu Help > MIDI monitor...
+expect tube sheet = MIDI monitor
+tube click "mon_pause"
+midi play "Keyboard" note 61
+wait 400
+expect tube tip "mon_row0" lacks Note 61
+tube click "mon_pause"
+expect tube tip "mon_row0" contains Note 61
+midi play "Keyboard" note 61 off
+wait 300
+tube click "mon_clear"
+expect tube has "mon_row0" = no
+expect tube has "mon_echo" = no
+# Save a report...: one zip in the folder picked (what's in it: Tests/ReportTests.cpp)
+files $TMP
+tube click "mon_report"
+expect tube sheet = Report saved
+expect folder $TMP contains Hedron report
+tube key "escape"
+expect tube sheet = MIDI monitor
+tube key "escape"
+expect tube sheet = Foot switch
+expect tube has "ft_echo" = no
 # Learn again cancels
 tube click "ft_learn6"
 expect tube text "ft_trig6" contains press the pedal now
@@ -246,6 +303,8 @@ expect song = 2
 expect playing = yes
 midi play "Pedal" program 3
 expect stage banner contains Sent the sounds again
+# (for half a second after Hedron sent the sounds, the pedal's control change is taken as the Helix's echo)
+wait 600
 midi play "Pedal" cc 40 127
 midi play "Pedal" cc 40 0
 expect playing = no
@@ -263,6 +322,8 @@ expect stage dots contains Foot switch ok
 midi play "Pedal" cc 40 127
 midi play "Pedal" cc 40 0
 expect playing = yes
+# (PLAY sent the song's Helix changes: the next half second's control changes are the Helix's echo)
+wait 600
 midi play "Pedal" cc 40 127
 midi play "Pedal" cc 40 0
 expect playing = no

@@ -42,7 +42,6 @@ public:
     bool open (const juce::String& deviceName, juce::String& error, bool pro = false);
     void close();
     bool isOpen() const;
-    bool isPro() const { return pro; }
 
     /** A DMX USB Pro opened: what it said when asked (its firmware), empty when it didn't answer (not a Pro?). */
     juce::String proFirmware() const { return firmware; }

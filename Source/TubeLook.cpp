@@ -29,7 +29,7 @@ namespace
 
         ColourSheet (Frontend& f, juce::Colour VisualSettings::* m, const juce::String& what) : front (f), member (m)
         {
-            title = what + " color";
+            title = what + " colour";
             width = 360; height = 132;
             const auto now = f.processor.readShow ([m] (const Show& s) { return s.visual.*m; });
             hue = now.getHue(); sat = now.getSaturation(); val = now.getBrightness();
@@ -44,7 +44,7 @@ namespace
             int ry = y + 3;
             u.s.block (x + 6, ry, 42, 18, c.real (col), 1);
             u.s.frame (x + 6, ry, 42, 18, c.line, 1);
-            FieldOpts f; f.hint = "#RRGGBB"; f.maxChars = 7; f.tip = "The color as #RRGGBB (Return keeps it)";
+            FieldOpts f; f.hint = "#RRGGBB"; f.maxChars = 7; f.tip = "The colour as #RRGGBB (Return keeps it)";
             f.commit = [this] (const juce::String& typed)
             {
                 auto t = typed.trim().trimCharactersAtStart ("#");
@@ -63,10 +63,10 @@ namespace
                 u.slider (sid, x + 84, ry, w - 84 - 12, v, [this, put] (float nv) { put (nv); set (juce::Colour::fromHSV (hue, sat, val, 1.0f)); }, o);
                 ry += 18;
             };
-            slider ("vcolhue", "Hue", hue, [this] (float v) { hue = v; }, "Which color: drag around the colors");
-            slider ("vcolsat", "Saturation", sat, [this] (float v) { sat = v; }, "How deep the color is: left gray, right the pure color");
-            slider ("vcolbright", "Brightness", val, [this] (float v) { val = v; }, "How bright the color is: left black");
-            BtnOpts d; d.icon = "check"; d.tip = "Keep this color"; d.act = [this] { front.closeSheet(); };
+            slider ("vcolhue", "Hue", hue, [this] (float v) { hue = v; }, "Which colour: drag around the colours");
+            slider ("vcolsat", "Saturation", sat, [this] (float v) { sat = v; }, "How deep the colour is: left grey, right the pure colour");
+            slider ("vcolbright", "Brightness", val, [this] (float v) { val = v; }, "How bright the colour is: left black");
+            BtnOpts d; d.icon = "check"; d.tip = "Keep this colour"; d.act = [this] { front.closeSheet(); };
             u.btn ("vcoldone", x + w - 6 - Ui::btnW ("Done"), y + 3, "Done", d);
         }
     };
@@ -110,12 +110,10 @@ namespace
     };
 }
 
-/** The Lights page's Look section: where each light is on the stage view and how it is drawn (the old Lights tab's
-    Layout section, LookPage). The stage, with the lights to pick and drag (Move: the show's Edit layout) and Arrange in
+/** The Lights page's Look section: where each light is on the stage view and how it is drawn. The stage, with the lights to pick and drag (Move: the show's Edit layout) and Arrange in
     its frame; the picked lights' beam, size, turn and which way they face; how the stage view draws (its colors, glow,
-    beams, haze, names); the drum kit and the band's logo on it. Every change goes through processor.editShow, as the
-    old page's do. Not here: the old interface's own theme (Terminal or Plain) and its CRT effect: they are how that
-    interface looks; the tube's own look is on the Settings page. */
+    beams, haze, names); the drum kit and the band's logo on it. Every change goes through processor.editShow. The
+    tube's own look (Terminal or Plain) is on the Settings page. */
 class LookSection final : public Page
 {
 public:
@@ -182,7 +180,7 @@ private:
                                  "Put the picked lights (none picked: all of them) in a line, an arc, two rows or on the floor"));
         PaneTab mv; mv.id = "lookmove"; mv.label = "Move"; mv.on = v.vs.editLayout;
         mv.act = [this, on = v.vs.editLayout] { editVisual ([on] (VisualSettings& vs) { vs.editLayout = ! on; }); };
-        mv.tip = v.vs.editLayout ? "The lights can be dragged on the stage: click to lock them in place" : "Let the lights be dragged on the stage (Edit layout)";
+        mv.tip = v.vs.editLayout ? "The lights can be dragged in the visualizer: click to lock them in place" : "Let the lights be dragged in the visualizer";
         tabs.push_back (mv);
         const auto p = u.pane (x, y, w, h, w >= 250 ? "Visualizer" : "", {}, tabs);
         if (v.fx.empty())
@@ -269,7 +267,7 @@ private:
             {
                 PaneTab t; t.id = id ("lookface", f); t.label = faceName (f); t.on = f == face; t.act = [this, f] { shown = f; };
                 t.tip = f == faceLight ? "The picked lights: their beam, size, turn and which way they face"
-                      : f == faceView ? "How the visualizer draws: its colors, glow, beams, haze, names" : "The drum kit on the visualizer, your logo on it, and the banner with it on the 3D stage's back wall";
+                      : f == faceView ? "How the visualizer draws: its colours, glow, beams, haze, names" : "The drum kit on the visualizer, your logo on it, and the banner with it on the 3D stage's back wall";
                 tabs.push_back (t);
             }
             p = u.pane (x, y, w, h, {}, {}, {}, {}, tabs);
@@ -307,7 +305,7 @@ private:
         if (n == 0)
         {
             u.wrap (p.x, p.y + 3, p.w, v.fx.empty() ? juce::String ("Add the lights in the Patch section first.")
-                                                    : juce::String ("Pick a light on the stage (Shift-click for more, or draw a box around them): how it is drawn is here."), c.dim);
+                                                    : juce::String ("Pick a light in the visualizer (Shift-click for more, or draw a box around them): how it is drawn is here."), c.dim);
             return;
         }
         const auto& f = v.fx[(size_t) st.sel.front()];
@@ -342,10 +340,10 @@ private:
         }
         numRow (u, "lookbeam", x, y, w, lw, "Beam", 0.2f, 3.0f, f.beamWidth, 1.0f, juce::String (f.beamWidth, 2) + times,
                 [this] (float val) { const float to = std::round (val / 0.05f) * 0.05f; editPicked ([to] (Fixture& q) { q.beamWidth = to; }); },
-                "How wide its beam is, times the visualizer's beam width");
+                "How wide its beam is, times Beam width (on Drawing)");
         numRow (u, "looksize", x, y, w, lw, "Size", 0.3f, 3.0f, f.size, 1.0f, juce::String (f.size, 2) + times,
                 [this] (float val) { const float to = std::round (val / 0.05f) * 0.05f; editPicked ([to] (Fixture& q) { q.size = to; }); },
-                "How big it is drawn on the stage, times its type's own size");
+                "How big it is drawn in the visualizer, times its type's own size");
         numRow (u, "lookturn", x, y, w, lw, "Turn", -90.0f, 90.0f, f.rotation, 0.0f, juce::String (juce::roundToInt (f.rotation)) + deg,
                 [this] (float val) { const float to = std::round (val); editPicked ([to] (Fixture& q) { q.rotation = to; }); },
                 "Its body turned (90: a bar standing upright)");
@@ -385,7 +383,7 @@ private:
             u.s.frame (cx, y, 18, 18, over ? c.hi : c.line, 1);
             u.tx (cx + 21, y + 3, col.name, over ? c.hi : c.ink);
             auto& r = u.region (col.sid, cx, y, 21 + 30, 18);
-            r.tip = juce::String ("The visualizer's ") + juce::String (col.what).toLowerCase() + " color (" + hexOf (now) + "): click to change it";
+            r.tip = juce::String ("The visualizer's ") + juce::String (col.what).toLowerCase() + " colour (" + hexOf (now) + "): click to change it";
             r.click = [this, m = col.m, what = juce::String (col.what)] { front.open (std::make_unique<ColourSheet> (front, m, what)); };
             cx += 21 + 30 + 9;
         }
@@ -402,7 +400,7 @@ private:
         numRow (u, "looklsize", x, y, w, lw, "Light size", 0.4f, 2.5f, v.vs.fixtureSize, 1.0f, two (v.vs.fixtureSize),
                 [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.fixtureSize = std::round (val * 100.0f) / 100.0f; }); }, "How big all the lights are drawn");
         numRow (u, "lookhaze", x, y, w, lw, "Haze", 0.0f, 1.0f, v.vs.hazeBoost, 0.3f, two (v.vs.hazeBoost),
-                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.hazeBoost = std::round (val * 100.0f) / 100.0f; }); }, "How much the beams show in the air, on top of a hazer's own");
+                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.hazeBoost = std::round (val * 100.0f) / 100.0f; }); }, "How much the beams show in the air, on top of what a hazer in the patch adds");
         y += 3;
 
         auto toggle = [&] (const std::string& sid, int bx, const char* label, bool VisualSettings::* m, const char* tip)
@@ -430,7 +428,7 @@ private:
         const bool room = w - bw - 3 >= lw + 60;
         const int rowY = y;   // (numRow moves y on)
         numRow (u, "lookstagew", x, y, room ? w - bw - 3 : w, lw, "Stage width", 3.0f, 20.0f, v.vs.stageWidth, 8.0f, juce::String (v.vs.stageWidth, 1) + " m",
-                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.stageWidth = std::round (val * 2.0f) / 2.0f; }); }, "How wide the stage in the 3D view is (a rehearsal room about 5 m, a club 8, a big stage 12): the lights keep their places on it");
+                [this] (float val) { editVisual ([val] (VisualSettings& vs) { vs.stageWidth = std::round (val * 2.0f) / 2.0f; }); }, "How wide the 3D stage is, in metres: the lights keep their places on it");
         // beside it in a wide pane; always on the slider's right-click
         if (auto* reg = u.lastRegion(); reg != nullptr && reg->id == "lookstagew")
             {
@@ -462,7 +460,7 @@ private:
         const auto& c = u.c;
         const int x = p.x, w = p.w;
         int y = p.y;
-        BtnOpts d; d.on = v.vs.showDrums; d.tip = "The drum kit drawn on the stage";
+        BtnOpts d; d.on = v.vs.showDrums; d.tip = "The drum kit drawn in the visualizer";
         d.act = [this, on = v.vs.showDrums] { editVisual ([on] (VisualSettings& vs) { vs.showDrums = ! on; }); };
         const int used = u.btn ("lookdrums", x, y, "Drum kit", d);
         BtnOpts l; l.on = v.vs.drumLeftHanded; l.tip = "A right-handed drummer's hi-hat and snare are on the right as the audience sees them; this turns the kit round";

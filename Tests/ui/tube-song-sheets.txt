@@ -77,13 +77,13 @@ tube click "sg_end"
 tube click "menu:Hold the last look"
 expect end of song 2 = hold
 
-# its colors: a palette, then its own colors again
+# its colors: a palette, then its own colours again
 tube click "sg_colors"
 tube click "menu:Crimson & amber"
 expect tube text "sg_colors" contains Crimson
 expect palette 2 != none
 tube click "sg_colors"
-tube click "menu:Own colors (no palette)"
+tube click "menu:Own colours (no palette)"
 expect palette 2 = none
 
 # a tempo change inside the song: from bar 9, 150 BPM; picked from the list, deleted

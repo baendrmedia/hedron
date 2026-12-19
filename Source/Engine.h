@@ -85,7 +85,6 @@ public:
     float getLookSpeed() const                { return lookSpeed.load(); }
     bool isFlashOn (int i) const              { return juce::isPositiveAndBelow (i, kNumFlashes) && (flashMask.load() & bit (i)) != 0; }
     uint64_t getFlashMask() const             { return flashMask.load(); }
-    void releaseAllFlashes()                  { flashMask.store (0); }
 
     /** The pads at one moment: which are on, and how much of each fade-out is left (beats). Read and set where
         compute() runs (the engine lock held). */

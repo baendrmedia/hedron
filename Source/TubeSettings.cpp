@@ -1,6 +1,7 @@
 #include "TubePages.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
+#include "TubeLighter.h"
 
 namespace sl::tube
 {
@@ -29,16 +30,17 @@ public:
         struct Kid { const char* key; const char* name; juce::String text; float* value; bool na; };
         const std::vector<Kid> kids {
             { "scan", "Scanlines", "The dark gaps between scan lines.", &look.scan, false },
-            { "grille", "Grille", color ? "The upright color stripes." : "Color monitors only.", &look.grille, ! color },
+            { "grille", "Grille", color ? "The upright colour stripes." : "Colour monitors only.", &look.grille, ! color },
             { "soft", "Softness", "How far pixels run into each other.", &look.soft, false },
             { "glow", "Glow", "Light spilling around bright things.", &look.glow, false },
             { "glowSize", "Glow size", "How far the light spills.", &look.glowSize, false },
             { "flicker", "Flicker", "A soft band drifting down the picture.", &look.flicker, false } };
-        const juce::String tType = color ? "White text; color shows meaning." : "One phosphor, a few brightness levels.", tBright = "Dims the whole picture.", tContrast = "Lower lifts the dark screen.", tCrt = "Draws the screen the way a tube does.", tPixels = "How many of the screen's pixels make one of the tube's.",
-                           tTheme = plain ? "Smooth letters and shapes, no effects: the easiest to read." : "An old computer's screen: every pixel is drawn.", tSize = "Everything bigger or smaller.";
+        const juce::String tType = color ? "White text; colour shows meaning." : "One phosphor, a few brightness levels.", tBright = "Dims the whole picture.", tContrast = "Lower lifts the dark screen.", tCrt = "Draws the screen the way a tube does.", tPixels = "How many of the screen's pixels make one of the tube's.",
+                           tTheme = plain ? "Smooth letters and shapes, no effects: the easiest to read." : "An old computer's screen: every pixel is drawn.", tSize = "Everything bigger or smaller.",
+                           tLighter = "For slow computers: fewer pictures a second, no glow or flicker. Auto turns it on when drawing is slow.";
         // the explanations are written out where there is room for them; otherwise they are the tips in the bottom line
         auto cost = [&] (const juce::String& t) { return u.wrap (0, 0, right - cx, t, 0, false) + 3; };
-        const int base = 3 + 45 + (plain ? 0 : 21 + 21 + 15 + 15 + 6 + 21 + (int) kids.size() * 18), mainCost = cost (tTheme) + cost (tSize) + (plain ? 0 : cost (tType) + cost (tPixels) + cost (tBright) + cost (tContrast) + cost (tCrt));
+        const int base = 3 + 45 + 24 + (plain ? 0 : 21 + 21 + 15 + 15 + 6 + 21 + (int) kids.size() * 18), mainCost = cost (tTheme) + cost (tSize) + cost (tLighter) + (plain ? 0 : cost (tType) + cost (tPixels) + cost (tBright) + cost (tContrast) + cost (tCrt));
         int kidCost = 0; for (const auto& k : kids) kidCost += cost (k.text);
         const bool notes = base + mainCost <= p.h, kidNotes = notes && base + mainCost + kidCost <= p.h;
         auto note = [&] (int cy, const juce::String& t, bool show, Px col) { return show ? u.wrap (cx, cy, right - cx, t, col) + 3 : 0; };
@@ -68,14 +70,35 @@ public:
                       "How big everything is (View > UI size)");
         }
         cy += 21; cy += note (cy, tSize, notes, c.dim);
+        // Lighter drawing, for slow computers (TubeLighter.h): Auto, On, Off
+        cy += 3;
+        u.tx (p.x, cy + 3, "Lighter drawing", c.hi);
+        {
+            static const char* const names[] = { "Auto", "On", "Off" };
+            static const char* const ids[] = { "lighterauto", "lighteron", "lighteroff" };
+            static const char* const tips[] = { "Hedron draws lighter by itself when this computer is slow to draw it",
+                                                "Always draw lighter: fewer pictures a second, no glow or flicker",
+                                                "Always draw everything, as smoothly as the screen allows" };
+            int bx = cx;
+            for (int i = 0; i < 3; ++i)
+            {
+                BtnOpts o; o.on = look.lighter == i; o.tip = tips[i];
+                if (i == (int) Lighter::autoChoice && o.on) o.tip << (autoFoundSlow() ? " (on now)" : " (off now)");
+                o.act = [this, i] { look.lighter = i; look.save(); };
+                bx += u.btn (ids[i], bx, cy, names[i], o) + 3;
+            }
+            if (look.lighter == (int) Lighter::autoChoice && right - bx - 6 >= 36)
+                u.tx (bx + 6, cy + 3, Ui::fit (autoFoundSlow() ? "on now" : "off now", (right - bx - 6) / 6), c.dim);
+        }
+        cy += 21; cy += note (cy, tLighter, notes, c.dim);
         if (! plain)
         {
         cy += 6;
         u.tx (p.x, cy + 3, "Type", c.hi);
         {
-            BtnOpts a; a.on = color; a.act = [this] { look.colour = true; look.save(); }; a.tip = "A color monitor: white text, color shows meaning";
+            BtnOpts a; a.on = color; a.act = [this] { look.colour = true; look.save(); }; a.tip = "A colour monitor: white text, colour shows meaning";
             BtnOpts b; b.on = ! color; b.act = [this] { look.colour = false; look.save(); }; b.tip = "A monochrome monitor: one phosphor, a few brightness levels";
-            const int used = u.btn ("typecolor", cx, cy, "Color", a);
+            const int used = u.btn ("typecolor", cx, cy, "Colour", a);
             u.btn ("typemono", cx + used + 3, cy, "Monochrome", b);
         }
         cy += 21; cy += note (cy, tType, notes, c.dim);
@@ -112,7 +135,7 @@ public:
         // the phosphor of the monochrome monitor, the theme of the color one
         const auto& list = phosphors();
         const int rx = x + Lw + 6, rw = w - Lw - 6, cols = juce::jmax (1, (rw - 12 + 6) / 156), cw = (rw - 12 - (cols - 1) * 6) / cols, n = (int) list.size() + 1, prow = (n + cols - 1) / cols, ph = 18 + prow * 21 - 3 + (custom ? 21 : 0);
-        p = u.pane (rx, y, rw, ph, color ? "Color" : "Phosphor", {}, {}, rw >= 300 ? (color ? "the accent color of the screen" : "the color of the tube") : "");
+        p = u.pane (rx, y, rw, ph, color ? "Colour" : "Phosphor", {}, {}, rw >= 300 ? (color ? "the accent colour of the screen" : "the colour of the tube") : "");
         for (int i = 0; i < n; ++i)
         {
             const bool isCustom = i >= (int) list.size();
@@ -132,8 +155,8 @@ public:
         {
             const int sy = p.y + prow * 21 + 3, half = (p.w - 12) / 2;
             const Px cc = rgb (phosphorColour (look, "custom"));
-            SliderOpts a; a.def = 0.08f; a.colour = cc; a.tip = "The color of Custom";
-            SliderOpts b; b.def = 0.8f; b.colour = cc; b.tip = "How strong the color of Custom is";
+            SliderOpts a; a.def = 0.08f; a.colour = cc; a.tip = "The colour of Custom";
+            SliderOpts b; b.def = 0.8f; b.colour = cc; b.tip = "How strong the colour of Custom is";
             u.tx (p.x, sy, "Hue", c.hi); u.slider ("hue", p.x + 30, sy, half - 30, look.hue, [this] (float v) { look.hue = v; look.save(); }, a);
             u.tx (p.x + half + 12, sy, "Strength", c.hi); u.slider ("sat", p.x + half + 12 + 54, sy, half - 54, look.sat, [this] (float v) { look.sat = v; look.save(); }, b);
         }

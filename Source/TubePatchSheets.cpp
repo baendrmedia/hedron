@@ -4,9 +4,12 @@
 #include "AppSession.h"
 #include "PluginProcessor.h"
 #include "FixtureLibrary.h"
+#include "OflImport.h"
 #include "ChartOcr.h"
 #include "ChartParse.h"
 #include "FilePick.h"
+#include <optional>
+#include <set>
 
 namespace sl::tube::patch
 {
@@ -20,7 +23,7 @@ namespace
     juce::String channelWord (ChannelKind k)
     {
         if (k == ChannelKind::Program)    return "Mode";
-        if (k == ChannelKind::ColorWheel) return "Color wheel";
+        if (k == ChannelKind::ColorWheel) return "Colour wheel";
         if (k == ChannelKind::PanFine)    return "Pan fine";
         if (k == ChannelKind::TiltFine)   return "Tilt fine";
         if (k == ChannelKind::Generic)    return "Other";
@@ -347,10 +350,11 @@ namespace
             }
         };
         Frontend& front;
-        Shared& sh;
+        Shared* sh;
+        std::function<void (const FixtureType&)> pickFor;   // a model for lights there are (Replace): Use hands it over
         std::shared_ptr<State> st = std::make_shared<State>();
 
-        LibrarySheet (Frontend& f, Shared& s) : front (f), sh (s)
+        LibrarySheet (Frontend& f, Shared* s, std::function<void (const FixtureType&)> use = {}) : front (f), sh (s), pickFor (std::move (use))
         {
             title = "Fixture library"; width = 660; height = 360;
             juce::Thread::launch ([st = st]
@@ -434,9 +438,12 @@ namespace
                 u.tx (ax, ay, Ui::fit (lines[i], aw / 6), lines[i].startsWith ("Check") ? c.warn : c.ink);
             });
             BtnOpts use; use.icon = "check"; use.tip = "Make a type of this light and mode: check the channels against its manual, then Add it";
+            if (pickFor) use.tip = "This light in this mode: check its channels against the manual, then Replace";
             use.act = [this, t, notes]
             {
-                openType (front, sh, -1, &t, "From the library: check the channels against the light's manual"
+                if (pickFor) { pickFor (t); return; }
+                if (sh == nullptr) return;
+                openType (front, *sh, -1, &t, "From the library: check the channels against the light's manual"
                           + juce::String (notes.isEmpty() ? "" : " (" + notes[0] + (notes.size() > 1 ? " ..." : "") + ")") + ", then Add.");
             };
             u.btn ("libuse", rx + rw - Ui::btnW ("Use"), y + h - 18, "Use", use);
@@ -548,7 +555,7 @@ namespace
                 o.commit = [this] (const juce::String& t) { name = t; };
                 u.field ("typename", x + lw, cy, w - lw - sw - 6 - 42, name, o);
                 u.tx (x + w - sw - 42, cy + 3, "Looks", c.dim);
-                u.choice ("typeshape", x + w - sw, cy, sw, allShapeNames(), (int) shape, [this] (int k) { shape = (FixtureShape) k; }, "How the light is drawn on the stage");
+                u.choice ("typeshape", x + w - sw, cy, sw, allShapeNames(), (int) shape, [this] (int k) { shape = (FixtureShape) k; }, "How the light is drawn in the visualizer");
             }
             cy += 27;
 
@@ -717,7 +724,7 @@ namespace
             }
             BtnOpts em; em.icon = "plus"; em.tip = "A new rig without lights"; em.act = [this] { make (false); };
             bx -= Ui::btnW ("Add") + 6; u.btn ("rigempty", bx, y + h - 18, "Add", em);
-            BtnOpts ff; ff.icon = "open"; ff.tip = "A rig from a rig file (Export, on another set's Patch page): its lights, types, addresses, calibration, aims and groups";
+            BtnOpts ff; ff.icon = "open"; ff.tip = "A rig from a rig file (Export, in another set's Patch section): its lights, types, addresses, calibration, aims and groups";
             ff.act = [this] { fromFile(); };
             bx -= Ui::btnW ("From file") + 6; u.btn ("rigfile", bx, y + h - 18, "From file", ff);
         }
@@ -731,9 +738,290 @@ namespace
 }
 
 void openAdd (Frontend& f, Shared& sh) { f.open (std::make_unique<AddSheet> (f, sh)); }
-void openLibrary (Frontend& f, Shared& sh) { f.open (std::make_unique<LibrarySheet> (f, sh)); }
+void openLibrary (Frontend& f, Shared& sh) { f.open (std::make_unique<LibrarySheet> (f, &sh)); }
+void openLibrary (Frontend& f, std::function<void (const FixtureType&)> use) { f.open (std::make_unique<LibrarySheet> (f, nullptr, std::move (use))); }
 void openType (Frontend& f, Shared& sh, int typeIndex, const FixtureType* fresh, const juce::String& note) { f.open (std::make_unique<TypeSheet> (f, sh, typeIndex, fresh, note)); }
 void openRigName (Frontend& f, Shared& sh, bool rename) { f.open (std::make_unique<RigSheet> (f, sh, rename)); }
+
+//==============================================================================
+// Replace with another model: the lights keep everything but their model (Show::replaceModel)
+namespace
+{
+    /** What a change of the lights' models needs to be taken back exactly (Undo): the rigs' lights and types, My looks,
+        and the factory looks edited by hand; the rest is built again from them. */
+    struct PatchBackup
+    {
+        juce::String rig;
+        std::vector<FixtureType> types;
+        std::vector<Fixture> fixtures;
+        std::vector<Rig> rigs;
+        std::vector<HandLook> handLooks;
+        std::vector<std::pair<int, Preset>> ownLooks;
+    };
+
+    PatchBackup backupOf (const Show& s)
+    {
+        PatchBackup b { s.rigName(), s.types, s.fixtures, s.rigs, s.handLooks, {} };
+        std::set<int> built;
+        for (const auto& spec : s.lookSpecs) built.insert (spec.index);
+        for (int i = 0; i < kNumPresets && i < (int) s.presets.size(); ++i)
+            if (! built.count (i) && ! s.presets[(size_t) i].isEmpty()) b.ownLooks.push_back ({ i, s.presets[(size_t) i] });
+        return b;
+    }
+
+    /** Puts it back (only on the same rig with the same lights: another rig by then, or lights added or deleted: nothing). */
+    void putBack (Show& s, const PatchBackup& b)
+    {
+        if (s.rigName() != b.rig || s.fixtures.size() != b.fixtures.size() || s.rigs.size() != b.rigs.size()) return;
+        for (size_t i = 0; i < b.fixtures.size(); ++i) if (s.fixtures[i].name != b.fixtures[i].name) return;
+        s.types = b.types;
+        s.fixtures = b.fixtures;
+        s.rigs = b.rigs;
+        s.handLooks = b.handLooks;
+        for (const auto& h : s.handLooks)
+            if (h.hasShown && juce::isPositiveAndBelow (h.spec.index, (int) s.presets.size())) s.presets[(size_t) h.spec.index] = h.shown;
+        for (const auto& [i, p] : b.ownLooks) if (juce::isPositiveAndBelow (i, (int) s.presets.size())) s.presets[(size_t) i] = p;
+    }
+
+    juce::String rangeOf (int address, int channels)
+    {
+        return juce::String (address) + (channels > 1 ? "-" + juce::String (address + channels - 1) : juce::String());
+    }
+
+    /** "Par 1, Par 2 and Par 3". */
+    juce::String andList (const juce::StringArray& names)
+    {
+        if (names.size() <= 1) return names.joinIntoString ({});
+        juce::StringArray first = names;
+        first.remove (first.size() - 1);
+        return first.joinIntoString (", ") + " and " + names[names.size() - 1];
+    }
+
+    /** A model's channels as the light's manual has them: "1 Dimmer, 2 Red, 3 Green, 4 Blue." and the mode to set. */
+    juce::String modelChannels (const FixtureType& t)
+    {
+        const int n = t.numChannels();
+        juce::String text;
+        for (int c = 0; c < n; ++c) text << (c > 0 ? ", " : "") << (c + 1) << " " << channelWord (t.channels[(size_t) c]);
+        if (n > 0) text << ". Set the light to its " << n << "-channel mode (" << n << "CH).";
+        return text;
+    }
+
+    /** Replace with another model: the show's models (and the library), what the light keeps, where it goes. */
+    struct ReplaceSheet final : Sheet
+    {
+        Frontend& front;
+        std::vector<int> lights;
+        juce::StringArray names;            // the lights as they were when it opened (they must still be there)
+        juce::String search;
+        int pick = -1;                      // one of the show's types
+        std::optional<FixtureType> fresh;   // or one from the library (not in the show yet)
+
+        ReplaceSheet (Frontend& f, std::vector<int> l, std::optional<FixtureType> fromLibrary) : front (f), lights (std::move (l)), fresh (std::move (fromLibrary))
+        {
+            title = "Replace with another model"; width = 612; height = 336;
+            front.processor.readShow ([this] (const Show& s)
+            {
+                lights.erase (std::remove_if (lights.begin(), lights.end(), [&s] (int i) { return ! juce::isPositiveAndBelow (i, (int) s.fixtures.size()); }), lights.end());
+                for (int i : lights) names.add (s.fixtures[(size_t) i].name);
+                return 0;
+            });
+        }
+
+        void replace (const FixtureType& model)
+        {
+            auto& f = front;
+            const auto l = lights;
+            f.closeSheet();
+            replaceModel (f, l, model);
+        }
+
+        void draw (Ui& u, int x, int y, int w, int h) override
+        {
+            auto& s = u.s; const auto& c = u.c;
+            auto& proc = front.processor;
+            struct T { int index; juce::String name; int channels; };
+            std::vector<T> types;
+            juce::String intro, outcome;
+            std::optional<FixtureType> model;
+            bool there = true, same = true;
+            std::set<int> nowTypes;
+            proc.readShow ([&] (const Show& sh)
+            {
+                // the same lights still there?
+                for (size_t k = 0; k < lights.size(); ++k)
+                    there = there && juce::isPositiveAndBelow (lights[k], (int) sh.fixtures.size()) && sh.fixtures[(size_t) lights[k]].name == names[(int) k];
+                if (! there || lights.empty()) return 0;
+                for (int i : typeOrder (sh))
+                    if (i >= 0 && (search.isEmpty() || sh.types[(size_t) i].name.containsIgnoreCase (search)))
+                        types.push_back ({ i, sh.types[(size_t) i].name, sh.types[(size_t) i].numChannels() });
+                for (int i : lights) nowTypes.insert (sh.fixtures[(size_t) i].typeIndex);
+
+                // what it is now
+                const auto& first = sh.fixtures[(size_t) lights.front()];
+                const auto* t = sh.typeOf (first);
+                const int n0 = t != nullptr ? t->numChannels() : 0;
+                if (lights.size() == 1)
+                    intro = first.name + ": " + (t != nullptr ? t->name : juce::String ("no model yet")) + ", DMX " + rangeOf (first.address, n0) + ". ";
+                else
+                    intro = andList (names) + (nowTypes.size() == 1 && t != nullptr ? ": " + t->name + ". " : juce::String (". "));
+                intro << "Pick the model " << (lights.size() == 1 ? "it really is" : "they really are") << ": "
+                      << (lights.size() == 1 ? "it keeps its" : "they keep their") << " name, place, DMX address (unless the new model needs more room), groups, flash pads, aims and looks. "
+                      << "(The pencil beside Type changes a model's channels for every light of it instead.)";
+
+                // the model picked, and where each light goes with it
+                if (fresh.has_value()) model = *fresh;
+                else if (juce::isPositiveAndBelow (pick, (int) sh.types.size())) model = sh.types[(size_t) pick];
+                if (! model.has_value()) return 0;
+                same = ! fresh.has_value() && nowTypes.size() == 1 && *nowTypes.begin() == pick;
+                if (same) { outcome = lights.size() == 1 ? "That's the model it is now." : "That's the model they are now."; return 0; }
+                const int n = model->numChannels();
+                juce::StringArray lines;
+                for (int i : lights)
+                {
+                    const auto& f = sh.fixtures[(size_t) i];
+                    const auto* ft = sh.typeOf (f);
+                    const int was = ft != nullptr ? ft->numChannels() : 0;
+                    const int at = n > was ? sh.addressFor (i, n) : f.address;
+                    const auto where = juce::String (f.universe > 1 ? juce::String (f.universe) + "/" : juce::String());
+                    if (at == f.address) { if (lights.size() == 1) lines.add ("It stays at DMX " + where + rangeOf (f.address, n) + "."); continue; }
+                    // who's in the way
+                    juce::String other;
+                    for (int j = 0; j < (int) sh.fixtures.size() && other.isEmpty(); ++j)
+                    {
+                        const auto& o = sh.fixtures[(size_t) j];
+                        const auto* ot = sh.typeOf (o);
+                        if (j == i || ot == nullptr || o.universe != f.universe || std::find (lights.begin(), lights.end(), j) != lights.end()) continue;
+                        if (f.address < o.address + ot->numChannels() && o.address < f.address + n) other = o.name;
+                    }
+                    const auto runs = (lights.size() == 1 ? juce::String ("At DMX ") : f.name + " at DMX ") + where + juce::String (f.address) + " its " + juce::String (n)
+                                    + " channels would run into " + (other.isNotEmpty() ? other : juce::String ("another light"));
+                    if (at < 0) lines.add (runs + ", and there's no free room for them: give it an address by hand.");
+                    else lines.add (runs + ", so it moves along to DMX " + where + rangeOf (at, n) + " (set its display to d" + juce::String (at).paddedLeft ('0', 3) + ").");
+                }
+                if (lines.isEmpty()) lines.add ("They stay at their DMX addresses.");
+                outcome = lines.joinIntoString (" ");
+                return 0;
+            });
+            if (! there || lights.empty())
+            {
+                u.wrap (x, y + 3, w, "The lights changed since this opened. Close it and pick the light again.", c.dim);
+                return;
+            }
+
+            const int ih = u.wrap (x, y + 3, w, intro, c.ink);
+            const int top = y + 3 + ih + 9;
+
+            // the models: the show's (found by name), and the library
+            const int lw = juce::jlimit (216, 276, (w * 2 / 5) / 6 * 6);
+            auto p = u.pane (x, top + 6, lw, y + h - top - 6, "Models");
+            FieldOpts fo; fo.hint = "Find a model"; fo.tip = "Type a part of the model's name, then Return";
+            fo.commit = [this] (const juce::String& t) { search = t.trim(); };
+            u.field ("repsearch", p.x, p.y, p.w, search, fo);
+            const int by = p.y + p.h - 18;
+            {
+                BtnOpts lib; lib.icon = "search"; lib.tip = "Find the light in the Open Fixture Library (a free collection, built in): its model and mode";
+                lib.act = [this]
+                {
+                    auto& f = front;
+                    const auto l = lights;
+                    openLibrary (f, [&f, l] (const FixtureType& t) { openReplace (f, l, t); });
+                };
+                u.btn ("replib", p.x, by, "Library", lib);
+            }
+            const int now = fresh.has_value() ? -1 : pick;
+            u.list ("reptypes", p.x, p.y + 24, p.w, by - 6 - p.y - 24, (int) types.size(), 12, [&] (int i, int rx, int ry, int rw)
+            {
+                const auto& t = types[(size_t) i];
+                const auto rid = id ("reptype", t.index);
+                const bool on = t.index == now, over = u.hot (rid), theirs = nowTypes.count (t.index) > 0;
+                if (on) s.block (rx, ry, rw, 12, over ? c.selhi : c.sel, 1); else if (over) s.block (rx, ry, rw, 12, c.faint, 1);
+                u.tx (rx + 3, ry, Ui::fit (t.name, (rw - 36) / 6), on ? c.on : theirs ? c.dim : c.ink);
+                u.txr (rx + rw - 3, ry, juce::String (t.channels) + "ch", on ? c.on : c.num);
+                auto& r = u.region (rid, rx, ry, rw, 12);
+                r.on = on; r.tip = t.name + (theirs ? juce::String (" (what it is now)") : juce::String (": pick it, then Replace"));
+                r.click = [this, index = t.index] { pick = index; fresh.reset(); };
+            }, [&] { for (size_t k = 0; k < types.size(); ++k) if (types[k].index == now) return (int) k; return -1; }());
+
+            // the model picked: its channels, where the light goes, Replace
+            const int rx = x + lw + 12, rw = w - lw - 12;
+            int cy = top + 3;
+            if (! model.has_value())
+            {
+                u.wrap (rx, cy, rw, "Pick a model on the left, or find it in the Library. Hedron moves the looks over by what each channel "
+                                    "does (the dimmer, the colours, pan and tilt), so they light it the same way.", c.dim);
+                return;
+            }
+            u.tx (rx, cy, Ui::fit (model->name + (fresh.has_value() ? juce::String (" (from the library)") : juce::String()), rw / 6), c.hi);
+            cy += 15;
+            {
+                const auto text = modelChannels (*model);
+                const int room = 48;
+                s.clip (rx, cy, rw, room);
+                const int used = u.wrap (rx, cy, rw, text, c.dim);
+                s.unclip();
+                u.region ("repchannels", rx, cy, rw, juce::jmin (room, used)).tip = text;
+                cy += room + 6;
+            }
+            {
+                const int room = y + h - 24 - cy;
+                s.clip (rx, cy, rw, room);
+                const int used = u.wrap (rx, cy, rw, outcome, same ? c.dim : c.ink);
+                s.unclip();
+                u.region ("repwhere", rx, cy, rw, juce::jmax (0, juce::jmin (room, used))).tip = outcome;
+            }
+            if (same) return;
+            BtnOpts go; go.icon = "check";
+            go.tip = juce::String (lights.size() == 1 ? "The light is " : "The lights are ") + model->name + " from now on (Undo takes it back)";
+            go.act = [this, m = *model] { replace (m); };
+            u.btn ("repgo", rx + rw - Ui::btnW ("Replace"), y + h - 18, "Replace", go);
+        }
+    };
+}
+
+void openReplace (Frontend& f, std::vector<int> lights, std::optional<FixtureType> fromLibrary)
+{
+    if (lights.empty()) return;
+    f.open (std::make_unique<ReplaceSheet> (f, std::move (lights), std::move (fromLibrary)));
+}
+
+bool replaceModel (Frontend& front, const std::vector<int>& lights, const FixtureType& model)
+{
+    auto& proc = front.processor;
+    const auto before = proc.readShow ([] (const Show& s) { return backupOf (s); });
+    Show::ModelChange done;
+    juce::StringArray names;
+    proc.editShow ([&] (Show& s)
+    {
+        for (int i : lights) if (juce::isPositiveAndBelow (i, (int) s.fixtures.size())) names.add (s.fixtures[(size_t) i].name);
+        done = s.replaceModel (lights, s.typeIndexFor (model));
+    }, true);
+    if (done.replaced == 0) return false;
+    const auto after = proc.readShow ([] (const Show& s) { return backupOf (s); });
+
+    // one undo step
+    auto put = [&proc] (const PatchBackup& b) { proc.editShow ([&b] (Show& s) { putBack (s, b); }, true); };
+    EditPlan step;
+    step.name = "Hedron: another model for " + (names.size() == 1 ? names[0] : juce::String (names.size()) + " lights");
+    proc.getReaper().applyEdit (step, 0, nullptr, [put, before] { put (before); }, [put, after] { put (after); });
+
+    // a light that moved along (or found no room) is said
+    if (done.moved.empty() && done.noRoom.isEmpty()) return true;
+    const int n = model.numChannels();
+    juce::StringArray lines;
+    for (const auto& m : done.moved)
+    {
+        const auto where = m.universe > 1 ? juce::String (m.universe) + "/" : juce::String();
+        lines.add (m.light + " moved along to DMX " + where + rangeOf (m.to, n) + ": at " + juce::String (m.from) + " its " + juce::String (n)
+                   + " channels would run into another light. Set its display to d" + juce::String (m.to).paddedLeft ('0', 3) + ".");
+    }
+    for (const auto& l : done.noRoom)
+        lines.add (l + " runs into another light now, and there's no free room for its " + juce::String (n) + " channels: give it an address by hand.");
+    const auto title = done.moved.size() == 1 && done.noRoom.isEmpty() ? done.moved.front().light + " moved to DMX " + juce::String (done.moved.front().to)
+                     : done.noRoom.isEmpty() ? juce::String ("New DMX addresses") : juce::String ("Not enough room");
+    front.say (title, lines.joinIntoString ("\n\n"));
+    return true;
+}
 
 namespace
 {
@@ -1171,7 +1459,7 @@ struct ChartSheet final : Sheet
         }
         cy += 21;
         label ("Looks like");
-        u.choice ("chartshape", rx + labelW, cy, fw, allShapeNames(), shape, [this] (int i) { shape = i; shapeEdited = true; }, "How the light is drawn on the stage", ! any);
+        u.choice ("chartshape", rx + labelW, cy, fw, allShapeNames(), shape, [this] (int i) { shape = i; shapeEdited = true; }, "How the light is drawn in the visualizer", ! any);
         cy += 24;
 
         // a row per channel: its number, the words Hedron read (and its values' ranges), what Hedron makes of it

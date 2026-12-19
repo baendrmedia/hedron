@@ -15,7 +15,7 @@ tube click "lightsec1"
 expect tube on "lightsec1" = yes
 expect tube on "lightsec0" = no
 expect light names = Par 1, Par 2, Par 3, Par 4, Head L, Head R, Strobe, Floor bar, Hazer
-expect tube text contains Pick a light on the stage
+expect tube text contains Pick a light in the visualizer
 expect tube has "lookaim" = no
 expect stage view contains glow 0.80, beam length 0.65, beam width 0.35
 expect tube tip "lookarrange" contains none picked: all of them
@@ -109,7 +109,7 @@ expect light "Par 4" aim = 180
 # nothing picked (a click on the empty stage): all of them
 tube click "lookmap"
 expect tube on "looklight0" = no
-expect tube text contains Pick a light on the stage
+expect tube text contains Pick a light in the visualizer
 tube click "lookarrange"
 tube click "menu:Line up"
 expect light "Par 1" xy = 0.08 0.15
@@ -152,7 +152,7 @@ tube click "looktrussshow"
 expect stage view contains truss yes
 # its colors: typed, or hue, saturation and brightness
 tube click "lookbg"
-expect tube sheet = Background color
+expect tube sheet = Background colour
 tube click "vcolhex"
 tube type "FF0000"
 tube key "return"
@@ -163,7 +163,7 @@ tube shot look-colour
 tube click "vcoldone"
 expect tube sheet = none
 tube click "lookfloor"
-expect tube sheet = Floor color
+expect tube sheet = Floor colour
 tube click "vcolhex"
 tube type "00ff00"
 tube key "return"
@@ -171,7 +171,7 @@ expect stage view contains floor #00FF00
 tube key "escape"
 expect tube sheet = none
 tube click "looktruss"
-expect tube sheet = Truss color
+expect tube sheet = Truss colour
 tube drag "vcolsat" to 0
 expect stage view contains truss color #
 expect stage view lacks truss color #6E4F1C

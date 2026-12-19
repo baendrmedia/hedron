@@ -139,4 +139,42 @@ void settlePlace (Fixture&, const FixtureType&, const VisualSettings&);
     words: "the singer", "the floor". */
 juce::String whatIsAt (const Show&, const Lens::Ray&, V3& out);
 
+//==============================================================================
+// A moving head's turn worked out from the spots it was aimed at (Calibrate > Heads, the set-up's Done step), instead of
+// judging "straight up" and "level" by eye.
+
+/** Where a moving head points for its angles (degrees: pan from facing the audience, tilt from the way its body
+    stands, + forwards), as the stage view draws it. */
+V3 headDirection (const Fixture&, float panDeg, float tiltDeg);
+/** A spot whose place the stage view knows (metres): the band where it draws them (Singer at face height, Drummer,
+    Guitar L, Guitar R / Bass at chest height), and Up, which is a direction (straight up), not a place. False for the
+    rest (Audience, Floor, the band's own names: no place to go by). */
+bool spotPlace (const Show&, const juce::String& position, V3& at, bool& isDirection);
+
+/** A spot a head was aimed at, with the values sent to the head there (after its calibration, as the show plays it). */
+struct HeadFitSpot { juce::String name; V3 at; bool direction = false; float pan = 128.0f, tilt = 128.0f; };
+/** A head's aims at spots spotPlace knows (Up only for a head standing up: a hanging one is aimed as high as it goes). */
+std::vector<HeadFitSpot> headFitSpots (const Show&, int fixture);
+
+/** What the fit found. good: `cal` (the head's calibration with pan and tilt offset, range and invert worked out) points
+    it within a few degrees of every spot; poor: the spots don't agree (where the head or the band stands in the stage
+    view, or an aim, is off); tooFew: fewer than 3 spots; unclear: the spots are too close together, or in a line from
+    the head, to tell. Only a good one is meant to be used. */
+struct HeadFit
+{
+    enum class Verdict { good, poor, tooFew, unclear };
+    Verdict verdict = Verdict::tooFew;
+    Calibration cal;
+    int spots = 0;
+    float rms = 0.0f, worst = 0.0f;   // degrees between where `cal` points the head and the spots
+    juce::String worstSpot;
+    bool panRangeFound = false, tiltRangeFound = false;   // the ranges came from the spots (else kept: they couldn't tell)
+    bool panInvertFound = false;      // the spots told which way round the pan goes (else kept)
+};
+/** Least squares over each axis's offset and range (a grid, then Levenberg-Marquardt), pan turned round or not tried
+    both ways; of the ways that point the head alike (half a turn of pan with the tilt mirrored, a whole turn) the one
+    with the smallest offsets. The fixture's own calibration is where it starts from (and what it keeps when the spots
+    can't tell). */
+HeadFit fitHead (const Fixture&, const FixtureType&, Size, const std::vector<HeadFitSpot>&);
+
 } // namespace sl::stage3d

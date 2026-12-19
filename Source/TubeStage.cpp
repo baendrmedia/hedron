@@ -27,7 +27,7 @@ namespace
     }
 }
 
-/** Stage mode: the screen the set is played from, read from a step away in the dark (the classic one is AppStage).
+/** Stage mode: the screen the set is played from, read from a step away in the dark.
     The song, its part, the time in it and what comes then, big; PLAY and STOP apart (STOP by the mouse needs a hold
     of a second, Space and the foot switch stop at once); the song and part jumps; HELIX AGAIN; REC; the work light
     and STOP + BLACKOUT; the songs to tap; the sample pads; a banner when there is no sound, and a dot per thing the
@@ -239,7 +239,7 @@ private:
         int r = front.lightsControls (u, W - 6, 9, narrow, locked);
         {
             Key k; k.id = "stageleave"; k.label = narrow ? "Leave" : "Leave stage"; k.icon = "close";
-            k.act = [this] { leave(); }; k.tip = "Leave Stage mode (Esc or F12 while the set is stopped)";
+            k.act = [this] { leave(); }; k.tip = "Leave Stage mode, playing or not (the keys Esc and F12 only while the set is stopped)";
             r -= 6 + keyW (k.label); key (u, k, r, 9, keyW (k.label), 18);
         }
         {
@@ -402,9 +402,9 @@ private:
             });
             {
                 Key k; k.id = "stageprevpart"; k.icon = "left"; k.label = "Part"; k.on = parts > 0; k.sub = parts > 0 ? juce::String() : juce::String ("no light parts");
-                k.act = [this] { host.stepPart (-1); }; k.tip = "The lights' part before (Up)";
+                k.act = [this] { host.stepPart (-1); }; k.tip = "The part before: the lights and the set go there (Up)";
                 keys2.push_back (k);
-                k.id = "stagenextpart"; k.icon = "right"; k.act = [this] { host.stepPart (+1); }; k.tip = "The lights' next part (Down)";
+                k.id = "stagenextpart"; k.icon = "right"; k.act = [this] { host.stepPart (+1); }; k.tip = "The next part: the lights and the set go there (Down)";
                 keys2.push_back (k);
             }
             if (app != nullptr)   // (the app's MIDI tracks; the plugin's are REAPER's)
@@ -415,7 +415,7 @@ private:
                     if (t.kind == SetTrack::Kind::Midi) { anyMidi = true; anyHelix = anyHelix || mentionsHelix (t.name + " ") || mentionsHelix (t.midiDevice + " "); }
                 Key k; k.id = "stagehelix"; k.icon = "note"; k.label = anyHelix || ! anyMidi ? "Helix again" : "Sounds again"; k.on = anyMidi;
                 k.sub = anyMidi ? juce::String ("this part's sounds") : juce::String ("no device in this set");
-                k.act = [this] { app->helixAgain(); }; k.tip = "Sends this part's sounds to the MIDI devices again (H)";
+                k.act = [this] { app->helixAgain(); }; k.tip = "Sends every MIDI device what it should have here once more (preset, snapshot, controls): for a Helix that didn't switch (H)";
                 keys2.push_back (k);
             }
             if (app == nullptr)   // (the plugin: REAPER records its armed tracks, PLAY + REC)
@@ -438,7 +438,7 @@ private:
                 k.sub = recording ? juce::String ("hold 1 s: end the take") : st == AppSession::Rec::Ready ? juce::String ("PLAY records / again: off") : juce::String ("ready to record");
                 k.hold = recording;
                 k.act = [this] { app->toggleRecord(); };
-                k.tip = "REC: press it to switch it on (PLAY records; while the set plays it records at once). While it records: hold it for a second to end the take (the set plays on). R does the same at once";
+                k.tip = "REC: a press switches it on (PLAY records; while the set plays, at once). Hold it a second to end the take; the set plays on. R: at once";
                 keys2.push_back (k);
             }
             const bool blackout = host.blackout();
@@ -593,7 +593,7 @@ private:
             r.click = [this, i]
             {
                 // a song that's left out tonight isn't jumped to from here (the Set page brings it back)
-                if (app != nullptr && app->leftOutTonight (i)) { app->notice ("That song is left out tonight (Set page: right-click it > Play it tonight)."); return; }
+                if (app != nullptr && app->leftOutTonight (i)) { app->notice ("That song is left out tonight (Set page: right-click it > Play tonight)."); return; }
                 host.goToSong (i);
             };
         }, view.song);
@@ -646,7 +646,7 @@ private:
                 }
                 ui->menu (items, bx, y + 18, 0, 18);
             };
-            k.tip = "How bright the lights get here, at most: Rehearsal 35 %, Club 70 %, full. Kept in the place";
+            k.tip = "How bright the lights get at this place, at most: Rehearsal 35 %, Club 70 % or full. Click to pick; each place keeps its own";
             key (u, k, r, y, bw, 18);
         }
         if (app != nullptr)
@@ -671,7 +671,7 @@ private:
                 own.act = [this] { processor.editShow ([] (sl::Show& sh) { sh.rehearsalLook = -1; }); };
                 items.push_back (own);
                 if (look.isNotEmpty()) { MenuItem it; it.label = "The look: " + look; it.on = true; items.push_back (it); }
-                MenuItem how; how.label = "Another look: its menu in the Library (Show page)"; how.off = true;
+                MenuItem how; how.label = "Another look: Show page, Library, its menu > Use for the rehearsal lights"; how.off = true;
                 items.push_back (how);
                 ui->menu (items, bx, y + 18, 0, 18);
             };
@@ -1009,7 +1009,7 @@ private:
         return d;
     }
 
-    /** For the scripted click-through: what the screen says (as the classic Stage mode says it). */
+    /** For the scripted click-through: what the screen says. */
     void tell (const StageView& view)
     {
         if (app == nullptr) return;   // (the app's scripts read it)

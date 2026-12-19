@@ -378,6 +378,8 @@ void Look::load()
     scan = num ("tube.scanlines", d.scan); soft = num ("tube.softness", d.soft); grille = num ("tube.grille", d.grille);
     glow = num ("tube.glow", d.glow); glowSize = num ("tube.glowSize", d.glowSize); flicker = num ("tube.flicker", d.flicker);
     hue = num ("tube.hue", d.hue); sat = num ("tube.strength", d.sat);
+    const auto light = f.getValue ("tube.lighter", "auto");
+    lighter = light == "on" ? 1 : light == "off" ? 2 : 0;
 }
 
 void Look::save() const
@@ -391,6 +393,7 @@ void Look::save() const
     f.setValue ("tube.scanlines", scan); f.setValue ("tube.softness", soft); f.setValue ("tube.grille", grille);
     f.setValue ("tube.glow", glow); f.setValue ("tube.glowSize", glowSize); f.setValue ("tube.flicker", flicker);
     f.setValue ("tube.hue", hue); f.setValue ("tube.strength", sat);
+    f.setValue ("tube.lighter", lighter == 1 ? "on" : lighter == 2 ? "off" : "auto");
     f.saveIfNeeded();
 }
 
@@ -512,13 +515,6 @@ static const std::map<std::string, std::vector<const char*>>& icons()
         { "fxpulse", { "", "", "..##", "..##", "..##", "..##", "#########" } },
         { "fxrandom", { "", "", "..##", "......##", "........#", "##", "....##" } } };
     return m;
-}
-
-std::vector<juce::String> signNames()
-{
-    std::vector<juce::String> out { "lamp", "lampon" };
-    for (const auto& i : icons()) out.push_back (i.first);
-    return out;
 }
 
 //==============================================================================
@@ -800,41 +796,11 @@ void Ui::slider (const std::string& id, int x, int y, int w, float value, std::f
     r.wheel = [set, v, began = o.began] (float dy, const juce::ModifierKeys& mods) { if (began) began (true); set (juce::jlimit (0.0f, 1.0f, v + (dy > 0 ? 1.0f : -1.0f) * (mods.isShiftDown() ? 0.004f : 0.02f))); };
 }
 
-void Ui::fader (const std::string& id, int x, int y, int w, int h, float value, std::function<void (float)> set, bool muted, float unity, const juce::String& tipText)
-{
-    const float v = juce::jlimit (0.0f, 1.0f, value);
-    const bool over = hot (id);
-    const int cx = x + w / 2 - 1, travel = h - 8, hy = y + h - 4 - juce::roundToInt (v * (float) travel);
-    const Px col = muted ? c.dim : c.acc;
-    s.dots (cx, y, 2, h, c.line); s.fill (cx, hy, 2, y + h - hy, col);
-    s.fill (cx - 4, y + h - 4 - juce::roundToInt (unity * (float) travel), 10, 1, c.dim);
-    s.block (cx - 6, hy - 4, 14, 8, over ? c.hi : col, 1); s.fill (cx - 3, hy - 1, 8, 2, c.bg);
-    auto& r = region (id, x, y, w, h);
-    r.tip = tipText; r.cursor = Region::ns; r.value = v; r.on = muted;
-    r.down = [this, y, h, travel, v, set] (const Pointer& m, const juce::ModifierKeys&)
-    {
-        const float a = (float) (y + h - 4 - m.y) / (float) travel;
-        float start = v;
-        if (std::abs (a - v) > 0.06f) { start = juce::jlimit (0.0f, 1.0f, a); set (start); }
-        activeV0 = start; activeY0 = m.y;
-    };
-    r.drag = [this, travel, set] (const Pointer& m, const juce::ModifierKeys& mods) { set (juce::jlimit (0.0f, 1.0f, activeV0 + (float) (activeY0 - m.y) / (float) travel * (mods.isShiftDown() ? 0.1f : 1.0f))); };
-    r.dbl = [set, unity] { set (unity); };
-    r.wheel = [set, v] (float dy, const juce::ModifierKeys& mods) { set (juce::jlimit (0.0f, 1.0f, v + (dy > 0 ? 1.0f : -1.0f) * (mods.isShiftDown() ? 0.004f : 0.02f))); };
-}
-
 void Ui::meter (int x, int y, int w, int h, float v)
 {
     const int n = (w + 1) / 4, lit = juce::roundToInt (juce::jlimit (0.0f, 1.0f, v) * (float) n);
     for (int i = 0; i < n; ++i)
         s.fill (x + i * 4, y, 3, h, i >= lit ? c.faint : (float) i >= (float) n * 0.9f ? c.bad : (float) i >= (float) n * 0.75f ? c.warn : c.colour ? c.ok : c.acc);
-}
-
-void Ui::vmeter (int x, int y, int w, int h, float v)
-{
-    const int n = (h + 1) / 3, lit = juce::roundToInt (juce::jlimit (0.0f, 1.0f, v) * (float) n);
-    for (int i = 0; i < n; ++i)
-        s.fill (x, y + h - 2 - i * 3, w, 2, i >= lit ? c.faint : (float) i >= (float) n * 0.9f ? c.bad : c.ok);
 }
 
 static int tabW (const PaneTab& t) { return textWidth (t.label) + 6 + (t.icon != nullptr ? 15 : 0); }

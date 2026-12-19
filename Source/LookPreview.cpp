@@ -59,6 +59,18 @@ HeadAngles headAngles (const Calibration& cal, int pan, int tilt)
     return a;
 }
 
+bool changesByItself (const FixtureType& t, const Fixture& f, const DmxFrame& frame)
+{
+    auto value = [&] (ChannelKind k)
+    {
+        const int i = t.indexOfKind (k), ch = f.firstChannel() + i;
+        return i < 0 ? -1 : juce::isPositiveAndBelow (ch, kChannels) ? (int) frame[(size_t) ch] : 0;
+    };
+    // (as lightLook and the 3D view's gobos read them: a strobe from 11, the wheel's turning from 150, the gobo
+    // shaking from 64 and spinning from 128, the prism turning from 128)
+    return value (ChannelKind::Strobe) > 10 || value (ChannelKind::ColorWheel) >= 150 || value (ChannelKind::Gobo) >= 64 || value (ChannelKind::Prism) >= 128;
+}
+
 LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& frame, double time)
 {
     auto value = [&] (ChannelKind k, int occurrence = 0) -> int
@@ -136,8 +148,8 @@ LightLook lightLook (const FixtureType& t, const Fixture& f, const DmxFrame& fra
     if (pan >= 0 || tilt >= 0)
     {
         // A moving head in 3D, seen from the audience. Its base axis is the fixture's aim (up when standing,
-        // down when hung). Tilt swings the beam away from that axis; pan turns that swing around it, where the
-        // calibrated pan centre points it at the audience. The front view sees the sideways part at full length
+        // down when hung). Tilt swings the beam away from that axis; pan turns that swing around it, where 128
+        // points it at the audience (an old set's pan centre, for a head without a range). The front view sees the sideways part at full length
         // and the part coming towards you shortened.
         const auto& cal = f.cal;
         // (with a movement range: the looks' span spread over it, as the real head gets it)

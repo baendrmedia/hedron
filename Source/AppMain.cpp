@@ -192,7 +192,7 @@ public:
     bool keyPressed (const juce::KeyPress& k) override { return shell.keyPressed (k); }
 
     // the menu
-    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "Set", "View" }; }
+    juce::StringArray getMenuBarNames() override { return { "File", "Edit", "Set", "View", "Help" }; }
 
     juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
     {
@@ -269,6 +269,12 @@ public:
             }
             menu.addItem (37, "Stage mode takes the whole screen", true, stageFullScreen && stageFullScreen());
         }
+        else if (index == 4)
+        {
+            // Help: when something goes wrong at rehearsal
+            menu.addItem (44, "MIDI monitor...", ! session.stageUp);
+            menu.addItem (45, "Save a report...", ! session.stageUp);
+        }
         else
         {
             // View: the tabs and Stage mode by their keys (the F keys and the Cmd / Ctrl ones), the window
@@ -335,6 +341,8 @@ public:
             case 41: if (session.onShowRecord && ! session.stageUp) session.onShowRecord ("takes"); break;
             case 42: session.setDarkBeforeFirstSong (false); break;
             case 43: session.setDarkBeforeFirstSong (true); break;
+            case 44: if (onShowMonitor && ! session.stageUp) onShowMonitor(); break;
+            case 45: if (onSaveReport && ! session.stageUp) onSaveReport(); break;
             case 50: showAbout(); break;
             case cmdStage: if (onStageKey) onStageKey(); break;
             case cmdFullScreen: toggleFullScreen(); break;
@@ -353,6 +361,7 @@ public:
 
     Shell& getShell() { return shell; }
     std::function<void()> onShowFoot;
+    std::function<void()> onShowMonitor, onSaveReport;   // Help > MIDI monitor..., Save a report...
     std::function<bool()> stageFullScreen;            // Stage mode goes full screen by itself (the Set menu's tick)
     std::function<void (bool)> setStageFullScreen;
     std::function<juce::StringArray()> tabNames;     // the View menu's tabs ("Set", "Show"...)
@@ -710,6 +719,14 @@ public:
         {
             if (session->stageUp) return;
             if (auto* t = window->getShell().tubeView()) sl::tube::openFootSwitch (t->frontend());
+        };
+        window->onShowMonitor = [this]
+        {
+            if (auto* t = window->getShell().tubeView(); t != nullptr && ! session->stageUp) sl::tube::openMidiMonitor (t->frontend());
+        };
+        window->onSaveReport = [this]
+        {
+            if (auto* t = window->getShell().tubeView(); t != nullptr && ! session->stageUp) sl::tube::saveReport (t->frontend());
         };
         // stopping while the Timeline page is in front is editing: back to where PLAY started
         session->editingTimeline = [this]

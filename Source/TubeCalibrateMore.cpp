@@ -1,4 +1,5 @@
 #include "TubeCalibrate.h"
+#include "Stage3D.h"
 
 // The Calibrate section's Brightness and Timing faces and the set-up's movement range (the section: TubeCalibrate.h).
 
@@ -16,28 +17,13 @@ namespace
             case FixtureRole::Back:   return "Back (drums)";
             case FixtureRole::Bar:    return "Bars";
             case FixtureRole::Head:   return "Moving heads";
-            case FixtureRole::Centre: return "Center";
+            case FixtureRole::Centre: return "Centre";
             case FixtureRole::Front:
             case FixtureRole::Auto:
             case FixtureRole::NumRoles: break;
         }
         return "Front";
     }
-
-    juce::String signedText (int v) { return (v > 0 ? "+" : "") + juce::String (v); }
-}
-
-int CalibrateSection::nudgeRow (Ui& u, const std::string& base, int x, int y, const juce::String& what, std::function<void (int)> act)
-{
-    int bx = x;
-    for (int amount : { -10, -1, 1, 10 })
-    {
-        BtnOpts o; o.icon = amount < 0 ? "minus" : "plus";
-        o.tip = what + (std::abs (amount) == 1 ? ": a small step " : ": a big step ") + (amount < 0 ? "down" : "up") + " (each step is kept)";
-        o.act = [act, amount] { act (amount); };
-        bx += u.btn (base + (amount > 0 ? "+" : "") + std::to_string (amount), bx, y, juce::String (std::abs (amount)), o) + 3;
-    }
-    return bx - x;
 }
 
 //==============================================================================
@@ -113,7 +99,7 @@ void CalibrateSection::setTrim (FixtureRole role, float value)
 void CalibrateSection::moveRange (Ui& u, const Box& p, int& y)
 {
     const auto& c = u.c;
-    struct R { Calibration cal; bool left = true; };
+    struct R { Calibration cal; bool left = true; bool hanging = false; };
     const auto r = processor.readShow ([fi = wizHead] (const Show& sh)
     {
         R out;
@@ -121,10 +107,11 @@ void CalibrateSection::moveRange (Ui& u, const Box& p, int& y)
         const auto& f = sh.fixtures[(size_t) fi];
         out.cal = f.cal;
         out.left = std::cos (juce::degreesToRadians (f.aim)) < 0.0f;   // + pan is the audience's left (a head standing up)
+        if (const auto* t = sh.typeOf (f)) out.hanging = stage3d::isHanging (f, *t);
         return out;
     });
     const auto deg = juce::String::fromUTF8 ("\xc2\xb0");
-    auto tiltWords = [deg] (float d) { const int a = juce::roundToInt (std::abs (d)); return a == 0 ? juce::String ("straight up") : juce::String (a) + deg + (d > 0 ? " forwards" : " backwards"); };
+    auto tiltWords = [deg, hanging = r.hanging] (float d) { const int a = juce::roundToInt (std::abs (d)); return a == 0 ? juce::String (hanging ? "straight down" : "straight up") : juce::String (a) + deg + (d > 0 ? " forwards" : " backwards"); };
     auto panWords = [deg, left = r.left] (float d) { const int a = juce::roundToInt (std::abs (d)); return a == 0 ? juce::String ("at the audience") : juce::String (a) + deg + ((d > 0) == left ? " left" : " right"); };
     // the choice first: the looks as they're written, or a range (and only then its handles, which work at once)
     {
@@ -165,14 +152,14 @@ void CalibrateSection::moveRange (Ui& u, const Box& p, int& y)
     y += 12;
     spanRow (u, "calrangetilt", p.x, y, p.w, 30, {}, r.cal.tiltFrom, r.cal.tiltTo, -tiltHalf, tiltHalf, 5.0f,
              [this] (float lo, float hi) { setMoveRange ([lo, hi] (Calibration& k) { k.tiltFrom = lo; k.tiltTo = hi; }); },
-             "How far the head may lean, in degrees from straight up; more is further forwards, towards the audience");
+             r.hanging ? "How far the head may lean, in degrees from straight down; more is further forwards, towards the audience" : "How far the head may lean, in degrees from straight up; more is further forwards, towards the audience");
     u.tx (p.x, y, Ui::fit ("Pan: " + panWords (r.cal.panFrom) + " to " + panWords (r.cal.panTo), p.w / 6), c.num);
     y += 12;
     spanRow (u, "calrangepan", p.x, y, p.w, 30, {}, r.cal.panFrom, r.cal.panTo, -panHalf, panHalf, 5.0f,
              [this] (float lo, float hi) { setMoveRange ([lo, hi] (Calibration& k) { k.panFrom = lo; k.panTo = hi; }); },
              "How far the head may turn, in degrees from facing the audience (left and right as the audience sees it)");
     y += 3;
-    BtnOpts fit; fit.icon = "sel"; fit.tip = "Reads how far this head's looks move it and spreads that over the range: small sways then use all of it. Again after you've made new looks";
+    BtnOpts fit; fit.icon = "sel"; fit.tip = "Reads how far this head's looks move it and spreads that over the range, so small sways use all of it. Press it again after new looks";
     fit.act = [this]
     {
         const auto span = processor.readShow ([fi = wizHead] (const Show& sh) { return sh.lookSpanOf (fi); });

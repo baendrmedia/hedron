@@ -46,7 +46,7 @@ namespace
         {
             const auto& c = u.c;
             if (first) { first = false; u.editNow ("namemark0"); }
-            const int used = u.wrap (x + 6, y, w - 12, "Give each part its words: a name, 1 to 5 for how loud, colors and movement if you like (\"Chorus 4 blue chase\"). "
+            const int used = u.wrap (x + 6, y, w - 12, "Give each part its words: a name, 1 to 5 for how loud, colours and movement if you like (\"Chorus 4 blue chase\"). "
                                                        "Every marker of that part gets the new words.", c.dim);
             const int ly = y + used + 6, lh = juce::jmax (24, h - used - 6 - 24);
             u.list ("namemarks", x + 6, ly, w - 12, lh, (int) words.size(), 24, [this, &u, &c] (int i, int rx, int ry, int rw)
@@ -61,7 +61,7 @@ namespace
             int rx = x + w - 6;
             BtnOpts make; make.icon = "check"; make.tip = "Rename the markers, then make the song's parts from them (Return)"; make.act = [this] { finish (1); };
             rx -= Ui::btnW ("Rename and make the parts"); u.btn ("namemake", rx, by, "Rename and make the parts", make);
-            BtnOpts just; just.icon = "pencil"; just.tip = "Only rename the markers (Song, Parts from markers makes the parts later)"; just.act = [this] { finish (2); };
+            BtnOpts just; just.icon = "pencil"; just.tip = "Only rename the markers (Song > Parts from markers makes the parts later)"; just.act = [this] { finish (2); };
             rx -= 6 + Ui::btnW ("Just rename"); u.btn ("namejust", rx, by, "Just rename", just);
         }
 
@@ -325,7 +325,7 @@ namespace
                 label (cx, yy, "Which hits");
                 u.choice ("drumwhich", cx + labW, yy, cw, { "All of them", "The louder half", "The loudest quarter" }, which, [this] (int i) { which = i; }, "Every hit found, or only the louder ones");
                 label (cx, yy + 24, "Softer too");
-                SliderOpts so; so.def = 0.5f; so.tip = midi() ? "Right: lower velocities count too (0.5 = velocity 55 and up)" : "Right: quieter hits count too";
+                SliderOpts so; so.def = 0.5f; so.tip = midi() ? "Right: lower velocities count too (in the middle: velocity 55 and up)" : "Right: quieter hits count too";
                 u.slider ("drumsoft", cx + labW, yy + 24 + 3, cw, sensitivity, [this] (float v) { sensitivity = std::round (v * 20.0f) / 20.0f; }, so);
                 label (cx, yy + 48, "At most one");
                 u.choice ("drumgap", cx + labW, yy + 48, cw, { "Every hit", "Per 16th note", "Per 8th note", "Per beat", "Per bar" }, gap, [this] (int i) { gap = i; },
@@ -463,11 +463,11 @@ void TimelinePage::recordMenu (int x, int y)
     m.push_back (rec);
     m.push_back ({});
     MenuItem loop; loop.label = "Loop the part while recording"; loop.on = loopRec;
-    loop.tip = "Record goes round the part at the cursor, so it can be played again and again";
+    loop.tip = "The part at the cursor plays round and round while you record, so you can play it again and again";
     loop.act = [this] { loopRec = ! loopRec; sl::ui::uiSettings().setValue ("timelineLoopRec", loopRec); };
     m.push_back (loop);
     MenuItem q; q.label = "Quantize the take (Adaptive grid: 16ths)"; q.on = quantizeRec;
-    q.tip = "The hits played go on the grid (else where they were played)";
+    q.tip = "Snaps the hits you play to the grid (off: they stay where you played them)";
     q.act = [this] { quantizeRec = ! quantizeRec; sl::ui::uiSettings().setValue ("timelineQuantizeRec", quantizeRec); };
     m.push_back (q);
     ui->menu (std::move (m), x, y, 0, 18);
@@ -491,7 +491,7 @@ void TimelinePage::nameTheMarks()
     stale = true; refresh();
     const double at = playing ? playhead : editCursor;
     double start = 0.0, end = 0.0;
-    if (! songSpan (at, start, end)) { say ("Put REAPER's cursor in a song (its region, or its item on the Hedron track) first."); return; }
+    if (! songSpan (at, start, end)) { say ("Put REAPER's cursor in a song first (click the ruler inside it)."); return; }
     const auto marked = songMarkWords();
     if (marked.empty()) { say ("No markers in this song yet: press Mark and play it, pressing 1 to 5 where parts start."); return; }
     const int n = juce::jmin (26, (int) marked.size());

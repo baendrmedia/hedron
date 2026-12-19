@@ -12,7 +12,7 @@
 //   - memory every ten seconds (a leak shows as growth)
 //   - the window's thread: the longest waits between two of its turns (a hitch is more than 30 ms)
 //   - halfway: Save, the autosave's text, and 50 edits with their undo memory
-//   - HEDRON_APP_STRESS_SHOTS=<folder>: pictures of the Set tab with the song list at the top and at the bottom
+//   - HEDRON_APP_STRESS_SHOTS=<folder>: two pictures of the window with the set open
 //   - HEDRON_APP_PLAYTEST_RESTARTS=1: the interface is closed for 0.3 s and opened again every second and a half
 //
 // Use HEDRON_APP_SETTINGS=<name> with it, so the run doesn't touch the real settings.
@@ -106,20 +106,6 @@ private:
         line ("picture " + name + ": the whole window drawn in " + ms (now() - t0));
         juce::FileOutputStream out (juce::File (folder).getChildFile (name + ".png"));
         if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (image, out); }
-    }
-
-    /** The Set tab's song list: the tallest scrolling list in the window. */
-    juce::Viewport* songList()
-    {
-        juce::Viewport* best = nullptr;
-        std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
-        {
-            if (auto* v = dynamic_cast<juce::Viewport*> (&c); v != nullptr && v->isShowing() && v->getViewedComponent() != nullptr)
-                if (best == nullptr || v->getViewedComponent()->getHeight() > best->getViewedComponent()->getHeight()) best = v;
-            for (auto* child : c.getChildren()) walk (*child);
-        };
-        walk (shell);
-        return best;
     }
 
     /** After a jump to a song's start: is the sound there in the very next block? The player posts every block's
@@ -220,7 +206,6 @@ private:
         {
             inWork = "picture";
             picture ("stress-1-set-top");
-            if (auto* v = songList()) { v->setViewPosition (0, juce::jmax (0, v->getViewedComponent()->getHeight() - v->getHeight())); }
             pictureStep = 1;
             stageAt = t - 1200.0;
             return;
@@ -229,11 +214,6 @@ private:
         {
             inWork = "picture";
             picture ("stress-2-set-bottom");
-            if (auto* v = songList())
-            {
-                line ("song list: " + juce::String (v->getViewedComponent()->getHeight()) + " px of songs in a " + juce::String (v->getHeight()) + " px window");
-                v->setViewPosition (0, 0);
-            }
             pictureStep = 2;
             stageAt = t - 1200.0;
             return;

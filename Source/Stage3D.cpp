@@ -3,6 +3,7 @@
 #include "LookPreview.h"
 
 #include <algorithm>
+#include <numeric>
 #include <tuple>
 
 namespace sl::stage3d
@@ -61,6 +62,14 @@ static int channelValue (const Fixture& f, const FixtureType& t, const DmxFrame&
     return i < 0 ? -1 : juce::isPositiveAndBelow (ch, kChannels) ? (int) frame[(size_t) ch] : 0;
 }
 
+V3 headDirection (const Fixture& f, float panDeg, float tiltDeg)
+{
+    // tilt swings the beam away from the way it stands, pan turns that swing round (0 = to the audience)
+    const float th = juce::degreesToRadians (tiltDeg), ph = juce::degreesToRadians (panDeg), aim = juce::degreesToRadians (f.aim);
+    const V3 across { std::cos (aim), std::sin (aim), 0.0f }, front { 0.0f, 0.0f, 1.0f };
+    return norm (bodyAxis (f) * std::cos (th) + (across * std::sin (ph) + front * std::cos (ph)) * std::sin (th));
+}
+
 /** A moving head's pose: where it points, and which way its head leans as pan turns it (the yoke's front). */
 struct HeadPose { V3 dir, lean; bool moves = false; };
 static HeadPose headPoseOf (const Fixture& f, const FixtureType& t, const DmxFrame& frame)
@@ -70,10 +79,10 @@ static HeadPose headPoseOf (const Fixture& f, const FixtureType& t, const DmxFra
     if (pan < 0 && tilt < 0) return p;
     // tilt swings the beam away from the way it stands, pan turns that swing round (0 = to the audience)
     const auto a = headAngles (f.cal, pan, tilt);
-    const float th = juce::degreesToRadians (a.tilt), ph = juce::degreesToRadians (a.pan), aim = juce::degreesToRadians (f.aim);
+    const float ph = juce::degreesToRadians (a.pan), aim = juce::degreesToRadians (f.aim);
     const V3 across { std::cos (aim), std::sin (aim), 0.0f }, front { 0.0f, 0.0f, 1.0f };
     p.lean = across * std::sin (ph) + front * std::cos (ph);
-    p.dir = norm (bodyAxis (f) * std::cos (th) + p.lean * std::sin (th));
+    p.dir = headDirection (f, a.pan, a.tilt);
     p.moves = true;
     return p;
 }
@@ -1082,6 +1091,440 @@ void settlePlace (Fixture& f, const FixtureType& t, const VisualSettings& vs)
     const juce::ScopeGuard keep { [&] { if (! isHead (t) && length (fixedDirection (f, t, s) - pointed) > 0.02f) setDirection (f, t, pointed, s); } };
     f.behindDrums = f.depth < kKitDepth - 0.05f && std::abs (xOf (f.x, s) - xOf (vs.drumX, s)) < 1.8f;
     if (f.faceBand && f.depth < 0.95f) f.faceBand = false;
+}
+
+
+//==============================================================================
+// a moving head's turn from the spots it was aimed at
+
+bool spotPlace (const Show& show, const juce::String& position, V3& at, bool& isDirection)
+{
+    const auto n = position.toLowerCase();
+    isDirection = false;
+    const auto s = stageSize (show.visual);
+    const auto band = bandPlaces (show.visual, s);
+    auto who = [&band] (Plays p, V3& out) { for (const auto& b : band) if (b.plays == p) { out = b.at; return true; } return false; };
+    V3 base;
+    if (n.contains ("sing") || n.contains ("vocal") || n.contains ("vox"))
+    {
+        if (! who (Plays::Mic, base)) return false;
+        at = base + V3 { 0.0f, 1.6f, 0.0f };                  // their face, a little above the mic
+        return true;
+    }
+    if (n.contains ("drum"))
+    {
+        if (! who (Plays::Drums, base)) base = V3 { xOf (show.visual.drumX, s), 0.0f, zOf (kKitDepth, s) - 0.36f };
+        at = base + V3 { 0.0f, 1.0f, 0.0f };                  // the kit, about at the drummer's chest
+        return true;
+    }
+    if (n.contains ("guitar") || n.contains ("bass"))
+    {
+        // (the left and right the audience sees, as the stage view stands them)
+        const bool right = n.endsWith (" r") || n.contains ("right") || n.contains ("bass");
+        if (! who (right ? Plays::Bass : Plays::Guitar, base)) return false;
+        at = base + V3 { 0.0f, 1.3f, 0.0f };                  // that player's chest
+        return true;
+    }
+    if (n.contains ("up") || n.contains ("sky")) { at = { 0.0f, 1.0f, 0.0f }; isDirection = true; return true; }
+    return false;
+}
+
+std::vector<HeadFitSpot> headFitSpots (const Show& show, int fixture)
+{
+    std::vector<HeadFitSpot> out;
+    if (! juce::isPositiveAndBelow (fixture, (int) show.fixtures.size())) return out;
+    const auto& f = show.fixtures[(size_t) fixture];
+    auto cal = f.cal;
+    cal.rangePaused = false;   // what's sent as the show plays it (the aims are kept that way)
+    const bool standing = bodyAxis (f).y > 0.5f;
+    for (const auto& name : show.headPositions)
+    {
+        const auto it = f.aims.find (name);
+        if (it == f.aims.end()) continue;
+        HeadFitSpot sp;
+        sp.name = name;
+        if (! spotPlace (show, name, sp.at, sp.direction)) continue;
+        if (sp.direction && ! standing) continue;
+        sp.pan = (float) cal.sentPan ((float) it->second.pan);
+        sp.tilt = (float) cal.sentTilt ((float) it->second.tilt);
+        out.push_back (sp);
+    }
+    return out;
+}
+
+namespace
+{
+    constexpr double kDeg = juce::MathConstants<double>::pi / 180.0;
+    constexpr double kGoodRms = 2.0, kGoodWorst = 4.0;     // degrees: a fit to use
+    constexpr double kRangeSpread = 0.08, kAngleSpread = 2.5;   // what the spots must tell (for 1 degree of aiming error)
+
+    struct D3 { double x = 0.0, y = 0.0, z = 0.0; };
+    D3 d3 (V3 v) { return { v.x, v.y, v.z }; }
+
+    /** Pan then tilt, each as the angle (degrees) for the value sent: a * sent + b. A negative a: turned round. */
+    using FitParams = std::array<double, 4>;
+
+    /** The head's axes, and for each spot where it should point and what was sent there. */
+    struct FitProblem
+    {
+        D3 axis, across, front { 0.0, 0.0, 1.0 };
+        std::vector<D3> want;
+        std::vector<double> pan, tilt;
+        double panMean = 128.0, tiltMean = 128.0;
+        int size() const { return (int) want.size(); }
+        D3 dir (int i, const FitParams& p) const
+        {
+            const double ph = (p[0] * pan[(size_t) i] + p[1]) * kDeg, th = (p[2] * tilt[(size_t) i] + p[3]) * kDeg;
+            const double ct = std::cos (th), st = std::sin (th), cp = std::cos (ph), sp = std::sin (ph);
+            return { axis.x * ct + (across.x * sp + front.x * cp) * st, axis.y * ct + (across.y * sp + front.y * cp) * st,
+                     axis.z * ct + (across.z * sp + front.z * cp) * st };
+        }
+    };
+
+    void residuals (const FitProblem& pr, const FitParams& p, std::vector<double>& r)
+    {
+        r.resize ((size_t) pr.size() * 3);
+        for (int i = 0; i < pr.size(); ++i)
+        {
+            const auto d = pr.dir (i, p);
+            const auto& w = pr.want[(size_t) i];
+            r[(size_t) i * 3] = d.x - w.x; r[(size_t) i * 3 + 1] = d.y - w.y; r[(size_t) i * 3 + 2] = d.z - w.z;
+        }
+    }
+
+    double costOf (const FitProblem& pr, const FitParams& p)
+    {
+        std::vector<double> r;
+        residuals (pr, p, r);
+        double c = 0.0;
+        for (double v : r) c += v * v;
+        return c;
+    }
+
+    /** Degrees between where it points and each spot: the root mean square, the worst and which spot that is. */
+    std::tuple<double, double, int> errorsOf (const FitProblem& pr, const FitParams& p)
+    {
+        double sum = 0.0, worst = 0.0;
+        int at = 0;
+        for (int i = 0; i < pr.size(); ++i)
+        {
+            const auto d = pr.dir (i, p);
+            const auto& w = pr.want[(size_t) i];
+            const double c = d.x * w.x + d.y * w.y + d.z * w.z;
+            const D3 x { d.y * w.z - d.z * w.y, d.z * w.x - d.x * w.z, d.x * w.y - d.y * w.x };
+            const double deg = std::atan2 (std::sqrt (x.x * x.x + x.y * x.y + x.z * x.z), c) / kDeg;
+            sum += deg * deg;
+            if (deg > worst) { worst = deg; at = i; }
+        }
+        return { std::sqrt (sum / juce::jmax (1, pr.size())), worst, at };
+    }
+
+    /** A x = b for a small n x n A (row by row); false when it's singular. */
+    bool solveSmall (std::vector<double> A, std::vector<double> b, int n, std::vector<double>& x)
+    {
+        double scale = 0.0;
+        for (double v : A) scale = juce::jmax (scale, std::abs (v));
+        if (scale <= 0.0) return false;
+        for (int c = 0; c < n; ++c)
+        {
+            int piv = c;
+            for (int r = c + 1; r < n; ++r) if (std::abs (A[(size_t) (r * n + c)]) > std::abs (A[(size_t) (piv * n + c)])) piv = r;
+            if (std::abs (A[(size_t) (piv * n + c)]) < 1.0e-12 * scale) return false;
+            if (piv != c) { for (int k = 0; k < n; ++k) std::swap (A[(size_t) (c * n + k)], A[(size_t) (piv * n + k)]); std::swap (b[(size_t) c], b[(size_t) piv]); }
+            for (int r = c + 1; r < n; ++r)
+            {
+                const double m = A[(size_t) (r * n + c)] / A[(size_t) (c * n + c)];
+                for (int k = c; k < n; ++k) A[(size_t) (r * n + k)] -= m * A[(size_t) (c * n + k)];
+                b[(size_t) r] -= m * b[(size_t) c];
+            }
+        }
+        x.assign ((size_t) n, 0.0);
+        for (int r = n - 1; r >= 0; --r)
+        {
+            double v = b[(size_t) r];
+            for (int k = r + 1; k < n; ++k) v -= A[(size_t) (r * n + k)] * x[(size_t) k];
+            x[(size_t) r] = v / A[(size_t) (r * n + r)];
+        }
+        return true;
+    }
+
+    /** JᵀJ and Jᵀr over the free numbers (central differences). */
+    void normalEquations (const FitProblem& pr, const FitParams& p, const std::vector<int>& free, std::vector<double>& A, std::vector<double>& g)
+    {
+        const int nf = (int) free.size(), m = pr.size() * 3;
+        std::vector<double> r, rp, rm, J ((size_t) (m * nf));
+        residuals (pr, p, r);
+        for (int k = 0; k < nf; ++k)
+        {
+            const int j = free[(size_t) k];
+            const double h = 1.0e-6 * juce::jmax (1.0, std::abs (p[(size_t) j]));
+            auto up = p, down = p;
+            up[(size_t) j] += h; down[(size_t) j] -= h;
+            residuals (pr, up, rp);
+            residuals (pr, down, rm);
+            for (int i = 0; i < m; ++i) J[(size_t) (i * nf + k)] = (rp[(size_t) i] - rm[(size_t) i]) / (2.0 * h);
+        }
+        A.assign ((size_t) (nf * nf), 0.0);
+        g.assign ((size_t) nf, 0.0);
+        for (int i = 0; i < m; ++i)
+            for (int k = 0; k < nf; ++k)
+            {
+                g[(size_t) k] += J[(size_t) (i * nf + k)] * r[(size_t) i];
+                for (int l = 0; l < nf; ++l) A[(size_t) (k * nf + l)] += J[(size_t) (i * nf + k)] * J[(size_t) (i * nf + l)];
+            }
+    }
+
+    FitParams levenberg (const FitProblem& pr, FitParams p, const std::vector<int>& free)
+    {
+        const int nf = (int) free.size();
+        double cost = costOf (pr, p), lambda = 1.0e-3;
+        std::vector<double> A, g, M, d;
+        for (int it = 0; it < 200; ++it)
+        {
+            normalEquations (pr, p, free, A, g);
+            bool stepped = false, small = false;
+            while (lambda < 1.0e10)
+            {
+                M = A;
+                for (int k = 0; k < nf; ++k) M[(size_t) (k * nf + k)] += lambda * juce::jmax (A[(size_t) (k * nf + k)], 1.0e-12);
+                std::vector<double> minusG (g);
+                for (auto& v : minusG) v = -v;
+                if (solveSmall (M, minusG, nf, d))
+                {
+                    auto q = p;
+                    for (int k = 0; k < nf; ++k) q[(size_t) free[(size_t) k]] += d[(size_t) k];
+                    if (const double c = costOf (pr, q); c < cost)
+                    {
+                        small = cost - c < 1.0e-15 + 1.0e-10 * cost;
+                        p = q; cost = c; stepped = true;
+                        lambda = juce::jmax (1.0e-9, lambda * 0.3);
+                        break;
+                    }
+                }
+                lambda *= 10.0;
+            }
+            if (! stepped || small) break;
+        }
+        return p;
+    }
+
+    /** Where to start: the best few of a grid over each axis's range (or the one it has) and its angle at the middle of
+        what was sent, with the pan turned one way round (sign 1) or the other (-1). */
+    std::vector<FitParams> gridStarts (const FitProblem& pr, const FitParams& now, bool fitPan, bool fitTilt, int panSign, int keep)
+    {
+        struct Combo { double a, b; };
+        std::vector<Combo> pans, tilts;
+        std::vector<double> panR, tiltR;
+        if (fitPan) for (double r = 180.0; r <= 720.5; r += 60.0) panR.push_back (r); else panR.push_back (std::abs (now[0]) * 255.0);
+        if (fitTilt) for (double r = 90.0; r <= 360.5; r += 45.0) tiltR.push_back (r); else tiltR.push_back (std::abs (now[2]) * 255.0);
+        for (double r : panR)
+            for (double c = -180.0; c < 180.0; c += 7.5) { const double a = panSign * r / 255.0; pans.push_back ({ a, c - a * pr.panMean }); }
+        for (int sign : { 1, -1 })
+            for (double r : tiltR)
+                for (double c = -180.0; c < 180.0; c += 7.5) { const double a = sign * r / 255.0; tilts.push_back ({ a, c - a * pr.tiltMean }); }
+        const int n = pr.size();
+        std::vector<double> A ((size_t) n), B ((size_t) n), C ((size_t) n), P (pans.size() * (size_t) n), ct ((size_t) n), st ((size_t) n);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto& w = pr.want[(size_t) i];
+            A[(size_t) i] = pr.axis.x * w.x + pr.axis.y * w.y + pr.axis.z * w.z;
+            B[(size_t) i] = pr.across.x * w.x + pr.across.y * w.y + pr.across.z * w.z;
+            C[(size_t) i] = pr.front.x * w.x + pr.front.y * w.y + pr.front.z * w.z;
+        }
+        for (size_t j = 0; j < pans.size(); ++j)
+            for (int i = 0; i < n; ++i)
+            {
+                const double ph = (pans[j].a * pr.pan[(size_t) i] + pans[j].b) * kDeg;
+                P[j * (size_t) n + (size_t) i] = std::sin (ph) * B[(size_t) i] + std::cos (ph) * C[(size_t) i];
+            }
+        std::vector<std::pair<double, FitParams>> best;
+        for (const auto& t : tilts)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                const double th = (t.a * pr.tilt[(size_t) i] + t.b) * kDeg;
+                ct[(size_t) i] = std::cos (th); st[(size_t) i] = std::sin (th);
+            }
+            for (size_t j = 0; j < pans.size(); ++j)
+            {
+                double cost = 0.0;
+                for (int i = 0; i < n; ++i) cost += 1.0 - (ct[(size_t) i] * A[(size_t) i] + st[(size_t) i] * P[j * (size_t) n + (size_t) i]);
+                if ((int) best.size() < keep || cost < best.back().first)
+                {
+                    const std::pair<double, FitParams> e { cost, { pans[j].a, pans[j].b, t.a, t.b } };
+                    best.insert (std::upper_bound (best.begin(), best.end(), e, [] (const auto& x, const auto& y) { return x.first < y.first; }), e);
+                    if ((int) best.size() > keep) best.pop_back();
+                }
+            }
+        }
+        std::vector<FitParams> out;
+        for (const auto& [c, p] : best) out.push_back (p);
+        return out;
+    }
+
+    struct Solved { FitParams p {}; double cost = 1.0e30; };
+
+    /** The best fit with the pan one way round, and the best with it the other way round. */
+    std::pair<Solved, Solved> solveBoth (const FitProblem& pr, const FitParams& now, bool fitPan, bool fitTilt)
+    {
+        std::vector<int> free;
+        if (fitPan) free.push_back (0);
+        free.push_back (1);
+        if (fitTilt) free.push_back (2);
+        free.push_back (3);
+        Solved pos, neg;
+        for (int sign : { 1, -1 })
+            for (const auto& start : gridStarts (pr, now, fitPan, fitTilt, sign, 10))
+            {
+                const auto p = levenberg (pr, start, free);
+                const double c = costOf (pr, p);
+                auto& into = p[0] >= 0.0 ? pos : neg;
+                if (c < into.cost) into = { p, c };
+            }
+        return { pos, neg };
+    }
+
+    /** How well the spots tell each number, for a degree of aiming error: the ranges' spread (a part of them) and the
+        angles' at the middle of what was sent (degrees). ok false: they can't tell at all. */
+    struct Spread { bool ok = false; double panRange = 0.0, tiltRange = 0.0, panAngle = 0.0, tiltAngle = 0.0; };
+    Spread spreadOf (const FitProblem& pr, const FitParams& p, bool fitPan, bool fitTilt)
+    {
+        std::vector<int> free;
+        if (fitPan) free.push_back (0);
+        free.push_back (1);
+        if (fitTilt) free.push_back (2);
+        free.push_back (3);
+        const int nf = (int) free.size();
+        std::vector<double> A, g;
+        normalEquations (pr, p, free, A, g);
+        // the covariance: (JᵀJ)⁻¹ for a degree (in radians, as the residuals are) of error at every spot
+        std::array<std::array<double, 4>, 4> cov {};
+        for (int k = 0; k < nf; ++k)
+        {
+            std::vector<double> e ((size_t) nf, 0.0), x;
+            e[(size_t) k] = 1.0;
+            if (! solveSmall (A, e, nf, x)) return {};
+            for (int l = 0; l < nf; ++l) cov[(size_t) free[(size_t) l]][(size_t) free[(size_t) k]] = x[(size_t) l] * kDeg * kDeg;
+        }
+        Spread s;
+        s.ok = true;
+        s.panRange = std::sqrt (juce::jmax (0.0, cov[0][0])) / juce::jmax (1.0e-9, std::abs (p[0]));
+        s.tiltRange = std::sqrt (juce::jmax (0.0, cov[2][2])) / juce::jmax (1.0e-9, std::abs (p[2]));
+        auto angle = [&cov] (int a, int b, double m) { return std::sqrt (juce::jmax (0.0, m * m * cov[(size_t) a][(size_t) a] + cov[(size_t) b][(size_t) b] + 2.0 * m * cov[(size_t) a][(size_t) b])); };
+        s.panAngle = angle (0, 1, pr.panMean);
+        s.tiltAngle = angle (2, 3, pr.tiltMean);
+        return s;
+    }
+
+    /** A calibration as the fit's numbers. */
+    FitParams paramsOf (const Calibration& k)
+    {
+        auto axis = [] (float range, bool inv, int off) { const double a = (inv ? -1.0 : 1.0) * range / 255.0; return std::pair (a, -a * (off + (inv ? 127.0 : 128.0))); };
+        const auto [ap, bp] = axis (k.panRange, k.panInvert, k.panOffset);
+        const auto [at, bt] = axis (k.tiltRange, k.tiltInvert, k.tiltOffset);
+        return { ap, bp, at, bt };
+    }
+
+    /** The offset for an axis's numbers (look 128 at the angle 0: sent = look + offset, or 255 - look + offset turned round). */
+    double offsetOf (double a, double b) { return -b / a - (a < 0.0 ? 127.0 : 128.0); }
+}
+
+HeadFit fitHead (const Fixture& f, const FixtureType& t, Size size, const std::vector<HeadFitSpot>& spots)
+{
+    HeadFit out;
+    out.cal = f.cal;
+    FitProblem pr;
+    pr.axis = d3 (bodyAxis (f));
+    const double aim = juce::degreesToRadians ((double) f.aim);
+    pr.across = { std::cos (aim), std::sin (aim), 0.0 };
+    const V3 place = placeOf (f, t, size);
+    std::vector<juce::String> names;
+    for (const auto& sp : spots)
+    {
+        const V3 to = sp.direction ? sp.at : sp.at - place;
+        if (length (to) < 0.3f) continue;     // (a spot right at the head tells nothing)
+        pr.want.push_back (d3 (norm (to)));
+        pr.pan.push_back (sp.pan);
+        pr.tilt.push_back (sp.tilt);
+        names.push_back (sp.name);
+    }
+    out.spots = pr.size();
+    if (pr.size() < 3) { out.verdict = HeadFit::Verdict::tooFew; return out; }
+    // spots in a line from the head point it one way: that tells nothing to check against (two ways at least)
+    {
+        std::vector<D3> ways;
+        for (const auto& w : pr.want)
+            if (std::none_of (ways.begin(), ways.end(), [&w] (const D3& o) { return o.x * w.x + o.y * w.y + o.z * w.z > std::cos (3.0 * kDeg); }))
+                ways.push_back (w);
+        if (ways.size() < 2) { out.verdict = HeadFit::Verdict::unclear; return out; }
+    }
+    pr.panMean = std::accumulate (pr.pan.begin(), pr.pan.end(), 0.0) / pr.size();
+    pr.tiltMean = std::accumulate (pr.tilt.begin(), pr.tilt.end(), 0.0) / pr.size();
+    const auto now = paramsOf (f.cal);
+
+    // the ranges too, unless the spots can't tell them (close together, or in a line): then the ranges it has
+    bool fitPan = true, fitTilt = true;
+    auto [pos, neg] = solveBoth (pr, now, true, true);
+    auto best = pos.cost <= neg.cost ? pos : neg;
+    auto spread = spreadOf (pr, best.p, true, true);
+    if (! spread.ok || spread.panRange > kRangeSpread || spread.tiltRange > kRangeSpread)
+    {
+        fitPan = spread.ok && spread.panRange <= kRangeSpread;
+        fitTilt = spread.ok && spread.tiltRange <= kRangeSpread;
+        std::tie (pos, neg) = solveBoth (pr, now, fitPan, fitTilt);
+        best = pos.cost <= neg.cost ? pos : neg;
+        spread = spreadOf (pr, best.p, fitPan, fitTilt);
+    }
+    out.panRangeFound = fitPan;
+    out.tiltRangeFound = fitTilt;
+    if (! spread.ok || spread.panAngle > kAngleSpread || spread.tiltAngle > kAngleSpread) { out.verdict = HeadFit::Verdict::unclear; return out; }
+
+    // which way round the pan goes: when the other way fits as well, the spots can't tell (it stays as it was)
+    const auto& other = best.p[0] >= 0.0 ? neg : pos;
+    out.panInvertFound = true;
+    if (other.cost < 1.0e29)
+        if (const auto [orms, oworst, oat] = errorsOf (pr, other.p); orms <= kGoodRms && oworst <= kGoodWorst)
+        {
+            out.panInvertFound = false;
+            if ((best.p[0] < 0.0) != f.cal.panInvert) best = other;
+        }
+
+    // of the ways that point it alike (half a turn of pan with the tilt mirrored, a whole turn of pan), the one with
+    // the smallest offsets: look 128 nearest the middle of what the head can be sent, so the looks reach furthest
+    FitParams pick = best.p;
+    double pickScore = 1.0e30;
+    for (int k = -4; k <= 4; ++k)
+    {
+        FitParams q = best.p;
+        q[1] += 180.0 * k;
+        if (k % 2 != 0) { q[2] = -q[2]; q[3] = -q[3]; }
+        const double op = offsetOf (q[0], q[1]), ot = offsetOf (q[2], q[3]);
+        if (std::abs (op) > 255.0 || std::abs (ot) > 255.0) continue;
+        if (const double score = std::abs (op * q[0]) + std::abs (ot * q[2]); score < pickScore) { pickScore = score; pick = q; }
+    }
+    const double panRange = std::abs (pick[0]) * 255.0, tiltRange = std::abs (pick[2]) * 255.0;
+    if (pickScore > 1.0e29 || panRange < 89.0 || panRange > 721.0 || tiltRange < 89.0 || tiltRange > 361.0)
+    {
+        out.verdict = HeadFit::Verdict::poor;   // (nothing a head can be)
+        const auto [rms, worst, at] = errorsOf (pr, best.p);
+        out.rms = (float) rms; out.worst = (float) worst; out.worstSpot = names[(size_t) at];
+        return out;
+    }
+    auto& k = out.cal;
+    k.panRange = (float) juce::jlimit (90.0, 720.0, panRange);
+    k.tiltRange = (float) juce::jlimit (90.0, 360.0, tiltRange);
+    k.panInvert = pick[0] < 0.0;
+    k.tiltInvert = pick[2] < 0.0;
+    k.panOffset = juce::roundToInt (offsetOf (pick[0], pick[1]));
+    k.tiltOffset = juce::roundToInt (offsetOf (pick[2], pick[3]));
+    k.panCentre = k.tiltCentre = 128;
+    // how well it fits, with the offsets in whole steps as they're sent
+    const auto [rms, worst, at] = errorsOf (pr, paramsOf (k));
+    out.rms = (float) rms;
+    out.worst = (float) worst;
+    out.worstSpot = names[(size_t) at];
+    out.verdict = rms <= kGoodRms && worst <= kGoodWorst ? HeadFit::Verdict::good : HeadFit::Verdict::poor;
+    return out;
 }
 
 } // namespace sl::stage3d

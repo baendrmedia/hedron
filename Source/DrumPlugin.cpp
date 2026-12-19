@@ -292,7 +292,7 @@ bool DrumPlugin::launch()
     put (m, "ready", (int) n);
     drumPluginLog ("starting " + found.getFullPathName() + " (rate " + juce::String (r) + ", block " + juce::String (b) + ")");
     running = true;
-    launchedMs = beatMs = busyMs = mainMs = nowMs();
+    beatMs = busyMs = mainMs = nowMs();
     beatSeen = doneSeen = mainSeen = 0;
     saidBusy = false;
     link.store (l.get());

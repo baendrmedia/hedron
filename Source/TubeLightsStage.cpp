@@ -33,7 +33,7 @@ void StagePick::draw (Ui& u, Frontend& front, int sx, int sy, int sw, int sh, co
     // the floor: a click picks nothing, a box drawn picks what is in it
     auto& bg = u.region (o.prefix + "map", sx, sy, sw, sh);
     bg.scriptOnly = true;   // (the stage view has the mouse: these are the scripts' way, AppScript.h)
-    bg.tip = "The stage: click a light to pick it, Shift-click for more, or draw a box around lights";
+    bg.tip = "The visualizer: click a light to pick it, Shift-click for more, or draw a box around lights";
     bg.down = [this] (const Pointer& m, const juce::ModifierKeys& mods)
     {
         banding = true; bandX0 = bandX1 = m.x; bandY0 = bandY1 = m.y;

@@ -14,9 +14,11 @@ namespace sl
     build that's sold, points to the page where it's downloaded.
 
     Releases live in a public repository (no source; the source is baendrmedia/hedron): each release is tagged
-    "build-<n>". It carries Hedron-Windows.zip and Hedron-macOS.zip (installed here: the files on disk are replaced,
-    the host keeps the old code loaded until it restarts), or only its notes with a "Get it: <address>" line
-    (ReleaseNotes.h): then "install" opens that page in the browser. */
+    "build-<n>". It carries Hedron-Windows-update.zip, Hedron-macOS-update.zip and Hedron-Linux-update.zip (installed
+    here: the files on disk are replaced, the host keeps the old code loaded until it restarts), and its notes with a
+    "Get it: <address>" line (ReleaseNotes.h): without its zip, "install" opens that page in the browser. (Builds 44
+    and older looked for Hedron-<system>.zip and unpacked it without the programs' execute rights: a release has no
+    zips by those names, so they get the page instead.) */
 class Updater : public juce::ChangeBroadcaster,
                 private juce::Thread
 {
@@ -44,6 +46,12 @@ public:
     // listeners (ChangeListener) hear about every state change, on the message thread
 
     static constexpr const char* releasesApi = "https://api.github.com/repos/baendrmedia/hedron-releases/releases/latest";
+    /** releasesApi, or HEDRON_UPDATES_API from the environment (to try an update against a test server). */
+    static juce::String apiUrl();
+
+    /** The app, after an update: starts it again as soon as this one has quit (Mac and Linux; gives up after a
+        minute, when the quit was cancelled). False where it can't. The caller then asks the app to quit. */
+    static bool relaunchWhenQuit();
 
 private:
     void run() override;

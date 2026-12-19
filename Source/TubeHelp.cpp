@@ -1,4 +1,5 @@
 #include "TubePages.h"
+#include "TubeSheetsSetup.h"
 #include "AppSession.h"
 #include "PluginProcessor.h"
 #include "Updater.h"
@@ -14,8 +15,7 @@ namespace
     /** The section another page asked for (showHelp): the Help page goes there when it is drawn next. */
     juce::String& wantedSection() { static juce::String s; return s; }
 
-    /** The same ids python-markdown's table of contents gives headings, so links match the HTML manual (and the
-        old Help page's). */
+    /** The same ids python-markdown's table of contents gives headings, so links match the HTML manual. */
     juce::String slug (const juce::String& heading)
     {
         juce::String out;
@@ -53,7 +53,7 @@ namespace
         std::vector<Piece> pieces;
     };
 
-    /** The manual's markdown as blocks (the same reading as the old Help page's ManualView::parse). */
+    /** The manual's markdown as blocks. */
     struct Block
     {
         enum Kind { heading, paragraph, bullet, numbered, table, rule } kind = paragraph;
@@ -148,10 +148,10 @@ namespace
     }
 }
 
-/** The Help page: the manual (docs/Hedron manual.md, built in), as the old Help tab has it. On the left the manual's sections in a list to scroll (the one being read is lit; a click goes
+/** The Help page: the manual (docs/Hedron manual.md, built in). On the left the manual's sections in a list to scroll (the one being read is lit; a click goes
     there) and under it the updates (the version, what the check found, Check and Install). On the right the text,
     at most 80 characters a line, in two columns side by side when the window is wide enough. In the Plain look its letters
-    can be made smaller and bigger and its page light (kept on this computer, as the old Help tab keeps them). Headings are the
+    can be made smaller and bigger and its page light (kept on this computer). Headings are the
     brightest, bold words and code bright, links in the accent color and underlined; a click on a link goes to its
     section. Other pages open it at a section with showHelp. */
 class HelpPage final : public Page
@@ -589,17 +589,37 @@ private:
         std::vector<PaneTab> tabs;
         if (st == S::Available)
         {
-            PaneTab in; in.id = "updinstall"; in.icon = updater->installsItself() ? "down" : "open"; in.label = updater->installsItself() ? "Install" : "Get"; in.lit = true;
-            in.tip = updater->installsItself() ? "Download the new version and put it in place of this one (start Hedron again afterwards)"
+            PaneTab in; in.id = "updinstall"; in.icon = updater->installsItself() ? "down" : "open"; in.label = updater->installsItself() ? "Update" : "Get"; in.lit = true;
+            in.tip = updater->installsItself() ? "Download build " + juce::String (updater->getLatestBuild()) + " and put it in place of this one"
                                                : "Open the download page of build " + juce::String (updater->getLatestBuild()) + " in the browser";
             in.act = [this] { updater->install(); };
             tabs.push_back (in);
+        }
+        if (st == S::Installed && front.app != nullptr)
+        {
+            // the app starts again as the new build (asked to save first, as on any quit)
+            PaneTab rs; rs.id = "updrestart"; rs.icon = "redo"; rs.label = "Restart"; rs.lit = true;
+            rs.tip = "Quit Hedron and start the new build";
+            rs.act = []
+            {
+                if (auto* a = juce::JUCEApplicationBase::getInstance(); a != nullptr && Updater::relaunchWhenQuit())
+                    a->systemRequestedQuit();
+            };
+            tabs.push_back (rs);
         }
         if (st != S::Checking && st != S::Downloading)
         {
             PaneTab ch; ch.id = "updcheck"; ch.icon = "search"; ch.label = "Check"; ch.tip = "Look for a newer version of Hedron now";
             ch.act = [this] { updater->check (false); };
             tabs.push_back (ch);
+        }
+        if (front.app != nullptr)
+        {
+            // when something goes wrong: one zip to send (the set, the settings, the logs, the last MIDI messages)
+            PaneTab rp; rp.id = "helpreport"; rp.icon = "save"; rp.label = tabs.size() < 2 ? "Report" : "";   // (with Update too: the sign only)
+            rp.tip = "Save a report...: one zip with the set, the settings, Hedron's logs and the last MIDI messages (no audio, no passwords), to send when something goes wrong";
+            rp.act = [this] { saveReport (front); };
+            tabs.push_back (rp);
         }
         const auto p = u.pane (x, y, w, h, w >= 222 || tabs.size() < 2 ? "Updates" : "", {}, tabs);
         u.tx (p.x, p.y, Ui::fit (Updater::versionText(), p.w / 6), c.dim);

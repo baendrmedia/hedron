@@ -24,7 +24,7 @@ tube click "lightsec2"
 expect tube on "lightsec2" = yes
 expect tube on "calface1" = yes
 tube click "calface0"
-expect tube text contains Pick lights on the stage
+expect tube text contains Pick lights in the visualizer
 expect tube has "caltest" = no
 expect test mode = off
 tube shot cal-start
@@ -207,6 +207,7 @@ tube shot cal-positions
 tube click "calheadsetup4"
 expect tube text contains step 1 of 9
 expect tube text contains Find it
+expect tube text "calwizsent" contains Sent to the head: pan 128 (fine 0)
 expect test mode = white
 expect light "Head L" calibration contains pan center 128, tilt center 128
 tube click "calwizother"
@@ -227,6 +228,10 @@ expect light "Head L" calibration contains tilt offset 1,
 tube key "shift + cursor up"
 expect light "Head L" calibration contains tilt offset 11,
 expect light "Head L" out contains 128 0 139 0
+# the numbers under the step: the look's (128 = straight down, as the looks are written) and what's sent after the offset
+expect tube text "calwizlook" contains pan 128, tilt 128
+expect tube tip "calwizlook" contains tilt 128 (straight down)
+expect tube text "calwizsent" contains pan 128, tilt 139 | fine 0, 0
 tube click "calwiznext"
 # towards the audience: the pan offset, and half a turn
 expect tube text contains Towards the audience
@@ -272,10 +277,13 @@ expect tube text contains Vocals
 expect tube text contains aimed
 expect light "Head L" out contains 115 255 174 0
 expect aim "Head L" "Vocals" lacks 115 174
+tube shot cal-spot-vocals
 tube click "calwizthat"
 expect tube text contains Spot 2 of 7:
 expect tube text contains a first guess
 expect tube text contains The drummer: aim at the kit
+# (the pad, That's it and Skip where they were for Vocals: the pictures show it)
+tube shot cal-spot-drummer
 tube click "calwizback"
 expect tube text contains Spot 1 of 7:
 tube click "calwizthat"
@@ -291,6 +299,22 @@ expect tube text contains move together now
 expect light "Head L" calibration contains set up yes
 expect tube has "calwiznexthead" = yes
 tube shot cal-done
+# the path: straight to one step to do it again (what the other steps found stays), then back to Done
+expect tube on "calwizpath10" = yes
+tube click "calwizpath7"
+expect tube text contains It should point level now
+expect tube on "calwizpath7" = yes
+expect light "Head L" calibration contains tilt range 270,
+expect light "Head L" calibration contains pan offset 85,
+expect light "Head L" calibration contains invert pan yes
+tube click "calwizpath10"
+expect tube text contains move together now
+# the turn from the spots: Head L was aimed at two the stage view knows the places of (Vocals, Drummer), too few: nothing changes
+tube click "calwizfit"
+expect tube text contains It needs 3 or more spots
+expect tube has "calwizfitundo" = no
+expect light "Head L" calibration contains pan offset 85,
+tube shot cal-fit
 tube click "calwiznexthead"
 expect tube text contains step 1 of 9
 expect tube text contains Head R

@@ -9,6 +9,7 @@
 #include "../Source/ChartParse.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <map>
 
 using namespace sl;
 using K = ChannelKind;
@@ -52,9 +53,41 @@ std::vector<OcrLine> linesOf (const Spec& s)
     return out;
 }
 
-/** The chart drawn as a picture: white paper, black lines and text. rotate: degrees; blur: a soft photo. */
-juce::Image draw (const Spec& s, float rotate = 0.0f, bool blur = false)
+/** A font this computer really draws with: the one asked for, else the first of the others for the same writing that
+    puts ink on the paper. (On newer macOS, JUCE draws nothing with PingFang SC, a system font it can name but not get
+    the letters' outlines from, and the bilingual chart came out as an empty table.) */
+juce::String drawableFont (const juce::String& wanted)
 {
+    static std::map<juce::String, juce::String> known;
+    if (const auto it = known.find (wanted); it != known.end()) return it->second;
+    auto inks = [] (const juce::String& name)
+    {
+        juce::Image img (juce::Image::RGB, 200, 40, true, juce::SoftwareImageType());
+        {
+            juce::Graphics g (img);
+            g.fillAll (juce::Colours::white);
+            g.setColour (juce::Colours::black);
+            g.setFont (juce::FontOptions (name, 24.0f, juce::Font::plain));
+            g.drawText (juce::String::fromUTF8 ("Red \xe7\xba\xa2"), 0, 0, 200, 40, juce::Justification::centredLeft);
+        }
+        int dark = 0;
+        for (int y = 0; y < img.getHeight(); ++y)
+            for (int x = 0; x < img.getWidth(); ++x) if (img.getPixelAt (x, y).getBrightness() < 0.5f) ++dark;
+        return dark > 40;
+    };
+    juce::String use = wanted;
+    if (! inks (wanted))
+        for (const char* other : { "Hiragino Sans GB", "Songti SC", "STHeiti", "Heiti SC", "Arial Unicode MS", "Helvetica" })
+            if (inks (other)) { use = other; break; }
+    known[wanted] = use;
+    return use;
+}
+
+/** The chart drawn as a picture: white paper, black lines and text. rotate: degrees; blur: a soft photo. */
+juce::Image draw (const Spec& spec, float rotate = 0.0f, bool blur = false)
+{
+    Spec s = spec;
+    s.font = drawableFont (spec.font);
     float lowest = s.top + s.rowH * (float) s.rows.size();
     for (const auto& e : s.extra) lowest = juce::jmax (lowest, e.y + e.h);
     const int h = (int) (lowest + 60.0f);

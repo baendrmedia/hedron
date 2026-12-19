@@ -9,7 +9,8 @@ namespace sl
 
         <name>/<name>.hedronset
         <name>/Media/<every audio file the set plays: the tracks' clips (muted ones too), the sample pads' files>
-        <name>/Media/Cues/<the files of the set's own cue folder, when it has one>
+        <name>/Media/Cues/<the files of the set's own cue folder, when it has one (and its Recorded folder)>
+        <name>/Media/Voice/<the voice Hedron keeps next to a saved set: made files, .voice, Recorded/>
 
     Every path in the saved set is relative ("Media/Track.wav"), so the folder opens anywhere. A file that is in the
     folder already isn't copied again; a file several clips play is copied once; two files of the same name get two

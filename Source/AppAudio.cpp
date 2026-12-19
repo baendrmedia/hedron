@@ -464,6 +464,25 @@ void AppEngine::setInputsWanted (bool on)
     sendChangeMessage();
 }
 
+void AppEngine::listenToVoiceInput (int channel)
+{
+    voiceChannel.store (-1);
+    // what is left from before goes (taken here, the reader's side: the audio thread is never in the way)
+    std::vector<float> gone (4096);
+    while (readVoiceInput (gone.data(), (int) gone.size()) > 0) {}
+    voiceChannel.store (channel);
+}
+
+int AppEngine::readVoiceInput (float* dest, int max)
+{
+    int s1, n1, s2, n2;
+    voiceFifo.prepareToRead (max, s1, n1, s2, n2);
+    std::copy (voiceRing.data() + s1, voiceRing.data() + s1 + n1, dest);
+    std::copy (voiceRing.data() + s2, voiceRing.data() + s2 + n2, dest + n1);
+    voiceFifo.finishedRead (n1 + n2);
+    return n1 + n2;
+}
+
 void AppEngine::setFakeInputs (int n)
 {
     fakeIns.store (juce::jlimit (0, (int) kMeters, n));
@@ -653,6 +672,17 @@ void AppEngine::audioDeviceIOCallbackWithContext (const float* const* in, int nu
     {
         const int n = player.lastSpans (spans.data(), (int) spans.size());
         recorder.process (in, numIn, numSamples, spans.data(), n);
+    }
+    if (const int vc = voiceChannel.load (std::memory_order_relaxed); vc >= 0 && vc < numIn && in[vc] != nullptr)
+    {
+        int s1, n1, s2, n2;
+        voiceFifo.prepareToWrite (numSamples, s1, n1, s2, n2);
+        if (n1 + n2 == numSamples)   // (else nobody takes it: left out)
+        {
+            std::copy (in[vc], in[vc] + n1, voiceRing.data() + s1);
+            std::copy (in[vc] + n1, in[vc] + n1 + n2, voiceRing.data() + s2);
+            voiceFifo.finishedWrite (n1 + n2);
+        }
     }
 
     // the light engine on the same clock, as in REAPER: its track's notes and the play head
@@ -867,6 +897,7 @@ void AppEngine::run()
             const double ahead = juce::jlimit (0.0, 2000.0, e.timeMs - juce::Time::getMillisecondCounterHiRes());
             one.clear();
             one.addEvent (e.data, e.size, 0);
+            if (changesDevice (juce::MidiMessage (e.data, (int) e.size))) deviceChangeMs.store (juce::jmax (e.timeMs, juce::Time::getMillisecondCounterHiRes()));
             slots[e.slot].device->sendBlockOfMessages (one, (double) juce::Time::getMillisecondCounter() + ahead, 1000.0);
         };
         for (int i = 0; i < scope.blockSize1; ++i) send (events[(size_t) (scope.startIndex1 + i)]);
@@ -1086,6 +1117,7 @@ bool AppEngine::sendNow (const juce::String& device, const std::vector<juce::Mid
     int at = 0;
     for (const auto& m : messages)
     {
+        if (changesDevice (m)) deviceChangeMs.store (juce::Time::getMillisecondCounterHiRes());
         buffer.addEvent (m, at);
         at += m.isNoteOn() ? 300 : 1;   // a note sounds for a moment before its off
     }
@@ -1110,9 +1142,16 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
         if (const int at = inputIdsNow.indexOf (source->getIdentifier()); juce::isPositiveAndBelow (at, (int) inputHeardMs.size()))
             inputHeardMs[(size_t) at] = juce::Time::getMillisecondCounterHiRes();
     }
+    auto from = source != nullptr ? source->getName() : juce::String();
+    // the MIDI monitor: every message (not the clock's), with what came of it, handed over as this returns
+    auto seen = MidiSeen::of (m, juce::Time::getMillisecondCounterHiRes(), juce::Time::currentTimeMillis());
+    struct Monitored
+    {
+        MidiMonitor* to; MidiSeen& seen; const juce::String& from;
+        ~Monitored() { if (to != nullptr) { seen.from = from; to->add (seen); } }
+    } monitored { m.isActiveSense() || m.isMidiClock() || m.isQuarterFrame() ? nullptr : &monitor, seen, from };
     if (! m.isNoteOnOrOff() && ! m.isController() && ! m.isProgramChange()) return;
     const int note = m.isNoteOnOrOff() ? m.getNoteNumber() : 0;
-    auto from = source != nullptr ? source->getName() : juce::String();
     ControlReader::Hit hit;
     bool isHit = false;
     {
@@ -1132,6 +1171,7 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
             {
                 learnSteps.push_back ({ what, down, juce::Time::getMillisecondCounterHiRes() });
                 learnFrom.add (from);
+                seen.did = MidiSeen::Did::Learn;
             }
         }
         const bool firesPad = m.isNoteOnOrOff() && padInputsNow.contains (from);
@@ -1139,12 +1179,22 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
         if (m.isNoteOnOrOff() && ! learning && drumNote (from, m, firesPad))
         {
             if (m.isNoteOn()) { lastNoteFrom = from; lastVelocity.store (m.getVelocity()); lastNoteIn.store (note); }
+            seen.did = MidiSeen::Did::Drum;
             return;
         }
         if (controlNow.isNotEmpty() && from == controlNow)
         {
             controlSeen.store (juce::Time::getMillisecondCounterHiRes());
             isHit = controlReader.read (controls, m, hit) && ! learning;
+            // the Helix's own snapshot or preset change (it says so): what it sends with it isn't a press either
+            const double nowMs = juce::Time::getMillisecondCounterHiRes();
+            if (changesDevice (m) && ! controls.uses (m)) deviceChangeMs.store (nowMs);
+            // a control change just after a snapshot or preset change (Hedron's or the Helix's own): the Helix sending
+            // its footswitch commands' values again, not a press (it would stop the song that just started)
+            if (isHit && m.isController() && echoTime (nowMs, deviceChangeMs.load())) { isHit = false; seen.did = MidiSeen::Did::Echo; }
+            // (the monitor: a pedal's control change that isn't a press, nor learnt nor an echo)
+            if (! isHit && ! learning && seen.did == MidiSeen::Did::Nothing && controls.uses (m))
+                seen.did = m.isController() ? MidiSeen::Did::Repeat : MidiSeen::Did::Release;
             // the light engine plays along: whatever isn't a foot switch command's or a sample pad's
             if (! learning && ! controls.uses (m) && ! (firesPad && notePad[(size_t) note].load() != 0))
             {
@@ -1158,13 +1208,18 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
                 }
             }
             // a bouncing switch: the second press within a moment is the same press (it would stop what it just started)
-            if (isHit && hit.down && controlReader.bounced (hit.control, juce::Time::getMillisecondCounterHiRes())) return;
+            if (isHit && hit.down && controlReader.bounced (hit.control, juce::Time::getMillisecondCounterHiRes())) { seen.did = MidiSeen::Did::Bounce; return; }
         }
+        // (the monitor: a foot switch command's message from another input, or with no input chosen for it)
+        else if (! learning && seen.did == MidiSeen::Did::Nothing && controls.uses (m) && ControlTrigger::from (m).kind != ControlTrigger::Kind::None)
+            seen.did = controlNow.isEmpty() && controls.input.isEmpty() ? MidiSeen::Did::NoInput : MidiSeen::Did::OtherInput;
         if (m.isNoteOn()) { lastNoteFrom = from; lastVelocity.store (m.getVelocity()); lastNoteIn.store (note); }
         if (! isHit && ! firesPad) return;
     }
     if (isHit)
     {
+        seen.did = hit.down ? MidiSeen::Did::Command : MidiSeen::Did::Release;
+        seen.control = hit.control;
         if (const int pad = (int) hit.control - (int) Control::Pad1; pad >= 0)
         {
             // a sample pad, at once (not by way of the window's thread)
@@ -1181,8 +1236,8 @@ void AppEngine::handleIncomingMidiMessage (juce::MidiInput* source, const juce::
     const int entry = notePad[(size_t) note].load();
     if (entry == 0) return;
     const int pad = (entry & 0xffff) - 1;
-    if (m.isNoteOn()) player.triggerSample (pad);
-    else if ((entry & 0x10000) != 0) player.stopSample (pad);   // a hold pad plays while its note is held
+    if (m.isNoteOn()) { player.triggerSample (pad); seen.did = MidiSeen::Did::Pad; seen.pad = pad; }
+    else if ((entry & 0x10000) != 0) { player.stopSample (pad); seen.did = MidiSeen::Did::Release; }   // a hold pad plays while its note is held
 }
 
 int AppEngine::takeLastNoteIn (juce::String* from)

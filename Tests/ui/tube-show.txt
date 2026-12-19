@@ -121,7 +121,7 @@ tube key "cmd + z"
 expect palette 1 = none
 tube click "songcolors"
 tube click "menu:Make your own..."
-expect tube sheet = Song colors: your own
+expect tube sheet = Song colours: your own
 tube click "palhex0"
 tube type "#FF0020"
 tube key "return"
@@ -135,7 +135,7 @@ expect palette 1 contains #FF0020
 expect palette 1 lacks #00B4FF
 expect tube text "songcolors" = Own palette
 tube click "songcolors"
-tube click "menu:Own colors (no palette)"
+tube click "menu:Own colours (no palette)"
 expect palette 1 = none
 
 # the stage view: a click picks a light, another click another one, a drag around several picks them all, Esc none

@@ -1301,6 +1301,139 @@ void testOurGear (int& failures)
 
 }
 
+/** Replace with another model: a light of another type keeps its name, address, groups, pads, aims and calibration;
+    the looks kept as made move its channels over by what they do; more channels that run into the next light move
+    it along to the next free address. */
+void testReplaceModel (int& failures)
+{
+    Show s;
+    const int dimRgb = typeNamed (s, "Dim RGB Par (4ch)"), rgb = typeNamed (s, "RGB Par (3ch)"), rgb7 = typeNamed (s, "RGB Par (7ch)"),
+              rgbw = typeNamed (s, "RGBW Par (4ch)");
+    APP_CHECK (dimRgb >= 0 && rgb >= 0 && rgb7 >= 0 && rgbw >= 0);
+    auto add = [&s] (const char* name, int type, int address, float x)
+    {
+        Fixture f;
+        f.name = name; f.typeIndex = type; f.address = address; f.x = x;
+        s.fixtures.push_back (f);
+    };
+    add ("Par 1", dimRgb, 1, 0.2f);
+    add ("Par 2", dimRgb, 5, 0.5f);
+    add ("Par 3", rgb, 9, 0.8f);
+    APP_CHECK (s.addGroup ("Middle", { 1 }) == 0);
+    s.fixtures[1].aims["Singer"] = { 100, 140 };
+    s.fixtures[1].cal.dimmerMax = 0.8f;
+    s.fixtures[1].role = FixtureRole::Centre;
+    s.flashes[0].preset = kNumPresets;
+    s.flashes[0].fixtures = { 1 };
+
+    // a look of mine kept as made, and a factory slot with its own values (nothing builds them again for the rig)
+    Preset look;
+    look.name = "Mine";
+    set (s, look, "Par 1", ChannelKind::Dimmer, 128);
+    setFx (s, look, "Par 1", ChannelKind::Dimmer, { FxShape::Pulse, 255, 1.0f, 0.0f });
+    set (s, look, "Par 1", ChannelKind::Red, 200);
+    set (s, look, "Par 2", ChannelKind::Dimmer, 200);
+    set (s, look, "Par 2", ChannelKind::Red, 255);
+    set (s, look, "Par 2", ChannelKind::Green, 40);
+    set (s, look, "Par 3", ChannelKind::Red, 100);
+    APP_CHECK (putMine (s, 0, look) != nullptr);
+    s.setKeepAsMade (kNumPresets, true);
+    s.presets[5] = look;
+    s.rebuildFactoryLooks();
+    auto mine = [&s] { return s.presets[(size_t) kNumPresets]; };
+    APP_CHECK (channels (s, mine(), "Par 2") == "200 255 40 0");
+
+    // the same model: nothing
+    APP_CHECK (s.replaceModel ({ 0 }, dimRgb).replaced == 0);
+    APP_CHECK (s.replaceModel ({ 0 }, -1).replaced == 0);
+
+    // 7 channels from DMX 5 run into Par 3 (9-11): along to the next free address, 12
+    auto done = s.replaceModel ({ 1 }, rgb7);
+    s.readHandLooks();
+    s.rebuildFactoryLooks();
+    APP_CHECK (done.replaced == 1 && done.noRoom.isEmpty());
+    APP_CHECK (done.moved.size() == 1 && done.moved[0].light == "Par 2" && done.moved[0].from == 5 && done.moved[0].to == 12);
+    const auto& p2 = s.fixtures[1];
+    APP_CHECK (p2.name == "Par 2" && p2.typeIndex == rgb7 && p2.address == 12 && p2.universe == 1);
+    APP_CHECK (p2.aims.count ("Singer") == 1 && p2.aims.at ("Singer") == (Fixture::Aim { 100, 140 }));
+    APP_CHECK (std::abs (p2.cal.dimmerMax - 0.8f) < 1.0e-6f && p2.role == FixtureRole::Centre && std::abs (p2.x - 0.5f) < 1.0e-6f);
+    APP_CHECK (s.groupLights ("Middle") == (std::vector<int> { 1 }) && s.groupsOf (1).contains ("Middle"));
+    APP_CHECK (s.flashes[0].fixtures == (std::vector<int> { 1 }) && s.flashes[0].preset == kNumPresets);
+    APP_CHECK (s.patchProblems().isEmpty());
+    // the looks light it the same way: dimmer, red and green on its new channels; strobe, mode and speed 0
+    APP_CHECK (channels (s, mine(), "Par 2") == "200 255 40 0 0 0 0");
+    APP_CHECK (channels (s, s.presets[5], "Par 2") == "200 255 40 0 0 0 0");
+    for (int c = 4; c < 8; ++c) APP_CHECK (mine().values[(size_t) c] == 0);   // where it was: nothing left
+    APP_CHECK (channels (s, mine(), "Par 3") == "100 0 0" && channels (s, mine(), "Par 1") == "128 200 0 0");
+
+    // a model without a dimmer: the dimmer goes into the colours (fewer channels: it stays where it is)
+    done = s.replaceModel ({ 1 }, rgb);
+    s.readHandLooks();
+    s.rebuildFactoryLooks();
+    APP_CHECK (done.replaced == 1 && done.moved.empty() && s.fixtures[1].address == 12);
+    APP_CHECK (channels (s, mine(), "Par 2") == "200 31 0");
+    // its dimmer's effect too: the colours go between the dimmer's levels
+    done = s.replaceModel ({ 0 }, rgbw);
+    s.readHandLooks();
+    s.rebuildFactoryLooks();
+    APP_CHECK (done.replaced == 1 && done.moved.empty() && s.fixtures[0].address == 1);
+    APP_CHECK (channels (s, mine(), "Par 1") == "100 0 0 0");
+    APP_CHECK (mine().fx[0].shape == FxShape::Pulse && mine().fx[0].high == 200 && mine().fx[1].shape == FxShape::None);
+    // white on a model without it: into red, green and blue; a model with a dimmer where there was none: full where it
+    // had colour
+    {
+        Preset w;
+        set (s, w, "Par 1", ChannelKind::Red, 50);
+        set (s, w, "Par 1", ChannelKind::White, 100);
+        Preset out;
+        lightAsModel (w, s.types[(size_t) rgbw], 0, out, s.types[(size_t) dimRgb], 20);
+        APP_CHECK (out.values[20] == 255 && out.values[21] == 150 && out.values[22] == 100 && out.values[23] == 100);
+        Preset dark;
+        lightAsModel (dark, s.types[(size_t) rgb], 0, out, s.types[(size_t) dimRgb], 20);
+        APP_CHECK (out.values[20] == 0 && out.values[21] == 0);
+    }
+
+    // Par 3 with a dimmer now: 9-12 runs into Par 2 (12-14); the first free room after it is 15
+    done = s.replaceModel ({ 2 }, dimRgb);
+    s.readHandLooks();
+    s.rebuildFactoryLooks();
+    APP_CHECK (done.moved.size() == 1 && done.moved[0].from == 9 && done.moved[0].to == 15);
+    APP_CHECK (channels (s, mine(), "Par 3") == "255 100 0 0");
+    APP_CHECK (s.patchProblems().isEmpty());
+
+    // no room after it: from the top again; none anywhere: it stays, and says so
+    {
+        Show t;
+        const int four = typeNamed (t, "Dim RGB Par (4ch)"), seven = typeNamed (t, "RGB Par (7ch)");
+        Fixture a; a.name = "A"; a.typeIndex = four; a.address = 1; t.fixtures.push_back (a);
+        Fixture b; b.name = "B"; b.typeIndex = four; b.address = 509; t.fixtures.push_back (b);
+        APP_CHECK (t.addressFor (1, 7) == 5);
+        const auto r = t.replaceModel ({ 1 }, seven);
+        APP_CHECK (r.moved.size() == 1 && r.moved[0].to == 5 && t.fixtures[1].address == 5);
+        Show full;
+        for (int i = 0; i < kUniverse / 4; ++i)
+        {
+            Fixture f; f.name = "P" + juce::String (i); f.typeIndex = four; f.address = 1 + i * 4;
+            full.fixtures.push_back (f);
+        }
+        APP_CHECK (full.addressFor (3, 7) == -1);
+        const auto none = full.replaceModel ({ 3 }, seven);
+        APP_CHECK (none.replaced == 1 && none.moved.empty() && none.noRoom == juce::StringArray ("P3") && full.fixtures[3].address == 13);
+    }
+
+    // a model from the library: the show's own when it has it, else added (named apart from another of the same name)
+    {
+        const int before = (int) s.types.size();
+        APP_CHECK (s.typeIndexFor (s.types[(size_t) rgb7]) == rgb7);
+        FixtureType other = s.types[(size_t) rgb7];
+        other.channels.pop_back();
+        const int added = s.typeIndexFor (other);
+        APP_CHECK (added == before && s.types[(size_t) added].name == "RGB Par (7ch) 2" && (int) s.types.size() == before + 1);
+        APP_CHECK (s.typeIndexFor (other) == added);
+    }
+}
+
+
 void runRigTests (int& failures)
 {
     testColours (failures);
@@ -1316,5 +1449,6 @@ void runRigTests (int& failures)
     testGroupPads (failures);
     testOurGear (failures);
     testRigFile (failures);
+    testReplaceModel (failures);
     reportRealSet();
 }

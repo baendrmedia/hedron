@@ -25,7 +25,7 @@ expect tube has "lighttest" = no
 # (the demo set has no lights: the Patch section says so)
 expect tube text contains No lights yet.
 expect tube tip "lightsec0" contains Which lights there are
-expect tube tip "lightsec1" contains The looks the show is made of
+expect tube tip "lightsec1" contains Where each light sits in the visualizer
 expect tube tip "lightsec2" contains How these lights behave
 expect tube tip "lightsec3" contains What sends to the lights
 expect tube has "outscan" = yes

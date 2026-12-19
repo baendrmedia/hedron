@@ -22,13 +22,13 @@ namespace
         return std::stoi (rid.substr (head.size()));
     }
 
-    // the volume of everything, in dB from -60 (silent) to +6, as the old Set tab has it
+    // the volume of everything, in dB from -60 (silent) to +6
     float allToSlider (float gain) { return gain <= 0.001f ? 0.0f : juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (gain) + 60.0f) / 66.0f); }
     float sliderToAll (float v) { const float db = -60.0f + 66.0f * v; return db <= -59.95f ? 0.0f : juce::Decibels::decibelsToGain (db); }
     juce::String allText (float gain) { if (gain <= 0.001f) return "-inf"; const float db = juce::Decibels::gainToDecibels (gain); return (db > 0.04f ? "+" : "") + juce::String (db, 1) + " dB"; }
 
     /** The outputs the meters show. Developer aid: HEDRON_APP_FAKE_METERS=<n> draws them as if the interface had n
-        outputs (as the old Set tab does), for a picture; nothing else believes it. */
+        outputs, for a picture; nothing else believes it. */
     int shownOutputs (AppSession& session)
     {
         static const int fake = juce::SystemStats::getEnvironmentVariable ("HEDRON_APP_FAKE_METERS", {}).getIntValue();
@@ -125,8 +125,8 @@ namespace
 /** The Set page: the top row (the set's file, Save, Undo, Redo, the place, the gig check, Set up), the songs, the
     selected song's tracks (what each is, where it goes, volume, mute), the sample pads, the metronome, the spoken
     cues and the outputs with their meters. With no songs yet: the ways to start. A song's settings and levels, a
-    pad, a device track's changes, REC and Save as a REAPER project are the tube's own sheets (TubeSheetsSong.h); the
-    ones the old Set tab still has (Setup, the place, the gig check...) come up there, and the tube steps aside. */
+    pad, a device track's changes, REC and Save as a REAPER project are the tube's own sheets (TubeSheetsSong.h), as are
+    Setup, the place and the gig check (TubeSheetsSetup.h). */
 class SetPage final : public Page
 {
 public:
@@ -330,7 +330,7 @@ private:
         }
         int rx = x + w;
         {
-            BtnOpts o; o.icon = "gear"; o.tip = "The setup steps: the audio interface, the place, the set, the devices, a try";
+            BtnOpts o; o.icon = "gear"; o.tip = "The five setup steps: your audio interface, the place, the set, your devices, Try it";
             o.act = [this] { openSetup (front, -1); };
             rx -= Ui::btnW ("Set up"); u.btn ("setup", rx, by, "Set up", o);
         }
@@ -410,7 +410,7 @@ private:
                                "Until the first song starts the lights stay dark", false, dark));
         }
         m.push_back (line());
-        m.push_back (item ("Record...", [this] { front.open (makeRecordSheet (front, "record")); }, "What to record here"));
+        m.push_back (item ("Record...", [this] { front.open (makeRecordSheet (front, "record")); }, "Which inputs to record at this place, their names, where the takes go"));
         m.push_back (item ("Recordings...", [this] { front.open (makeRecordSheet (front, "takes")); }, "The takes recorded so far"));
         if (ui != nullptr) ui->menu (std::move (m), x, y + 18, 0, 18);
     }
@@ -431,7 +431,7 @@ private:
             BtnOpts o; o.icon = ic; o.act = std::move (act); o.tip = tip;
             rx -= Ui::btnW (label); u.btn (bid, rx, y, label, o); rx -= 6;
         };
-        button ("offerlater", "close", "Dismiss", [this] { session.dismissOffer(); }, "Leave everything as it is; the place box picks a place whenever you want");
+        button ("offerlater", "close", "Dismiss", [this] { session.dismissOffer(); }, "Leave everything as it is; Playing at (top right) picks a place any time");
         button ("offerpick", "chevdown", "Pick", [this]
         {
             const auto places = session.layouts();
@@ -440,7 +440,7 @@ private:
             m.push_back (line());
             m.push_back (item ("New place", [this] { session.acceptOffer (session.newPlace()); }, "A new place for this interface"));
             popup (std::move (m));
-        }, known ? juce::String ("Another place for this interface") : juce::String ("Which place this is"));
+        }, known ? juce::String ("Another place for this interface") : juce::String ("Say which place this is, or make a new one"));
         if (known) button ("offeruse", "check", "Switch", [this, placeName] { session.acceptOffer (placeName); }, "Play at " + placeName + " with this interface");
         const juce::String text = known ? "\"" + offer.name + "\" was plugged in. Play here as " + placeName + "?" : "\"" + offer.name + "\" is new. Which place is this?";
         u.tx (x + 9, y + 3, Ui::fit (text, (rx - x - 12) / 6), c.hi);
@@ -610,7 +610,7 @@ private:
         const int more = lines.size() - 6;
         if (more > 0) { lines.removeRange (6, more); lines.add ("and " + juce::String (more) + " more"); }
         front.say ("Moved. One thing to check", "These start in one song and run on into the next. They went with the song they start in, so they now play before another song:\n"
-                                                    + lines.joinIntoString ("\n") + "\nListen there. If it's wrong: Undo, or move the sound on the Timeline page.");
+                                                    + lines.joinIntoString ("\n") + "\nListen there. If it's wrong: Undo, or move the sound on the Timeline.");
     }
 
     void songMenu (int song)
@@ -625,17 +625,17 @@ private:
         const bool goesOn = options != nullptr && options->goOn, leftOut = options != nullptr && options->notTonight;
         std::vector<MenuItem> m;
         m.push_back (item ("Play", [this, song] { session.goToSong (song, true); }, "Play the song from its start"));
-        m.push_back (item ("Settings...", [this, song] { front.open (makeSongSheet (front, song)); }, "Its name, tempo, time signature and count-in"));
-        m.push_back (item ("Levels...", [this, song] { front.open (makeSongLevelsSheet (front, song)); }, "This song's own level per track, match loudness"));
+        m.push_back (item ("Settings...", [this, song] { front.open (makeSongSheet (front, song)); }, "Its name, tempo, time signature, count-in, tempo changes, and what the lights do after it"));
+        m.push_back (item ("Levels...", [this, song] { front.open (makeSongLevelsSheet (front, song)); }, "Each track's level in this song only, and Match (loudness)"));
         m.push_back (item ("Add files...", [this, song] { session.addFilesToSong (song); }, "More audio files for this song"));
         m.push_back (item ("Rename", [this, song] { renamingSong = song; renameSeen = false; if (ui != nullptr) ui->editNow ("songname"); }, "Type a new name"));
         m.push_back (line());
         m.push_back (item (leftOut ? "Play tonight" : "Not tonight", [this, number, leftOut]
         {
             session.edit (leftOut ? "Play it tonight" : "Not tonight", [number, leftOut] (ShowSet& st) { st.optionsFor (number).notTonight = ! leftOut; });
-        }, leftOut ? "Back in tonight's set" : "It stays in the set, but play and the song jumps pass over it"));
+        }, leftOut ? "Back in tonight's set" : "It stays in the set, but PLAY and the song jumps pass over it tonight"));
         m.push_back (item ("Shelve", [this, song] { session.shelveSong (song); }, "Out of the set for now, kept with everything that's its (the Shelf)", ! still));
-        m.push_back (item ("Export...", [this, song] { session.exportSong (song); }, "The song as a song file, with its light show and audio files", session.collecting()));
+        m.push_back (item ("Export...", [this, song] { session.exportSong (song); }, "The song as a .hedronsong file, with its light show and audio files", session.collecting()));
         if (session.hasOriginalSongs ({ song }))
             m.push_back (item ("Line up with click", [this, song] { session.lineUpWithClick ({ song }); }, "Lines the original song and drums up with the click", session.lineUpRunning()));
         if (song < last)
@@ -697,7 +697,7 @@ private:
             }, "\"" + name + "\" back into the set, after the selected song", ! still));
         m.push_back (item ("Back at the start", [this, shelfIndex] { session.putBackFromShelf (shelfIndex, 0); }, "\"" + name + "\" back into the set, at its start", ! still || n == 0));
         m.push_back (line());
-        m.push_back (item ("Export...", [this, shelfIndex] { session.exportSong (-1, shelfIndex); }, "The song as a song file", session.collecting()));
+        m.push_back (item ("Export...", [this, shelfIndex] { session.exportSong (-1, shelfIndex); }, "The song as a .hedronsong file, with its light show and audio files", session.collecting()));
         m.push_back (item ("Take off the shelf...", [this, shelfIndex] { session.dropFromShelf (shelfIndex); }, "Out of the set for good (asks first)"));
         popup (std::move (m));
     }
@@ -872,7 +872,7 @@ private:
         {
             if (full) u.tx (kx, ry + 3, "Lights", c.dim);
             const int lx = full ? gx : px + 3 + c1;
-            u.tx (lx, ry + 3, Ui::fit ("The light show (Timeline page)", (a + cw - 54 - 6 - lx) / 6), c.dim);
+            u.tx (lx, ry + 3, Ui::fit ("The light show (on the Timeline)", (a + cw - 54 - 6 - lx) / 6), c.dim);
         }
         BtnOpts m; m.icon = "mute"; m.w = 54; m.on = t.muted; m.fill = c.badsel; m.fillHi = c.badhi; m.onText = c.white;
         m.tip = (t.muted ? "Unmute " : "Mute ") + t.name + (t.kind == SetTrack::Kind::Midi ? juce::String (" (a muted device track sends nothing)") : t.kind == SetTrack::Kind::Hedron ? juce::String (" (muted: no light show)") : juce::String());
@@ -933,9 +933,9 @@ private:
         std::vector<MenuItem> m;
         for (auto r : kRolesListed)
             m.push_back (item (roleName (r), [this, track, r] { changeTrack (track, "Track role", [r] (SetTrack& tr) { tr.role = r; tr.ownOutputs = false; }); },
-                               juce::String (roleName (r)) + ": it goes where the place sends " + juce::String (roleName (r)).toLowerCase(), false, ! t.ownOutputs && t.role == r));
+                               juce::String (roleName (r)) + ": it plays where the place you're at sends this role", false, ! t.ownOutputs && t.role == r));
         m.push_back (line());
-        m.push_back (item ("Own outputs...", [this, track] { ownOutputsMenu (track); }, "This track always goes to one output you pick, whatever the place", false, t.ownOutputs));
+        m.push_back (item ("Own outputs...", [this, track] { ownOutputsMenu (track); }, "This track always goes to the output (or pair) you pick, whatever the place", false, t.ownOutputs));
         popup (std::move (m));
     }
 
@@ -1078,7 +1078,7 @@ private:
         edit.act = [this] { front.open (makeMetronomeSheet (front)); };
         auto p = u.pane (x, y, w, h, w >= 129 ? "Metronome" : "Click", {}, { edit });
         u.onoff ("metroon", p.x, p.y, m.on, [this, on = m.on] { session.edit ("Metronome", [on] (ShowSet& st) { st.metronome.on = ! on; }); },
-                 m.on ? "Switch Hedron's click off" : "Switch Hedron's click on: from each song's tempo, where the click goes in the place");
+                 m.on ? "Switch Hedron's click off" : "Switch Hedron's click on: it follows each song's tempo and plays where the place sends the click");
         volumeRow (u, "metrovol", p.x + 51, p.y + 3, p.w - 51, m.volume, ! m.on, ! small, "metronome", "Metronome volume", [] (ShowSet& st, float g) { st.metronome.volume = g; });
         if (small) return;
         const bool ct = clickTrack();
@@ -1141,7 +1141,7 @@ private:
         }
         const bool silent = drums.allMuted();
         PaneTab mute; mute.id = "drumsmute"; mute.icon = "mute"; mute.on = silent;
-        mute.tip = silent ? "The drum triggers are muted: click to hear them again" : "All the drums played live, silent. STOP and the set's volume don't touch them: this does";
+        mute.tip = silent ? "The drum triggers are muted: click to hear them again" : "Mute all the drums played live. STOP and the set's volume don't touch them: this does";
         mute.act = [this, silent] { session.drums.muteAll (! silent); };
         PaneTab edit; edit.id = "drumsedit"; edit.icon = "pencil"; edit.label = w >= 150 ? "Edit" : ""; edit.tip = "Which MIDI note plays which drum, its sound, where it goes and how hard";
         edit.act = [this] { front.open (makeDrumsSheet (front)); };

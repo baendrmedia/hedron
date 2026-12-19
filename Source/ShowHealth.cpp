@@ -153,7 +153,7 @@ ShowHealth showHealth (const TimelineLanes& lanes, const Show& show, const std::
             {
                 if (song.end - song.start >= kMinPartSeconds)
                     add (HealthLine::Kind::Gaps, "No light parts at all: the look before stays on for the whole song.",
-                         "Build its parts from markers (Show tab), or set a part at its start (Timeline tab).");
+                         "Build its parts from markers (Show page), or set a part at its start (on the Timeline).");
             }
             else
             {
@@ -182,7 +182,7 @@ ShowHealth showHealth (const TimelineLanes& lanes, const Show& show, const std::
                 {
                     auto text = said.joinIntoString ("; ");
                     add (HealthLine::Kind::Gaps, text.substring (0, 1).toUpperCase() + text.substring (1) + ". Meanwhile the look before stays on.",
-                         "Set a part where the song starts and in those stretches (Timeline tab), or build the parts from markers again.");
+                         "Set a part where the song starts and in those stretches (on the Timeline), or build the parts from markers again.");
                 }
             }
         }
@@ -226,7 +226,7 @@ ShowHealth showHealth (const TimelineLanes& lanes, const Show& show, const std::
             if (lookTime.size() == 1 && partTime >= kOneLookSeconds)
                 add (HealthLine::Kind::OneLook, (owned[si].size() > 1 ? "Every part plays the same look (" : "One look for the whole song (")
                                                     + lookName (lookTime.begin()->first) + ").",
-                     "Give the choruses a look of their own (Show tab, the song's parts), or build the parts from markers.");
+                     "Give the choruses a look of their own (Show page, the song's parts), or build the parts from markers.");
 
             judged.push_back ({ (int) si, lookTime, partTime });
         }
@@ -236,7 +236,7 @@ ShowHealth showHealth (const TimelineLanes& lanes, const Show& show, const std::
             if (use.song >= 0 && use.song == song.showSong && tooMuchStrobe (use))
                 add (HealthLine::Kind::Strobe, "A lot of strobe: " + juce::String (juce::roundToInt (use.seconds)) + " s"
                                                    + (use.stretches > 1 ? " in " + juce::String (use.stretches) + " places." : juce::String (".")),
-                     "Keep it for one big moment: give the other parts a look that doesn't strobe, or take strobe hits out (Timeline tab).");
+                     "Keep it for one big moment: give the other parts a look that doesn't strobe, or take strobe hits out (on the Timeline).");
 
         if (! health.lines.empty())
         {
@@ -284,7 +284,7 @@ ShowHealth showHealth (const TimelineLanes& lanes, const Show& show, const std::
             out.set.push_back ({ HealthLine::Kind::FewLooks,
                                  juce::String (onFew) + " of " + juce::String ((int) judged.size()) + " songs play only the same " + juce::String ((int) few.size())
                                      + (few.size() == 1 ? " look (" : " looks (") + andList (names) + "): the set looks the same all night.",
-                                 "Give each song its own colours and looks: a song palette, or other looks for its parts (Show tab)." });
+                                 "Give each song its own colours and looks: a song palette, or other looks for its parts (Show page)." });
     }
     return out;
 }

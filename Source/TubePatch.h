@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TubePages.h"
+#include <optional>
 
 /** The Lights page's Patch section (TubePatch.cpp) and its sheets (TubePatchSheets.cpp): what they share. */
 namespace sl::tube::patch
@@ -24,6 +25,14 @@ struct Shared
 void openAdd (Frontend&, Shared&);
 /** The Open Fixture Library: search, pick a light and its mode; Use takes it to the type sheet as a new type. */
 void openLibrary (Frontend&, Shared&);
+/** The library to find the model of lights there are (Replace with another model): Use hands the light and mode over. */
+void openLibrary (Frontend&, std::function<void (const FixtureType&)> use);
+/** Replace with another model: the show's models (and the library) to pick from for these lights, what they keep (name,
+    DMX address, groups, pads, aims, looks), where they go; Replace does it. fromLibrary: a model from the library, picked. */
+void openReplace (Frontend&, std::vector<int> lights, std::optional<FixtureType> fromLibrary = {});
+/** These lights are of this model from now on (Show::replaceModel; a model from the library is added to the show), as one
+    undo step; a light that moved along to a free address, or found no room, is said. True when anything changed. */
+bool replaceModel (Frontend&, const std::vector<int>& lights, const FixtureType& model);
 /** A fixture type's channels in DMX order, its name and shape: changed, saved as a new one, or deleted. fresh: a
     type that isn't in the show yet (from the library, or a blank one); note: what to say first. */
 void openType (Frontend&, Shared&, int typeIndex, const FixtureType* fresh = nullptr, const juce::String& note = {});
